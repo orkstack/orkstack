@@ -70,11 +70,11 @@ const UI_ORIGIN = ENGINE;
 const STAMP = Date.now().toString(36);
 const TEMPORAL_NAMESPACE = `ork-ui-run-sheet-${STAMP}`;
 const BUCKET = ownBucket('run-sheet');
-const SAGA = `sheet-saga-${STAMP}`;
-const WIDE = `sheet-wide-${STAMP}`;
-const HUGE = `sheet-huge-${STAMP}`;
-const TWENTY = `sheet-twenty-${STAMP}`;
-const LIVE = `sheet-live-${STAMP}`;
+const SAGA = `sheet_saga_${STAMP}`;
+const WIDE = `sheet_wide_${STAMP}`;
+const HUGE = `sheet_huge_${STAMP}`;
+const TWENTY = `sheet_twenty_${STAMP}`;
+const LIVE = `sheet_live_${STAMP}`;
 
 const PROOF_DIR = process.env.ORK_PROOF_DIR
 	? path.join(process.env.ORK_PROOF_DIR, 'run-sheet')
@@ -106,8 +106,8 @@ function saga(version: string): string {
 	return [
 		header(SAGA, version, `The run sheet's saga, ${version}.`),
 		step('validate', [], ok),
-		step('reserve-stock', ['validate'], ok),
-		step('charge', ['reserve-stock'], ['sh', '-c', 'echo declined >&2; exit 3']),
+		step('reserve_stock', ['validate'], ok),
+		step('charge', ['reserve_stock'], ['sh', '-c', 'echo declined >&2; exit 3']),
 		step('ship', ['charge'], ok),
 		step('refund', ['charge'], ok, '    join: any_failed'),
 		step('report', ['ship', 'refund'], ok, '    join: all_done'),
@@ -285,7 +285,7 @@ test('DAG: a small run opens on its DAG, drawn by status, one box per node, the 
 	await expect(page.getByTestId('run-drawing')).toBeVisible();
 	await expect(page.getByTestId('run-view-dag')).toHaveCount(0);
 	await expect(page.getByTestId('run-dag')).toBeVisible();
-	for (const id of ['validate', 'reserve-stock', 'charge', 'ship', 'refund', 'report']) {
+	for (const id of ['validate', 'reserve_stock', 'charge', 'ship', 'refund', 'report']) {
 		// A node draws one box; its status mark is a path or circle, never a rect
 		// (the node also draws a focus-ring rect, which is not its box).
 		await expect(page.getByTestId(`run-dag-node-${id}`).locator('rect.dag-outline')).toHaveCount(1);

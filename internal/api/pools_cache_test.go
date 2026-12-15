@@ -89,7 +89,7 @@ func applyPoolScopeYAML(t *testing.T, svc *api.Service, yaml string) {
 const mainOnlyOrkflow = `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: main-job
+name: main_job
 version: 0.1.0
 tasks:
   - id: run
@@ -138,7 +138,7 @@ func TestPoolScope_AnApplyOnThisReplicaIsSeenAtOnce(t *testing.T) {
 	if got := listedPools(t, svc); got != "gpu,main" {
 		t.Fatalf("after a local apply, pools = %q, want gpu,main without waiting for the TTL", got)
 	}
-	if _, err := svc.DeleteOrkflow(context.Background(), connect.NewRequest(&orkstackv1.DeleteOrkflowRequest{Name: "gpu-job"})); err != nil {
+	if _, err := svc.DeleteOrkflow(context.Background(), connect.NewRequest(&orkstackv1.DeleteOrkflowRequest{Name: "gpu_job"})); err != nil {
 		t.Fatalf("DeleteOrkflow: %v", err)
 	}
 	if got := listedPools(t, svc); got != "main" {

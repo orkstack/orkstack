@@ -3451,7 +3451,7 @@ export const IdentityRefSchema: GenMessage<IdentityRef> = /*@__PURE__*/
 export type CredentialRef = Message<"orkstack.v1.CredentialRef"> & {
   /**
    * name names the credential within its task: the directory it is written
-   * to, /orkstack/credentials/<name>/. ^[a-z][a-z0-9-]{0,62}$, unique in the
+   * to, /orkstack/credentials/<name>/. ^[a-z][a-z0-9_]{0,62}$, unique in the
    * task.
    *
    * @generated from field: string name = 1;

@@ -66,9 +66,9 @@ func TestIntegration_ScheduleFireReadsTheClustersMatchingTimes(t *testing.T) {
 	}
 	for i, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			name := fmt.Sprintf("matching-%d", i)
+			name := fmt.Sprintf("matching_%d", i)
 			rec := &orkstackv1.ScheduleRecord{ScheduleId: fmt.Sprintf("sch-%016x", i+1), Name: name, Namespace: "default",
-				OrkflowName: "hello-ork", Spec: tc.spec}
+				OrkflowName: "hello_ork", Spec: tc.spec}
 			rec.Spec.Overlap = orkstackv1.OverlapPolicy_OVERLAP_POLICY_SKIP
 			_, err := scheduler.Create(ctx, rec, true)
 			must.OKf(t, err, "create schedule %s", name)

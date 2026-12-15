@@ -16,6 +16,7 @@ import (
 
 	orkstackv1 "github.com/orkstack/orkstack/gen/go/orkstack/v1"
 	"github.com/orkstack/orkstack/internal/stablejson"
+	"github.com/orkstack/orkstack/pkg/names"
 )
 
 // A cached task's memo is ONE small pointer from a memo key to a SUCCEEDED
@@ -93,7 +94,7 @@ func (r MemoScopeRef) Scope() orkstackv1.CacheScope {
 }
 
 // validMemoSlug holds an Orkflow name or a task id to the slug rule every
-// boundary applies (^[a-z][a-z0-9-]*$, at most 200 bytes). Validated, never
+// boundary applies (^[a-z][a-z0-9_]*$, at most 200 bytes). Validated, never
 // sanitised: a key builder that trusted its caller would be the one place a
 // traversal segment could enter the prefix.
 func validMemoSlug(what, value string) error {
@@ -103,9 +104,9 @@ func validMemoSlug(what, value string) error {
 	case len(value) > maxPoolName:
 		return fmt.Errorf("artifacts: memo key: %s of %d bytes exceeds the %d-byte limit: %w",
 			what, len(value), maxPoolName, ErrInvalidMemoKey)
-	case !namespaceNamePattern.MatchString(value):
+	case !names.Is(value):
 		return fmt.Errorf("artifacts: memo key: %s %q must match %s: %w",
-			what, value, namespaceNamePattern, ErrInvalidMemoKey)
+			what, value, names.Pattern, ErrInvalidMemoKey)
 	}
 	return nil
 }

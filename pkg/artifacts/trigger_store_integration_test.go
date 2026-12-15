@@ -34,10 +34,10 @@ func TestS3TriggerStore_RoundTripsARecordThatNeverHoldsThePlaintextSecret(t *tes
 	raw := newRawS3Client(t, cfg)
 
 	// uniqueToken is lowercase hex, so the name is a slug the store accepts.
-	namespace := "trg-ns-" + uniqueToken(t)
+	namespace := "trg_ns_" + uniqueToken(t)
 	created, secret, err := store.Create(ctx, triggers.Registration{
 		Namespace:      namespace,
-		OrkflowName:    "hello-ork",
+		OrkflowName:    "hello_ork",
 		OrkflowVersion: "0.2.0",
 		Description:    "integration",
 	})
@@ -62,7 +62,7 @@ func TestS3TriggerStore_RoundTripsARecordThatNeverHoldsThePlaintextSecret(t *tes
 	if err != nil || !ok {
 		t.Fatalf("replica Get(%s) = %v, %v", created.ID, ok, err)
 	}
-	if record.Namespace != namespace || record.OrkflowName != "hello-ork" ||
+	if record.Namespace != namespace || record.OrkflowName != "hello_ork" ||
 		record.OrkflowVersion != "0.2.0" || record.Description != "integration" {
 		t.Errorf("replica read %+v, want the created coordinates", record)
 	}
@@ -73,7 +73,7 @@ func TestS3TriggerStore_RoundTripsARecordThatNeverHoldsThePlaintextSecret(t *tes
 		t.Error("a wrong token verified")
 	}
 
-	listed, err := replica.List(ctx, namespace, "hello-ork")
+	listed, err := replica.List(ctx, namespace, "hello_ork")
 	if err != nil {
 		t.Fatalf("replica List: %v", err)
 	}
@@ -108,8 +108,8 @@ func TestIntegration_S3TriggerStoreUpdateNeverResurrects(t *testing.T) {
 		t.Fatalf("NewS3TriggerStore: %v", err)
 	}
 	raw := newRawS3Client(t, cfg)
-	namespace := "trg-ns-" + uniqueToken(t)
-	created, secret, err := store.Create(ctx, triggers.Registration{Namespace: namespace, OrkflowName: "hello-ork"})
+	namespace := "trg_ns_" + uniqueToken(t)
+	created, secret, err := store.Create(ctx, triggers.Registration{Namespace: namespace, OrkflowName: "hello_ork"})
 	if err != nil {
 		t.Fatalf("Create: %v", err)
 	}
@@ -118,11 +118,11 @@ func TestIntegration_S3TriggerStoreUpdateNeverResurrects(t *testing.T) {
 
 	// An ordinary update first: the token keeps verifying.
 	updated, ok, err := store.Update(ctx, created.ID, namespace, func(tr *triggers.Trigger) error {
-		tr.Name = "github-deploy"
+		tr.Name = "github_deploy"
 		tr.Description = "renamed in place"
 		return nil
 	})
-	if err != nil || !ok || updated.Name != "github-deploy" {
+	if err != nil || !ok || updated.Name != "github_deploy" {
 		t.Fatalf("Update = %+v, %v, %v", updated, ok, err)
 	}
 	record, _, err := store.Get(ctx, created.ID)
@@ -167,26 +167,26 @@ func TestIntegration_S3TriggerStoreNameIsUniqueInNamespace(t *testing.T) {
 		t.Fatalf("NewS3TriggerStore (replica): %v", err)
 	}
 	raw := newRawS3Client(t, cfg)
-	namespace := "trg-ns-" + uniqueToken(t)
-	other := "trg-ns-" + uniqueToken(t)
-	created, _, err := store.Create(ctx, triggers.Registration{Namespace: namespace, OrkflowName: "hello-ork", Name: "taken"})
+	namespace := "trg_ns_" + uniqueToken(t)
+	other := "trg_ns_other_" + uniqueToken(t)
+	created, _, err := store.Create(ctx, triggers.Registration{Namespace: namespace, OrkflowName: "hello_ork", Name: "taken"})
 	if err != nil {
 		t.Fatalf("Create: %v", err)
 	}
 	t.Cleanup(func() {
 		deleteByPrefix(t, context.Background(), raw, cfg.S3Bucket, artifacts.TriggerPrefix+"/"+created.ID+".json")
 	})
-	if _, _, err := replica.Create(ctx, triggers.Registration{Namespace: namespace, OrkflowName: "hello-ork", Name: "taken"}); !errors.Is(err, triggers.ErrNameTaken) {
+	if _, _, err := replica.Create(ctx, triggers.Registration{Namespace: namespace, OrkflowName: "hello_ork", Name: "taken"}); !errors.Is(err, triggers.ErrNameTaken) {
 		t.Fatalf("a second create of the name through another replica = %v, want ErrNameTaken", err)
 	}
-	elsewhere, _, err := replica.Create(ctx, triggers.Registration{Namespace: other, OrkflowName: "hello-ork", Name: "taken"})
+	elsewhere, _, err := replica.Create(ctx, triggers.Registration{Namespace: other, OrkflowName: "hello_ork", Name: "taken"})
 	if err != nil {
 		t.Fatalf("the same name in another namespace: %v", err)
 	}
 	t.Cleanup(func() {
 		deleteByPrefix(t, context.Background(), raw, cfg.S3Bucket, artifacts.TriggerPrefix+"/"+elsewhere.ID+".json")
 	})
-	unnamed, _, err := store.Create(ctx, triggers.Registration{Namespace: namespace, OrkflowName: "hello-ork"})
+	unnamed, _, err := store.Create(ctx, triggers.Registration{Namespace: namespace, OrkflowName: "hello_ork"})
 	if err != nil {
 		t.Fatalf("unnamed Create: %v", err)
 	}

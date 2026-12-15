@@ -43,7 +43,7 @@ test('policyProblems names each field the server would refuse, and nothing for a
 	bad.grants.push({ name: 'deployer', provider: 'aws', principal: 'x', orkflows: '', origins: [], currentOnly: false });
 	bad.attemptsExtra = '-1';
 	const p = policyProblems(bad);
-	expect(p).toContain('Grant name “Bad Name”: lowercase letters, digits and -, starting with a letter.');
+	expect(p).toContain('Grant name “Bad Name”: lowercase letters, digits and _, starting with a letter, at most 63 characters.');
 	expect(p).toContain('Grant “Bad Name” needs a provider and a principal.');
 	expect(p).toContain('Two grants are named “deployer”.');
 	expect(p).toContain('Extra attempts is a whole number, 0 or more, or empty for the deployment’s default.');

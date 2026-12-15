@@ -103,7 +103,7 @@ func (w *instanceWorld) request() InstanceMintRequest {
 	return InstanceMintRequest{Namespace: "payments", NamespaceID: "ns_1", EventSource: "orders", EventSourceID: stillSourceID,
 		Pool: "main", Orkflow: "ingest", Resource: authz.Resource{Namespace: "payments", Orkflow: "ingest"}, Index: 2, Epoch: 7, Attempt: 1, Digest: w.digest, Save: "sv-01",
 		Newest:  &SourceSave{Save: "sv-01", Digest: w.digest},
-		Tokens:  []TokenAsk{{Name: "broker", Audience: "https://broker.example"}, {Name: "grant:sqs-read", Audience: "aud-aws"}},
+		Tokens:  []TokenAsk{{Name: "broker", Audience: "https://broker.example"}, {Name: "grant:sqs_read", Audience: "aud-aws"}},
 		Arrived: stillT0}
 }
 
@@ -142,13 +142,13 @@ func TestIssueInstance_IssuesWhatTheSaveAdmitted(t *testing.T) {
 	rec := page[0].Value
 	if rec.Index != 2 || rec.Epoch != 7 || rec.OrkerID != "o1" || len(rec.Tokens) != 2 ||
 		rec.Tokens[0].Subject != "ork:namespace:payments:event-source:orders" ||
-		rec.Tokens[1].Subject != "ork:namespace:payments:event-source:orders:grant:sqs-read" {
+		rec.Tokens[1].Subject != "ork:namespace:payments:event-source:orders:grant:sqs_read" {
 		t.Fatalf("record = %+v", rec)
 	}
 	if w.still.recordRead != 1 {
 		t.Fatalf("7i read the record %d times, want once", w.still.recordRead)
 	}
-	want := []InstanceGrant{{Name: "sqs-read", Provider: "aws", Principal: "arn:aws:iam::1:role/r", Audience: "aud-aws"}}
+	want := []InstanceGrant{{Name: "sqs_read", Provider: "aws", Principal: "arn:aws:iam::1:role/r", Audience: "aud-aws"}}
 	if !slices.Equal(issued.Grants, want) {
 		t.Fatalf("grants = %+v, want %+v", issued.Grants, want)
 	}
@@ -160,7 +160,7 @@ func TestIssueInstance_IssuesWhatTheSaveAdmitted(t *testing.T) {
 func TestIssueInstance_AGrantTokenMayNameNoAudience(t *testing.T) {
 	w := newInstanceWorld(t)
 	req := w.request()
-	req.Tokens = []TokenAsk{{Name: "grant:sqs-read"}}
+	req.Tokens = []TokenAsk{{Name: "grant:sqs_read"}}
 	issued, err := w.minter.IssueInstance(context.Background(), req, Caller{Principal: "orker:o1", OrkerID: "o1"})
 	if err != nil {
 		t.Fatal(err)
@@ -198,7 +198,7 @@ func TestIssueInstance_StepTwoI(t *testing.T) {
 			r.Tokens = []TokenAsk{{Name: "broker", Audience: "https://other.example"}}
 		}, reason: ReasonUnavailable, held: HeldRequestNotDeclared},
 		{name: "a grant's login for another audience", edit: func(_ *instanceWorld, r *InstanceMintRequest) {
-			r.Tokens = []TokenAsk{{Name: "grant:sqs-read", Audience: "sts"}}
+			r.Tokens = []TokenAsk{{Name: "grant:sqs_read", Audience: "sts"}}
 		}, reason: ReasonUnavailable, held: HeldRequestNotDeclared},
 		{name: "a grant the save does not hold", edit: func(_ *instanceWorld, r *InstanceMintRequest) {
 			r.Tokens = []TokenAsk{{Name: "grant:other", Audience: "aud-aws"}}

@@ -379,7 +379,8 @@ func checkPlannedKey(key string) error {
 			}
 		}
 	}
-	if len(names) < 2 || slices.ContainsFunc(names, func(n string) bool { return checkSlug("name", n) != nil }) {
+	// The owner is a namespace (it may hold dots); every other part is a name.
+	if len(names) < 2 || ValidNamespace(names[0]) != nil || slices.ContainsFunc(names[1:], func(n string) bool { return checkSlug("name", n) != nil }) {
 		shown := key
 		if len(shown) > 64 {
 			shown = shown[:64] + "…"

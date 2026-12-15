@@ -231,7 +231,7 @@ func TestIntegration_ConcurrencyPausedRunGivesItsSlotToTheLine(t *testing.T) {
 
 	// A holds and is paused with its task in flight: not quiet, so it keeps
 	// its slot.
-	s.start(a, concurrencyDocument("conc-pause", "hold", "after"), s.pausable(key))
+	s.start(a, concurrencyDocument("conc_pause", "hold", "after"), s.pausable(key))
 	s.waitFor(a+" holding", func() bool { return s.holds.holding(a) })
 	s.signalPause(a, true, "pause-1")
 	s.waitFor(a+" paused", func() bool { return s.countEvents(a, orkstackv1.EventType_EVENT_TYPE_RUN_PAUSED, "") == 1 })
@@ -240,7 +240,7 @@ func TestIntegration_ConcurrencyPausedRunGivesItsSlotToTheLine(t *testing.T) {
 	}
 
 	// B queues behind it.
-	s.start(b, concurrencyDocument("conc-pause", "hold"), s.pausable(key))
+	s.start(b, concurrencyDocument("conc_pause", "hold"), s.pausable(key))
 	s.waitGate(gate, b+" queued behind "+a, func(v engine.GateStateView) bool { return slices.Equal(waiting(v), []string{b}) })
 
 	// A's task ends; A is paused and quiet, so B is granted while A is paused.
@@ -300,13 +300,13 @@ func TestIntegration_ConcurrencyGrantRacesPause(t *testing.T) {
 
 			// P takes the slot, is paused, finishes its task and gives the slot
 			// back; H takes it; P is unpaused and waits behind H.
-			s.start(p, concurrencyDocument("conc-race", "hold", "after"), s.pausable(key))
+			s.start(p, concurrencyDocument("conc_race", "hold", "after"), s.pausable(key))
 			s.waitFor(p+" holding", func() bool { return s.holds.holding(p) })
 			s.signalPause(p, true, req("pause-a"))
 			s.waitFor(p+" paused", func() bool { return s.countEvents(p, orkstackv1.EventType_EVENT_TYPE_RUN_PAUSED, "") == 1 })
 			s.holds.let(p)
 			s.waitGate(gate, p+" gave its slot back", func(v engine.GateStateView) bool { return len(holders(v)) == 0 })
-			s.start(h, concurrencyDocument("conc-race", "hold"), s.pausable(key))
+			s.start(h, concurrencyDocument("conc_race", "hold"), s.pausable(key))
 			s.waitFor(h+" holding", func() bool { return s.holds.holding(h) })
 			s.signalPause(p, false, req("unpause-a"))
 			s.waitGate(gate, p+" re-queued behind "+h, func(v engine.GateStateView) bool { return slices.Equal(waiting(v), []string{p}) })
@@ -415,7 +415,7 @@ func TestIntegration_ConcurrencyFailingRunRegainsItsSlotForItsHandlers(t *testin
 
 	const document = `apiVersion: orkstack/v1
 kind: Orkflow
-name: conc-failing
+name: conc_failing
 version: "1.0.0"
 concurrency:
   limit: 1
@@ -527,9 +527,9 @@ func TestIntegration_ConcurrencyListAndStatsShowTheLine(t *testing.T) {
 	gate := s.gate(key)
 	h, q := s.id("lh"), s.id("lq")
 
-	s.start(h, concurrencyDocument("conc-list", "hold"), concurrencyRunPlan(s.canStack, key, 120, time.Minute, nil, nil))
+	s.start(h, concurrencyDocument("conc_list", "hold"), concurrencyRunPlan(s.canStack, key, 120, time.Minute, nil, nil))
 	s.waitFor(h+" holding", func() bool { return s.holds.holding(h) })
-	s.start(q, concurrencyDocument("conc-list", "a"), concurrencyRunPlan(s.canStack, key, 120, time.Minute, nil, nil))
+	s.start(q, concurrencyDocument("conc_list", "a"), concurrencyRunPlan(s.canStack, key, 120, time.Minute, nil, nil))
 	s.waitGate(gate, q+" queued", func(v engine.GateStateView) bool { return slices.Equal(waiting(v), []string{q}) })
 
 	// The cluster's index of open runs is eventually consistent.
@@ -590,9 +590,9 @@ func TestIntegration_WebhookRunQueued(t *testing.T) {
 	key := s.key("hook")
 	gate := s.gate(key)
 	h, q := s.id("wh"), s.id("wq")
-	s.start(h, concurrencyDocument("conc-hook", "hold"), concurrencyRunPlan(s.canStack, key, 120, time.Minute, nil, nil))
+	s.start(h, concurrencyDocument("conc_hook", "hold"), concurrencyRunPlan(s.canStack, key, 120, time.Minute, nil, nil))
 	s.waitFor(h+" holding", func() bool { return s.holds.holding(h) })
-	s.start(q, concurrencyDocument("conc-hook", "a"), concurrencyRunPlan(s.canStack, key, 120, time.Minute, nil, nil))
+	s.start(q, concurrencyDocument("conc_hook", "a"), concurrencyRunPlan(s.canStack, key, 120, time.Minute, nil, nil))
 	s.waitGate(gate, q+" queued", func(v engine.GateStateView) bool { return slices.Equal(waiting(v), []string{q}) })
 	s.holds.let(h)
 	s.mustEnd(h)

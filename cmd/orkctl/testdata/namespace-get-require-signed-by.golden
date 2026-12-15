@@ -1,4 +1,4 @@
-Name:                  prod-payments
+Name:                  prod_payments
 Description:           -
 Default pool:          main
 Allowed pools:         (unrestricted)

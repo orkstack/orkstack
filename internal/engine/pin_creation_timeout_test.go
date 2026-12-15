@@ -403,7 +403,7 @@ func TestRunWorkflow_ACarriedGenerationKeepsThePinCreationDecision(t *testing.T)
 const twoPinsDocument = `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: two-pins
+name: two_pins
 pins:
   first: {}
   second: {}

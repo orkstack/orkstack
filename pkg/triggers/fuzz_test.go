@@ -11,7 +11,7 @@ import (
 	"github.com/orkstack/orkstack/internal/testsupport/must"
 )
 
-// slugRule is AGENTS.md §7's name rule, ^[a-z][a-z0-9-]*$ in at most 200
+// slugRule is AGENTS.md §7's name rule, ^[a-z][a-z0-9_]*$ in at most 200
 // bytes, written as a byte loop so it is independent of the regular
 // expression the package compiles.
 func slugRule(s string) bool {
@@ -20,7 +20,20 @@ func slugRule(s string) bool {
 	}
 	for i := 1; i < len(s); i++ {
 		c := s[i]
-		if !(c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || c == '-') {
+		if !(c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || c == '_') {
+			return false
+		}
+	}
+	return true
+}
+
+// namespaceRule is the namespace rule: names joined by '.'.
+func namespaceRule(s string) bool {
+	if s == "" || len(s) > 200 {
+		return false
+	}
+	for _, seg := range strings.Split(s, ".") {
+		if !slugRule(seg) {
 			return false
 		}
 	}
@@ -50,12 +63,20 @@ func versionRule(s string) bool {
 // record that carries its coordinates, a well-formed id and a token that
 // verifies. Names are validated, never sanitized.
 func FuzzRegistration_ValidateIsExactlyTheNameRules(f *testing.F) {
-	f.Add("payments", "hello-ork", "0.2.0", "nightly", "ci")
+	f.Add("payments", "hello_ork", "0.2.0", "nightly", "ci")
 	f.Add("default", "a", "2026-09-08.1", "", "")
-	f.Add("Payments", "hello-ork", "", "", "")
-	f.Add("payments", "hello-ork\n", "", "", "")
-	f.Add("payments", "hello-ork", "-1", "", "")
-	f.Add("payments", "hello-ork", "1", "", "A")
+	f.Add("team_a.prod", "hello_ork", "", "", "")
+	f.Add("a..b", "hello_ork", "", "", "")
+	f.Add(".a", "hello_ork", "", "", "")
+	f.Add("a.", "hello_ork", "", "", "")
+	f.Add("a.b-c", "hello_ork", "", "", "")
+	f.Add("payments", "hello.ork", "", "", "")
+	f.Add("payments", "hello_ork", "", "", "a_b")
+	f.Add("payments", "hello_ork", "", "", "a-b")
+	f.Add("Payments", "hello_ork", "", "", "")
+	f.Add("payments", "hello_ork\n", "", "", "")
+	f.Add("payments", "hello_ork", "-1", "", "")
+	f.Add("payments", "hello_ork", "1", "", "A")
 	f.Add("p", strings.Repeat("a", 200), strings.Repeat("1", 200), "", strings.Repeat("b", 200))
 	f.Add("p", strings.Repeat("a", 201), "", "", "")
 	f.Add("p", "a\xff", "\u00e9", "", "\u0131")
@@ -63,7 +84,7 @@ func FuzzRegistration_ValidateIsExactlyTheNameRules(f *testing.F) {
 		reg := triggers.Registration{
 			Namespace: namespace, OrkflowName: orkflow, OrkflowVersion: version, Description: description, Name: name,
 		}
-		want := slugRule(namespace) && slugRule(orkflow) && (name == "" || slugRule(name)) && (version == "" || versionRule(version))
+		want := namespaceRule(namespace) && slugRule(orkflow) && (name == "" || slugRule(name)) && (version == "" || versionRule(version))
 		err := reg.Validate()
 		if (err == nil) != want {
 			t.Fatalf("Validate(%+v) = %v; the name rules say accepted=%v", reg, err, want)
@@ -143,7 +164,7 @@ func FuzzApplyChange(f *testing.F) {
 	f.Add("ok", "1", "", uint8(5), "")
 	f.Add("ok", "1", "", uint8(6), "")
 	f.Fuzz(func(t *testing.T, name, version, description string, touch uint8, other string) {
-		current, _, err := triggers.Prepare(triggers.Registration{Namespace: "payments", OrkflowName: "hello-ork", Name: "ci"})
+		current, _, err := triggers.Prepare(triggers.Registration{Namespace: "payments", OrkflowName: "hello_ork", Name: "ci"})
 		must.OKf(t, err, "Prepare")
 		snapshot := current
 		snapshot.SecretSalt = append([]byte(nil), current.SecretSalt...)

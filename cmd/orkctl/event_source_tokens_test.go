@@ -33,14 +33,14 @@ func TestEventSourceTokens(t *testing.T) {
 	for i, index := range []int32{0, 1} {
 		if _, err := records.WriteSourceIssued(ctx, artifacts.SourceIssuedRecord{Namespace: "default", EventSource: "orders", EventSourceID: id,
 			Index: index, Epoch: 7, Attempt: 2, Principal: "serviceaccount:orker-1", OrkerID: "orker-1", IssuedAt: at.Add(time.Duration(i) * time.Second),
-			Tokens: []artifacts.IssuedEntry{{Name: "grant:sqs-read", Audience: "sts.amazonaws.com", Subject: "ork:namespace:default:event-source:orders:grant:sqs-read",
+			Tokens: []artifacts.IssuedEntry{{Name: "grant:sqs_read", Audience: "sts.amazonaws.com", Subject: "ork:namespace:default:event-source:orders:grant:sqs_read",
 				JTI: "jti-" + string(rune('a'+i)), KID: "k1", IssuedAtUnix: at.Unix(), ExpiresAtUnix: at.Add(time.Hour).Unix()}}}); err != nil {
 			t.Fatal(err)
 		}
 	}
 	f := newFixtureWith(t, func(c *api.Config) { c.IssuedRecords, c.EventSources = records, sources })
 	f.run("event-source", "tokens", "orders").requireExit(t, exitOK).
-		requireContains(t, "INSTANCE", "EPOCH", "grant:sqs-read", "ork:namespace:default:event-source:orders:grant:sqs-read", "jti-a", "jti-b")
+		requireContains(t, "INSTANCE", "EPOCH", "grant:sqs_read", "ork:namespace:default:event-source:orders:grant:sqs_read", "jti-a", "jti-b")
 	one := f.run("event-source", "tokens", "orders", "--instance", "1")
 	one.requireExit(t, exitOK).requireContains(t, "jti-b")
 	if strings.Contains(one.stdout, "jti-a") {

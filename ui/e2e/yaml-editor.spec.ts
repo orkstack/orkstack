@@ -41,7 +41,7 @@ const ENGINE = 'http://127.0.0.1:18479';
 // The engine serves the UI (harness.ts uiEnv), so the page's origin is its own.
 const UI = ENGINE;
 const TEMPORAL_NAMESPACE = temporalNamespace('yaml-editor');
-const NS = `yaml-editor-${Date.now().toString(36)}`;
+const NS = `yaml_editor_${Date.now().toString(36)}`;
 const proof = proofOut(
 	process.env.ORK_PROOF_DIR ? path.join(process.env.ORK_PROOF_DIR, 'yaml-editor') : path.join(uiDir, 'test-results', 'yaml-editor')
 );
@@ -52,16 +52,16 @@ const shot = (page: Page, name: string) => page.screenshot({ path: proof(name), 
 const doc = (name: string, body: string) => `apiVersion: orkstack/v1\nkind: Orkflow\nname: ${name}\nversion: "0.1.0"\ntasks:\n${body}`;
 
 // Line 7 is `    need: [setup]`: a key the task schema does not have.
-const UNKNOWN_KEY = doc('yaml-editor-unknown', '  - id: fetch\n    need: [setup]\n    uses: http\n    with:\n      url: https://example.com\n');
+const UNKNOWN_KEY = doc('yaml_editor_unknown', '  - id: fetch\n    need: [setup]\n    uses: http\n    with:\n      url: https://example.com\n');
 // Line 12 is `        enabled: yes`: data the strict mapping refuses (yes is a
 // boolean to YAML 1.1 and a string to YAML 1.2), which only the engine sees.
 const STRICT = doc(
-	'yaml-editor-strict',
+	'yaml_editor_strict',
 	'  - id: notify\n    uses: http\n    with:\n      url: https://example.com\n      op: post\n      body:\n        enabled: yes\n'
 );
 // Line 8 is `    needs: [setup]`: a well-shaped document whose need names no task.
-const SEMANTIC = doc('yaml-editor-needs', '  - id: fetch\n    uses: http\n    needs: [setup]\n    with:\n      url: https://example.com\n');
-const VALID = doc('yaml-editor-valid', '  - id: fetch\n    uses: http\n    with:\n      url: "https://example.com/{{ .inputs.day }}"\n').replace(
+const SEMANTIC = doc('yaml_editor_needs', '  - id: fetch\n    uses: http\n    needs: [setup]\n    with:\n      url: https://example.com\n');
+const VALID = doc('yaml_editor_valid', '  - id: fetch\n    uses: http\n    with:\n      url: "https://example.com/{{ .inputs.day }}"\n').replace(
 	'tasks:\n',
 	'inputs:\n  day:\n    type: string\n    default: monday\ntasks:\n'
 );
@@ -173,10 +173,10 @@ test('a valid document shows clean, and only once the engine has said so', async
 	// status leaves "clean" at once and returns only with a new answer.
 	await page.locator('.cm-line').nth(2).click();
 	await page.keyboard.press('End');
-	await page.keyboard.type('-2');
+	await page.keyboard.type('_2');
 	await expect(line).toHaveAttribute('data-tone', 'checking');
 	await expect(line).toHaveAttribute('data-tone', 'clean');
-	await expect(yamlValue(page, 'apply-yaml')).toHaveValue(/name: yaml-editor-valid-2/);
+	await expect(yamlValue(page, 'apply-yaml')).toHaveValue(/name: yaml_editor_valid_2/);
 });
 
 test('the editor in both themes: findings, colours and the list (screenshots)', async ({ page }) => {
@@ -223,7 +223,7 @@ test('the editor in both themes: findings, colours and the list (screenshots)', 
 
 test('Tab indents, Escape then Tab leaves the editor, and completion offers the schema’s keys', async ({ page }) => {
 	await page.goto(`${UI}/orkflows/+new?ns=${NS}`);
-	await fillYaml(page, 'apply-yaml', doc('yaml-editor-keys', '  - id: fetch\n    uses: http\n    with:\n      url: https://example.com\n'));
+	await fillYaml(page, 'apply-yaml', doc('yaml_editor_keys', '  - id: fetch\n    uses: http\n    with:\n      url: https://example.com\n'));
 	const editor = page.getByTestId('apply-yaml');
 	// Tab is the editor's: it indents, and focus stays.
 	await page.locator('.cm-line').nth(6).click();
@@ -288,7 +288,7 @@ test('Tab indents, Escape then Tab leaves the editor, and completion offers the 
 test('the Orkflow edit tab and the automation document use the same editor, each with its own schema', async ({ page }) => {
 	// The edit tab: a stored version opens in the editor, coloured, and clean.
 	await rpc('OrkflowService/ApplyOrkflow', { yaml: VALID, namespace: NS });
-	await page.goto(`${UI}/orkflows/yaml-editor-valid?ns=${NS}&tab=edit`);
+	await page.goto(`${UI}/orkflows/yaml_editor_valid?ns=${NS}&tab=edit`);
 	await editorReady(page, 'editor-yaml');
 	await expect(yamlValue(page, 'editor-yaml')).toHaveValue(VALID);
 	await expect(page.locator('.cm-line .syntax-template')).toHaveText('{{ .inputs.day }}');
@@ -324,7 +324,7 @@ test('the Orkflow edit tab and the automation document use the same editor, each
 	// Admin → Automation: an automation document, checked against the
 	// automation schema, and its export coloured as YAML.
 	await page.goto(`${UI}/admin/automation?ns=${NS}`);
-	const automation = `apiVersion: orkstack/v1\nkind: Automation\nnamespace: ${NS}\nschedules:\n  nightly:\n    orkflow: yaml-editor-valid\n    cron: "@daily"\n    overlap: sometimes\n`;
+	const automation = `apiVersion: orkstack/v1\nkind: Automation\nnamespace: ${NS}\nschedules:\n  nightly:\n    orkflow: yaml_editor_valid\n    cron: "@daily"\n    overlap: sometimes\n`;
 	await fillYaml(page, 'automation-yaml', automation);
 	await expect(page.locator('[data-testid="automation-yaml-finding"][data-line="8"]')).toContainText('must be one of skip');
 	await page.getByTestId('automation-export').click();

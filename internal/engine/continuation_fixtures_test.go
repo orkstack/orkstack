@@ -34,7 +34,7 @@ func recordedWithTheWriter(path string) bool {
 }
 
 // isRefusedRouteHistory reports whether a committed fixture is one of the
-// refused-route histories. A refused route fails the run at its first
+// refused_route histories. A refused route fails the run at its first
 // dispatch, before any idle point: nothing in it can switch, so the two
 // switch tests have nothing to see in it (its own gate has its own negative
 // test). It carries no writer fields, so the plan-without-budget test still
@@ -48,7 +48,7 @@ func isRefusedRouteHistory(path string) bool {
 // the operator's cancel reach the run in one workflow task, the run's first
 // idle point, so it ends there: nothing in it can switch, and the two switch
 // tests have nothing to see in it (its gate has its own negative test). Like
-// the refused-route histories it carries no writer fields, so the
+// the refused_route histories it carries no writer fields, so the
 // plan-without-budget test still covers it.
 func isCanceledAtItsFirstIdlePointHistory(path string) bool {
 	return strings.Contains(path, "emit-past-cancel")
@@ -57,7 +57,7 @@ func isCanceledAtItsFirstIdlePointHistory(path string) bool {
 // isEndedAtItsFirstTaskHistory reports whether a committed fixture is a run
 // that ends at its first workflow task, after RUN_CREATED and before any
 // idle point: a definition declaring a run timeout its plan does not carry
-// (RUN_DEFINITION_UNSUPPORTED). Like the refused-route histories, nothing in
+// (RUN_DEFINITION_UNSUPPORTED). Like the refused_route histories, nothing in
 // it can switch, and its own path has its own replay test.
 func isEndedAtItsFirstTaskHistory(path string) bool {
 	return strings.Contains(path, "run-timeout-definition-unsupported")

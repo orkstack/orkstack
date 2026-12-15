@@ -41,13 +41,13 @@ func TestIntegration_EachLinesOverPassedArtifacts(t *testing.T) {
 			TimeoutSeconds: 120, Network: orkstackv1.NetworkMode_NETWORK_MODE_NONE}
 	}
 	inputs, _ := structpbStruct(map[string]any{"rows": map[string]any{"type": "artifact", "required": true}})
-	child := &orkstackv1.Orkflow{Name: "lines-child", Version: "0.1.0", Inputs: inputs,
+	child := &orkstackv1.Orkflow{Name: "lines_child", Version: "0.1.0", Inputs: inputs,
 		OutputArtifacts: map[string]*orkstackv1.OutputArtifact{"more": {TaskId: "list", Name: "more.jsonl"}},
 		Tasks:           []*orkstackv1.Task{fan("convert", "_inputs", "rows"), write("list", "more.jsonl", 3, "convert")}}
 	stampDigest(t, child)
-	parent := &orkstackv1.Orkflow{Name: "lines-parent", Version: "0.1.0", Tasks: []*orkstackv1.Task{
+	parent := &orkstackv1.Orkflow{Name: "lines_parent", Version: "0.1.0", Tasks: []*orkstackv1.Task{
 		write("build", "rows.jsonl", 5),
-		{Id: "release", Uses: "orkflow:lines-child@0.1.0", Needs: []string{"build"},
+		{Id: "release", Uses: "orkflow:lines_child@0.1.0", Needs: []string{"build"},
 			ChildArtifacts: []*orkstackv1.ChildArtifact{{Input: "rows", TaskId: "build", Name: "rows.jsonl"}},
 			Orkflow:        &orkstackv1.OrkflowRef{Name: child.GetName(), Version: child.GetVersion(), DefinitionDigest: child.GetDefinitionDigest()}},
 		fan("again", "release", "more", "release"),

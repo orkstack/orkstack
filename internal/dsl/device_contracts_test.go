@@ -28,7 +28,7 @@ func TestParseInterfaceLabel_Devices(t *testing.T) {
 		many = append(many, `"d`+string(rune('a'+i))+`":"1"`)
 	}
 	for _, tc := range []struct{ name, label, want string }{
-		{"a name not a slug", `{"schemaVersion":1,"devices":{"Sensor":"1"}}`, `devices: "Sensor" is not a profile name`},
+		{"a name not a slug", `{"schemaVersion":1,"devices":{"Sensor":"1"}}`, `devices: profile name "Sensor" is not a name`},
 		{"an empty label", `{"schemaVersion":1,"devices":{"sensor":""}}`, `devices.sensor: contract "" is not a contract label`},
 		{"a label with a space", `{"schemaVersion":1,"devices":{"sensor":"a b"}}`, `devices.sensor: contract "a b" is not a contract label`},
 		{"a label of 65 bytes", `{"schemaVersion":1,"devices":{"sensor":"` + strings.Repeat("1", 65) + `"}}`, `is not a contract label`},

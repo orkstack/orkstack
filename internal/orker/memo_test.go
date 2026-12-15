@@ -329,7 +329,7 @@ func cachedTaskInput(t *testing.T, runID string) *orkstackv1.ExecuteTaskInput {
 	t.Helper()
 	in := baseExportInput("featurize")
 	in.RunId = runID
-	in.OrkflowName = "cached-pipeline"
+	in.OrkflowName = "cached_pipeline"
 	in.OrkflowDefinitionDigest = "sha256:def-" + runID
 	in.IdempotencyKey = "default/" + runID + "/featurize"
 	key, err := artifacts.CommitKey("default", runID, "featurize")
@@ -386,7 +386,7 @@ func keyOf(t *testing.T, in *orkstackv1.ExecuteTaskInput, config, run []byte, st
 func pinnedKeyInput() (*orkstackv1.ExecuteTaskInput, *stagedInputs) {
 	in := &orkstackv1.ExecuteTaskInput{
 		RunId:          "ork-1",
-		OrkflowName:    "cached-pipeline",
+		OrkflowName:    "cached_pipeline",
 		Namespace:      "ml",
 		TaskId:         "featurize",
 		IdempotencyKey: "ml/ork-1/featurize",
@@ -437,7 +437,7 @@ func TestMemoKey_PinnedDocumentAndKey(t *testing.T) {
 		}
 	}
 	componentsJSON, _ := stablejson.Marshal(wantComponents)
-	document := `{"v":1,"namespace":"ml","scope":"orkflow","orkflow":"cached-pipeline","task":"featurize","components":` +
+	document := `{"v":1,"namespace":"ml","scope":"orkflow","orkflow":"cached_pipeline","task":"featurize","components":` +
 		string(componentsJSON) + `}`
 	if want := sha256Hex([]byte(document)); key.Key != want {
 		t.Fatalf("key = %s, want %s (document %s)", key.Key, want, document)
@@ -446,7 +446,7 @@ func TestMemoKey_PinnedDocumentAndKey(t *testing.T) {
 	// definition and needs MemoKeyVersion bumped, unless it is a component
 	// only some tasks carry. secret_check is one (v0.4.0): a task with
 	// secrets misses once after the upgrade, every other keeps its key.
-	const pinnedKey = "b358e47b687acd275d35ff89187850994c4bf2442927faddb508a8253d15f00b"
+	const pinnedKey = "d1ec81f172cfbb37d4f85883597076ef7c83899242239fc3116bee55070527fb"
 	if key.Key != pinnedKey {
 		t.Fatalf("key = %s, pinned %s — bump MemoKeyVersion if the key's definition changed", key.Key, pinnedKey)
 	}
@@ -835,7 +835,7 @@ func TestExecute_CacheMissReasons(t *testing.T) {
 		}},
 		{"orkflow mismatch", MemoMissMismatch, func(t *testing.T, f *fixture) {
 			raw, _ := artifacts.MarshalMemo(f.memo)
-			raw = bytes.Replace(raw, []byte(`"orkflowName": "cached-pipeline"`), []byte(`"orkflowName": "other"`), 1)
+			raw = bytes.Replace(raw, []byte(`"orkflowName": "cached_pipeline"`), []byte(`"orkflowName": "other"`), 1)
 			must.OK(t, f.h.memos.PutRaw(f.ref, raw))
 		}},
 		{"expired", MemoMissExpired, func(_ *testing.T, f *fixture) { f.h.now = f.h.now.Add(48 * time.Hour) }},
@@ -957,7 +957,7 @@ func TestExecute_CacheMissWritesTheMemoAfterTheCommit(t *testing.T) {
 	memo, _ := h.memoFor(t, result, in)
 	src := memo.GetSource()
 	if memo.GetSchemaVersion() != 1 || memo.GetNamespace() != "default" ||
-		memo.GetScope() != orkstackv1.CacheScope_CACHE_SCOPE_ORKFLOW || memo.GetOrkflowName() != "cached-pipeline" ||
+		memo.GetScope() != orkstackv1.CacheScope_CACHE_SCOPE_ORKFLOW || memo.GetOrkflowName() != "cached_pipeline" ||
 		memo.GetTaskId() != "featurize" || memo.GetOrkerId() != "orker-cache-test" || memo.GetBuildId() != "build-cache" ||
 		len(memo.GetKeyComponents()) == 0 || !memo.GetCreatedAt().AsTime().Equal(h.now) {
 		t.Fatalf("memo = %v", memo)
@@ -1440,7 +1440,7 @@ func TestMemoKey_ASharedDefinitionsOwnerChangesTheKey(t *testing.T) {
 		t.Fatal("two owners' Orkflows of one name share a key")
 	}
 	componentsJSON, _ := stablejson.Marshal(sharedKey.Components)
-	document := `{"v":1,"namespace":"ml","orkflow_namespace":"platform","scope":"orkflow","orkflow":"cached-pipeline","task":"featurize","components":` +
+	document := `{"v":1,"namespace":"ml","orkflow_namespace":"platform","scope":"orkflow","orkflow":"cached_pipeline","task":"featurize","components":` +
 		string(componentsJSON) + `}`
 	if want := sha256Hex([]byte(document)); sharedKey.Key != want {
 		t.Fatalf("key = %s, want %s (document %s)", sharedKey.Key, want, document)

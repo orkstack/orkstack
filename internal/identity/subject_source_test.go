@@ -23,11 +23,11 @@ func TestSubject_EventSource(t *testing.T) {
 	if err != nil || back != s || td != "example.org" {
 		t.Fatalf("ParseSPIFFEID = %+v, %q, %v", back, td, err)
 	}
-	s.Grant = "sqs-read"
-	if ork, _ := s.Ork(); ork != "ork:namespace:payments:event-source:orders:grant:sqs-read" {
+	s.Grant = "sqs_read"
+	if ork, _ := s.Ork(); ork != "ork:namespace:payments:event-source:orders:grant:sqs_read" {
 		t.Fatalf("a grant's Ork = %q", ork)
 	}
-	if id, _ := s.SPIFFEID("example.org"); id != "spiffe://example.org/ork/ns/payments/event-source/orders/grant/sqs-read" {
+	if id, _ := s.SPIFFEID("example.org"); id != "spiffe://example.org/ork/ns/payments/event-source/orders/grant/sqs_read" {
 		t.Fatalf("a grant's SPIFFEID = %q", id)
 	} else if back, _, err := ParseSPIFFEID(id); err != nil || back != s {
 		t.Fatalf("ParseSPIFFEID of a grant's = %+v, %v", back, err)

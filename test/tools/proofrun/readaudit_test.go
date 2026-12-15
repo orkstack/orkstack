@@ -15,12 +15,12 @@ func TestAuditTestlog_KeepsOpensStatsAndChdirsInsideTheRepo(t *testing.T) {
 		"getenv HOME\n" +
 		"open ../../docs/CLI.md\n" +
 		"stat ../../README.md\n" +
-		"chdir ../../site/content\n" +
+		"chdir ../../examples\n" +
 		"open /etc/passwd\n" +
 		"open " + auditRoot + "/AGENTS.md\n" +
 		"open ../../../outside\n"
 	got := auditFromTestlog(strings.NewReader(log), auditRoot+"/cmd/orkctl", auditRoot)
-	want := []string{"AGENTS.md", "README.md", "docs/CLI.md", "site/content/"}
+	want := []string{"AGENTS.md", "README.md", "docs/CLI.md", "examples/"}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("got %v, want %v", got, want)
 	}

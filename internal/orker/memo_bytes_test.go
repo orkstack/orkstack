@@ -21,7 +21,7 @@ func TestMemoKey_PinnedWithTextAnEncoderCouldRespell(t *testing.T) {
 	in.Env = map[string]string{"é": "<1>", "Z": "&", "z": " ", "😀": "x", "�": "y", "BAD": "\xff"}
 	in.Secrets = []*orkstackv1.SecretRef{{Name: "a<b", Source: "env:A&B"}}
 	key := keyOf(t, in, []byte("{\"x\":\"<\"}\n"), []byte("{}\n"), staged, &resolvedEachItem{Bytes: []byte(`{"n":"<"}`), As: "it", Index: 2, Count: 3})
-	const pinned = "80e251b9c41c7a4d8a4dfaebeabeac3242d8f0e610c567c17f8772f5ae248a28"
+	const pinned = "20e493de0f7c2760b7ee3aa9e9d668dfdfc2e2ac03e8d90316364183f92495b3"
 	if key.Key != pinned {
 		t.Fatalf("key = %q, pinned %q: the key's bytes moved, so every memo written before misses", key.Key, pinned)
 	}
@@ -35,12 +35,12 @@ func TestMemoKey_PinnedWithTextAnEncoderCouldRespell(t *testing.T) {
 		}
 	}
 	document, err := stablejson.Marshal(memoKeyDocument{
-		V: MemoKeyVersion, Namespace: "ml", Scope: "orkflow", Orkflow: "cached-pipeline", Task: "featurize", Components: before,
+		V: MemoKeyVersion, Namespace: "ml", Scope: "orkflow", Orkflow: "cached_pipeline", Task: "featurize", Components: before,
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	const recorded = "4e19c907798c26cc41bf948cab2bfc48163386d9f5b7da049dfbd1192c3ec4fa"
+	const recorded = "036c7cb2bc0440d56522aea2bb6ea9a060454d732c866949e9a18a47c85237bc"
 	if got := sha256Hex(document); got != recorded {
 		t.Fatalf("without secret_check the key = %q, recorded %q: an encoder respelled a component", got, recorded)
 	}

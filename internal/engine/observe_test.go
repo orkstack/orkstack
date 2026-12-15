@@ -60,7 +60,7 @@ func TestPublishEvent_ObservesEveryEventTypeIncludingTasksAndLogs(t *testing.T) 
 		{orkstackv1.EventType_EVENT_TYPE_RUN_SUCCEEDED, orkstackv1.Status_STATUS_SUCCEEDED},
 	}
 	for i, step := range sequence {
-		run := &orkstackv1.Run{Id: runID, OrkflowName: "hello-ork", Status: step.status}
+		run := &orkstackv1.Run{Id: runID, OrkflowName: "hello_ork", Status: step.status}
 		if err := activities.PublishEvent(context.Background(),
 			runEvent(runID, step.eventType, step.status), snapshots.putRun(t, run), dedupe(runID, i)); err != nil {
 			t.Fatalf("PublishEvent %v: %v", step.eventType, err)
@@ -88,7 +88,7 @@ func TestPublishEvent_ObservesATransitionOnceAcrossActivityRetries(t *testing.T)
 		engine.NewEventActivities(engine.NewEventBus(), engine.NewRunStore()).WithEventObserver(observer))
 
 	const runID = "ork-1755302400123456789-11"
-	run := &orkstackv1.Run{Id: runID, OrkflowName: "hello-ork", Status: orkstackv1.Status_STATUS_SUCCEEDED}
+	run := &orkstackv1.Run{Id: runID, OrkflowName: "hello_ork", Status: orkstackv1.Status_STATUS_SUCCEEDED}
 	event := runEvent(runID, orkstackv1.EventType_EVENT_TYPE_RUN_SUCCEEDED, orkstackv1.Status_STATUS_SUCCEEDED)
 
 	// The same dedupe key three times: a Temporal activity retry, then a
@@ -110,14 +110,14 @@ func TestPublishEvent_ObservesTheMergedRunSnapshot(t *testing.T) {
 	const runID = "ork-1755302400123456789-12"
 	store.Save(&orkstackv1.Run{
 		Id:          runID,
-		OrkflowName: "hello-ork",
+		OrkflowName: "hello_ork",
 		Status:      orkstackv1.Status_STATUS_PENDING,
 	})
 
 	observer := &recordingObserver{}
 	activities, snapshots := eventActivitiesWithSnapshots(
 		engine.NewEventActivities(engine.NewEventBus(), store).WithEventObserver(observer))
-	finished := &orkstackv1.Run{Id: runID, OrkflowName: "hello-ork", Status: orkstackv1.Status_STATUS_SUCCEEDED}
+	finished := &orkstackv1.Run{Id: runID, OrkflowName: "hello_ork", Status: orkstackv1.Status_STATUS_SUCCEEDED}
 	if err := activities.PublishEvent(context.Background(),
 		runEvent(runID, orkstackv1.EventType_EVENT_TYPE_RUN_SUCCEEDED, orkstackv1.Status_STATUS_SUCCEEDED),
 		snapshots.putRun(t, finished), runID+"#1"); err != nil {
@@ -140,7 +140,7 @@ func TestPublishEvent_ProjectsNormallyWithoutAnObserver(t *testing.T) {
 	activities, snapshots := eventActivitiesWithSnapshots(engine.NewEventActivities(bus, store))
 
 	const runID = "ork-1755302400123456789-13"
-	run := &orkstackv1.Run{Id: runID, OrkflowName: "hello-ork", Status: orkstackv1.Status_STATUS_SUCCEEDED}
+	run := &orkstackv1.Run{Id: runID, OrkflowName: "hello_ork", Status: orkstackv1.Status_STATUS_SUCCEEDED}
 	if err := activities.PublishEvent(context.Background(),
 		runEvent(runID, orkstackv1.EventType_EVENT_TYPE_RUN_SUCCEEDED, orkstackv1.Status_STATUS_SUCCEEDED),
 		snapshots.putRun(t, run), runID+"#1"); err != nil {

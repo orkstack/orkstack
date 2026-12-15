@@ -166,12 +166,12 @@ To route one namespace's signals through a named sink
 
 ```yaml
 sinks:
-  laptop-collector:
+  laptop_collector:
     endpoint: http://localhost:4318
 ```
 
 ```bash
-orkctl namespace update payments --telemetry-sink laptop-collector
+orkctl namespace update payments --telemetry-sink laptop_collector
 ```
 
 It points at the same Collector only because a laptop has one; in a real
@@ -181,7 +181,7 @@ deployment a named sink is a genuinely different destination. See
 ## Evidence
 
 `make proof-observability` (with this profile up) starts `ork` and `orker`
-with telemetry on, runs `examples/each-fan-out.ork.yaml`, and queries Loki, Tempo,
+with telemetry on, runs `examples/each_fan_out.ork.yaml`, and queries Loki, Tempo,
 Prometheus and Grafana back to assert the run's signals arrived
 (`scripts/proof-observability.sh`). Every full and release proof runs the
 same gate (AGENTS.md §11.2). It also reads the two provisioned dashboards

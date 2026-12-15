@@ -42,7 +42,7 @@ func TestSubmitRun_PinsTheRequestsTrace(t *testing.T) {
 		{"not traced", context.Background(), nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			_, err := h.svc.SubmitRun(tc.ctx, connect.NewRequest(&orkstackv1.SubmitRunRequest{OrkflowName: "hello-ork"}))
+			_, err := h.svc.SubmitRun(tc.ctx, connect.NewRequest(&orkstackv1.SubmitRunRequest{OrkflowName: "hello_ork"}))
 			must.OK(t, err)
 			plans := h.starter.startedPlans()
 			got := plans[len(plans)-1].Trace
@@ -62,14 +62,14 @@ func TestTraceparent_IsOnlyInAnAnswerToAReader(t *testing.T) {
 	ctx := context.Background()
 	at := time.Unix(1755302400, 0)
 	traced := func(id string) *orkstackv1.Run {
-		return &orkstackv1.Run{Id: id, Namespace: "default", OrkflowName: "hello-ork", Status: orkstackv1.Status_STATUS_RUNNING,
+		return &orkstackv1.Run{Id: id, Namespace: "default", OrkflowName: "hello_ork", Status: orkstackv1.Status_STATUS_RUNNING,
 			CreatedAt: timestamppb.New(at), TraceId: "0af7651916cd43dd8448eb211c80319c", Traceparent: traceparent}
 	}
 	// keyed is a key bound to a run another caller's request was traced in.
 	keyed := func(t *testing.T) *fixture {
 		f := newFixture(t)
 		f.applyHello(t)
-		_, err := f.runClient().SubmitRun(ctx, connect.NewRequest(&orkstackv1.SubmitRunRequest{OrkflowName: "hello-ork", IdempotencyKey: "order-42"}))
+		_, err := f.runClient().SubmitRun(ctx, connect.NewRequest(&orkstackv1.SubmitRunRequest{OrkflowName: "hello_ork", IdempotencyKey: "order-42"}))
 		must.OKf(t, err, "first submit")
 		run, ok := f.runs.Get("run-001")
 		if !ok {
@@ -107,14 +107,14 @@ func TestTraceparent_IsOnlyInAnAnswerToAReader(t *testing.T) {
 			return protoText(t, newDiffFixture(t, []*orkstackv1.Run{from, to}).mustDiff(t, "ork-mon", "ork-tue"), nil)
 		}},
 		{"RunService/SubmitRun", false, "run-001", func(t *testing.T) string {
-			resp, err := keyed(t).runClient().SubmitRun(ctx, connect.NewRequest(&orkstackv1.SubmitRunRequest{OrkflowName: "hello-ork", IdempotencyKey: "order-42"}))
+			resp, err := keyed(t).runClient().SubmitRun(ctx, connect.NewRequest(&orkstackv1.SubmitRunRequest{OrkflowName: "hello_ork", IdempotencyKey: "order-42"}))
 			must.OK(t, err)
 			return protoText(t, resp.Msg, nil)
 		}},
 		{"a trigger, a key's repeat", false, "run-001", func(t *testing.T) string {
 			f := newFixture(t)
 			f.applyHello(t)
-			trigger, secret := f.createTrigger(t, &orkstackv1.CreateTriggerRequest{OrkflowName: "hello-ork"})
+			trigger, secret := f.createTrigger(t, &orkstackv1.CreateTriggerRequest{OrkflowName: "hello_ork"})
 			headers := map[string]string{api.IdempotencyKeyHeader: "order-42"}
 			f.invoke(t, trigger.GetId(), bearer(secret), "{}", headers)
 			run, ok := f.runs.Get("run-001")

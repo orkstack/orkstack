@@ -12,6 +12,6 @@ defineRunPageCeilingSpec({
 	title: 'the run page at the gated task size is interactive within its budget, live and finished',
 	tasks: Number(process.env.ORK_SOAK_TASKS ?? 4000),
 	enginePort: 18471,
-	orkflowPrefix: 'run-page-gated',
+	orkflowPrefix: 'run_page_gated',
 	sizeNote: 'the deployment default engine.orkflow_max_tasks; the engine runs at its defaults'
 });

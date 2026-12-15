@@ -44,7 +44,7 @@ func TestIntegration_AScheduleRecordConvergesWhenItsAnswersAreLost(t *testing.T)
 		return r.Verb == s3scope.Put && strings.HasPrefix(r.Key, artifacts.ScheduleBindingPrefix+"/")
 	}
 
-	flow := "binding-" + fmt.Sprint(time.Now().UnixNano()%1_000_000_000)
+	flow := "binding_" + fmt.Sprint(time.Now().UnixNano()%1_000_000_000)
 	s.create(flow, fmt.Sprintf(`apiVersion: orkstack/v1
 kind: Orkflow
 name: %s

@@ -65,7 +65,7 @@ func TestIntegration_AKeyedRunWhoseFirstTaskIsHeldBackCompletes(t *testing.T) {
 	must.OKf(t, err, "Apply")
 	submit := func(key string) string {
 		t.Helper()
-		resp, err := svc.SubmitRun(ctx, connect.NewRequest(&orkstackv1.SubmitRunRequest{OrkflowName: "hello-ork", IdempotencyKey: key}))
+		resp, err := svc.SubmitRun(ctx, connect.NewRequest(&orkstackv1.SubmitRunRequest{OrkflowName: "hello_ork", IdempotencyKey: key}))
 		must.OKf(t, err, "SubmitRun under %s", key)
 		return resp.Msg.GetRun().GetId()
 	}

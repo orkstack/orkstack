@@ -288,7 +288,7 @@ test.afterAll(async () => {
 });
 
 test('1–2. the key panel refuses a key the deployment does not list, selects one it does, and names the subscriptions withheld from', async ({ page }) => {
-	await signIn(page, `/admin/namespaces/${NS}`);
+	await signIn(page, `/admin/namespaces/show?name=${NS}`);
 	const panel = page.getByTestId(`ns-key-${NS}`);
 	await expect(panel.getByTestId(`ns-key-state-${NS}`)).toHaveText('Not encrypted');
 	await panel.getByTestId(`ns-key-edit-${NS}`).click();
@@ -356,7 +356,7 @@ test('3. Admin → Webhooks marks each subscription of a namespace that encrypts
 
 test('4. a key whose provider does not answer refuses new runs, and the panel says so and since when', async ({ page }) => {
 	note(`refused submit: ${await submitRefused()}`);
-	await signIn(page, `/admin/namespaces/${NS}`);
+	await signIn(page, `/admin/namespaces/show?name=${NS}`);
 	const panel = page.getByTestId(`ns-key-${NS}`);
 	await expect(panel.getByTestId(`ns-key-state-${NS}`)).toHaveText('Not answering', { timeout: 30_000 });
 	await expect(panel.getByTestId(`ns-key-sentence-${NS}`)).toContainText('new runs are refused until it does');
@@ -375,7 +375,7 @@ test('5. a key the deployment no longer lists refuses new runs, and the panel sa
 	await waitFor('the engine again', async () => (await fetch(`${ENGINE}/signin`).catch(() => null))?.ok === true, 120_000);
 
 	expect(await submitRefused()).toContain('no longer one payload_encryption.allowed_keys lists');
-	await signIn(page, `/admin/namespaces/${NS}`);
+	await signIn(page, `/admin/namespaces/show?name=${NS}`);
 	const panel = page.getByTestId(`ns-key-${NS}`);
 	await expect(panel.getByTestId(`ns-key-state-${NS}`)).toHaveText('Refused');
 	await expect(panel.getByTestId(`ns-key-sentence-${NS}`)).toContainText('(KeyNotAllowed)');

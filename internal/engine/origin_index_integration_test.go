@@ -61,7 +61,7 @@ func TestIntegration_LiveOriginFilterUsesTheIndex(t *testing.T) {
 	start := func(starter *engine.TemporalStarter, runID string, origin *engine.RunOrigin) {
 		t.Helper()
 		wf := &orkstackv1.Orkflow{
-			Name: "deploy-service", Version: "0.1.0", Namespace: "alpha",
+			Name: "deploy_service", Version: "0.1.0", Namespace: "alpha",
 			Tasks: []*orkstackv1.Task{{Id: "settle", Uses: "shell", Pool: task.DefaultPool}},
 		}
 		plan := engine.RunPlan{

@@ -186,7 +186,7 @@ func (h *keyedHarness) submit(key, url string) (*orkstackv1.SubmitRunResponse, e
 
 // submitIn is submit under the caller's own context.
 func (h *keyedHarness) submitIn(ctx context.Context, key, url string) (*orkstackv1.SubmitRunResponse, error) {
-	msg := &orkstackv1.SubmitRunRequest{OrkflowName: "hello-ork", IdempotencyKey: key}
+	msg := &orkstackv1.SubmitRunRequest{OrkflowName: "hello_ork", IdempotencyKey: key}
 	if url != "" {
 		data, err := structpb.NewStruct(map[string]any{"url": url})
 		if err != nil {
@@ -562,7 +562,7 @@ func TestSubmitKeyed_AnArchivedRunIsAnsweredNotStarted(t *testing.T) {
 	first, err := h.submit("k", "")
 	must.OKf(t, err, "first")
 	id := first.GetRun().GetId()
-	done := &orkstackv1.Run{Id: id, Namespace: artifacts.DefaultNamespace, OrkflowName: "hello-ork",
+	done := &orkstackv1.Run{Id: id, Namespace: artifacts.DefaultNamespace, OrkflowName: "hello_ork",
 		Status: orkstackv1.Status_STATUS_SUCCEEDED}
 	must.OKf(t, h.archive.RunArchiver.Archive(context.Background(), done, nil), "archive")
 	h.starter.cluster.mu.Lock()
@@ -580,7 +580,7 @@ func TestSubmitKeyed_AnArchivedRunIsAnsweredNotStarted(t *testing.T) {
 // it, counted when answered pending, and never started.
 func TestSubmitKeyed_ALegacyBindingIsAnsweredAsBefore(t *testing.T) {
 	h := newKeyedHarness(t)
-	h.claimer.bind(h.key("k"), &orkstackv1.Run{Id: "ork-legacy", OrkflowName: "hello-ork",
+	h.claimer.bind(h.key("k"), &orkstackv1.Run{Id: "ork-legacy", OrkflowName: "hello_ork",
 		Status: orkstackv1.Status_STATUS_PENDING})
 	resp, err := h.submit("k", "https://anything.example")
 	must.OKf(t, err, "submit")
@@ -640,7 +640,7 @@ func TestSubmitKeyed_ALostMoveFollowsTheMovedKey(t *testing.T) {
 	h.starter.markForeign(stolen)
 	// Another submission moves the key first, to an id it has not started
 	// yet, just before this submission's own move.
-	other := &orkstackv1.Run{Id: "ork-moved-by-other", OrkflowName: "hello-ork"}
+	other := &orkstackv1.Run{Id: "ork-moved-by-other", OrkflowName: "hello_ork"}
 	h.claimer.moveFirst = &engine.Claim{RunID: other.GetId(), Fingerprint: h.binding(t, "k").Fingerprint}
 
 	resp, err := h.submit("k", "")

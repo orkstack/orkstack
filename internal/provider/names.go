@@ -9,6 +9,8 @@ import (
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"github.com/orkstack/orkstack/pkg/names"
 )
 
 // MaxProviders bounds the providers document.
@@ -44,28 +46,18 @@ func ValidName(name string) error {
 // MaxCredentialNameBytes bounds a credential's name, and a grant's.
 const MaxCredentialNameBytes = 63
 
-// credentialNameShape is a credential's name, which is a directory name
-// under /orkstack/credentials/.
-var credentialNameShape = regexp.MustCompile(fmt.Sprintf(`^[a-z][a-z0-9-]{0,%d}$`, MaxCredentialNameBytes-1))
-
 // MaxCredentials bounds a task's credentials: list.
 const MaxCredentials = 8
 
 // ValidCredentialName reports why name cannot name a task's credential, or
 // nil. The same shape names a grant.
 func ValidCredentialName(name string) error {
-	if !credentialNameShape.MatchString(name) {
-		return fmt.Errorf("credential name %q must match ^[a-z][a-z0-9-]{0,62}$", name)
-	}
-	return nil
+	return names.CheckN("credential name", name, MaxCredentialNameBytes)
 }
 
 // ValidGrantName reports why name cannot name a grant, or nil.
 func ValidGrantName(name string) error {
-	if !credentialNameShape.MatchString(name) {
-		return fmt.Errorf("grant name %q must match ^[a-z][a-z0-9-]{0,62}$", name)
-	}
-	return nil
+	return names.CheckN("grant name", name, MaxCredentialNameBytes)
 }
 
 // MinBundleLifetime is the shortest lifetime a bundle that expires may have:
@@ -286,8 +278,6 @@ const (
 	MaxParamsBytes     = 4 << 10
 )
 
-var paramKeyShape = regexp.MustCompile(`^[a-z][a-z0-9_]{0,62}$`)
-
 // ValidParams reports why params cannot be sent, or nil. allowed is the
 // closed list of keys this reference may set, which the provider decides
 // from its kind (a pki issue, an ssh sign); a key outside it is refused.
@@ -334,8 +324,8 @@ func ValidParamsShape(params map[string]string) error {
 	total := 0
 	for _, key := range keys {
 		value := params[key]
-		if !paramKeyShape.MatchString(key) {
-			return fmt.Errorf("params key %q must match ^[a-z][a-z0-9_]{0,62}$", printable(key))
+		if err := names.CheckN("params key", key, MaxCredentialNameBytes); err != nil {
+			return err
 		}
 		if len(value) > MaxParamValueBytes {
 			return fmt.Errorf("params %q is %d bytes; a value is at most %d", key, len(value), MaxParamValueBytes)

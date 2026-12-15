@@ -39,7 +39,7 @@ const ENGINE = 'http://127.0.0.1:18098';
 // The engine serves the UI (harness.ts uiEnv), so the page's origin is its own.
 const UI_ORIGIN = ENGINE;
 const TEMPORAL_NAMESPACE = temporalNamespace('artifact-provenance');
-const NAME = `artifact-provenance-${Date.now().toString(36)}`;
+const NAME = `artifact_provenance_${Date.now().toString(36)}`;
 const PROOF_DIR = process.env.ORK_PROOF_DIR
 	? path.join(process.env.ORK_PROOF_DIR, 'artifact-provenance')
 	: path.join(uiDir, 'test-results', 'artifact-provenance');

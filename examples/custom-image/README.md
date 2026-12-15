@@ -120,8 +120,8 @@ orkctl activity build examples/custom-image --tag 127.0.0.1:5002/orkstack-exampl
 ```
 
 The command prints the pinned reference (`…@sha256:…`); paste it over the tag
-in the recipe beside this file, [`custom-image.ork.yaml`](custom-image.ork.yaml),
-whose header gives every step (`examples/custom-image/custom-image.ork.yaml`). A tag is resolved to a digest at create
+in the recipe beside this file, [`custom_image.ork.yaml`](custom_image.ork.yaml),
+whose header gives every step (`examples/custom-image/custom_image.ork.yaml`). A tag is resolved to a digest at create
 anyway, but writing the digest makes the document say the same thing
 tomorrow. A locally built image that was never pushed has no registry digest,
 and `orkctl orkflow create` refuses it.
@@ -139,7 +139,7 @@ one of its keys.
 Run one task locally, without a run, against a supplied upstream:
 
 ```sh
-orkctl task run -f examples/custom-image/custom-image.ork.yaml -t report -o probe='{"idempotencyKey":"x","attempt":1,"taskId":"probe","argv":[]}'
+orkctl task run -f examples/custom-image/custom_image.ork.yaml -t report -o probe='{"idempotencyKey":"x","attempt":1,"taskId":"probe","argv":[]}'
 ```
 
 `orkctl activity test` drives an image through the first-party `op: exec`

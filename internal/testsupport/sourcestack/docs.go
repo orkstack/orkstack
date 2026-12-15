@@ -53,11 +53,11 @@ tasks:
 `, name)
 }
 
-// OrderOrkflowYAML is on-order: a required order input, mapped from a
+// OrderOrkflowYAML is on_order: a required order input, mapped from a
 // message, so that a message without one is rejected MESSAGE_FIELD_MISSING.
 const OrderOrkflowYAML = `apiVersion: orkstack/v1
 kind: Orkflow
-name: on-order
+name: on_order
 description: an order, mapped from a message.
 inputs:
   order:
@@ -72,7 +72,7 @@ tasks:
 `
 
 // MappedSourceKeys is a source's keys that accept a created order and fill
-// on-order's input from it.
+// on_order's input from it.
 const MappedSourceKeys = `instances: 1
 format: json
 match:

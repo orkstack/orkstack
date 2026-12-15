@@ -32,7 +32,7 @@ func TestAttestedSPIFFEWildcard(t *testing.T) {
 	}
 	doc := &orkstackv1.AccessDocument{SchemaVersion: 1,
 		Roles:    []*orkstackv1.Role{{Name: "submitter", Permissions: []string{"run.submit"}}},
-		Bindings: []*orkstackv1.Binding{{Name: "spire-pool", Role: "submitter", Scope: "deployment", Subjects: []string{wild}}}}
+		Bindings: []*orkstackv1.Binding{{Name: "spire_pool", Role: "submitter", Scope: "deployment", Subjects: []string{wild}}}}
 	if _, err := authz.Compile(doc, nil, time.Unix(1700000000, 0)); err == nil {
 		t.Fatal("an access-document binding took the attested: wildcard")
 	}

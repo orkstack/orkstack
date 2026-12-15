@@ -27,7 +27,7 @@ import (
 const leanChainDocument = `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: lean-chain
+name: lean_chain
 tasks:
   - id: a
     uses: shell

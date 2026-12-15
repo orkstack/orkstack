@@ -14,6 +14,7 @@ import (
 	"github.com/orkstack/orkstack/internal/authz"
 	"github.com/orkstack/orkstack/internal/identity"
 	"github.com/orkstack/orkstack/pkg/artifacts"
+	"github.com/orkstack/orkstack/pkg/names"
 )
 
 // MintAttemptTokens issues an attempt's identity tokens
@@ -115,8 +116,12 @@ func mintRequestOf(msg *orkstackv1.MintAttemptTokensRequest) identity.MintReques
 }
 
 // mayMint is step 3: the caller holds identity.token.mint and
-// task.result.commit at the pool the admission gives the task. A document
-// that cannot be read is unavailable, never allowed.
+// task.result.commit at the pool the admission gives the task. Past its
+// stale limit the document decides nothing: configuration alone does, and a
+// document that was never read or cannot be used refuses every principal
+// but configuration's admins (PolicyCache.Decide). A refusal there is
+// answered unavailable, since the document could not say; an allow stands
+// only for what that policy itself grants.
 func (s *Service) mayMint(ctx context.Context, caller *authn.Principal, a identity.Admitted) error {
 	policy, unavailable := s.access.policy(ctx)
 	for _, perm := range []authz.Permission{authz.PermIdentityTokenMint, authz.PermTaskResultCommit} {
@@ -224,9 +229,24 @@ const (
 	maxAuditDetail  = 1024
 )
 
+// checkMintScope refuses a namespace or a task id that is not a name, and
+// offers the snake spelling of one written with a hyphen. Empty is allowed
+// for the namespace (the run's own) and for taskID where it is "".
+func checkMintScope(namespace, taskID string) error {
+	if namespace != "" {
+		if err := names.CheckNamespace(namespace); err != nil {
+			return fmt.Errorf("namespace: %w", err)
+		}
+	}
+	if err := names.CheckN("task_id", taskID, maxMintName); err != nil {
+		return err
+	}
+	return nil
+}
+
 func checkMintRequest(msg *orkstackv1.MintAttemptTokensRequest) error {
-	if !slugOrEmpty(msg.GetNamespace()) || !mintSlug(msg.GetTaskId()) {
-		return errors.New("namespace and task_id must be names")
+	if err := checkMintScope(msg.GetNamespace(), msg.GetTaskId()); err != nil {
+		return err
 	}
 	if id := msg.GetRunId(); id == "" || len(id) > maxMintRunID || !printableASCII(id) {
 		return fmt.Errorf("run_id must be 1 to %d printable characters", maxMintRunID)
@@ -242,19 +262,10 @@ func checkMintRequest(msg *orkstackv1.MintAttemptTokensRequest) error {
 	return nil
 }
 
-func mintSlug(s string) bool {
-	if s == "" || len(s) > maxMintName || s[0] < 'a' || s[0] > 'z' {
-		return false
-	}
-	for i := 0; i < len(s); i++ {
-		if c := s[i]; (c < 'a' || c > 'z') && (c < '0' || c > '9') && c != '-' {
-			return false
-		}
-	}
-	return true
-}
-
-func slugOrEmpty(s string) bool { return s == "" || mintSlug(s) }
+// namespaceOrEmpty holds the namespace of a mint, commit or key request to the
+// namespace rule (pkg/names); empty is the run's own. It is only ever given a
+// namespace: a task id goes through checkMintScope.
+func namespaceOrEmpty(s string) bool { return s == "" || names.IsNamespace(s) }
 
 func printableASCII(s string) bool {
 	for i := 0; i < len(s); i++ {

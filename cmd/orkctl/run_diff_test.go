@@ -115,21 +115,21 @@ func cliDiffRun(t *testing.T, id, namespace, name, version, digest, date string,
 	}
 }
 
-// seedChangedPair is the changed-pair fixture: nightly-etl@1.2.0 on Monday succeeded;
+// seedChangedPair is the changed-pair fixture: nightly_etl@1.2.0 on Monday succeeded;
 // 1.2.1 on Tuesday, with a moved transform tag, a new date and a gpu pool,
 // failed. Monday's load record was reclaimed.
 func seedChangedPair(t *testing.T, f *diffCLIFixture) {
 	t.Helper()
-	f.define(t, "", "nightly-etl", "1.2.0", cliDigestMon, map[string]string{
+	f.define(t, "", "nightly_etl", "1.2.0", cliDigestMon, map[string]string{
 		"extract": cliImageShell, "transform": cliImageOld, "load": cliImageShell, "publish": cliImageShell,
 	})
-	f.define(t, "", "nightly-etl", "1.2.1", cliDigestTue, map[string]string{
+	f.define(t, "", "nightly_etl", "1.2.1", cliDigestTue, map[string]string{
 		"extract": cliImageShell, "transform": cliImageNew, "load": cliImageShell, "publish": cliImageShell,
 	})
-	f.seed(t, cliDiffRun(t, "ork-mon", "", "nightly-etl", "1.2.0", cliDigestMon, "2026-09-21", 0,
+	f.seed(t, cliDiffRun(t, "ork-mon", "", "nightly_etl", "1.2.0", cliDigestMon, "2026-09-21", 0,
 		cliDiffTask("extract"), cliDiffTask("transform"), cliDiffTask("load"), cliDiffTask("publish"),
 	), "load")
-	tue := cliDiffRun(t, "ork-tue", "", "nightly-etl", "1.2.1", cliDigestTue, "2026-09-22", 1,
+	tue := cliDiffRun(t, "ork-tue", "", "nightly_etl", "1.2.1", cliDigestTue, "2026-09-22", 1,
 		cliDiffTask("extract", func(task *orkstackv1.TaskRun) {
 			task.Pool = "gpu"
 			task.FinishedAt = timestamppb.New(fixedNow.Add(4*time.Minute + 12*time.Second))
@@ -156,7 +156,7 @@ func TestGoldenRunDiff_HumanOutput(t *testing.T) {
 	out := f.run("run", "diff", "ork-mon", "ork-tue").requireExit(t, exitOK)
 	requireGolden(t, "run-diff.golden", out.stdout)
 	for _, want := range []string{
-		"Definition:  differs: nightly-etl@1.2.0 " + cliDigestMon + " -> nightly-etl@1.2.1 " + cliDigestTue,
+		"Definition:  differs: nightly_etl@1.2.0 " + cliDigestMon + " -> nightly_etl@1.2.1 " + cliDigestTue,
 		"Input:       differs (2 lines)",
 		"load       platform_digest  unavailable",
 		"load platform_digest in ork-mon: attempt_record_missing (no record of the outcome attempt or of a retry that adopted its commit, and the run was not retired: the Orker never filed one)",
@@ -169,11 +169,11 @@ func TestGoldenRunDiff_HumanOutput(t *testing.T) {
 
 func TestGoldenRunDiff_IdenticalRuns(t *testing.T) {
 	f := newDiffCLIFixture(t)
-	f.define(t, "", "nightly-etl", "1.2.0", cliDigestMon, map[string]string{
+	f.define(t, "", "nightly_etl", "1.2.0", cliDigestMon, map[string]string{
 		"extract": cliImageShell, "transform": cliImageOld, "load": cliImageShell, "publish": cliImageShell,
 	})
 	for i, id := range []string{"ork-mon", "ork-tue"} {
-		f.seed(t, cliDiffRun(t, id, "", "nightly-etl", "1.2.0", cliDigestMon, "2026-09-21", i,
+		f.seed(t, cliDiffRun(t, id, "", "nightly_etl", "1.2.0", cliDigestMon, "2026-09-21", i,
 			cliDiffTask("extract"), cliDiffTask("transform"), cliDiffTask("load"), cliDiffTask("publish")))
 	}
 	out := f.run("run", "diff", "ork-mon", "ork-tue").requireExit(t, exitOK)
@@ -253,8 +253,8 @@ func TestRunDiff_SameRunIsRefused(t *testing.T) {
 func TestRunDiff_AnotherNamespaceExitsNonZero(t *testing.T) {
 	f := newDiffCLIFixture(t)
 	f.run("namespace", "create", "payments").requireExit(t, exitOK)
-	f.seed(t, cliDiffRun(t, "ork-pay", "payments", "nightly-etl", "1.2.0", cliDigestMon, "2026-09-21", 0, cliDiffTask("extract")))
-	f.seed(t, cliDiffRun(t, "ork-default", "", "nightly-etl", "1.2.0", cliDigestMon, "2026-09-21", 0, cliDiffTask("extract")))
+	f.seed(t, cliDiffRun(t, "ork-pay", "payments", "nightly_etl", "1.2.0", cliDigestMon, "2026-09-21", 0, cliDiffTask("extract")))
+	f.seed(t, cliDiffRun(t, "ork-default", "", "nightly_etl", "1.2.0", cliDigestMon, "2026-09-21", 0, cliDiffTask("extract")))
 	res := f.run("-n", "payments", "run", "diff", "ork-pay", "ork-default")
 	if res.code == exitOK {
 		t.Fatalf("a run of another namespace was diffed:\n%s", res.stdout)

@@ -143,7 +143,7 @@ func TestIntegration_ProfileContractRollingChange(t *testing.T) {
 	old := s.orker("contract-old", shortContract(s.probeImage, "1", "rw"))
 	rolled := s.orker("contract-rolled", shortContract(s.probeImage, "2", "r", "1"))
 
-	name := fmt.Sprintf("contract-roll-%d", time.Now().UnixNano()%1_000_000_000)
+	name := fmt.Sprintf("contract_roll_%d", time.Now().UnixNano()%1_000_000_000)
 	s.apply(sensorOrkflow(name, 1))
 	for range 2 {
 		runID := s.submit(name)
@@ -287,7 +287,7 @@ func TestIntegration_ProfileContractBreakingChangeByImage(t *testing.T) {
 	s.orker("contract-both-b", twoContracts(s.probeImage))
 	image := declaringImage(ctx, t, "2")
 
-	name := fmt.Sprintf("contract-image-%d", time.Now().UnixNano()%1_000_000_000)
+	name := fmt.Sprintf("contract_image_%d", time.Now().UnixNano()%1_000_000_000)
 	s.apply(strings.Replace(sensorOrkflow(name, 1), "uses: shell", "uses: "+image, 1))
 	runID := s.submit(name)
 	requireRunStatus(t, awaitTerminalOnB(ctx, t, s.replicas[0], runID), orkstackv1.Status_STATUS_SUCCEEDED)
@@ -311,7 +311,7 @@ func TestIntegration_ProfileContractSameLabelEdit(t *testing.T) {
 	a := s.orker("contract-edit-a", shortContract(s.probeImage, "1", "rw"))
 	b := s.orker("contract-edit-b", shortContract(s.probeImage, "1", "r"))
 
-	name := fmt.Sprintf("contract-edit-%d", time.Now().UnixNano()%1_000_000_000)
+	name := fmt.Sprintf("contract_edit_%d", time.Now().UnixNano()%1_000_000_000)
 	s.apply(sensorOrkflow(name, 1))
 	refusal := s.refusedSubmit(name, "PROFILE_MISMATCH", `contract "1"`, "another contract label")
 	if !strings.Contains(refusal, a) || !strings.Contains(refusal, b) {

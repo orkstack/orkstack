@@ -7,6 +7,8 @@
 // with InvalidArgument before any call leaves the process) at the layer
 // above it, so a bad value never reaches an RPC.
 
+import { cliLine } from './runDetail';
+
 /**
  * parseRetentionHours turns the form's raw text into a positive number of
  * hours, or the message to show beside the field. It never throws.
@@ -67,4 +69,10 @@ export function lowerConsequence(currentLabel: string, newHours: number): string
 export function confirmMatches(typed: string, hours: number): boolean {
 	const trimmed = typed.trim();
 	return trimmed !== '' && Number(trimmed) === hours;
+}
+
+/** The `orkctl admin retention set` line the page shows for what was typed. */
+export function retentionSetCli(typed: string): string {
+	const parsed = parseRetentionHours(typed);
+	return cliLine(['orkctl', 'admin', 'retention', 'set'], ['hours' in parsed ? `${parsed.hours}h` : 'DURATION']);
 }

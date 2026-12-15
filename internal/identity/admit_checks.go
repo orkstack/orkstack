@@ -14,6 +14,7 @@ import (
 
 	"github.com/orkstack/orkstack/internal/task"
 	"github.com/orkstack/orkstack/pkg/artifacts"
+	"github.com/orkstack/orkstack/pkg/names"
 )
 
 // The attempt, start and binding checks (docs/TASK_IDENTITY.md, "The
@@ -28,7 +29,7 @@ import (
 const MaxStartWalk = 5
 
 // taskIDPattern is a task id's rule, so no id renders another's item.
-var taskIDPattern = regexp.MustCompile(`^[a-z][a-z0-9-]*$`)
+var taskIDPattern = regexp.MustCompile(names.Pattern)
 
 const maxTaskID = 200
 

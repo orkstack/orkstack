@@ -54,8 +54,8 @@ const UI_ORIGIN = ENGINE;
 const STAMP = Date.now().toString(36);
 const TEMPORAL_NAMESPACE = `ork-ui-sheet-polish-${STAMP}`;
 const BUCKET = ownBucket('sheet-polish');
-const SAGA = `polish-saga-${STAMP}`;
-const LIVE = `polish-live-${STAMP}`;
+const SAGA = `polish_saga_${STAMP}`;
+const LIVE = `polish_live_${STAMP}`;
 
 const PROOF_DIR = process.env.ORK_PROOF_DIR
 	? path.join(process.env.ORK_PROOF_DIR, 'run-sheet-polish')
@@ -86,8 +86,8 @@ function saga(version: string): string {
 	return [
 		header(SAGA, version, `Checkout saga, ${version}.`),
 		step('validate', [], ok),
-		step('reserve-stock', ['validate'], ok),
-		step('charge', ['reserve-stock'], ['sh', '-c', 'echo card declined >&2; exit 3']),
+		step('reserve_stock', ['validate'], ok),
+		step('charge', ['reserve_stock'], ['sh', '-c', 'echo card declined >&2; exit 3']),
 		step('ship', ['charge'], ok),
 		step('refund', ['charge'], ok, '    join: any_failed'),
 		step('report', ['ship', 'refund'], ok, '    join: all_done'),
@@ -379,7 +379,7 @@ test('a failed run tells one story: retries, never started, no strike, one facts
 	await page.getByTestId('task-charge').scrollIntoViewIfNeeded();
 	await expect(page.getByTestId('task-validate-run-segment')).toBeVisible();
 	const lefts = await page.evaluate(() =>
-		['validate', 'reserve-stock', 'charge'].map((id) => {
+		['validate', 'reserve_stock', 'charge'].map((id) => {
 			const track = document.querySelector(`[data-testid="task-${id}-run-segment"]`)!.parentElement!.getBoundingClientRect();
 			const seg = document.querySelector(`[data-testid="task-${id}-run-segment"]`)!.getBoundingClientRect();
 			return { track: Math.round(track.left), width: Math.round(track.width), left: seg.left, height: seg.height };

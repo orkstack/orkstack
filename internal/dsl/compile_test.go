@@ -28,8 +28,8 @@ func TestCompile_AcceptsHelloExample(t *testing.T) {
 		t.Fatalf("Compile(hello.ork.yaml) = error %v, want success", err)
 	}
 
-	if wf.GetName() != "hello-ork" {
-		t.Errorf("name = %q, want hello-ork", wf.GetName())
+	if wf.GetName() != "hello_ork" {
+		t.Errorf("name = %q, want hello_ork", wf.GetName())
 	}
 	if wf.GetVersion() != "0.2.0" {
 		t.Errorf("version = %q, want pinned 0.2.0", wf.GetVersion())
@@ -77,8 +77,8 @@ func TestCompileFile_AcceptsHelloExample(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CompileFile = error %v, want success", err)
 	}
-	if wf.GetName() != "hello-ork" {
-		t.Errorf("name = %q, want hello-ork", wf.GetName())
+	if wf.GetName() != "hello_ork" {
+		t.Errorf("name = %q, want hello_ork", wf.GetName())
 	}
 }
 
@@ -89,13 +89,13 @@ func TestCompileFile_AcceptsHelloExample(t *testing.T) {
 //
 // `op` is a convention of the first-party images, not of the OCI contract: a
 // task whose `uses` is a registry reference (an image of the author's own,
-// examples/custom-image/custom-image.ork.yaml) has its own configuration shape and is
+// examples/custom-image/custom_image.ork.yaml) has its own configuration shape and is
 // exempt. An awaited task runs no activity and a composed task's with: is
 // its child run's input, so neither names an `op` either.
 func TestCompile_AcceptsEveryShippedExample(t *testing.T) {
 	paths := examplesAndFixtures(t)
 	if len(paths) < 4 {
-		t.Fatalf("found %d Orkflows (%v), want at least hello, http-post, file-read and shell-eval", len(paths), paths)
+		t.Fatalf("found %d Orkflows (%v), want at least hello, http_post, file_read and shell_eval", len(paths), paths)
 	}
 	catalog := dsl.BuiltinActivityCatalog()
 
@@ -136,7 +136,7 @@ func TestCompile_RejectsInvalidDocuments(t *testing.T) {
 			yaml: `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: dup-wf
+name: dup_wf
 tasks:
   - id: a
     uses: shell
@@ -152,7 +152,7 @@ tasks:
 			yaml: `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: missing-need
+name: missing_need
 tasks:
   - id: a
     uses: shell
@@ -184,7 +184,7 @@ tasks:
 			yaml: `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: self-cycle
+name: self_cycle
 tasks:
   - id: a
     uses: shell
@@ -198,33 +198,33 @@ tasks:
 			yaml: `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: Hello_Ork
+name: Hello-Ork
 tasks:
   - id: a
     uses: shell
     with: {command: "echo 1"}
 `,
-			wantMessage: "is not a slug",
+			wantMessage: "is not a name",
 		},
 		{
 			name: "invalid task slug",
 			yaml: `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: bad-task-slug
+name: bad_task_slug
 tasks:
-  - id: Fetch_Thing
+  - id: Fetch-Thing
     uses: shell
     with: {command: "echo 1"}
 `,
-			wantMessage: "is not a slug",
+			wantMessage: "is not a name",
 		},
 		{
 			name: "unparseable template in with",
 			yaml: `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: bad-template
+name: bad_template
 tasks:
   - id: a
     uses: shell
@@ -238,7 +238,7 @@ tasks:
 			yaml: `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: bad-condition
+name: bad_condition
 tasks:
   - id: a
     uses: shell
@@ -254,7 +254,7 @@ tasks:
 			yaml: `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: no-uses
+name: no_uses
 tasks:
   - id: a
     with: {command: "echo 1"}
@@ -270,7 +270,7 @@ tasks:
 			yaml: `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: templated-uses
+name: templated_uses
 inputs:
   image: {type: string, default: "alpine:3.20"}
 tasks:
@@ -288,7 +288,7 @@ tasks:
 			yaml: `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: unknown-key
+name: unknown_key
 tasks:
   - id: a
     uses: shell
@@ -302,7 +302,7 @@ tasks:
 			yaml: `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: unknown-key
+name: unknown_key
 queue: gpu
 tasks:
   - id: a
@@ -317,7 +317,7 @@ tasks:
 			yaml: `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: no-container-activity
+name: no_container_activity
 tasks:
   - id: a
     uses: container
@@ -331,7 +331,7 @@ tasks:
 			yaml: `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: bad-network
+name: bad_network
 tasks:
   - id: a
     uses: shell
@@ -344,7 +344,7 @@ tasks:
 			yaml: `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: bad-secret
+name: bad_secret
 tasks:
   - id: a
     uses: shell
@@ -358,7 +358,7 @@ tasks:
 			yaml: `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: undeclared-input
+name: undeclared_input
 tasks:
   - id: a
     uses: shell
@@ -372,7 +372,7 @@ tasks:
 			yaml: `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: non-upstream
+name: non_upstream
 tasks:
   - id: a
     uses: shell
@@ -389,7 +389,7 @@ tasks:
 			yaml: `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: non-upstream-artifact
+name: non_upstream_artifact
 tasks:
   - id: a
     uses: shell
@@ -406,7 +406,7 @@ tasks:
 			yaml: `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: bad-artifact
+name: bad_artifact
 tasks:
   - id: a
     uses: shell
@@ -443,7 +443,7 @@ tasks:
 			yaml: `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: unknown-pin
+name: unknown_pin
 pins:
   build: {}
 tasks:
@@ -461,16 +461,16 @@ tasks:
 			yaml: `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: bad-pin-slug
+name: bad_pin_slug
 pins:
-  Build_1: {}
+  Build-1: {}
 tasks:
   - id: a
     uses: shell
-    pin: Build_1
+    pin: Build-1
     with: {op: exec, command: "echo 1"}
 `,
-			wantMessage: `pin name "Build_1" is not a slug`,
+			wantMessage: `pin name "Build-1" is not a name`,
 		},
 		{
 			// Rule 10: a pin is one process out of ONE pool's set.
@@ -478,7 +478,7 @@ tasks:
 			yaml: `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: pin-two-pools
+name: pin_two_pools
 pins:
   build: {}
 tasks:
@@ -502,7 +502,7 @@ tasks:
 			yaml: `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: pin-two-users
+name: pin_two_users
 pins:
   build: {}
 tasks:
@@ -525,7 +525,7 @@ tasks:
 			yaml: `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: unused-pin
+name: unused_pin
 pins:
   build: {}
   buidl: {}
@@ -544,7 +544,7 @@ tasks:
 			yaml: `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: negative-pin-timeout
+name: negative_pin_timeout
 pins:
   build:
     timeout_seconds: -1
@@ -564,7 +564,7 @@ tasks:
 			yaml: `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: unknown-pin-option
+name: unknown_pin_option
 pins:
   build:
     timeout_second: 60
@@ -779,7 +779,7 @@ func TestCompile_CarriesTheNamespaceAndLeavesAbsenceEmpty(t *testing.T) {
 apiVersion: orkstack/v1
 kind: Orkflow
 namespace: payments
-name: nightly-close
+name: nightly_close
 tasks:
   - id: settle
     uses: shell
@@ -794,7 +794,7 @@ tasks:
 	const anonymous = `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: nightly-close
+name: nightly_close
 tasks:
   - id: settle
     uses: shell
@@ -815,7 +815,7 @@ func TestCompile_RejectsANamespaceOrPoolThatIsNotASlug(t *testing.T) {
 apiVersion: orkstack/v1
 kind: Orkflow
 namespace: Payments Team
-name: nightly-close
+name: nightly_close
 tasks:
   - id: settle
     uses: shell
@@ -828,7 +828,7 @@ tasks:
 			doc: `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: nightly-close
+name: nightly_close
 tasks:
   - id: settle
     uses: shell
@@ -866,7 +866,7 @@ func TestCompile_CompilesPinsSortedByNameWhateverTheSourceOrder(t *testing.T) {
 	const doc = `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: sorted-pins
+name: sorted_pins
 pins:
   zebra: {}
   build:
@@ -938,7 +938,7 @@ func TestCompile_LeavesPinsAbsentWhenTheDocumentDeclaresNone(t *testing.T) {
 	const doc = `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: unpinned-doc
+name: unpinned_doc
 tasks:
   - id: a
     uses: shell
@@ -967,7 +967,7 @@ func TestCompile_AcceptsPinsAtTheirDefaults(t *testing.T) {
 			doc: `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: pin-no-timeout
+name: pin_no_timeout
 pins:
   build: {}
 tasks:
@@ -982,7 +982,7 @@ tasks:
 			doc: `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: pin-zero-timeout
+name: pin_zero_timeout
 pins:
   build:
     timeout_seconds: 0
@@ -998,7 +998,7 @@ tasks:
 			doc: `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: pin-default-pool-two-spellings
+name: pin_default_pool_two_spellings
 pins:
   build: {}
 tasks:
@@ -1035,9 +1035,9 @@ tasks:
 // orkflow and the membership on each task. The shipped-examples sweep only
 // proves it compiles; this proves it compiles to the pin it documents.
 func TestCompile_AcceptsThePinnedBuildExample(t *testing.T) {
-	wf, err := dsl.CompileFile("testdata/orkflows/pinned-build.ork.yaml")
+	wf, err := dsl.CompileFile("testdata/orkflows/pinned_build.ork.yaml")
 	if err != nil {
-		t.Fatalf("CompileFile(pinned-build.ork.yaml) = error %v, want success", err)
+		t.Fatalf("CompileFile(pinned_build.ork.yaml) = error %v, want success", err)
 	}
 	if got := len(wf.GetPins()); got != 1 {
 		t.Fatalf("pins = %d, want 1", got)
@@ -1101,7 +1101,7 @@ func TestCompile_RejectsIndirectInvalidTemplateReferences(t *testing.T) {
 			document := fmt.Sprintf(`
 apiVersion: orkstack/v1
 kind: Orkflow
-name: indirect-reference
+name: indirect_reference
 inputs:
   url:
     type: string
@@ -1129,7 +1129,7 @@ func TestCompile_AcceptsValidIndexedAndRelativeTemplateReferences(t *testing.T) 
 	const document = `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: indexed-references
+name: indexed_references
 inputs:
   url:
     type: string
@@ -1172,7 +1172,7 @@ func TestCompile_RejectsRootVariablesNamedTreesAndUnreboundElseReferences(t *tes
 			document := fmt.Sprintf(`
 apiVersion: orkstack/v1
 kind: Orkflow
-name: complete-template-validation
+name: complete_template_validation
 inputs:
   url:
     type: string
@@ -1202,7 +1202,7 @@ func TestCompile_AcceptsValidRootVariableReferences(t *testing.T) {
 	const document = `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: root-variable-references
+name: root_variable_references
 inputs:
   url:
     type: string
@@ -1231,7 +1231,7 @@ func TestCompile_AcceptsNamedTemplateWithReboundRelativeContext(t *testing.T) {
 	const document = `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: named-rebound
+name: named_rebound
 inputs:
   obj:
     type: object
@@ -1263,7 +1263,7 @@ func TestCompile_RejectsRootPreservingWithAndIndexBypasses(t *testing.T) {
 			document := fmt.Sprintf(`
 apiVersion: orkstack/v1
 kind: Orkflow
-name: root-bypass
+name: root_bypass
 inputs:
   present:
     type: string
@@ -1288,7 +1288,7 @@ func TestCompile_AcceptsValidRootPreservingWithAndIndexPaths(t *testing.T) {
 	const document = `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: root-paths
+name: root_paths
 inputs:
   present:
     type: string
@@ -1319,7 +1319,7 @@ func TestCompile_ANullKeyInWithIsRefused(t *testing.T) {
 	const document = `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: colliding-keys
+name: colliding_keys
 tasks:
   - id: only
     uses: shell
@@ -1345,7 +1345,7 @@ func TestCompile_PreservesExplicitEmptyStructPresence(t *testing.T) {
 	const explicit = `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: explicit-empty
+name: explicit_empty
 inputs: {}
 tasks:
   - id: only
@@ -1364,7 +1364,7 @@ tasks:
 	const omitted = `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: omitted-empty
+name: omitted_empty
 tasks:
   - id: only
     uses: shell

@@ -83,7 +83,7 @@ func TestRunIndexKey_CarriesEveryQueriedFieldAndParsesBack(t *testing.T) {
 	record := artifacts.RunRecord{
 		RunID:     "ork-1786856120616785000-7",
 		Namespace: "payments",
-		Orkflow:   "hello-ork",
+		Orkflow:   "hello_ork",
 		Status:    "SUCCEEDED",
 		Time:      day(t, "2026-08-14T09:30:15Z"),
 	}
@@ -91,7 +91,7 @@ func TestRunIndexKey_CarriesEveryQueriedFieldAndParsesBack(t *testing.T) {
 	if err != nil {
 		t.Fatalf("RunIndexKey: %v", err)
 	}
-	want := "metadata/index/runs/payments/hello-ork/succeeded/" +
+	want := "metadata/index/runs/payments/hello_ork/succeeded/" +
 		"20260814T093015.000000000Z/ork-1786856120616785000-7"
 	if key != want {
 		t.Fatalf("index key = %q, want %q", key, want)
@@ -102,7 +102,7 @@ func TestRunIndexKey_CarriesEveryQueriedFieldAndParsesBack(t *testing.T) {
 		t.Fatalf("ParseRunIndexKey(%q) reported not ok", key)
 	}
 	if entry.RunID != record.RunID || entry.Namespace != "payments" ||
-		entry.Orkflow != "hello-ork" || entry.Status != "succeeded" {
+		entry.Orkflow != "hello_ork" || entry.Status != "succeeded" {
 		t.Fatalf("parsed entry = %+v, want the record's coordinates", entry)
 	}
 	if !entry.Time.Equal(record.Time) {
@@ -128,8 +128,8 @@ func TestRunIndexKey_CarriesEveryQueriedFieldAndParsesBack(t *testing.T) {
 	// the whole query contract, so a writer that invents a segment is a
 	// different index, not a compatible one.
 	for _, foreign := range []string{
-		"metadata/index/runs/hello-ork/succeeded/20260814T093015.000000000Z/ork-1786856120616785000-7",
-		"metadata/index/runs/payments/hello-ork/succeeded/20260814T093015.000000000Z/000000001500/ork-1786856120616785000-7",
+		"metadata/index/runs/hello_ork/succeeded/20260814T093015.000000000Z/ork-1786856120616785000-7",
+		"metadata/index/runs/payments/hello_ork/succeeded/20260814T093015.000000000Z/000000001500/ork-1786856120616785000-7",
 	} {
 		if entry, ok := artifacts.ParseRunIndexKey(foreign); ok {
 			t.Fatalf("ParseRunIndexKey(%q) = %+v, true; want false", foreign, entry)
@@ -241,33 +241,33 @@ func TestRunQuery_ScanPrefixNarrowsWithEveryPinnedField(t *testing.T) {
 			// deployment, so the same name may live in several and the scan
 			// has to see them all.
 			name:       "an orkflow without a namespace cannot narrow",
-			query:      artifacts.RunQuery{Orkflow: "hello-ork"},
+			query:      artifacts.RunQuery{Orkflow: "hello_ork"},
 			wantPrefix: "metadata/index/runs/",
 		},
 		{
 			name:       "orkflow pins the second segment",
-			query:      artifacts.RunQuery{Namespace: "payments", Orkflow: "hello-ork"},
-			wantPrefix: "metadata/index/runs/payments/hello-ork/",
+			query:      artifacts.RunQuery{Namespace: "payments", Orkflow: "hello_ork"},
+			wantPrefix: "metadata/index/runs/payments/hello_ork/",
 		},
 		{
 			name:       "status pins the third",
-			query:      artifacts.RunQuery{Namespace: "payments", Orkflow: "hello-ork", Status: "SUCCEEDED"},
-			wantPrefix: "metadata/index/runs/payments/hello-ork/succeeded/",
+			query:      artifacts.RunQuery{Namespace: "payments", Orkflow: "hello_ork", Status: "SUCCEEDED"},
+			wantPrefix: "metadata/index/runs/payments/hello_ork/succeeded/",
 		},
 		{
 			// An explicit default namespace selects the same key segment as a
 			// record that named no namespace.
 			name:       "an unnamed namespace scans the default one",
-			query:      artifacts.RunQuery{Namespace: artifacts.DefaultNamespace, Orkflow: "hello-ork"},
-			wantPrefix: "metadata/index/runs/default/hello-ork/",
+			query:      artifacts.RunQuery{Namespace: artifacts.DefaultNamespace, Orkflow: "hello_ork"},
+			wantPrefix: "metadata/index/runs/default/hello_ork/",
 		},
 		{
 			name: "a lower bound starts the scan at its timestamp",
 			query: artifacts.RunQuery{
-				Namespace: "payments", Orkflow: "hello-ork", Status: "succeeded", Since: since,
+				Namespace: "payments", Orkflow: "hello_ork", Status: "succeeded", Since: since,
 			},
-			wantPrefix: "metadata/index/runs/payments/hello-ork/succeeded/",
-			wantStartAfter: "metadata/index/runs/payments/hello-ork/succeeded/" +
+			wantPrefix: "metadata/index/runs/payments/hello_ork/succeeded/",
+			wantStartAfter: "metadata/index/runs/payments/hello_ork/succeeded/" +
 				"20260814T000000.000000000Z",
 		},
 		{
@@ -306,7 +306,7 @@ func TestLocalRunArchive_StoresJSONLAtTheContractPath(t *testing.T) {
 	body := []byte("{\"kind\":\"run\"}\n{\"kind\":\"event\"}\n")
 	archiveRun(t, archive, artifacts.RunRecord{
 		RunID:   "ork-42-1",
-		Orkflow: "hello-ork",
+		Orkflow: "hello_ork",
 		Status:  "succeeded",
 		Time:    day(t, "2026-08-14T09:30:15Z"),
 		JSONL:   body,
@@ -335,7 +335,7 @@ func TestLocalRunArchive_BodyIsImmutable(t *testing.T) {
 	archive := newLocalArchive(t)
 	record := artifacts.RunRecord{
 		RunID:   "ork-42-1",
-		Orkflow: "hello-ork",
+		Orkflow: "hello_ork",
 		Status:  "succeeded",
 		Time:    day(t, "2026-08-14T09:30:15Z"),
 		JSONL:   []byte("first\n"),
@@ -377,7 +377,7 @@ func TestLocalRunArchive_HasRunReportsTheBody(t *testing.T) {
 	if has, err := archive.HasRun(ctx, "ork-hello-1"); err != nil || has {
 		t.Fatalf("HasRun before the write = %v (%v), want false", has, err)
 	}
-	if err := archive.PutRun(ctx, artifacts.RunRecord{RunID: "ork-hello-1", Orkflow: "hello-ork", Status: "succeeded",
+	if err := archive.PutRun(ctx, artifacts.RunRecord{RunID: "ork-hello-1", Orkflow: "hello_ork", Status: "succeeded",
 		Time: day(t, "2026-08-10T10:00:00Z"), JSONL: []byte("{}\n")}); err != nil {
 		t.Fatal(err)
 	}
@@ -396,11 +396,11 @@ func TestLocalRunArchive_HasRunReportsTheBody(t *testing.T) {
 func TestRunArchive_ListFiltersByOrkflowStatusAndDateRange(t *testing.T) {
 	archive := newLocalArchive(t)
 	seed := []artifacts.RunRecord{
-		{RunID: "ork-1", Orkflow: "hello-ork", Status: "succeeded", Time: day(t, "2026-08-10T10:00:00Z")},
-		{RunID: "ork-2", Orkflow: "hello-ork", Status: "failed", Time: day(t, "2026-08-11T10:00:00Z")},
-		{RunID: "ork-3", Orkflow: "hello-ork", Status: "succeeded", Time: day(t, "2026-08-12T10:00:00Z")},
-		{RunID: "ork-4", Orkflow: "other-ork", Status: "succeeded", Time: day(t, "2026-08-13T10:00:00Z")},
-		{RunID: "ork-5", Orkflow: "hello-ork", Status: "succeeded", Time: day(t, "2026-08-14T10:00:00Z")},
+		{RunID: "ork-1", Orkflow: "hello_ork", Status: "succeeded", Time: day(t, "2026-08-10T10:00:00Z")},
+		{RunID: "ork-2", Orkflow: "hello_ork", Status: "failed", Time: day(t, "2026-08-11T10:00:00Z")},
+		{RunID: "ork-3", Orkflow: "hello_ork", Status: "succeeded", Time: day(t, "2026-08-12T10:00:00Z")},
+		{RunID: "ork-4", Orkflow: "other_ork", Status: "succeeded", Time: day(t, "2026-08-13T10:00:00Z")},
+		{RunID: "ork-5", Orkflow: "hello_ork", Status: "succeeded", Time: day(t, "2026-08-14T10:00:00Z")},
 	}
 	for _, record := range seed {
 		archiveRun(t, archive, record)
@@ -423,12 +423,12 @@ func TestRunArchive_ListFiltersByOrkflowStatusAndDateRange(t *testing.T) {
 		},
 		{
 			name:  "by orkflow",
-			query: artifacts.RunQuery{Orkflow: "hello-ork"},
+			query: artifacts.RunQuery{Orkflow: "hello_ork"},
 			want:  []string{"ork-5", "ork-3", "ork-2", "ork-1"},
 		},
 		{
 			name:  "by orkflow and status",
-			query: artifacts.RunQuery{Orkflow: "hello-ork", Status: "succeeded"},
+			query: artifacts.RunQuery{Orkflow: "hello_ork", Status: "succeeded"},
 			want:  []string{"ork-5", "ork-3", "ork-1"},
 		},
 		{
@@ -442,7 +442,7 @@ func TestRunArchive_ListFiltersByOrkflowStatusAndDateRange(t *testing.T) {
 		{
 			name: "all three filters together",
 			query: artifacts.RunQuery{
-				Orkflow: "hello-ork",
+				Orkflow: "hello_ork",
 				Status:  "succeeded",
 				Since:   day(t, "2026-08-11T00:00:00Z"),
 				Until:   day(t, "2026-08-14T00:00:00Z"),
@@ -502,7 +502,7 @@ func TestRunArchive_ListNeverCrossesANamespace(t *testing.T) {
 		// built — so this run is listed by a query for "default".
 		{RunID: "ork-plain-1", Orkflow: "deploy", Status: "succeeded",
 			Time: day(t, "2026-08-13T10:00:00Z")},
-		{RunID: "ork-plain-2", Namespace: artifacts.DefaultNamespace, Orkflow: "hello-ork",
+		{RunID: "ork-plain-2", Namespace: artifacts.DefaultNamespace, Orkflow: "hello_ork",
 			Status: "succeeded", Time: day(t, "2026-08-14T10:00:00Z")},
 	}
 	for _, record := range seed {
@@ -682,7 +682,7 @@ func TestLocalRunArchive_AWriteThatStopsShortLeavesNoBody(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = archive.Close() })
-	record := artifacts.RunRecord{RunID: "ork-short", Orkflow: "hello-ork", Status: "failed",
+	record := artifacts.RunRecord{RunID: "ork-short", Orkflow: "hello_ork", Status: "failed",
 		Time: day(t, "2026-08-10T10:00:00Z"), JSONL: []byte("{}\n")}
 	// A file where the index row's directory belongs: every record before it
 	// is written, and the index row cannot be.

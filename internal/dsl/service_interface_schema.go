@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/orkstack/orkstack/pkg/eventsources"
+	"github.com/orkstack/orkstack/pkg/names"
 )
 
 // The JSON Schema of a service interface document
@@ -52,7 +53,7 @@ func serviceInterfaceSchemaKeys() map[string]map[string]any {
 		"providerDeclarationDocument.close":             flag("It wants `close` at the end of the attempt, to revoke what it issued."),
 		"providerDeclarationDocument.idempotent":        flag("A `credential` operation repeated in the same login issues nothing new, so one that ended with no answer may be tried again."),
 		"providerDeclarationDocument.params": {"type": "array", "maxItems": 16, "uniqueItems": true,
-			"items":       map[string]any{"type": "string", "pattern": "^[a-z][a-z0-9_]{0,62}$"},
+			"items":       map[string]any{"type": "string", "pattern": names.PatternN(63)},
 			"description": "The parameter names a credential may send; any other is refused when the Orkflow is created."},
 	}
 }

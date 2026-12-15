@@ -148,7 +148,7 @@
         "name": {
           "description": "the binding's name, unique among bindings",
           "maxLength": 200,
-          "pattern": "^[a-z][a-z0-9-]*$",
+          "pattern": "^[a-z][a-z0-9_]*$",
           "type": "string"
         },
         "orker_ids_any": {
@@ -186,7 +186,7 @@
         "name": {
           "description": "the role's name, unique among roles",
           "maxLength": 200,
-          "pattern": "^[a-z][a-z0-9-]*$",
+          "pattern": "^[a-z][a-z0-9_]*$",
           "type": "string"
         },
         "permissions": {
@@ -257,7 +257,7 @@
         },
         "defaultOp": {
           "description": "The op the image runs when `op` is absent; with `ops` and no `defaultOp`, `op` is required.",
-          "pattern": "^[a-z][a-z0-9_-]{0,63}$",
+          "pattern": "^[a-z][a-z0-9_]{0,63}$",
           "type": "string"
         },
         "description": {
@@ -276,7 +276,7 @@
           "maxProperties": 8,
           "propertyNames": {
             "maxLength": 200,
-            "pattern": "^[a-z][a-z0-9-]*$",
+            "pattern": "^[a-z][a-z0-9_]*$",
             "type": "string"
           },
           "type": [
@@ -315,7 +315,7 @@
           "description": "The image follows the `op` convention: each op's name, and the keys it reads beside `fields`. `op` is then implied and must not appear in `fields`.",
           "maxProperties": 64,
           "propertyNames": {
-            "pattern": "^[a-z][a-z0-9_-]{0,63}$",
+            "pattern": "^[a-z][a-z0-9_]{0,63}$",
             "type": "string"
           },
           "type": [
@@ -420,7 +420,7 @@
           "description": "`name: entry` mappings.",
           "propertyNames": {
             "maxLength": 200,
-            "pattern": "^[a-z][a-z0-9-]*$",
+            "pattern": "^[a-z][a-z0-9_]*$",
             "type": "string"
           },
           "type": "object"
@@ -430,9 +430,9 @@
           "description": "Exactly `Automation`; an Orkflow says `kind: Orkflow`, and `orkctl automation apply` refuses any other kind, as `orkctl orkflow create` refuses this one."
         },
         "namespace": {
-          "description": "The one namespace the document describes, a slug. Required and authoritative: never inferred from `-n`, `ORK_NAMESPACE` or a saved default, so a document that prunes can never land in the wrong namespace by accident of a shell.",
+          "description": "The one namespace the document describes, names joined by '.' (team_a.prod). Required and authoritative: never inferred from `-n`, `ORK_NAMESPACE` or a saved default, so a document that prunes can never land in the wrong namespace by accident of a shell.",
           "maxLength": 200,
-          "pattern": "^[a-z][a-z0-9-]*$",
+          "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)*$",
           "type": "string"
         },
         "schedules": {
@@ -442,7 +442,7 @@
           "description": "`name: entry` mappings.",
           "propertyNames": {
             "maxLength": 200,
-            "pattern": "^[a-z][a-z0-9-]*$",
+            "pattern": "^[a-z][a-z0-9_]*$",
             "type": "string"
           },
           "type": "object"
@@ -462,7 +462,7 @@
           "description": "`name: entry` mappings.",
           "propertyNames": {
             "maxLength": 200,
-            "pattern": "^[a-z][a-z0-9-]*$",
+            "pattern": "^[a-z][a-z0-9_]*$",
             "type": "string"
           },
           "type": "object"
@@ -474,7 +474,7 @@
           "description": "`name: entry` mappings.",
           "propertyNames": {
             "maxLength": 200,
-            "pattern": "^[a-z][a-z0-9-]*$",
+            "pattern": "^[a-z][a-z0-9_]*$",
             "type": "string"
           },
           "type": "object"
@@ -545,6 +545,11 @@
         },
         "input": {
           "description": "constants for the Orkflow's inputs, a YAML mapping converted by the strict mapping — absent means none",
+          "propertyNames": {
+            "maxLength": 200,
+            "pattern": "^[a-z][a-z0-9_]*$",
+            "type": "string"
+          },
           "type": "object"
         },
         "instances": {
@@ -558,6 +563,11 @@
           },
           "description": "`input: {pointer|attribute|field: …}` — absent means none",
           "maxProperties": 64,
+          "propertyNames": {
+            "maxLength": 200,
+            "pattern": "^[a-z][a-z0-9_]*$",
+            "type": "string"
+          },
           "type": "object"
         },
         "match": {
@@ -574,15 +584,15 @@
           "type": "integer"
         },
         "orkflow": {
-          "description": "slug of this namespace's Orkflow, **required**, fixed at creation",
+          "description": "name of this namespace's Orkflow, **required**, fixed at creation",
           "maxLength": 200,
-          "pattern": "^[a-z][a-z0-9-]*$",
+          "pattern": "^[a-z][a-z0-9_]*$",
           "type": "string"
         },
         "pool": {
           "description": "the pool whose source hosts run the instances — absent means the namespace's default",
           "maxLength": 200,
-          "pattern": "^[a-z][a-z0-9-]*$",
+          "pattern": "^[a-z][a-z0-9_]*$",
           "type": "string"
         },
         "rate": {
@@ -685,6 +695,11 @@
         },
         "input": {
           "description": "a YAML mapping, converted to JSON by the strict mapping (`docs/JSON.md`) — absent means none",
+          "propertyNames": {
+            "maxLength": 200,
+            "pattern": "^[a-z][a-z0-9_]*$",
+            "type": "string"
+          },
           "type": "object"
         },
         "interval": {
@@ -696,9 +711,9 @@
           "type": "string"
         },
         "orkflow": {
-          "description": "slug of this namespace's Orkflow, **required**, fixed at creation",
+          "description": "name of this namespace's Orkflow, **required**, fixed at creation",
           "maxLength": 200,
-          "pattern": "^[a-z][a-z0-9-]*$",
+          "pattern": "^[a-z][a-z0-9_]*$",
           "type": "string"
         },
         "overlap": {
@@ -919,9 +934,9 @@
           "type": "string"
         },
         "orkflow": {
-          "description": "slug of this namespace's Orkflow, **required**, fixed at creation",
+          "description": "name of this namespace's Orkflow, **required**, fixed at creation",
           "maxLength": 200,
-          "pattern": "^[a-z][a-z0-9-]*$",
+          "pattern": "^[a-z][a-z0-9_]*$",
           "type": "string"
         },
         "version": {
@@ -967,9 +982,9 @@
           "type": "array"
         },
         "orkflow": {
-          "description": "slug: the namespace's own Orkflow, never another's shared one — absent means every Orkflow",
+          "description": "name: the namespace's own Orkflow, never another's shared one — absent means every Orkflow",
           "maxLength": 200,
-          "pattern": "^[a-z][a-z0-9-]*$",
+          "pattern": "^[a-z][a-z0-9_]*$",
           "type": "string"
         },
         "secret_env": {
@@ -979,9 +994,9 @@
           "type": "string"
         },
         "task": {
-          "description": "slug; needs a `TASK_*` event — absent means every task",
+          "description": "name; needs a `TASK_*` event — absent means every task",
           "maxLength": 200,
-          "pattern": "^[a-z][a-z0-9-]*$",
+          "pattern": "^[a-z][a-z0-9_]*$",
           "type": "string"
         },
         "url": {
@@ -1056,6 +1071,11 @@
         },
         "input": {
           "description": "constants for the Orkflow's inputs, a YAML mapping converted by the strict mapping — absent means none",
+          "propertyNames": {
+            "maxLength": 200,
+            "pattern": "^[a-z][a-z0-9_]*$",
+            "type": "string"
+          },
           "type": "object"
         },
         "instances": {
@@ -1073,6 +1093,11 @@
           },
           "description": "`input: {pointer|attribute|field: …}` — absent means none",
           "maxProperties": 64,
+          "propertyNames": {
+            "maxLength": 200,
+            "pattern": "^[a-z][a-z0-9_]*$",
+            "type": "string"
+          },
           "type": "object"
         },
         "match": {
@@ -1091,25 +1116,25 @@
         "name": {
           "description": "the source's name, which a command naming one must agree with — absent means the command's",
           "maxLength": 200,
-          "pattern": "^[a-z][a-z0-9-]*$",
+          "pattern": "^[a-z][a-z0-9_]*$",
           "type": "string"
         },
         "namespace": {
           "description": "the source's namespace — absent means the command's -n",
           "maxLength": 200,
-          "pattern": "^[a-z][a-z0-9-]*$",
+          "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)*$",
           "type": "string"
         },
         "orkflow": {
-          "description": "slug of this namespace's Orkflow, **required**, fixed at creation",
+          "description": "name of this namespace's Orkflow, **required**, fixed at creation",
           "maxLength": 200,
-          "pattern": "^[a-z][a-z0-9-]*$",
+          "pattern": "^[a-z][a-z0-9_]*$",
           "type": "string"
         },
         "pool": {
           "description": "the pool whose source hosts run the instances — absent means the namespace's default",
           "maxLength": 200,
-          "pattern": "^[a-z][a-z0-9-]*$",
+          "pattern": "^[a-z][a-z0-9_]*$",
           "type": "string"
         },
         "rate": {
@@ -1209,6 +1234,11 @@
             "$ref": "#/definitions/orkflow.input"
           },
           "description": "Declared input parameters (see below).",
+          "propertyNames": {
+            "maxLength": 200,
+            "pattern": "^[a-z][a-z0-9_]*$",
+            "type": "string"
+          },
           "type": "object"
         },
         "kind": {
@@ -1229,7 +1259,7 @@
         "name": {
           "description": "Slug identifier, unique within its namespace.",
           "maxLength": 200,
-          "pattern": "^[a-z][a-z0-9-]*$",
+          "pattern": "^[a-z][a-z0-9_]*$",
           "type": [
             "string",
             "number",
@@ -1237,9 +1267,9 @@
           ]
         },
         "namespace": {
-          "description": "Slug scope; absent means the built-in `default`.",
+          "description": "Namespace, names joined by `.` (`team_a.prod`); absent means the built-in `default`.",
           "maxLength": 200,
-          "pattern": "^[a-z][a-z0-9-]*$",
+          "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)*$",
           "type": [
             "string",
             "number",
@@ -1278,7 +1308,7 @@
           "description": "Declared task pins (see below).",
           "propertyNames": {
             "maxLength": 200,
-            "pattern": "^[a-z][a-z0-9-]*$",
+            "pattern": "^[a-z][a-z0-9_]*$",
             "type": "string"
           },
           "type": "object"
@@ -1424,7 +1454,7 @@
       "additionalProperties": false,
       "properties": {
         "grant": {
-          "pattern": "^[a-z][a-z0-9-]{0,62}$",
+          "pattern": "^[a-z][a-z0-9_]{0,62}$",
           "type": [
             "string",
             "number",
@@ -1432,7 +1462,7 @@
           ]
         },
         "name": {
-          "pattern": "^[a-z][a-z0-9-]{0,62}$",
+          "pattern": "^[a-z][a-z0-9_]{0,62}$",
           "type": [
             "string",
             "number",
@@ -1544,7 +1574,7 @@
           ]
         },
         "name": {
-          "pattern": "^[a-z][a-z0-9-]{0,62}$",
+          "pattern": "^[a-z][a-z0-9_]{0,62}$",
           "type": [
             "string",
             "number",
@@ -1658,7 +1688,7 @@
         },
         "grant": {
           "description": "optional: the grant a provider's source is read as (see \"Secrets from a provider\")",
-          "pattern": "^[a-z][a-z0-9-]{0,62}$",
+          "pattern": "^[a-z][a-z0-9_]{0,62}$",
           "type": [
             "string",
             "number",
@@ -1702,7 +1732,7 @@
       "properties": {
         "namespace": {
           "description": "every Orkflow of that namespace, or `\"*\"` for every namespace",
-          "pattern": "^(\\*|[a-z][a-z0-9-]*)$",
+          "pattern": "^(\\*|[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)*)$",
           "type": [
             "string",
             "number",
@@ -1711,7 +1741,7 @@
         },
         "orkflow": {
           "description": "one Orkflow of another namespace, written `<namespace>/<name>`",
-          "pattern": "^[a-z][a-z0-9-]*/[a-z][a-z0-9-]*$",
+          "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)*/[a-z][a-z0-9_]*$",
           "type": [
             "string",
             "number",
@@ -2023,7 +2053,7 @@
           "description": "optional device and gpu profiles the pool's Orkers define, each a name or name@contract to pin one contract (see \"Device profiles\")",
           "items": {
             "maxLength": 265,
-            "pattern": "^[a-z][a-z0-9-]*(@[A-Za-z0-9_.:+-]{1,64})?$",
+            "pattern": "^[a-z][a-z0-9_]*(@[A-Za-z0-9_.:+-]{1,64})?$",
             "type": [
               "string",
               "number",
@@ -2056,7 +2086,7 @@
         "id": {
           "description": "unique within the Orkflow",
           "maxLength": 200,
-          "pattern": "^[a-z][a-z0-9-]*$",
+          "pattern": "^[a-z][a-z0-9_]*$",
           "type": [
             "string",
             "number",
@@ -2083,7 +2113,7 @@
           "description": "DAG edges list existing task ids; no cycles",
           "items": {
             "maxLength": 200,
-            "pattern": "^[a-z][a-z0-9-]*$",
+            "pattern": "^[a-z][a-z0-9_]*$",
             "type": [
               "string",
               "number",
@@ -2102,7 +2132,7 @@
         "pin": {
           "description": "optional declared pin; absent means unpinned",
           "maxLength": 200,
-          "pattern": "^[a-z][a-z0-9-]*$",
+          "pattern": "^[a-z][a-z0-9_]*$",
           "type": [
             "string",
             "number",
@@ -2112,7 +2142,7 @@
         "pool": {
           "description": "optional Orker pool; absent means the default pool",
           "maxLength": 200,
-          "pattern": "^[a-z][a-z0-9-]*$",
+          "pattern": "^[a-z][a-z0-9_]*$",
           "type": [
             "string",
             "number",

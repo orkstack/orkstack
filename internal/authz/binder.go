@@ -56,6 +56,9 @@ func (p *Policy) GrantingBinding(sub *Subject, perm Permission, r Resource) (Bin
 // disabled. No group or claim is read: what matched at the save stands
 // while the binding does. why says what no longer holds.
 func (p *Policy) StillGrants(recorded BinderBinding, id string, perm Permission, r Resource) (ok bool, why string) {
+	if p.failClosed && !p.configuredAdminID(id) {
+		return false, "the access document cannot be read"
+	}
 	if p.Disabled(id) {
 		return false, fmt.Sprintf("%s is disabled", id)
 	}

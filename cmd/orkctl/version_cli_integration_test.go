@@ -82,7 +82,7 @@ func TestIntegration_PromoteRollbackAndEditThroughTheCLI(t *testing.T) {
 	t.Cleanup(func() { writeVersionSession(t, session) })
 	waitForPoolLive(t, cli, "default", pool)
 
-	name := fmt.Sprintf("versions-%d-%d", os.Getpid(), time.Now().UnixNano()%1_000_000)
+	name := fmt.Sprintf("versions_%d_%d", os.Getpid(), time.Now().UnixNano()%1_000_000)
 	first := writeVersionedCLIOrkflow(t, name, "1.0.0", pool, "one")
 	second := writeVersionedCLIOrkflow(t, name, "2.0.0", pool, "two")
 

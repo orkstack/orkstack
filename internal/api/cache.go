@@ -16,6 +16,7 @@ import (
 	"github.com/orkstack/orkstack/internal/dsl"
 	"github.com/orkstack/orkstack/internal/engine"
 	"github.com/orkstack/orkstack/pkg/artifacts"
+	"github.com/orkstack/orkstack/pkg/names"
 )
 
 // Task caching on the control plane (docs/DSL.md "Caching"): the submit-time
@@ -38,7 +39,7 @@ const (
 
 // cacheSlugPattern is the slug rule every boundary applies to an Orkflow
 // name and a task id.
-var cacheSlugPattern = regexp.MustCompile(`^[a-z][a-z0-9-]*$`)
+var cacheSlugPattern = regexp.MustCompile(names.Pattern)
 
 // cacheMaxTTLOf is Config.CacheMaxTTL, defaulted.
 func cacheMaxTTLOf(configured time.Duration) time.Duration {

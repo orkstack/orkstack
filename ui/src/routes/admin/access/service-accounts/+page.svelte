@@ -20,6 +20,7 @@
 	import Plate from '#lib/components/Plate.svelte';
 	import { conflictWords, isConflict } from '#lib/accessSelf.ts';
 	import { generateKeyPair, keyFileName, offerDownload, type KeyPairPEM } from '#lib/keypair.ts';
+	import { matches, serviceAccountName } from '#lib/names.gen.ts';
 	import { can, missing } from '#lib/permissions.ts';
 	import type { PageProps } from './$types';
 
@@ -62,7 +63,7 @@
 		error = '';
 		try {
 			const name = creating.name.trim();
-			if (!/^[a-z][a-z0-9-]*$/.test(name)) {
+			if (!matches(serviceAccountName, name)) {
 				error = 'A name is lower-case letters, digits and hyphens, beginning with a letter.';
 				return;
 			}

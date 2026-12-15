@@ -269,11 +269,11 @@ func diffInput(t *testing.T, values map[string]any) *orkstackv1.Payload {
 	return &orkstackv1.Payload{Data: data}
 }
 
-// diffRun is a finished run of nightly-etl@1.2.0 pinned to diffDigestA.
+// diffRun is a finished run of nightly_etl@1.2.0 pinned to diffDigestA.
 func diffRun(id string, edit func(*orkstackv1.Run), tasks ...*orkstackv1.TaskRun) *orkstackv1.Run {
 	run := &orkstackv1.Run{
 		Id:                      id,
-		OrkflowName:             "nightly-etl",
+		OrkflowName:             "nightly_etl",
 		OrkflowVersion:          "1.2.0",
 		OrkflowDefinitionDigest: diffDigestA,
 		Status:                  orkstackv1.Status_STATUS_SUCCEEDED,
@@ -541,9 +541,9 @@ func TestDiffRuns_DefinitionRowAndDigestFlag(t *testing.T) {
 	}{
 		{"same version and digest", "1.2.0", diffDigestA, nil, true},
 		{"version moved, same digest", "1.2.1", diffDigestA,
-			[]string{"(run) definition nightly-etl@1.2.0 " + diffDigestA + " | nightly-etl@1.2.1 " + diffDigestA}, true},
+			[]string{"(run) definition nightly_etl@1.2.0 " + diffDigestA + " | nightly_etl@1.2.1 " + diffDigestA}, true},
 		{"different digest", "1.2.1", diffDigestB,
-			[]string{"(run) definition nightly-etl@1.2.0 " + diffDigestA + " | nightly-etl@1.2.1 " + diffDigestB}, false},
+			[]string{"(run) definition nightly_etl@1.2.0 " + diffDigestA + " | nightly_etl@1.2.1 " + diffDigestB}, false},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -575,8 +575,8 @@ func TestDiffRuns_ImageComesFromTheDefinitionThenTheAttemptThenIsUnavailable(t *
 	t.Run("a: both definitions stored", func(t *testing.T) {
 		from, to := newRuns()
 		f := newDiffFixture(t, []*orkstackv1.Run{from, to})
-		f.define(t, "nightly-etl", "1.2.0", diffDigestA, map[string]string{"work": diffImageP})
-		f.define(t, "nightly-etl", "1.2.1", diffDigestB, map[string]string{"work": diffImageQ})
+		f.define(t, "nightly_etl", "1.2.0", diffDigestA, map[string]string{"work": diffImageP})
+		f.define(t, "nightly_etl", "1.2.1", diffDigestB, map[string]string{"work": diffImageQ})
 		f.record(t, from.GetId(), "work", 1)
 		res := f.mustDiff(t, from.GetId(), to.GetId(), "image")
 		requireRows(t, res, "work image "+diffImageP+" | "+diffImageQ)
@@ -589,7 +589,7 @@ func TestDiffRuns_ImageComesFromTheDefinitionThenTheAttemptThenIsUnavailable(t *
 	t.Run("b: from definition deleted, attempt record answers", func(t *testing.T) {
 		from, to := newRuns()
 		f := newDiffFixture(t, []*orkstackv1.Run{from, to})
-		f.define(t, "nightly-etl", "1.2.1", diffDigestB, map[string]string{"work": diffImageQ})
+		f.define(t, "nightly_etl", "1.2.1", diffDigestB, map[string]string{"work": diffImageQ})
 		f.record(t, from.GetId(), "work", 1)
 		res := f.mustDiff(t, from.GetId(), to.GetId(), "image")
 		requireRows(t, res, "work image "+diffImageP+" | "+diffImageQ)
@@ -598,7 +598,7 @@ func TestDiffRuns_ImageComesFromTheDefinitionThenTheAttemptThenIsUnavailable(t *
 	t.Run("c: from definition deleted, no record", func(t *testing.T) {
 		from, to := newRuns()
 		f := newDiffFixture(t, []*orkstackv1.Run{from, to})
-		f.define(t, "nightly-etl", "1.2.1", diffDigestB, map[string]string{"work": diffImageQ})
+		f.define(t, "nightly_etl", "1.2.1", diffDigestB, map[string]string{"work": diffImageQ})
 		res := f.mustDiff(t, from.GetId(), to.GetId(), "image")
 		requireRows(t, res, "work image !definition_unavailable | "+diffImageQ)
 		if res.GetEvidenceUnavailable() != 1 || res.GetTasksIdentical() != 0 {
@@ -609,8 +609,8 @@ func TestDiffRuns_ImageComesFromTheDefinitionThenTheAttemptThenIsUnavailable(t *
 	t.Run("d: stored document does not hash to the run's digest", func(t *testing.T) {
 		from, to := newRuns()
 		f := newDiffFixture(t, []*orkstackv1.Run{from, to})
-		f.define(t, "nightly-etl", "1.2.0", diffDigestX, map[string]string{"work": diffImageQ})
-		f.define(t, "nightly-etl", "1.2.1", diffDigestB, map[string]string{"work": diffImageQ})
+		f.define(t, "nightly_etl", "1.2.0", diffDigestX, map[string]string{"work": diffImageQ})
+		f.define(t, "nightly_etl", "1.2.1", diffDigestB, map[string]string{"work": diffImageQ})
 		res := f.mustDiff(t, from.GetId(), to.GetId(), "image")
 		requireRows(t, res, "work image !definition_digest_mismatch | "+diffImageQ)
 
@@ -628,12 +628,12 @@ func TestDiffRuns_SharedChildIsItsOwnersOrkflow(t *testing.T) {
 		r.Namespace, r.OrkflowNamespace, r.OrkflowDefinitionDigest = "bravo", "alpha", diffDigestB
 	}, diffTask("work"))
 	f := newDiffFixture(t, []*orkstackv1.Run{own, child})
-	f.defineIn(t, "bravo", "nightly-etl", "1.2.0", diffDigestA, map[string]string{"work": diffImageP})
-	f.defineIn(t, "alpha", "nightly-etl", "1.2.0", diffDigestB, map[string]string{"work": diffImageQ})
+	f.defineIn(t, "bravo", "nightly_etl", "1.2.0", diffDigestA, map[string]string{"work": diffImageP})
+	f.defineIn(t, "alpha", "nightly_etl", "1.2.0", diffDigestB, map[string]string{"work": diffImageQ})
 	res, err := f.diff(own.GetId(), child.GetId(), "bravo", "definition", "image")
 	must.OK(t, err)
 	requireRows(t, res,
-		"(run) definition nightly-etl@1.2.0 "+diffDigestA+" | alpha/nightly-etl@1.2.0 "+diffDigestB,
+		"(run) definition nightly_etl@1.2.0 "+diffDigestA+" | alpha/nightly_etl@1.2.0 "+diffDigestB,
 		"work image "+diffImageP+" | "+diffImageQ)
 	if res.GetSameOrkflow() {
 		t.Fatal("same_orkflow = true for two namespaces' Orkflows of one name")
@@ -688,7 +688,7 @@ func TestDiffRuns_PlatformDigestFromTheOutcomeAttemptRecord(t *testing.T) {
 		from, to := pair(1)
 		to.TaskRuns[0].Status = orkstackv1.Status_STATUS_FAILED
 		f := newDiffFixture(t, []*orkstackv1.Run{from, to}, withoutAttemptStore)
-		f.define(t, "nightly-etl", "1.2.0", diffDigestA, map[string]string{"work": diffImageP})
+		f.define(t, "nightly_etl", "1.2.0", diffDigestA, map[string]string{"work": diffImageP})
 		requireRows(t, f.mustDiff(t, from.GetId(), to.GetId()),
 			"work status SUCCEEDED | FAILED",
 			"work platform_digest !no_attempt_store | !no_attempt_store")
@@ -719,7 +719,7 @@ func TestDiffRuns_PlatformDigestFromTheOutcomeAttemptRecord(t *testing.T) {
 	t.Run("g: crash then adopt", func(t *testing.T) {
 		from, to := pair(1)
 		f := newDiffFixture(t, []*orkstackv1.Run{from, to})
-		f.define(t, "nightly-etl", "1.2.1", diffDigestB, map[string]string{"work": diffImageP})
+		f.define(t, "nightly_etl", "1.2.1", diffDigestB, map[string]string{"work": diffImageP})
 		to.OrkflowVersion, to.OrkflowDefinitionDigest = "1.2.1", diffDigestB
 		// No record 1: the committing attempt died after commit.json.
 		f.record(t, from.GetId(), "work", 2, adopted, withDigest(diffPlatD))
@@ -980,7 +980,7 @@ func TestDiffRuns_StoreErrorsFailRatherThanDegrade(t *testing.T) {
 	f := newDiffFixture(t, []*orkstackv1.Run{from, to})
 	f.orkflows.getErr = errors.New("bucket unreachable")
 	res, err := f.diff(from.GetId(), to.GetId(), "", "image")
-	requireDiffCode(t, err, connect.CodeUnavailable, "read definition nightly-etl@1.2.0", "bucket unreachable")
+	requireDiffCode(t, err, connect.CodeUnavailable, "read definition nightly_etl@1.2.0", "bucket unreachable")
 	if res != nil {
 		t.Fatalf("a failed diff returned a partial response")
 	}

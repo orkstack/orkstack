@@ -20,8 +20,8 @@ import (
 )
 
 // TestIntegration_ExampleOrdersSQSStartsOneRun is the gate of the SQS event
-// source example: examples/orders-sqs.ork.yaml and
-// examples/orders-sqs.source.yaml created from their files, with `uses: sqs`
+// source example: examples/orders_sqs.ork.yaml and
+// examples/orders_sqs.source.yaml created from their files, with `uses: sqs`
 // resolved to this tree's source-sqs image, Orkers that hold the
 // EXAMPLE_AWS_* credentials the example's secrets name under the
 // `env:EXAMPLE_*` floor, and nothing changed but where Moto is, given as
@@ -60,12 +60,12 @@ func TestIntegration_ExampleOrdersSQSStartsOneRun(t *testing.T) {
 		"EXAMPLE_AWS_SECRET_ACCESS_KEY=test",
 		"ORK_ORKER_SECRET_ALLOW=env:EXAMPLE_*",
 	}
-	s := exampleSourceStack(ctx, t, "orders-sqs", "sqs", "orders-sqs",
+	s := exampleSourceStack(ctx, t, "orders_sqs", "sqs", "orders_sqs",
 		sourcestack.OrkerSpec{Name: "orker-a", Env: orkerEnv}, sourcestack.OrkerSpec{Name: "orker-b", Env: orkerEnv})
 	_, port, err := net.SplitHostPort(m.Published)
 	must.OK(t, err)
 	endpoint := "http://host.docker.internal:" + port
-	source := createExampleSource(t, s, "orders-sqs",
+	source := createExampleSource(t, s, "orders_sqs",
 		"--with", "endpoint="+endpoint, "--with", "queue_url="+endpoint+"/123456789012/orders")
 	s.AwaitState(source, orkstackv1.EventSourceState_EVENT_SOURCE_STATE_ACTIVE)
 
@@ -86,8 +86,8 @@ func TestIntegration_ExampleOrdersSQSStartsOneRun(t *testing.T) {
 		t.Fatalf("the filtered receipt %v; want no run, and another message than %s", filtered, accepted.GetMessageId())
 	}
 	run := s.AwaitRun(accepted.GetRunId())
-	if run.GetStatus() != orkstackv1.Status_STATUS_SUCCEEDED || run.GetOrkflowName() != "orders-sqs" {
-		t.Fatalf("the run %s of %s ended %v: %v; want orders-sqs SUCCEEDED", run.GetId(), run.GetOrkflowName(),
+	if run.GetStatus() != orkstackv1.Status_STATUS_SUCCEEDED || run.GetOrkflowName() != "orders_sqs" {
+		t.Fatalf("the run %s of %s ended %v: %v; want orders_sqs SUCCEEDED", run.GetId(), run.GetOrkflowName(),
 			run.GetStatus(), run.GetError())
 	}
 	result, _ := taskRunOf(t, run, "echo").GetOutput().GetData().AsMap()["result"].(map[string]any)
@@ -99,9 +99,9 @@ func TestIntegration_ExampleOrdersSQSStartsOneRun(t *testing.T) {
 	// accepted once and the cancelled one never, whatever was released on
 	// the way. The list is read after the run ended.
 	list := &orkstackv1.ListRunsResponse{}
-	must.OK(t, api.UnmarshalJSON([]byte(s.MustCLI("run", "list", "--filter", "orkflow_name=orders-sqs", "--json")), list))
+	must.OK(t, api.UnmarshalJSON([]byte(s.MustCLI("run", "list", "--filter", "orkflow_name=orders_sqs", "--json")), list))
 	if len(list.GetRuns()) != 1 || list.GetRuns()[0].GetId() != run.GetId() {
-		t.Fatalf("runs of orders-sqs: %v; want only %s", list.GetRuns(), run.GetId())
+		t.Fatalf("runs of orders_sqs: %v; want only %s", list.GetRuns(), run.GetId())
 	}
 	settled := map[string]map[orkstackv1.ReceiptOutcome]int{}
 	for _, r := range exampleReceipts(t, s, source) {

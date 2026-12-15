@@ -34,13 +34,13 @@ import (
 // ---- the conversions ----
 
 func TestTemporalScheduler_IDsAreDerivedAndSeparated(t *testing.T) {
-	a := engine.TemporalScheduleID("a", "b-c")
-	b := engine.TemporalScheduleID("a-b", "c")
+	a := engine.TemporalScheduleID("a", "b_c")
+	b := engine.TemporalScheduleID("a_b", "c")
 	if a == b {
-		t.Fatalf("(a, b-c) and (a-b, c) collide on %q", a)
+		t.Fatalf("(a, b_c) and (a_b, c) collide on %q", a)
 	}
-	if a != "ork-schedule/a/b-c" || b != "ork-schedule/a-b/c" {
-		t.Fatalf("ids = %q, %q; want ork-schedule/a/b-c, ork-schedule/a-b/c", a, b)
+	if a != "ork-schedule/a/b_c" || b != "ork-schedule/a_b/c" {
+		t.Fatalf("ids = %q, %q; want ork-schedule/a/b_c, ork-schedule/a_b/c", a, b)
 	}
 	if engine.ScheduleFireWorkflowIDPrefix != "ork-schedule-fire/" {
 		t.Fatalf("fire prefix = %q", engine.ScheduleFireWorkflowIDPrefix)

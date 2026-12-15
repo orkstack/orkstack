@@ -268,7 +268,7 @@ func TestAuditInterceptor_SubmitRunIsNotRecorded(t *testing.T) {
 		t.Fatalf("ApplyOrkflow: %v", err)
 	}
 	if _, err := orkstackv1connect.NewRunServiceClient(f.server.Client(), f.server.URL).SubmitRun(ctx,
-		connect.NewRequest(&orkstackv1.SubmitRunRequest{OrkflowName: "hello-ork"})); err != nil {
+		connect.NewRequest(&orkstackv1.SubmitRunRequest{OrkflowName: "hello_ork"})); err != nil {
 		t.Fatalf("SubmitRun: %v", err)
 	}
 	for _, rec := range f.records(t) {
@@ -296,7 +296,7 @@ func TestAuditInterceptor_NeverRecordsSecrets(t *testing.T) {
 		t.Fatalf("ApplyOrkflow: %v", err)
 	}
 	trigger, err := orkstackv1connect.NewTriggerServiceClient(f.server.Client(), f.server.URL).CreateTrigger(ctx,
-		connect.NewRequest(&orkstackv1.CreateTriggerRequest{OrkflowName: "hello-ork"}))
+		connect.NewRequest(&orkstackv1.CreateTriggerRequest{OrkflowName: "hello_ork"}))
 	must.OKf(t, err, "CreateTrigger")
 	secrets := []string{requestSecret, hook.Msg.GetSecret(), trigger.Msg.GetSecret()}
 	for key, document := range f.store.Documents() {
@@ -311,9 +311,9 @@ func TestAuditInterceptor_NeverRecordsSecrets(t *testing.T) {
 		switch rec.GetAction() {
 		case "trigger.create":
 			sawTrigger = true
-			if rec.GetDetail() != "hello-ork@current" || rec.GetTarget() != trigger.Msg.GetTrigger().GetId() ||
+			if rec.GetDetail() != "hello_ork@current" || rec.GetTarget() != trigger.Msg.GetTrigger().GetId() ||
 				rec.GetNamespace() != "default" {
-				t.Errorf("trigger record = %v, want detail hello-ork@current on the created id", rec)
+				t.Errorf("trigger record = %v, want detail hello_ork@current on the created id", rec)
 			}
 		case "webhook.register":
 			sawWebhook = true
@@ -344,8 +344,8 @@ func TestAuditInterceptor_ApplyDetailDistinguishesNoOp(t *testing.T) {
 	details := map[string]bool{}
 	for _, rec := range records {
 		details[rec.GetDetail()] = true
-		if rec.GetTarget() != "hello-ork@0.2.0" || rec.GetNamespace() != "default" {
-			t.Errorf("apply record = %v, want target hello-ork@0.2.0 in default", rec)
+		if rec.GetTarget() != "hello_ork@0.2.0" || rec.GetNamespace() != "default" {
+			t.Errorf("apply record = %v, want target hello_ork@0.2.0 in default", rec)
 		}
 	}
 	if !details["no-op: version already stored"] {
@@ -707,8 +707,8 @@ func TestListAuditRecords_EmptyNamespaceSelectsDeploymentWideRecords(t *testing.
 	_, err := f.audit().ListAuditRecords(ctx, connect.NewRequest(&orkstackv1.ListAuditRecordsRequest{
 		Filters: filters(t, "namespace=Payments"),
 	}))
-	if connect.CodeOf(err) != connect.CodeInvalidArgument || !strings.Contains(err.Error(), `namespace "Payments" is not a slug`) {
-		t.Errorf("namespace=Payments = %v, want InvalidArgument (not a slug)", err)
+	if connect.CodeOf(err) != connect.CodeInvalidArgument || !strings.Contains(err.Error(), `namespace "Payments" is not a name`) {
+		t.Errorf("namespace=Payments = %v, want InvalidArgument (not a name)", err)
 	}
 }
 
@@ -1201,7 +1201,7 @@ func TestAudit_PromoteDetailRecordsTheInterfaceVerdict(t *testing.T) {
 		t.Fatalf("ApplyOrkflow: %v", err)
 	}
 	if _, err := f.svc.SetCurrentOrkflowVersion(ctx, connect.NewRequest(
-		&orkstackv1.SetCurrentOrkflowVersionRequest{Name: "release-block", Version: "2.1.0"})); err != nil {
+		&orkstackv1.SetCurrentOrkflowVersionRequest{Name: "release_block", Version: "2.1.0"})); err != nil {
 		t.Fatalf("promote 2.1.0 (direct, unaudited): %v", err)
 	}
 	if _, err := f.svc.ApplyOrkflow(ctx, connect.NewRequest(&orkstackv1.ApplyOrkflowRequest{Yaml: compatBlock300})); err != nil {
@@ -1209,12 +1209,12 @@ func TestAudit_PromoteDetailRecordsTheInterfaceVerdict(t *testing.T) {
 	}
 
 	_, err := f.orkflows().SetCurrentOrkflowVersion(ctx, withPrincipal(
-		&orkstackv1.SetCurrentOrkflowVersionRequest{Name: "release-block", Version: "3.0.0"}, "dsantos"))
+		&orkstackv1.SetCurrentOrkflowVersionRequest{Name: "release_block", Version: "3.0.0"}, "dsantos"))
 	if connect.CodeOf(err) != connect.CodeFailedPrecondition {
 		t.Fatalf("unacknowledged promotion = %v, want FailedPrecondition", err)
 	}
 	if _, err := f.orkflows().SetCurrentOrkflowVersion(ctx, withPrincipal(
-		&orkstackv1.SetCurrentOrkflowVersionRequest{Name: "release-block", Version: "3.0.0",
+		&orkstackv1.SetCurrentOrkflowVersionRequest{Name: "release_block", Version: "3.0.0",
 			AcknowledgeBreaking: true}, "dsantos")); err != nil {
 		t.Fatalf("acknowledged promotion: %v", err)
 	}

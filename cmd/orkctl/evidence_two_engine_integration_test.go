@@ -107,7 +107,7 @@ func newEvidenceStack(t *testing.T, ctx context.Context) *evidenceStack {
 	t.Helper()
 	s := newTimingStack(ctx, t, 2)
 	s.startOrker()
-	name := fmt.Sprintf("evidence-%d-%d", os.Getpid(), time.Now().UnixNano())
+	name := fmt.Sprintf("evidence_%d_%d", os.Getpid(), time.Now().UnixNano())
 	s.apply(evidenceOrkflowYAML(name))
 	awaitOrkflowVisible(ctx, t, s.replicas[1].flows, name)
 	e := &evidenceStack{timingStack: s, name: name, dir: t.TempDir()}
@@ -355,7 +355,7 @@ func TestIntegration_RunEvidenceOfALiveRunIsRefused(t *testing.T) {
 	s := newTimingStack(ctx, t, 2)
 	defer s.writeTranscript("run-evidence-live.txt")
 	s.startOrker()
-	name := fmt.Sprintf("evidence-live-%d-%d", os.Getpid(), time.Now().UnixNano())
+	name := fmt.Sprintf("evidence_live_%d_%d", os.Getpid(), time.Now().UnixNano())
 	s.apply(evidenceSleeperYAML(name))
 	awaitOrkflowVisible(ctx, t, s.replicas[1].flows, name)
 	runID := submitOnA(t, s, name, map[string]any{})

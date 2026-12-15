@@ -78,7 +78,7 @@
     },
     "defaultOp": {
       "description": "The op the image runs when `op` is absent; with `ops` and no `defaultOp`, `op` is required.",
-      "pattern": "^[a-z][a-z0-9_-]{0,63}$",
+      "pattern": "^[a-z][a-z0-9_]{0,63}$",
       "type": "string"
     },
     "description": {
@@ -97,7 +97,7 @@
       "maxProperties": 8,
       "propertyNames": {
         "maxLength": 200,
-        "pattern": "^[a-z][a-z0-9-]*$",
+        "pattern": "^[a-z][a-z0-9_]*$",
         "type": "string"
       },
       "type": [
@@ -136,7 +136,7 @@
       "description": "The image follows the `op` convention: each op's name, and the keys it reads beside `fields`. `op` is then implied and must not appear in `fields`.",
       "maxProperties": 64,
       "propertyNames": {
-        "pattern": "^[a-z][a-z0-9_-]{0,63}$",
+        "pattern": "^[a-z][a-z0-9_]{0,63}$",
         "type": "string"
       },
       "type": [

@@ -41,7 +41,7 @@ A per-trigger bearer token was chosen over request signing as the boring API
 | `orkflow_name` | An Orkflow of the trigger's own namespace, fixed at creation; another namespace's (`<namespace>/<name>`) is refused, because only composition crosses a namespace ([DSL.md](DSL.md#sharing-across-namespaces)). Rebinding is delete then create. |
 | `orkflow_version` | Empty follows the current pointer at each invoke (rendered `current`); a pin never falls through to current. |
 | `description` | Optional operator label. It becomes the started run's `origin.description`. |
-| `name` | Optional handle: a slug (`^[a-z][a-z0-9-]*$`, at most 200 bytes), unique among the named triggers of its namespace. It is how an automation document addresses the trigger ([AUTOMATION.md](AUTOMATION.md)); it is not part of the invoke URL and never selects what a run starts. |
+| `name` | Optional handle: a name (`^[a-z][a-z0-9_]*$`, at most 200 bytes), unique among the named triggers of its namespace. It is how an automation document addresses the trigger ([AUTOMATION.md](AUTOMATION.md)); it is not part of the invoke URL and never selects what a run starts. |
 
 `CreateTriggerResponse.secret` is a 32-byte `crypto/rand` token, hex-encoded,
 disclosed exactly once. No other message carries it.
@@ -181,7 +181,7 @@ short-enum dialect of [JSON.md](JSON.md), exactly as `orkctl run submit
 --json` prints it:
 
 ```json
-{"run":{"id":"ork-…","orkflowName":"hello","orkflowVersion":"3","status":"PENDING","namespace":"team-a","origin":{"kind":"TRIGGER","id":"trg-…"}}}
+{"run":{"id":"ork-…","orkflowName":"hello","orkflowVersion":"3","status":"PENDING","namespace":"team_a","origin":{"kind":"TRIGGER","id":"trg-…"}}}
 ```
 
 `orkflowVersion` is the version actually resolved, never empty. When the

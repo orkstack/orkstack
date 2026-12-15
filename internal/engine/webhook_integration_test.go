@@ -34,7 +34,7 @@ import (
 )
 
 // webhookOrkflowName is the orkflow the acceptance test runs.
-const webhookOrkflowName = "webhook-ork"
+const webhookOrkflowName = "webhook_ork"
 
 // webhookOrkflowYAML is a three-task orkflow assigned to one private pool.
 // Pinning matters: the shared execution channel is polled by every other worker
@@ -109,7 +109,7 @@ func TestIntegration_WebhookFiresOnRunStateTransitions(t *testing.T) {
 
 	// A private task queue keeps this run's activities away from any other
 	// worker polling the shared queue (AGENTS.md §11.1).
-	pool := fmt.Sprintf("webhook-%d", time.Now().UnixNano())
+	pool := fmt.Sprintf("webhook_%d", time.Now().UnixNano())
 	runQueue, err := task.QueueForPool(pool, "")
 	if err != nil {
 		t.Fatalf("map webhook pool: %v", err)

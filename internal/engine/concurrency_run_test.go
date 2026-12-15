@@ -53,11 +53,11 @@ type concRunHarness struct {
 
 func concPlan() RunPlan {
 	run := 0
-	return RunPlan{Namespace: "team-a", Routes: map[string]string{"main": "ork-tasks"}, Concurrency: &ConcurrencyPlan{
+	return RunPlan{Namespace: "team_a", Routes: map[string]string{"main": "ork-tasks"}, Concurrency: &ConcurrencyPlan{
 		Slots:     []ConcurrencySlotPlan{{GateID: "ork-conc-test", Key: "deploy", Label: "deploy", Limit: 1, Strategy: gateStrategyQueue, QueueTimeoutSeconds: 3600}},
 		Run:       &run,
 		SeqBase:   1,
-		GateQueue: "ork-tasks", Namespace: "team-a",
+		GateQueue: "ork-tasks", Namespace: "team_a",
 		AcquireTimeout: 2 * time.Minute, AcquireBackoffMin: 200 * time.Millisecond, AcquireBackoffMax: 10 * time.Second,
 		RequeueInterval: time.Minute, RequeueBackoffFactor: 2, RequeueIntervalMax: 15 * time.Minute,
 		PerSlotBytes: 2048, EventHoldersShown: 5, Gate: DefaultGateTunables(),
@@ -65,7 +65,7 @@ func concPlan() RunPlan {
 }
 
 func concOrkflow() *orkstackv1.Orkflow {
-	return &orkstackv1.Orkflow{Name: "migrate", Version: "v1", Namespace: "team-a",
+	return &orkstackv1.Orkflow{Name: "migrate", Version: "v1", Namespace: "team_a",
 		Tasks: []*orkstackv1.Task{{Id: "apply", Image: &orkstackv1.ImageRef{Reference: "alpine"}}}}
 }
 
@@ -286,7 +286,7 @@ func TestConcurrencyRun_ReassertIsGranted(t *testing.T) {
 // A run with no limit asks no gate and releases nothing.
 func TestConcurrencyRun_NoLimitIsUnchanged(t *testing.T) {
 	h := newConcRunHarness(t)
-	h.run(RunPlan{Namespace: "team-a", Routes: map[string]string{"main": "ork-tasks"}})
+	h.run(RunPlan{Namespace: "team_a", Routes: map[string]string{"main": "ork-tasks"}})
 	if err := h.env.GetWorkflowError(); err != nil || len(h.acquires) != 0 || len(h.releases) != 0 || h.ran != 1 {
 		t.Fatalf("err %v, %d acquires, %d releases, %d tasks; want a plain run", err, len(h.acquires), len(h.releases), h.ran)
 	}

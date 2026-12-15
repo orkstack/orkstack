@@ -42,8 +42,8 @@ const TEMPORAL_NAMESPACE = process.env.ORK_TEMPORAL_NAMESPACE
 	? `${process.env.ORK_TEMPORAL_NAMESPACE}-run-diff`
 	: 'ork-ui-run-diff';
 const STAMP = Date.now().toString(36);
-const NAME = `run-diff-${STAMP}`;
-const OTHER_NS = `rd-other-${STAMP}`;
+const NAME = `run_diff_${STAMP}`;
+const OTHER_NS = `rd_other_${STAMP}`;
 const PROOF_DIR = process.env.ORK_PROOF_DIR
 	? path.join(process.env.ORK_PROOF_DIR, 'run-diff')
 	: path.join(uiDir, 'test-results', 'run-diff');

@@ -96,8 +96,9 @@ and an empty field matches every value.
 - A `task_id` needs at least one `TASK_*` event in `events`. Otherwise the task
   filter could never be consulted, and registration refuses it
   (`ValidateScope`).
-- Each scope field is a slug (`^[a-z][a-z0-9-]*$`, at most 200 bytes). It is
-  validated and never sanitised.
+- Each scope field is a name (`^[a-z][a-z0-9_]*$`, at most 200 bytes); the
+  namespace may join names with `.` (`team_a.prod`). It is validated and never
+  sanitised.
 - Nothing checks that the namespace, Orkflow or task exists, so a subscription
   may be created before the Orkflow it names exists
   ([UI_CLI_PARITY.md](UI_CLI_PARITY.md), "Scoped subscriptions and task outcome
@@ -602,7 +603,7 @@ Every `orkctl webhook` subcommand takes `--json`, `-n`, `--server` and
 
 ```bash
 orkctl webhook create https://example.test/hooks --event RUN_SUCCEEDED --event RUN_FAILED
-orkctl webhook create https://example.test/load -n analytics --orkflow nightly-etl \
+orkctl webhook create https://example.test/load -n analytics --orkflow nightly_etl \
   --task extract --event TASK_SUCCEEDED
 orkctl webhook deliveries -F 'delivered=false' --limit 20
 orkctl webhook redeliver dlv-…
@@ -615,9 +616,9 @@ name, under `webhooks:`:
 
 ```yaml
 webhooks:
-  etl-loader:
+  etl_loader:
     url: https://hooks.acme.dev/etl
-    orkflow: nightly-etl
+    orkflow: nightly_etl
     events:
       - TASK_SUCCEEDED
       - RUN_FAILED

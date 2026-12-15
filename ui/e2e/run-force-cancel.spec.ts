@@ -46,8 +46,8 @@ const BUCKET = ownBucket('run-force-cancel');
 const ENGINE = 'http://127.0.0.1:18395';
 const TEMPORAL_NAMESPACE = temporalNamespace('run-force-cancel');
 const STAMP = Date.now().toString(36);
-const CHILD = `fc-child-${STAMP}`;
-const PARENT = `fc-parent-${STAMP}`;
+const CHILD = `fc_child_${STAMP}`;
+const PARENT = `fc_parent_${STAMP}`;
 
 const PROOF_DIR = process.env.ORK_PROOF_DIR
 	? path.join(process.env.ORK_PROOF_DIR, 'run-force-cancel')

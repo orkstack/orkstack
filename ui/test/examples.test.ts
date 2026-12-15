@@ -41,7 +41,7 @@ scanTest('an unknown file is 404, never another example', async () => {
 	expect(exampleResponse(sources, '../secrets').status).toBe(404);
 	// A slug alone is not a file name: the build writes each example under
 	// its file name, the URL the page asks for.
-	expect(exampleResponse(sources, 'decide-and-route').status).toBe(404);
+	expect(exampleResponse(sources, 'decide_and_route').status).toBe(404);
 });
 
 scanTest('the page asks for the files the build writes', () => {

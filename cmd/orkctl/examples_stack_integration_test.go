@@ -67,7 +67,7 @@ func newExamplesStack(ctx context.Context, t *testing.T, opts examplesOptions) *
 	services := newExampleServices(t)
 	requireContainerCanReach(ctx, t, services.base+"/healthz")
 	// EXAMPLE_SECRET and EXAMPLE_AWS_ACCESS_KEY_ID are the values
-	// examples/secret-on-memory.ork.yaml reads, with the floor make up and
+	// examples/secret_on_memory.ork.yaml reads, with the floor make up and
 	// the quickstart give them.
 	floor := "env:EXAMPLE_*"
 	extra := []string{"ORK_ORKER_MAX_PINS=1", "EXAMPLE_SECRET=" + exampleSecretValue, "EXAMPLE_AWS_ACCESS_KEY_ID=test"}
@@ -86,7 +86,7 @@ func newExamplesStack(ctx context.Context, t *testing.T, opts examplesOptions) *
 	startOrkerWithEnv(ctx, t, s.temporal, s.orkerPath, s.address, s.namespace, s.queue, extra...)
 	x := &examplesStack{
 		timingStack: s,
-		ns:          fmt.Sprintf("ex-%d-%d", os.Getpid(), time.Now().UnixNano()%1_000_000_000),
+		ns:          fmt.Sprintf("ex_%d_%d", os.Getpid(), time.Now().UnixNano()%1_000_000_000),
 		configPath:  filepath.Join(t.TempDir(), "orkctl.json"),
 		services:    services,
 		git:         git,
@@ -322,7 +322,7 @@ func taskRunValues(t *testing.T, stdout string) map[string]any {
 
 // exampleServices is the HTTP API every HTTP example talks to: an order
 // service, a notification sink, an export with a readiness endpoint, and an
-// echo for http-post. Containers address it as host.docker.internal.
+// echo for http_post. Containers address it as host.docker.internal.
 type exampleServices struct {
 	server *httptest.Server
 	base   string
@@ -478,8 +478,8 @@ func (s *exampleServices) Notifications(t *testing.T, mark int) []notification {
 // ======================================================== the git server
 
 // examplesRepoFiles is what E8 and E9 seed private/examples.git with: what the
-// default repository of examples/config-from-git.ork.yaml and
-// examples/pinned-checkout.ork.yaml holds.
+// default repository of examples/config_from_git.ork.yaml and
+// examples/pinned_checkout.ork.yaml holds.
 var examplesRepoFiles = map[string]string{
 	"README": "Hello World!\n",
 }
@@ -565,18 +565,18 @@ func withExampleGitToken(t *testing.T, src []byte) []byte {
 	return out
 }
 
-// requiredReleaseVariant is examples/inputs-and-escaping.ork.yaml under a name of
+// requiredReleaseVariant is examples/inputs_and_escaping.ork.yaml under a name of
 // its own with `release` required and no default: the one combination nothing
 // fills, which the shipped example no longer declares.
 func requiredReleaseVariant(t *testing.T, root string) []byte {
 	t.Helper()
-	src, err := os.ReadFile(filepath.Join(root, "examples", "inputs-and-escaping.ork.yaml"))
+	src, err := os.ReadFile(filepath.Join(root, "examples", "inputs_and_escaping.ork.yaml"))
 	must.OK(t, err)
-	const shippedName, shippedRelease = "name: inputs-and-escaping\n", "  release:\n    type: string\n    default: \"1.4.2\"\n"
+	const shippedName, shippedRelease = "name: inputs_and_escaping\n", "  release:\n    type: string\n    default: \"1.4.2\"\n"
 	if bytes.Count(src, []byte(shippedName)) != 1 || bytes.Count(src, []byte(shippedRelease)) != 1 {
 		t.Fatal("the shipped example no longer has the name and release lines this variant replaces")
 	}
-	out := bytes.Replace(src, []byte(shippedName), []byte("name: inputs-required\n"), 1)
+	out := bytes.Replace(src, []byte(shippedName), []byte("name: inputs_required\n"), 1)
 	return bytes.Replace(out, []byte(shippedRelease), []byte("  release:\n    type: string\n    required: true\n"), 1)
 }
 
@@ -764,7 +764,7 @@ func ensureExampleImages(ctx context.Context, t *testing.T, orkctlPath, root str
 
 // customImageRecipe is the shipped Orkflow that is not an example of the
 // gallery: it runs images a reader builds, so it lives beside their build.
-const customImageRecipe = "examples/custom-image/custom-image.ork.yaml"
+const customImageRecipe = "examples/custom-image/custom_image.ork.yaml"
 
 // customImageDocument is the custom-image recipe, pointed at the suite's
 // registry when it is not the shipped one.

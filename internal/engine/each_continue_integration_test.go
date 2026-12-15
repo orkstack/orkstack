@@ -17,10 +17,10 @@ import (
 // succeeded and reads inputs.eachUpstream[].failed = [1,3] from task.json.
 func TestIntegration_EachContinueHandlerStagesTheSucceededItems(t *testing.T) {
 	e := startEachE2E(t, true)
-	e.startOrker("each-continue")
+	e.startOrker("each_continue")
 	failTwo := `idx=$(sed -n 's/.*"index": *"\([0-9]*\)".*/\1/p' /orkstack/input/config.json) && ` +
 		`case "$idx" in 1|3) exit 1;; esac && `
-	wf := e.eachDefinition("each-continue", 5, 0, failTwo)
+	wf := e.eachDefinition("each_continue", 5, 0, failTwo)
 	wf.Tasks[1].Each.OnItemFailure = orkstackv1.EachItemFailure_EACH_ITEM_FAILURE_CONTINUE
 	wf.Tasks[1].Retry = nil // an exit 1 fails for good at once
 	report := `n=$(ls /orkstack/input/upstream/convert | wc -l) && ` +

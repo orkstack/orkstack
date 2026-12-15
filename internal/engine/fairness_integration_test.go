@@ -203,8 +203,8 @@ func lateNamespaceMeanPositionOf(t *testing.T, ctx context.Context, address stri
 		}
 		return runID
 	}
-	backlog := start("tenant-a", fairBacklog)
-	late := start("tenant-b", fairLate)
+	backlog := start("tenant_a", fairBacklog)
+	late := start("tenant_b", fairLate)
 
 	var mu sync.Mutex
 	var order []string

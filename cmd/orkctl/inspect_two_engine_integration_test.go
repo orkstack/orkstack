@@ -24,7 +24,7 @@ func TestIntegration_ASecondReplicaInspectsARunItNeverStarted(t *testing.T) {
 		"ORK_ORKER_ID="+orkerID, "ORK_ORKER_HEARTBEAT_INTERVAL=1s")
 	awaitActivityPoller(ctx, t, s.temporal, s.queue)
 
-	name := uniqueName("inspect-replicas")
+	name := uniqueName("inspect_replicas")
 	s.apply(chattyOrkflow(name, ""))
 	runID := s.submit(name) // through A
 

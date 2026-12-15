@@ -131,11 +131,11 @@ test('a secret_env webhook takes its secret from the form and is never disclosed
 		}
 	} as unknown as AutomationWriters;
 	const step = create(AutomationStepSchema, {
-		name: 'etl-loader',
+		name: 'etl_loader',
 		secretEnv: 'ETL_WEBHOOK_SECRET',
 		request: { case: 'registerWebhook', value: { url: 'https://x.test/' } }
 	});
-	const result = await executeStep(client, step, { 'etl-loader': 'typed-secret' });
+	const result = await executeStep(client, step, { 'etl_loader': 'typed-secret' });
 	expect(sent).toBe('typed-secret');
 	expect(result).toEqual({ id: 'wh-9', secret: '' });
 	expect(step.request.case === 'registerWebhook' && step.request.value.secret).toBe('');

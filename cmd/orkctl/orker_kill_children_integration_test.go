@@ -32,7 +32,7 @@ func TestIntegration_AKilledOrkerLeavesNoRuntimeCLI(t *testing.T) {
 	orker := startOrkerWith(ctx, t, s.orkerPath, s.address, s.namespace, s.queue,
 		"ORK_ORKER_ID="+uniqueName("orker-killed"), "ORK_ORKER_HEARTBEAT_INTERVAL=1s")
 	awaitActivityPoller(ctx, t, s.temporal, s.queue)
-	name := uniqueName("orker-killed")
+	name := uniqueName("orker_killed")
 	s.apply(finishingOrkflow(name, 120))
 	runID := s.submit(name)
 	t.Cleanup(func() { removeRunContainers(t, runID) })

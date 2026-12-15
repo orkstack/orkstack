@@ -39,7 +39,7 @@ import (
 
 // The task-caching integration suite (docs/DSL.md "Caching"):
 // real Temporal, real MinIO and the real Orker running real containers
-// through Docker, on the shape of internal/dsl/testdata/orkflows/cached-pipeline.ork.yaml —
+// through Docker, on the shape of internal/dsl/testdata/orkflows/cached_pipeline.ork.yaml —
 // featurize (cached, ttl 86400) and stamp → train (cached) — over the pinned
 // alpine image the commit suite uses, so the containers write their own
 // values.json and artifacts. Every scenario runs in a private Temporal
@@ -117,7 +117,7 @@ type pipelineOpts struct {
 	retry *orkstackv1.RetryPolicy
 }
 
-// cachedPipeline is internal/dsl/testdata/orkflows/cached-pipeline.ork.yaml over alpine.
+// cachedPipeline is internal/dsl/testdata/orkflows/cached_pipeline.ork.yaml over alpine.
 func (c *cacheE2E) cachedPipeline(name string, o pipelineOpts) *orkstackv1.Orkflow {
 	image := &orkstackv1.ImageRef{Reference: c.alpine, Pinned: c.alpine, IndexDigest: digestOf(c.alpine)}
 	if o.scope == orkstackv1.CacheScope_CACHE_SCOPE_UNSPECIFIED {
@@ -247,7 +247,7 @@ func (c *cacheE2E) attemptLog(runID, taskID string, attempt int32) string {
 func TestIntegration_CacheSecondRunReusesTheCommitAndRunsNoContainer(t *testing.T) {
 	c := startCacheE2E(t)
 	c.startCacheOrker("cache-i1", nil, nil)
-	wf := c.cachedPipeline(fmt.Sprintf("cached-pipeline-i1-%d", time.Now().UnixNano()), pipelineOpts{})
+	wf := c.cachedPipeline(fmt.Sprintf("cached_pipeline_i1_%d", time.Now().UnixNano()), pipelineOpts{})
 	run1ID, run2ID := runIDFor("i1a"), runIDFor("i1b")
 	run1 := c.runPipeline(run1ID, wf, 1000, false)
 	requireOutcome(t, run1, "featurize", orkstackv1.CacheOutcome_CACHE_OUTCOME_MISS, "MEMO_ABSENT")
@@ -294,7 +294,7 @@ func TestIntegration_CacheSecondRunReusesTheCommitAndRunsNoContainer(t *testing.
 func TestIntegration_CacheKeyFollowsEveryDeclaredInput(t *testing.T) {
 	c := startCacheE2E(t)
 	c.startCacheOrker("cache-i2", nil, nil)
-	name := fmt.Sprintf("cached-pipeline-i2-%d", time.Now().UnixNano())
+	name := fmt.Sprintf("cached_pipeline_i2_%d", time.Now().UnixNano())
 	wf := c.cachedPipeline(name, pipelineOpts{})
 	source := c.runPipeline(runIDFor("i2a"), wf, 1000, false)
 	var lines []string
@@ -325,7 +325,7 @@ func TestIntegration_CacheKeyFollowsEveryDeclaredInput(t *testing.T) {
 func TestIntegration_CacheDeletedMemoPrefixOnlyCostsTime(t *testing.T) {
 	c := startCacheE2E(t)
 	c.startCacheOrker("cache-i3", nil, nil)
-	wf := c.cachedPipeline(fmt.Sprintf("cached-pipeline-i3-%d", time.Now().UnixNano()), pipelineOpts{})
+	wf := c.cachedPipeline(fmt.Sprintf("cached_pipeline_i3_%d", time.Now().UnixNano()), pipelineOpts{})
 	first := c.runPipeline(runIDFor("i3a"), wf, 1000, false)
 	second := c.runPipeline(runIDFor("i3b"), wf, 1000, false)
 	requireOutcome(t, second, "featurize", orkstackv1.CacheOutcome_CACHE_OUTCOME_HIT, "")
@@ -347,7 +347,7 @@ func TestIntegration_CacheDeletedMemoPrefixOnlyCostsTime(t *testing.T) {
 func TestIntegration_CacheCorruptMemoIsAMiss(t *testing.T) {
 	c := startCacheE2E(t)
 	c.startCacheOrker("cache-i4", nil, nil)
-	wf := c.cachedPipeline(fmt.Sprintf("cached-pipeline-i4-%d", time.Now().UnixNano()), pipelineOpts{})
+	wf := c.cachedPipeline(fmt.Sprintf("cached_pipeline_i4_%d", time.Now().UnixNano()), pipelineOpts{})
 	first := c.runPipeline(runIDFor("i4a"), wf, 1000, false)
 	key := cacheOf(first, "featurize").GetKey()
 	objectKey, _ := artifacts.MemoKey(c.memoRef(wf, "featurize", key))
@@ -368,7 +368,7 @@ func TestIntegration_CacheCorruptMemoIsAMiss(t *testing.T) {
 func TestIntegration_CacheRetiredSourceIsAMiss(t *testing.T) {
 	c := startCacheE2E(t)
 	c.startCacheOrker("cache-i5", nil, nil)
-	wf := c.cachedPipeline(fmt.Sprintf("cached-pipeline-i5-%d", time.Now().UnixNano()), pipelineOpts{})
+	wf := c.cachedPipeline(fmt.Sprintf("cached_pipeline_i5_%d", time.Now().UnixNano()), pipelineOpts{})
 	first := c.runPipeline(runIDFor("i5a"), wf, 1000, false)
 	commitKey, _ := artifacts.CommitKey("", first.GetId(), "featurize")
 	runPrefix := commitKey[:strings.LastIndex(strings.TrimSuffix(commitKey, "/commit.json"), "/")+1]
@@ -381,7 +381,7 @@ func TestIntegration_CacheRetiredSourceIsAMiss(t *testing.T) {
 func TestIntegration_CacheMissingSourceObjectIsAMiss(t *testing.T) {
 	c := startCacheE2E(t)
 	c.startCacheOrker("cache-i6", nil, nil)
-	wf := c.cachedPipeline(fmt.Sprintf("cached-pipeline-i6-%d", time.Now().UnixNano()), pipelineOpts{})
+	wf := c.cachedPipeline(fmt.Sprintf("cached_pipeline_i6_%d", time.Now().UnixNano()), pipelineOpts{})
 	first := c.runPipeline(runIDFor("i6a"), wf, 1000, false)
 	must.OK(t, c.store.Delete(c.ctx, taskRunNamed(first, "featurize").GetArtifacts()[0].GetUri()))
 	second := c.runPipeline(runIDFor("i6b"), wf, 1000, false)
@@ -400,7 +400,7 @@ func TestIntegration_CacheHitCommittedThenOrkerDiesIsAdopted(t *testing.T) {
 	// and stamp, in flight beside it on the same Orker, a second attempt to
 	// survive that Orker's stop: the DSL default is a single attempt, which
 	// would fail the run on the first attempt's cancellation instead.
-	wf := c.cachedPipeline(fmt.Sprintf("cached-pipeline-i7-%d", time.Now().UnixNano()), pipelineOpts{
+	wf := c.cachedPipeline(fmt.Sprintf("cached_pipeline_i7_%d", time.Now().UnixNano()), pipelineOpts{
 		retry: &orkstackv1.RetryPolicy{MaximumAttempts: 3, InitialIntervalSeconds: 1, BackoffCoefficient: 1}})
 	source := c.runPipeline(runIDFor("i7a"), wf, 1000, false)
 	first.Stop()
@@ -455,7 +455,7 @@ func TestIntegration_CacheHitCommittedThenOrkerDiesIsAdopted(t *testing.T) {
 func TestIntegration_CacheNoCacheBypassesAndRefreshes(t *testing.T) {
 	c := startCacheE2E(t)
 	c.startCacheOrker("cache-i8", nil, nil)
-	wf := c.cachedPipeline(fmt.Sprintf("cached-pipeline-i8-%d", time.Now().UnixNano()), pipelineOpts{})
+	wf := c.cachedPipeline(fmt.Sprintf("cached_pipeline_i8_%d", time.Now().UnixNano()), pipelineOpts{})
 	c.runPipeline(runIDFor("i8a"), wf, 1000, false)
 	bypass := c.runPipeline(runIDFor("i8b"), wf, 1000, true)
 	requireOutcome(t, bypass, "featurize", orkstackv1.CacheOutcome_CACHE_OUTCOME_BYPASSED, "")
@@ -481,7 +481,7 @@ func TestIntegration_CacheNoCacheBypassesAndRefreshes(t *testing.T) {
 func TestIntegration_CacheFanOutItemsHitIndividually(t *testing.T) {
 	c := startCacheE2E(t)
 	c.startCacheOrker("cache-i9", nil, nil)
-	name := fmt.Sprintf("cached-each-i9-%d", time.Now().UnixNano())
+	name := fmt.Sprintf("cached_each_i9_%d", time.Now().UnixNano())
 	wf := c.eachDefinition(name, 4, 0, "")
 	wf.Tasks[1].Cache = &orkstackv1.CacheSpec{Scope: orkstackv1.CacheScope_CACHE_SCOPE_ORKFLOW}
 	stampDigest(t, wf)
@@ -528,9 +528,9 @@ func TestIntegration_CacheNamespaceScopeSharesAcrossOrkflows(t *testing.T) {
 	c := startCacheE2E(t)
 	c.startCacheOrker("cache-i10", nil, nil)
 	token := time.Now().UnixNano()
-	shared := fmt.Sprintf("featurize-shared-%d", token)
-	a := c.cachedPipeline(fmt.Sprintf("cached-a-i10-%d", token), pipelineOpts{scope: orkstackv1.CacheScope_CACHE_SCOPE_NAMESPACE, featurizeID: shared})
-	b := c.cachedPipeline(fmt.Sprintf("cached-b-i10-%d", token), pipelineOpts{scope: orkstackv1.CacheScope_CACHE_SCOPE_NAMESPACE, featurizeID: shared})
+	shared := fmt.Sprintf("featurize_shared_%d", token)
+	a := c.cachedPipeline(fmt.Sprintf("cached_a_i10_%d", token), pipelineOpts{scope: orkstackv1.CacheScope_CACHE_SCOPE_NAMESPACE, featurizeID: shared})
+	b := c.cachedPipeline(fmt.Sprintf("cached_b_i10_%d", token), pipelineOpts{scope: orkstackv1.CacheScope_CACHE_SCOPE_NAMESPACE, featurizeID: shared})
 	first := c.runPipeline(runIDFor("i10a"), a, 1000, false)
 	other := c.runPipeline(runIDFor("i10b"), b, 1000, false)
 	requireOutcome(t, other, shared, orkstackv1.CacheOutcome_CACHE_OUTCOME_HIT, "")
@@ -538,9 +538,9 @@ func TestIntegration_CacheNamespaceScopeSharesAcrossOrkflows(t *testing.T) {
 		t.Fatalf("Orkflow b hit %v, want a's run", cacheOf(other, shared).GetSource())
 	}
 	// Under orkflow scope another Orkflow never hits.
-	solo := fmt.Sprintf("featurize-solo-%d", token)
-	c.runPipeline(runIDFor("i10c"), c.cachedPipeline(fmt.Sprintf("cached-c-i10-%d", token), pipelineOpts{featurizeID: solo}), 1000, false)
-	d := c.runPipeline(runIDFor("i10d"), c.cachedPipeline(fmt.Sprintf("cached-d-i10-%d", token), pipelineOpts{featurizeID: solo}), 1000, false)
+	solo := fmt.Sprintf("featurize_solo_%d", token)
+	c.runPipeline(runIDFor("i10c"), c.cachedPipeline(fmt.Sprintf("cached_c_i10_%d", token), pipelineOpts{featurizeID: solo}), 1000, false)
+	d := c.runPipeline(runIDFor("i10d"), c.cachedPipeline(fmt.Sprintf("cached_d_i10_%d", token), pipelineOpts{featurizeID: solo}), 1000, false)
 	requireOutcome(t, d, solo, orkstackv1.CacheOutcome_CACHE_OUTCOME_MISS, "MEMO_ABSENT")
 	proof.Write(t, "engine", "cache-I10.txt", []byte(runJSON(other)+"\n"))
 }
@@ -563,7 +563,7 @@ func (failingMemos) DeleteMemo(context.Context, artifacts.MemoRef) error { retur
 func TestIntegration_CacheMemoStoreOutageIsAMiss(t *testing.T) {
 	c := startCacheE2E(t)
 	c.startCacheOrker("cache-i11", failingMemos{}, nil)
-	wf := c.cachedPipeline(fmt.Sprintf("cached-pipeline-i11-%d", time.Now().UnixNano()), pipelineOpts{})
+	wf := c.cachedPipeline(fmt.Sprintf("cached_pipeline_i11_%d", time.Now().UnixNano()), pipelineOpts{})
 	run := c.runPipeline(runIDFor("i11"), wf, 1000, false)
 	requireOutcome(t, run, "featurize", orkstackv1.CacheOutcome_CACHE_OUTCOME_MISS, "MEMO_UNREADABLE")
 	if cacheOf(run, "featurize").GetMemoWriteError() == "" || cacheOf(run, "featurize").GetMemoWritten() {
@@ -575,7 +575,7 @@ func TestIntegration_CacheMemoStoreOutageIsAMiss(t *testing.T) {
 func TestIntegration_CacheExpiredMemoIsAMiss(t *testing.T) {
 	c := startCacheE2E(t)
 	c.startCacheOrker("cache-i12", nil, nil)
-	wf := c.cachedPipeline(fmt.Sprintf("cached-pipeline-i12-%d", time.Now().UnixNano()), pipelineOpts{})
+	wf := c.cachedPipeline(fmt.Sprintf("cached_pipeline_i12_%d", time.Now().UnixNano()), pipelineOpts{})
 	first := c.runPipeline(runIDFor("i12a"), wf, 1000, false)
 	ref := c.memoRef(wf, "featurize", cacheOf(first, "featurize").GetKey())
 	memo, err := c.memos.GetMemo(c.ctx, ref)
@@ -621,7 +621,7 @@ func TestIntegration_CacheSubmitRefusesAPoolWhoseOrkerPredatesCaching(t *testing
 		Pools: engine.NewTemporalPoolProbe(temporalClient), Fleet: starter,
 		NewRunID: func() string { return fmt.Sprintf("ork-cache-i13-%d", time.Now().UnixNano()) },
 	})
-	name := fmt.Sprintf("cached-i13-%d", token)
+	name := fmt.Sprintf("cached_i13_%d", token)
 	if _, err := svc.ApplyOrkflow(ctx, connect.NewRequest(&orkstackv1.ApplyOrkflowRequest{Yaml: "apiVersion: orkstack/v1\nkind: Orkflow\nname: " + name +
 		"\nversion: \"1\"\ntasks:\n  - id: featurize\n    uses: shell\n    cache: {enabled: true}\n    with: {op: exec, command: [\"true\"]}\n"})); err != nil {
 		t.Fatalf("apply: %v", err)
@@ -671,15 +671,15 @@ func TestIntegration_CacheSubmitRefusesAPoolWhoseOrkerPredatesCaching(t *testing
 	proof.Write(t, "engine", "cache-I13.txt", []byte(submitErr.Error()+"\n"))
 }
 
-// The release-block example's sign cached: the second parent run's child sign hits.
+// The release_block example's sign cached: the second parent run's child sign hits.
 func TestIntegration_CacheComposedChildTaskHits(t *testing.T) {
 	c := startCacheE2E(t)
 	c.startCacheOrker("cache-i14", nil, nil)
 	token := time.Now().UnixNano()
-	child := c.composedChild(fmt.Sprintf("release-block-i14-%d", token), "")
+	child := c.composedChild(fmt.Sprintf("release_block_i14_%d", token), "")
 	child.Tasks[0].Cache = &orkstackv1.CacheSpec{Scope: orkstackv1.CacheScope_CACHE_SCOPE_ORKFLOW}
 	stampDigest(t, child)
-	parent := c.composedParent(fmt.Sprintf("composed-release-i14-%d", token), child)
+	parent := c.composedParent(fmt.Sprintf("composed_release_i14_%d", token), child)
 	start := func(label string) (*orkstackv1.Run, *orkstackv1.Run) {
 		runID := runIDFor(label)
 		childPlan := c.cachePlan(false)
@@ -725,7 +725,7 @@ func TestIntegration_RecordCachedRunHistory(t *testing.T) {
 	defer cancel()
 	namespace := versioningNamespace()
 	temporalClient := dialVersioningCluster(t, ctx, namespace)
-	suffix := fmt.Sprintf("%d-%d", os.Getpid(), time.Now().UnixNano())
+	suffix := fmt.Sprintf("%d_%d", os.Getpid(), time.Now().UnixNano())
 	runQueue := "ork-cache-rec-run-" + suffix
 	orkerQueue := "ork-cache-rec-tasks-" + suffix
 	deployment := task.Deployment{Name: "ork-cache-rec-" + suffix, BuildID: "v1"}
@@ -786,7 +786,7 @@ func TestIntegration_RecordCachedRunHistory(t *testing.T) {
 	}
 	setCurrentVersion(t, ctx, temporalClient, deployment, runQueue, orkerQueue)
 	starter := engine.NewTemporalStarterWithOrkerQueue(temporalClient, runQueue, orkerQueue)
-	wf := compileFixture(t, "cached-pipeline.ork.yaml")
+	wf := compileFixture(t, "cached_pipeline.ork.yaml")
 	plan := rawPlan(orkerQueue)
 	plan.CommitRoot = "mem://commits"
 	plan.Cache = &engine.CachePlan{MaxTTLSeconds: int64(engine.DefaultCacheMaxTTL / time.Second)}

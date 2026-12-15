@@ -138,7 +138,7 @@ func newScheduleStack(ctx context.Context, t *testing.T, label string, replicas 
 		channel:     idempotencyTaskQueue(),
 		enginePath:  testbin.Path(t, "./cmd/ork"),
 		orkerPath:   testbin.Path(t, "./cmd/orker"),
-		namespace:   fmt.Sprintf("sch-%s-%d", label, stamp),
+		namespace:   fmt.Sprintf("sch_%s_%d", strings.ReplaceAll(label, "-", "_"), stamp),
 	}
 	startIdempotencyOrker(ctx, t, temporalClient, s.orkerPath, address, partition, s.channel)
 	s.a = s.startEngine(ctx, t, "ork-A")

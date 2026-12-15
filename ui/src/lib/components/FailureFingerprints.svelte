@@ -16,9 +16,9 @@
 	import { statsClient } from '#lib/clients/stats.ts';
 	import { listHref, runWindowFilters } from '#lib/browsing.ts';
 	import { namespaceLabel } from '#lib/namespace.ts';
-	import { shellQuote } from '#lib/runDetail.ts';
 	import {
 		DEFAULT_FINGERPRINT,
+		failureFingerprintsCli,
 		FINGERPRINT_DIMENSIONS,
 		fingerprintCell,
 		fingerprintFooter,
@@ -141,7 +141,7 @@
 	const columns = $derived(result?.groupBy.length ? result.groupBy : groupBy);
 	const footer = $derived(result ? fingerprintFooter(result) : []);
 	const cli = $derived(
-		`orkctl -n ${shellQuote(namespaceLabel(namespace))} stats failures -s ${shellQuote(window === 'custom' && sinceParam ? sinceParam : window)} -g ${groupBy.map(groupBySpelling).join(',')}`
+		failureFingerprintsCli(namespaceLabel(namespace), window === 'custom' && sinceParam ? sinceParam : window, groupBy.map(groupBySpelling))
 	);
 
 	// The page's one terminal icon lists it, carrying this panel's own choices.

@@ -250,7 +250,7 @@ func TestBinding_PinnedToTheIncarnationItWasSavedFor(t *testing.T) {
 func TestBinding_ByNameUntilItsScopeExists(t *testing.T) {
 	s, h, _, _ := pinnedService(t)
 	ctx := asAlice(authn.ModeEnforce)
-	early := &orkstackv1.Binding{Name: "report-viewers", Role: authz.RoleViewer, Scope: "orkflow:payments/report", Subjects: []string{"user:corp:bob"}}
+	early := &orkstackv1.Binding{Name: "report_viewers", Role: authz.RoleViewer, Scope: "orkflow:payments/report", Subjects: []string{"user:corp:bob"}}
 	etag, _ := etagOf(t, h)
 	created, err := h.CreateBinding(ctx, connect.NewRequest(&orkstackv1.CreateBindingRequest{Etag: etag, Binding: early}))
 	if err != nil {
@@ -277,7 +277,7 @@ func TestBinding_ByNameUntilItsScopeExists(t *testing.T) {
 		t.Fatal(err)
 	}
 	s.mintOrkflowID(context.Background(), "payments", "report")
-	if b := bindingNamed(t, h, "report-viewers"); b.GetPin() != orkstackv1.BindingPin_BINDING_PIN_BY_NAME {
+	if b := bindingNamed(t, h, "report_viewers"); b.GetPin() != orkstackv1.BindingPin_BINDING_PIN_BY_NAME {
 		t.Fatalf("the Orkflow's create pinned the binding itself: %v", b.GetPin())
 	}
 	etag, _ = etagOf(t, h)
@@ -478,7 +478,7 @@ func TestIncarnationErrors_SayWhatTheyAre(t *testing.T) {
 		{errIDStoreDown, connect.CodeUnavailable, ""},
 	} {
 		s := &Service{logger: slog.New(slog.DiscardHandler)}
-		leak := fmt.Errorf("artifacts: read s3://secret-bucket/metadata/identity/namespaces/payments.json: %w", tc.err)
+		leak := fmt.Errorf("artifacts: read s3://secret-bucket/metadata/identity/namespaces/payments/record.json: %w", tc.err)
 		got := s.idError("the id of namespace \"payments\"", leak)
 		if connect.CodeOf(got) != tc.code || !strings.Contains(got.Error(), tc.says) {
 			t.Errorf("%v = %v; want %v saying %q", tc.err, got, tc.code, tc.says)

@@ -60,7 +60,7 @@ func TestAwaitDoor_AFaultAfterTheTokenIsFixedWords(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			var log bytes.Buffer
 			f := newAwaitFixture(t, func(cfg *api.Config) { cfg.Logger = slog.New(slog.NewTextHandler(&log, nil)) })
-			f.seedRun(t, run, "team-a", awaiting)
+			f.seedRun(t, run, "team_a", awaiting)
 			c.fault(t, f)
 			status, body := f.door(t, awaitPath(run, "gate"), bearer(awaitToken), c.body, nil)
 			requireFixedWords(t, status, http.StatusServiceUnavailable, body, again, &log)
@@ -68,7 +68,7 @@ func TestAwaitDoor_AFaultAfterTheTokenIsFixedWords(t *testing.T) {
 	}
 	t.Run("what the sender can mend it is told", func(t *testing.T) {
 		f := newAwaitFixture(t)
-		f.seedRun(t, run, "team-a", awaiting)
+		f.seedRun(t, run, "team_a", awaiting)
 		status, body := f.door(t, awaitPath(run, "gate"), bearer(awaitToken), `{"approved":1}`, nil)
 		if status != http.StatusBadRequest || !strings.Contains(string(body), "approved") {
 			t.Fatalf("status %d, body %s", status, body)
@@ -108,7 +108,7 @@ func TestTriggerInvoke_AFaultAfterTheTokenIsFixedWords(t *testing.T) {
 				cfg.Orkflows, cfg.Logger = store, slog.New(slog.NewTextHandler(&log, nil))
 			})
 			f.applyHello(t)
-			trigger, secret := f.createTrigger(t, &orkstackv1.CreateTriggerRequest{OrkflowName: "hello-ork"})
+			trigger, secret := f.createTrigger(t, &orkstackv1.CreateTriggerRequest{OrkflowName: "hello_ork"})
 			store.err = errors.New(faultDetail)
 			status, body := f.invoke(t, trigger.GetId(), bearer(secret), `{}`, c.headers)
 			requireFixedWords(t, status, http.StatusServiceUnavailable, body, c.words, &log)
@@ -140,7 +140,7 @@ func TestTriggerInvoke_WhatIsGoneNamesNothingElse(t *testing.T) {
 		cfg.Orkflows = store
 	})
 	f.applyHello(t)
-	trigger, secret := f.createTrigger(t, &orkstackv1.CreateTriggerRequest{OrkflowName: "hello-ork"})
+	trigger, secret := f.createTrigger(t, &orkstackv1.CreateTriggerRequest{OrkflowName: "hello_ork"})
 	store.err = fmt.Errorf("namespaces are payments, people: %w", artifacts.ErrNotFound)
 	status, body := f.invoke(t, trigger.GetId(), bearer(secret), `{}`, nil)
 	if status != http.StatusNotFound || errorCode(t, body) != "not_found" || strings.Contains(string(body), "payments") ||

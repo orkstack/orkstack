@@ -66,7 +66,7 @@ func (r *revokes) Revoked(_ context.Context, sourceID, digest, save, _ string) e
 }
 
 // instanceMintWorld is the door's world with a source whose save declares
-// identity broker and grant sqs-read, its record written, and a minter
+// identity broker and grant sqs_read, its record written, and a minter
 // that can issue for it.
 type instanceMintWorld struct {
 	*hostWorld
@@ -89,7 +89,7 @@ func newInstanceMintWorld(t *testing.T) *instanceMintWorld {
 		Pool: "main", Concurrency: 1, Delivery: "at-least-once",
 		Limits: eventsources.SpecLimits{StatusSeconds: 1, StartupSeconds: 1, StopSeconds: 1, AliveSeconds: 1, OrphanSeconds: 1,
 			MaxBodyBytes: 1, MaxAttributesBytes: 1, AnswerSeconds: 1, SettleSeconds: 1, HoldSeconds: 1},
-		Secrets: []eventsources.SpecSecret{{Name: "queue", Source: "vault:kv/queue", Grant: "sqs-read"}},
+		Secrets: []eventsources.SpecSecret{{Name: "queue", Source: "vault:kv/queue", Grant: "sqs_read"}},
 	}
 	raw, digest, err := eventsources.EncodeServiceSpec(spec)
 	if err != nil {
@@ -98,7 +98,7 @@ func newInstanceMintWorld(t *testing.T) *instanceMintWorld {
 	rec := artifacts.SourceAdmission{Namespace: "payments", EventSource: "orders", EventSourceID: hostSource, Pool: "main", Orkflow: "ingest",
 		ServiceSpecSHA256: digest, Save: "save-1", BuiltBy: artifacts.SourceBuiltBySave,
 		Table: []artifacts.SourceAdmitted{{Name: "broker", Audience: "https://broker.example"},
-			{Name: "queue", Grant: "sqs-read", Provider: "aws", Principal: "arn:aws:iam::1:role/r"}},
+			{Name: "queue", Grant: "sqs_read", Provider: "aws", Principal: "arn:aws:iam::1:role/r"}},
 		Writer:        "user:corp:alice",
 		WriterBinding: artifacts.SourceWriterBinding{Name: "writers", Selector: "user:corp:alice", Role: "writer", Scope: "namespace:payments"},
 		SubjectFormat: artifacts.SubjectFormatOrk, AdmittedAt: time.Now().UTC(), Build: "b1"}
@@ -114,7 +114,7 @@ func newInstanceMintWorld(t *testing.T) *instanceMintWorld {
 	}
 	reads := &sourceReads{spec: raw, store: store, access: access, policy: artifacts.NamespacePolicy{
 		Audiences: []string{"https://broker.example"},
-		Grants: map[string]artifacts.Grant{"sqs-read": {Provider: "aws", Principal: "arn:aws:iam::1:role/r",
+		Grants: map[string]artifacts.Grant{"sqs_read": {Provider: "aws", Principal: "arn:aws:iam::1:role/r",
 			EventSources: []artifacts.GrantEventSource{{Source: "orders", Orkflow: "ingest"}}}}}}
 
 	host := newHostWorld()
@@ -149,7 +149,7 @@ func (w *instanceMintWorld) request() *orkstackv1.MintAttemptTokensRequest {
 	ref := hostRef()
 	ref.ServiceDigest = w.digest
 	return &orkstackv1.MintAttemptTokensRequest{Instance: ref, ServiceSpecSha256: w.digest,
-		Tokens: []*orkstackv1.TokenRequest{{Name: "broker", Audience: "https://broker.example"}, {Name: "grant:sqs-read", Audience: "sts.amazonaws.com"}}}
+		Tokens: []*orkstackv1.TokenRequest{{Name: "broker", Audience: "https://broker.example"}, {Name: "grant:sqs_read", Audience: "sts.amazonaws.com"}}}
 }
 
 func (w *instanceMintWorld) mint(ctx context.Context, req *orkstackv1.MintAttemptTokensRequest) (*connect.Response[orkstackv1.MintAttemptTokensResponse], error) {
@@ -164,14 +164,14 @@ func TestMintInstance_IssuesForAHeldInstance(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := resp.Msg.GetTokens(); len(got) != 2 || got[0].GetName() != "broker" || got[1].GetName() != "grant:sqs-read" || got[0].GetToken() == "" {
+	if got := resp.Msg.GetTokens(); len(got) != 2 || got[0].GetName() != "broker" || got[1].GetName() != "grant:sqs_read" || got[0].GetToken() == "" {
 		t.Fatalf("tokens = %+v", got)
 	}
 	if got := resp.Msg.GetInstanceMaxTtlSeconds(); got != int64((2 * time.Hour).Seconds()) {
 		t.Fatalf("instance_max_ttl_seconds = %d, want the engine's 2h", got)
 	}
 	grants := resp.Msg.GetInstanceGrants()
-	if len(grants) != 1 || grants[0].GetName() != "sqs-read" || grants[0].GetProvider() != "aws" ||
+	if len(grants) != 1 || grants[0].GetName() != "sqs_read" || grants[0].GetProvider() != "aws" ||
 		grants[0].GetPrincipal() != "arn:aws:iam::1:role/r" || grants[0].GetAudience() != "sts.amazonaws.com" {
 		t.Fatalf("instance_grants = %+v", grants)
 	}

@@ -23,7 +23,7 @@ import (
 const resumeHolderDocument = `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: resume-holder
+name: resume_holder
 tasks:
   - id: build
     uses: shell
@@ -255,7 +255,7 @@ func TestResetRun_AnEndingHoldsTheRunsOwnInput(t *testing.T) {
 const resumeTwoTaskDocument = `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: resume-two
+name: resume_two
 tasks:
   - id: build
     uses: shell
@@ -564,7 +564,7 @@ func TestResetRun_AnEndingNeverOverwritesASnapshot(t *testing.T) {
 const resumeHandlerDocument = `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: resume-handler
+name: resume_handler
 tasks:
   - id: build
     uses: shell

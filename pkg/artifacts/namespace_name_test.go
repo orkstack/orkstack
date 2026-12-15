@@ -34,9 +34,9 @@ import (
 // that compiles and that the registry then refuses to key.
 var namespaceCorpus = append([]string{
 	// nameable in a document, and storable
-	"default", "payments", "pay-ments", "a", "team-42", "a--b", "x1",
+	"default", "payments", "pay_ments", "a", "team_42", "a--b", "x1", "pay.ments", "team_a.prod", "a.json",
 	// stored by the old clean-component rule; no document can name any of them
-	"Payments", "pay.ments", "1payments", "a_b",
+	"Payments", "pay..ments", "pay.", ".pay", "1payments", "a_b", "pay._ments", "pay.1ments",
 	// refused by both, and the reason a name is validated and not sanitized
 	"-a", "..", "../billing", "billing/team", "billing team", "PAY", "_a",
 }, lengthCorpus()...)
@@ -73,7 +73,7 @@ func TestNamespaceName_RegistryAndCompilerAgree(t *testing.T) {
 // of these was stored and keyed before, and refused by every document that
 // could have named it.
 func TestNamespaceName_RejectsTheCaseReviewMeasured(t *testing.T) {
-	for _, name := range []string{"Payments", "pay.ments", "1payments", "a_b"} {
+	for _, name := range []string{"Payments", "pay..ments", "1payments", "a-b", "pay.", ".pay", "pay._x"} {
 		if key, err := NamespaceKey(name); !errors.Is(err, ErrInvalidNamespace) {
 			t.Errorf("NamespaceKey(%q) = %q, %v; want ErrInvalidNamespace", name, key, err)
 		}

@@ -50,7 +50,7 @@ func TestIntegration_ForceCancelThroughTheCLI(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Minute)
 	defer cancel()
 	s := newOriginStack(ctx, t, "force-cancel")
-	const orkflow = "force-cancel-probe"
+	const orkflow = "force_cancel_probe"
 	if _, err := s.a.flows.ApplyOrkflow(ctx, connect.NewRequest(&orkstackv1.ApplyOrkflowRequest{
 		Yaml: forceCancelProbeYAML(orkflow), Namespace: s.namespace,
 	})); err != nil {

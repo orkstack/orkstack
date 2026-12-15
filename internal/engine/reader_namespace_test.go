@@ -269,7 +269,7 @@ func TestTemporalRunReader_ReportsAnUnscopedListItCouldNotFinish(t *testing.T) {
 func TestTemporalRunReader_ListRefusalsNameNoInternalMechanism(t *testing.T) {
 	endless := func() runReadClient {
 		return &endlessReadClient{page: []*workflowpb.WorkflowExecutionInfo{
-			visibilityRecord(t, "ork-a", "hello-ork", "1.0.0", enumspb.WORKFLOW_EXECUTION_STATUS_RUNNING, readerEpoch)}}
+			visibilityRecord(t, "ork-a", "hello_ork", "1.0.0", enumspb.WORKFLOW_EXECUTION_STATUS_RUNNING, readerEpoch)}}
 	}
 	unscoped := func() runReadClient {
 		return &visibilityIndex{records: namespacedRuns(t, "bravo", maxRunScanPages+1)}
@@ -283,7 +283,7 @@ func TestTemporalRunReader_ListRefusalsNameNoInternalMechanism(t *testing.T) {
 		"origin": {unscoped(), RunQuery{Limit: 1,
 			OriginKind: orkstackv1.RunOriginKind_RUN_ORIGIN_KIND_TRIGGER, OriginID: "trg-1"}, "by origin"},
 		"complete page": {endless(), RunQuery{Limit: 1, Complete: true}, "complete run page"},
-		"exhaustive":    {endless(), RunQuery{OrkflowName: "hello-ork", Exhaustive: true}, "exhaustive run list"},
+		"exhaustive":    {endless(), RunQuery{OrkflowName: "hello_ork", Exhaustive: true}, "exhaustive run list"},
 	}
 	forbidden := []string{"visibility", "Visibility", "search attribute", "Temporal", "temporal",
 		task.SearchAttrOrkflowNamespace, task.SearchAttrOrkflowOriginKind, task.SearchAttrOrkflowOriginId,
@@ -336,7 +336,7 @@ func (c *countedReadClient) ListWorkflow(
 func TestTemporalRunReader_CountAndStatsErrorsNameNoInternalMechanism(t *testing.T) {
 	endless := func() *endlessReadClient {
 		return &endlessReadClient{page: []*workflowpb.WorkflowExecutionInfo{
-			visibilityRecord(t, "ork-a", "hello-ork", "1.0.0", enumspb.WORKFLOW_EXECUTION_STATUS_RUNNING, readerEpoch)}}
+			visibilityRecord(t, "ork-a", "hello_ork", "1.0.0", enumspb.WORKFLOW_EXECUTION_STATUS_RUNNING, readerEpoch)}}
 	}
 	refused := serviceerror.NewUnavailable("the cluster is unavailable")
 	indexed := func(c runReadClient) *TemporalRunReader {

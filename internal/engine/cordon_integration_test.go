@@ -101,11 +101,11 @@ func newCordonDeployment(t *testing.T, ctx context.Context, name string, pools .
 	requireObjectStore(t, cfg)
 	requirePinAffinityDocker(t)
 
-	token := fmt.Sprintf("%d-%d", os.Getpid(), time.Now().UnixNano()%1_000_000_000)
+	token := fmt.Sprintf("%d_%d", os.Getpid(), time.Now().UnixNano()%1_000_000_000)
 	d := &cordonDeployment{
 		t: t, ctx: ctx, token: token, cfg: cfg,
 		namespace:   fmt.Sprintf("ork-cordon-%s-%s", name, token),
-		orkNS:       "cordon-" + name + "-" + token,
+		orkNS:       "cordon_" + name + "_" + token,
 		pools:       pools,
 		transcript:  &poolTranscript{},
 		transcriptN: "cordon-" + name + "-transcript.txt",
@@ -454,7 +454,7 @@ func cordonContext(t *testing.T, within time.Duration) context.Context {
 func TestIntegration_ListOrkersListsEveryLiveOrkerWithItsLoad(t *testing.T) {
 	ctx := cordonContext(t, 6*time.Minute)
 	token := fmt.Sprintf("%d", time.Now().UnixNano()%1_000_000)
-	build, gpu := "build-"+token, "gpu-"+token
+	build, gpu := "build_"+token, "gpu_"+token
 	d := newCordonDeployment(t, ctx, "list", build, gpu)
 	d.transcript.section("four Orkers, two pools")
 
@@ -519,7 +519,7 @@ func TestIntegration_ListOrkersListsEveryLiveOrkerWithItsLoad(t *testing.T) {
 // the Orker is listed and answering, the same cordon lands.
 func TestIntegration_CordonOrker_IsNotFoundUntilTheOrkerPollsItsOwnChannel(t *testing.T) {
 	ctx := cordonContext(t, 3*time.Minute)
-	pool := fmt.Sprintf("unlisted-%d", time.Now().UnixNano()%1_000_000)
+	pool := fmt.Sprintf("unlisted_%d", time.Now().UnixNano()%1_000_000)
 	d := newCordonDeployment(t, ctx, "unlisted", pool)
 	gate := make(chan struct{})
 	o := d.orker("orker-late-"+d.token, pool, pinOrkerConfig{channelsStart: gate, hostsNoPins: true})
@@ -547,14 +547,14 @@ func TestIntegration_CordonOrker_IsNotFoundUntilTheOrkerPollsItsOwnChannel(t *te
 
 func TestIntegration_ACordonedOrkerTakesNoNewTaskWhileItsSiblingDoes(t *testing.T) {
 	ctx := cordonContext(t, 12*time.Minute)
-	pool := fmt.Sprintf("cordon-%d", time.Now().UnixNano()%1_000_000)
+	pool := fmt.Sprintf("cordon_%d", time.Now().UnixNano()%1_000_000)
 	d := newCordonDeployment(t, ctx, "intake", pool)
 	a := d.orker("orker-a-"+d.token, pool, pinOrkerConfig{})
 	b := d.orker("orker-b-"+d.token, pool, pinOrkerConfig{})
 	awaitPoolServedBy(t, ctx, engine.NewTemporalPoolProbe(d.temporal), pool, a.queue, 2)
 	d.awaitAnswering(a.id)
 	d.awaitAnswering(b.id)
-	d.storeOrkflow("echo-"+d.token, pool, cordonEchoYAML, 0)
+	d.storeOrkflow("echo_"+d.token, pool, cordonEchoYAML, 0)
 
 	const reason = "CVE-2026-1234 runtime patch"
 	row := d.cordon(a.id, reason)
@@ -567,7 +567,7 @@ func TestIntegration_ACordonedOrkerTakesNoNewTaskWhileItsSiblingDoes(t *testing.
 	perOrker := map[string]int{}
 	var onA []int
 	for i := 1; i <= 20; i++ {
-		runID := d.submit("echo-" + d.token)
+		runID := d.submit("echo_" + d.token)
 		run := d.await(runID)
 		if run.GetStatus() != orkstackv1.Status_STATUS_SUCCEEDED {
 			t.Fatalf("run %d %s ended %v: %v", i, runID, run.GetStatus(), run.GetError())
@@ -598,7 +598,7 @@ func TestIntegration_ACordonedOrkerTakesNoNewTaskWhileItsSiblingDoes(t *testing.
 	d.transcript.section("uncordon A, then runs until one lands on A")
 	landed := 0
 	for i := 1; i <= 10 && landed == 0; i++ {
-		runID := d.submit("echo-" + d.token)
+		runID := d.submit("echo_" + d.token)
 		run := d.await(runID)
 		ran := pinTaskRun(t, run, "echo").GetOrkerId()
 		d.transcript.line("run %2d %s -> %s", i, runID, ran)
@@ -614,7 +614,7 @@ func TestIntegration_ACordonedOrkerTakesNoNewTaskWhileItsSiblingDoes(t *testing.
 
 func TestIntegration_ACordonedPinHostOpensNoNewPinAndKeepsItsOpenOne(t *testing.T) {
 	ctx := cordonContext(t, 12*time.Minute)
-	pool := fmt.Sprintf("pincordon-%d", time.Now().UnixNano()%1_000_000)
+	pool := fmt.Sprintf("pincordon_%d", time.Now().UnixNano()%1_000_000)
 	d := newCordonDeployment(t, ctx, "pin", pool)
 	logsA := &syncBuffer{}
 	// maxPins 2 on A, not 1: a host at its cap does not poll the creation
@@ -633,11 +633,11 @@ func TestIntegration_ACordonedPinHostOpensNoNewPinAndKeepsItsOpenOne(t *testing.
 	// already cordoned. 30 s leaves a wide margin, and the started_at check
 	// on "after" below fails the test explicitly if it ever does not.
 	const hold = 30
-	d.storeOrkflow("hold-"+d.token, pool, cordonHoldPinYAML, hold)
-	d.storeOrkflow("quick-"+d.token, pool, cordonQuickPinYAML, 0)
+	d.storeOrkflow("hold_"+d.token, pool, cordonHoldPinYAML, hold)
+	d.storeOrkflow("quick_"+d.token, pool, cordonQuickPinYAML, 0)
 
 	d.transcript.section("a pin opens on A; A is cordoned")
-	run1 := d.submit("hold-" + d.token)
+	run1 := d.submit("hold_" + d.token)
 	d.transcript.line("run 1 %s submitted (pin build: hold %ds, then after)", run1, hold)
 	rows := d.awaitFleet(orkersWhere("orker_id", a.id), 3*time.Minute,
 		"A reporting run 1's open pin with its name and lease", func(rows []*orkstackv1.Orker) bool {
@@ -653,7 +653,7 @@ func TestIntegration_ACordonedPinHostOpensNoNewPinAndKeepsItsOpenOne(t *testing.
 	cordoned := time.Now()
 	d.transcript.line("A %s cordoned: %q", a.id, reason)
 
-	run2 := d.submit("quick-" + d.token)
+	run2 := d.submit("quick_" + d.token)
 	d.transcript.line("run 2 %s submitted while A is the only pin host, and cordoned", run2)
 	refusalDeadline := time.Now().Add(time.Minute)
 	for !strings.Contains(logsA.String(), "pin creation refused") {
@@ -715,11 +715,11 @@ func TestIntegration_ACordonedPinHostOpensNoNewPinAndKeepsItsOpenOne(t *testing.
 
 func TestIntegration_EveryPinHostCordonedFailsThePinWithPinUnavailable(t *testing.T) {
 	ctx := cordonContext(t, 12*time.Minute)
-	pool := fmt.Sprintf("allcordoned-%d", time.Now().UnixNano()%1_000_000)
+	pool := fmt.Sprintf("allcordoned_%d", time.Now().UnixNano()%1_000_000)
 	d := newCordonDeployment(t, ctx, "allcordoned", pool)
 	a := d.orker("orker-only-"+d.token, pool, pinOrkerConfig{maxPins: 1})
 	awaitPoolServedBy(t, ctx, engine.NewTemporalPoolProbe(d.temporal), pool, a.queue, 1)
-	d.storeOrkflow("quick-"+d.token, pool, cordonQuickPinYAML, 0)
+	d.storeOrkflow("quick_"+d.token, pool, cordonQuickPinYAML, 0)
 	// Serving the pool channel does not yet mean the Orker polls its own
 	// control channel, which is what CordonOrker addresses: wait for the
 	// fleet to list it, as the sibling tests do, before cordoning.
@@ -729,7 +729,7 @@ func TestIntegration_EveryPinHostCordonedFailsThePinWithPinUnavailable(t *testin
 	const reason = "whole pool patch window"
 	d.cordon(a.id, reason)
 	submitted := time.Now()
-	runID := d.submit("quick-" + d.token)
+	runID := d.submit("quick_" + d.token)
 	d.transcript.section("the only pin host is cordoned, then a pinned run is submitted")
 	d.transcript.line("run %s accepted at %s", runID, submitted.UTC().Format(time.RFC3339))
 
@@ -763,7 +763,7 @@ func TestIntegration_EveryPinHostCordonedFailsThePinWithPinUnavailable(t *testin
 
 func TestIntegration_ARestartedCordonedOrkerComesBackReady(t *testing.T) {
 	ctx := cordonContext(t, 5*time.Minute)
-	pool := fmt.Sprintf("restart-%d", time.Now().UnixNano()%1_000_000)
+	pool := fmt.Sprintf("restart_%d", time.Now().UnixNano()%1_000_000)
 	d := newCordonDeployment(t, ctx, "restart", pool)
 	id := "orker-r-" + d.token
 	a := d.orker(id, pool, pinOrkerConfig{})
@@ -793,7 +793,7 @@ func TestIntegration_ARestartedCordonedOrkerComesBackReady(t *testing.T) {
 // both inside the freshness window.
 func TestIntegration_ACordonedOrkerStillAnswersOnItsOwnChannelBesideItsSibling(t *testing.T) {
 	ctx := cordonContext(t, 5*time.Minute)
-	pool := fmt.Sprintf("probe-%d", time.Now().UnixNano()%1_000_000)
+	pool := fmt.Sprintf("probe_%d", time.Now().UnixNano()%1_000_000)
 	d := newCordonDeployment(t, ctx, "probe", pool)
 	a := d.orker("orker-pa-"+d.token, pool, pinOrkerConfig{})
 	b := d.orker("orker-pb-"+d.token, pool, pinOrkerConfig{})
@@ -831,7 +831,7 @@ func TestIntegration_ACordonedOrkerStillAnswersOnItsOwnChannelBesideItsSibling(t
 
 func TestIntegration_CordonReachesAVersionedOrkersControlChannel(t *testing.T) {
 	ctx := cordonContext(t, 5*time.Minute)
-	pool := fmt.Sprintf("versioned-%d", time.Now().UnixNano()%1_000_000)
+	pool := fmt.Sprintf("versioned_%d", time.Now().UnixNano()%1_000_000)
 	d := newCordonDeployment(t, ctx, "versioned", pool)
 	deployment := task.Deployment{Name: "ork-cordon-" + d.token, BuildID: "build-" + d.token}
 	a := d.orker("orker-v-"+d.token, pool, pinOrkerConfig{buildID: deployment.BuildID, deployment: deployment})
@@ -868,7 +868,7 @@ func orkersWhere(field, value string) *orkstackv1.ListOrkersRequest {
 // way to keep a new pin off it.
 func TestIntegration_PinCreationAtTheStoppingInstantIsRefused(t *testing.T) {
 	ctx := cordonContext(t, 12*time.Minute)
-	pool := fmt.Sprintf("pinstop-%d", time.Now().UnixNano()%1_000_000)
+	pool := fmt.Sprintf("pinstop_%d", time.Now().UnixNano()%1_000_000)
 	d := newCordonDeployment(t, ctx, "pinstop", pool)
 	logsA := &syncBuffer{}
 	// maxPins 2: a host at its cap does not poll the creation channel, and
@@ -879,11 +879,11 @@ func TestIntegration_PinCreationAtTheStoppingInstantIsRefused(t *testing.T) {
 	awaitPoolServedBy(t, ctx, probe, pool, a.queue, 1)
 	awaitPoolServedBy(t, ctx, probe, pool+" (session creation)", a.queue+"__internal_session_creation", 1)
 	const hold = 30
-	d.storeOrkflow("hold-"+d.token, pool, cordonHoldPinYAML, hold)
-	d.storeOrkflow("quick-"+d.token, pool, cordonQuickPinYAML, 0)
+	d.storeOrkflow("hold_"+d.token, pool, cordonHoldPinYAML, hold)
+	d.storeOrkflow("quick_"+d.token, pool, cordonQuickPinYAML, 0)
 
 	d.transcript.section("a pin opens on A; A begins to stop")
-	run1 := d.submit("hold-" + d.token)
+	run1 := d.submit("hold_" + d.token)
 	d.awaitFleet(orkersWhere("orker_id", a.id), 3*time.Minute, "A reporting run 1's open pin",
 		func(rows []*orkstackv1.Orker) bool { return len(rows) == 1 && rows[0].GetOpenPins() == 1 })
 	// The stop's first phase, as cmd/orker begins it on SIGTERM; its end is
@@ -897,7 +897,7 @@ func TestIntegration_PinCreationAtTheStoppingInstantIsRefused(t *testing.T) {
 		t.Fatalf("a stopping Orker reads an operator's cordon %q", rows[0].GetCordonReason())
 	}
 
-	run2 := d.submit("quick-" + d.token)
+	run2 := d.submit("quick_" + d.token)
 	d.transcript.line("run 2 %s submitted while A is the only pin host, and stopping", run2)
 	refusalDeadline := time.Now().Add(time.Minute)
 	for !strings.Contains(logsA.String(), "pin creation refused: orker is stopping") {

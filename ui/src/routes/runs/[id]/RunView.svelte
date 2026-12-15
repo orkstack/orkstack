@@ -2121,8 +2121,8 @@
 	const failedTask = $derived(tasks.find((t) => t.status === Status.FAILED && !isFailureHandler(joinOf(t.id))));
 	// The first line the failed task wrote to stderr, as its log pane reads it.
 	let firstStderr = $state<{ taskId: string; text: string } | null>(null);
-	const getCommand = $derived(run ? runCommand(data.namespace, ['run', 'get', run.id, '-j']) : '');
-	const againCommand = $derived(run ? runCommand(data.namespace, ['run', 'again', run.id]) : '');
+	const getCommand = $derived(run ? runCommand(data.namespace, ['run', 'get'], [run.id], ['-j']) : '');
+	const againCommand = $derived(run ? runCommand(data.namespace, ['run', 'again'], [run.id]) : '');
 
 	// Watching a run is seeing it: the runs list stops holding its changed
 	// mark (this browser only, #lib/heldRuns.ts), now and on every status change
@@ -2663,13 +2663,13 @@
 	const runCli = $derived(
 		run
 			? [
-					...(isTerminal(runStatus) ? [] : [{ label: 'Watch this run', command: runCommand(data.namespace, ['run', 'watch', run.id]) }]),
-					{ label: 'What this run is doing', command: runCommand(data.namespace, ['run', 'inspect', run.id]) },
-					{ label: 'Where its time went', command: runCommand(data.namespace, ['run', 'timing', run.id]) },
-					...(eventsOpen ? [{ label: 'Its events, as JSON', command: runCommand(data.namespace, ['run', 'watch', run.id, '-j']) }] : []),
+					...(isTerminal(runStatus) ? [] : [{ label: 'Watch this run', command: runCommand(data.namespace, ['run', 'watch'], [run.id]) }]),
+					{ label: 'What this run is doing', command: runCommand(data.namespace, ['run', 'inspect'], [run.id]) },
+					{ label: 'Where its time went', command: runCommand(data.namespace, ['run', 'timing'], [run.id]) },
+					...(eventsOpen ? [{ label: 'Its events, as JSON', command: runCommand(data.namespace, ['run', 'watch'], [run.id], ['-j']) }] : []),
 					{ label: 'The run, as JSON', command: getCommand },
 					{ label: 'Run it again', command: againCommand },
-					...(isTerminal(runStatus) ? [] : [{ label: 'Cancel it', command: runCommand(data.namespace, ['run', 'cancel', run.id]) }])
+					...(isTerminal(runStatus) ? [] : [{ label: 'Cancel it', command: runCommand(data.namespace, ['run', 'cancel'], [run.id]) }])
 				]
 			: []
 	);

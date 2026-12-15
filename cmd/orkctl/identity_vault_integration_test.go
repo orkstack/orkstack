@@ -34,7 +34,7 @@ const vaultAudience = "vault.internal"
 // deploy/vault-image.txt pins) that trusts the engines' identity issuer,
 // with leased KV, a secret, a policy that reads it and a role that logs in
 // as it; and the namespace default grants it to every Orkflow as
-// vault-app. A task names it as a credential of grant vault-app.
+// vault_app. A task names it as a credential of grant vault_app.
 type vaultStack struct {
 	*identityStack
 	v *vaulttest.Vault
@@ -84,7 +84,7 @@ func newVaultStack(t *testing.T, more ...string) *vaultStack {
 	vs.do("PUT", "sys/policies/acl/app", map[string]string{"policy": `path "kv/*" { capabilities = ["read"] }`})
 	vs.role("app", nil)
 	s.cli("namespace", "update", "default", "--audience", identityE2EAudience, "--audience", vaultAudience,
-		"--grant", "vault-app=vault:app", "--grant-orkflow", "vault-app=*")
+		"--grant", "vault_app=vault:app", "--grant-orkflow", "vault_app=*")
 	return vs
 }
 
@@ -132,7 +132,7 @@ func engineSigningPublicKey(t *testing.T, dir string) string {
 }
 
 // holdsVaultSecret is a container task that holds credential db, Vault's
-// kv/app through grant vault-app, and prints its password, which the logs
+// kv/app through grant vault_app, and prints its password, which the logs
 // mask, and writes its length as artifact length.txt; then runs script.
 func holdsVaultSecret(id, more string, script ...string) string {
 	tail := ""
@@ -144,7 +144,7 @@ func holdsVaultSecret(id, more string, script ...string) string {
 ` + more + `    timeout_seconds: 180
     credentials:
       - name: db
-        grant: vault-app
+        grant: vault_app
         path: kv/app
     with:
       op: script

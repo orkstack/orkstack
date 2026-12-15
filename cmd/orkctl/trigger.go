@@ -67,7 +67,7 @@ func newTriggerCreateCommand(g *globalFlags) *cobra.Command {
 			"When the orkflow asks for an identity, create needs --consent=DIGEST: the\n" +
 			"digest of what it asks for, which a create without it hands out.",
 		Example: "  orkctl trigger create --orkflow hello --description 'nightly kickoff'\n" +
-			"  orkctl trigger create --orkflow deploy --name github-deploy",
+			"  orkctl trigger create --orkflow deploy --name github_deploy",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			// Refuse locally rather than spending a round trip: a trigger is
@@ -104,7 +104,7 @@ func newTriggerCreateCommand(g *globalFlags) *cobra.Command {
 	cmd.Flags().StringVar(&version, "version", "",
 		"orkflow version to pin (default: the current one at invoke time)")
 	cmd.Flags().StringVar(&description, "description", "", "operator label for this trigger")
-	cmd.Flags().StringVar(&name, "name", "", "handle an automation document addresses this trigger by (a slug, unique in the namespace)")
+	cmd.Flags().StringVar(&name, "name", "", "handle an automation document addresses this trigger by (a name, unique in the namespace)")
 	addConsentFlag(cmd, &consent, false)
 	return cmd
 }
@@ -134,7 +134,7 @@ func newTriggerUpdateCommand(g *globalFlags) *cobra.Command {
 			"changing anything else. A save that binds needs --consent when the\n" +
 			"orkflow asks for an identity (--consent alone shows it and asks); a\n" +
 			"consent changes no binder.",
-		Example: "  orkctl trigger update trg-4a1c0e2b7d3f8156 -n payments --name github-deploy\n" +
+		Example: "  orkctl trigger update trg-4a1c0e2b7d3f8156 -n payments --name github_deploy\n" +
 			"  orkctl trigger update trg-4a1c0e2b7d3f8156 --version 1.4.0",
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {

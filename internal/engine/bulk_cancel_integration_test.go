@@ -27,7 +27,7 @@ func TestIntegration_BulkCancelPreviewsAndCancelsRealRuns(t *testing.T) {
 	s := newConcRun(t, ctx, "bulk-cancel", nil)
 	s.starter = s.starter.WithNamespaceIndex(true)
 	a := newConcAPI(s)
-	hit, miss := "bulk-hit-"+s.stamp, "bulk-miss-"+s.stamp
+	hit, miss := "bulk_hit_"+s.stamp, "bulk_miss_"+s.stamp
 	h1, h2, h3, m1 := s.id("bh1"), s.id("bh2"), s.id("bh3"), s.id("bm1")
 	plan := s.plan(engine.DefaultHistoryMaxEvents, nil)
 	for _, id := range []string{h1, h2, h3} {

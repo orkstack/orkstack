@@ -24,13 +24,13 @@ import (
 // parent's own limit. It returns the child's run id.
 func (c *concRun) composeLimited(runID, key, strategy, held string) string {
 	c.t.Helper()
-	child := compile(c.t, strings.Replace(concurrencyDocument("conc-inner", "hold"), "concurrency:\n", "inputs:\n  env: {type: string, required: true}\nconcurrency:\n", 1))
+	child := compile(c.t, strings.Replace(concurrencyDocument("conc_inner", "hold"), "concurrency:\n", "inputs:\n  env: {type: string, required: true}\nconcurrency:\n", 1))
 	stampDigest(c.t, child)
 	with, err := structpbStruct(map[string]any{"env": c.stamp})
 	must.OK(c.t, err)
-	parent := &orkstackv1.Orkflow{Name: "conc-outer", Version: "1.0.0", Tasks: []*orkstackv1.Task{{Id: "release",
-		Uses: "orkflow:conc-inner@1.0.0", With: with,
-		Orkflow: &orkstackv1.OrkflowRef{Name: "conc-inner", Version: "1.0.0", DefinitionDigest: child.GetDefinitionDigest()}}}}
+	parent := &orkstackv1.Orkflow{Name: "conc_outer", Version: "1.0.0", Tasks: []*orkstackv1.Task{{Id: "release",
+		Uses: "orkflow:conc_inner@1.0.0", With: with,
+		Orkflow: &orkstackv1.OrkflowRef{Name: "conc_inner", Version: "1.0.0", DefinitionDigest: child.GetDefinitionDigest()}}}}
 	stampDigest(c.t, parent)
 
 	slotted := concurrencyRunPlan(c.canStack, key, 120, time.Minute, nil, nil)
@@ -102,7 +102,7 @@ func TestIntegration_ConcurrencyChildKeepsItsOwnLimit(t *testing.T) {
 	// Its key rendered from its inputs, held by a run of its own.
 	db := "db-" + c.stamp
 	holder, keyed := c.id("ckh"), c.id("ck")
-	c.start(holder, concurrencyDocument("conc-holder", "hold"), concurrencyRunPlan(c.canStack, db, 120, time.Minute, nil, nil))
+	c.start(holder, concurrencyDocument("conc_holder", "hold"), concurrencyRunPlan(c.canStack, db, 120, time.Minute, nil, nil))
 	c.waitFor(holder+" holding", func() bool { return c.holds.holding(holder) })
 	child := c.composeLimited(keyed, "db-{{ .inputs.env }}", engine.ConcurrencyStrategyQueue, "")
 	waits(keyed, child, db, holder)
@@ -142,7 +142,7 @@ func TestIntegration_ConcurrencyChildKeepsItsOwnLimit(t *testing.T) {
 	record(concurrencyChildFixtures[0], keyed)
 
 	// Two parents' children share the default key of their Orkflow.
-	key := engine.DefaultRunConcurrencyKey("default", "conc-inner")
+	key := engine.DefaultRunConcurrencyKey("default", "conc_inner")
 	first, second := c.id("cu1"), c.id("cu2")
 	firstChild := c.composeLimited(first, key, engine.ConcurrencyStrategyQueue, "")
 	c.waitFor(firstChild+" running", func() bool { return c.holds.holding(firstChild) })

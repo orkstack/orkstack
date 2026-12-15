@@ -160,7 +160,7 @@ func TestScheduleBindingStore_GivesUpWhenContended(t *testing.T) {
 // TestTriggerRecord_BeforeBindersDecodesUnbound: a trigger record written
 // before triggers recorded a binder decodes with none, and round-trips one.
 func TestTriggerRecord_BeforeBindersDecodesUnbound(t *testing.T) {
-	old := `{"id":"trg-0123456789abcdef","namespace":"default","orkflowName":"hello-ork","createdAt":"2026-10-01T00:00:00Z","secretSalt":"00","secretHash":"11"}`
+	old := `{"id":"trg-0123456789abcdef","namespace":"default","orkflowName":"hello_ork","createdAt":"2026-10-01T00:00:00Z","secretSalt":"00","secretHash":"11"}`
 	trigger, err := unmarshalTriggerRecord([]byte(old))
 	if err != nil {
 		t.Fatal(err)

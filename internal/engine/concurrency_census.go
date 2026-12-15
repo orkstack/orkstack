@@ -8,7 +8,6 @@ import (
 	"errors"
 	"fmt"
 	"maps"
-	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -25,6 +24,7 @@ import (
 
 	"github.com/orkstack/orkstack/internal/stablejson"
 	"github.com/orkstack/orkstack/internal/task"
+	"github.com/orkstack/orkstack/pkg/names"
 )
 
 // The concurrency census (E88 §9.9.3, §22.6): a Temporal Schedule whose
@@ -492,9 +492,9 @@ func (a *CensusActivities) queuedRuns(ctx context.Context, namespaces []string) 
 	})
 }
 
-// censusNamespaceRule is the rule a namespace's name is held to (AGENTS.md
-// §7): one that breaks it is never put into a query.
-var censusNamespaceRule = regexp.MustCompile(`^[a-z][a-z0-9-]{0,199}$`)
+// A namespace is held to the namespace rule (AGENTS.md §7, names joined by
+// '.', at most 200 bytes) before it is put into a query: one that breaks it
+// never is. A dot needs no escaping inside the quoted value.
 
 // countQueuedRuns counts the queued runs without GROUP BY, which SQL
 // visibility (the dev server's SQLite among it) offers on ExecutionStatus
@@ -513,7 +513,7 @@ func countQueuedRuns(ctx context.Context, namespaces []string, count func(contex
 	out := map[string]int{}
 	var named int64
 	for _, ns := range namespaces {
-		if _, done := out[ns]; done || ns == censusUnknownNamespace || !censusNamespaceRule.MatchString(ns) {
+		if _, done := out[ns]; done || ns == censusUnknownNamespace || !names.IsNamespace(ns) {
 			continue
 		}
 		n, err := count(ctx, fmt.Sprintf(`%s AND %s = %q`, base, task.SearchAttrOrkflowNamespace, ns))

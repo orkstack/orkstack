@@ -14,6 +14,7 @@ import (
 	orkstackv1 "github.com/orkstack/orkstack/gen/go/orkstack/v1"
 	"github.com/orkstack/orkstack/internal/dsl"
 	"github.com/orkstack/orkstack/pkg/eventsources"
+	"github.com/orkstack/orkstack/pkg/names"
 )
 
 // The `event_sources` section (docs/AUTOMATION.md, "event_sources"): one
@@ -338,14 +339,20 @@ func ParseEventSourceFile(source []byte) (EventSourceFile, error) {
 		case "apiVersion", "kind":
 			continue
 		case "namespace":
-			if !dsl.IsStringScalar(value) || dsl.ValidSlug("namespace", value.Value) != nil {
-				return EventSourceFile{}, fmt.Errorf("line %d: namespace is a namespace's name; leave the key out to take -n", key.Line)
+			if !dsl.IsStringScalar(value) {
+				return EventSourceFile{}, fmt.Errorf("line %d: namespace is a namespace's name (%s); leave the key out to take -n", key.Line, names.NamespacePattern)
+			}
+			if err := names.CheckNamespace(value.Value); err != nil {
+				return EventSourceFile{}, fmt.Errorf("line %d: namespace is a namespace's name: %w; leave the key out to take -n", key.Line, err)
 			}
 			out.Namespace, out.HasNamespace = value.Value, true
 			continue
 		case "name":
-			if !dsl.IsStringScalar(value) || !eventsources.ValidName(value.Value) {
-				return EventSourceFile{}, fmt.Errorf("line %d: name is the event source's name (%s); leave the key out to take the command's", key.Line, dsl.SlugPattern())
+			if !dsl.IsStringScalar(value) {
+				return EventSourceFile{}, fmt.Errorf("line %d: name is the event source's name (%s); leave the key out to take the command's", key.Line, names.Pattern)
+			}
+			if err := names.CheckN("name", value.Value, eventsources.MaxNameBytes); err != nil {
+				return EventSourceFile{}, fmt.Errorf("line %d: name is the event source's name: %w; leave the key out to take the command's", key.Line, err)
 			}
 			out.Name = value.Value
 			continue

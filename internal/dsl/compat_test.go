@@ -35,7 +35,7 @@ const (
 const releaseBlock210 = `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: release-block
+name: release_block
 version: "2.1.0"
 inputs:
   image:
@@ -64,7 +64,7 @@ tasks:
 const releaseBlock300 = `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: release-block
+name: release_block
 version: "3.0.0"
 inputs:
   image:
@@ -285,7 +285,7 @@ func TestCompareInterfaces_ImplementationChangesAreNotFindings(t *testing.T) {
 	rewritten := compile(t, `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: release-block
+name: release_block
 version: "2.2.0"
 inputs:
   image:

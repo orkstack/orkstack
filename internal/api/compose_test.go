@@ -27,7 +27,7 @@ import (
 const composeChildYAML = `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: release-block
+name: release_block
 version: "2.1.0"
 inputs:
   image: { type: string, required: true }
@@ -52,7 +52,7 @@ tasks:
     uses: shell
     with: { op: eval, command: ["true"] }
   - id: release
-    uses: orkflow:release-block@2.1.0
+    uses: orkflow:release_block@2.1.0
     needs: [build]
     with:
       image: '{{ .tasks.build.output.value }}'
@@ -63,7 +63,7 @@ tasks:
 `
 
 // composeFixture is one replica over a shared orkflow store and a namespace
-// registry holding team-a.
+// registry holding team_a.
 type composeFixture struct {
 	*fixture
 	store *engine.MemoryOrkflowStore
@@ -73,7 +73,7 @@ type composeFixture struct {
 func newComposeFixture(t *testing.T, configure ...func(*api.Config)) *composeFixture {
 	t.Helper()
 	store := engine.NewMemoryOrkflowStore()
-	reg := newFakeRegistry(&orkstackv1.Namespace{Name: "team-a"})
+	reg := newFakeRegistry(&orkstackv1.Namespace{Name: "team_a"})
 	f := newFixtureWith(t, func(cfg *api.Config) {
 		cfg.Orkflows = store
 		cfg.Namespaces = reg
@@ -87,7 +87,7 @@ func newComposeFixture(t *testing.T, configure ...func(*api.Config)) *composeFix
 func (f *composeFixture) apply(t *testing.T, yaml string) (*orkstackv1.ApplyOrkflowResponse, error) {
 	t.Helper()
 	resp, err := f.orkflowClient().ApplyOrkflow(context.Background(), connect.NewRequest(
-		&orkstackv1.ApplyOrkflowRequest{Yaml: yaml, Namespace: "team-a"}))
+		&orkstackv1.ApplyOrkflowRequest{Yaml: yaml, Namespace: "team_a"}))
 	if err != nil {
 		return nil, err
 	}
@@ -104,14 +104,14 @@ func (f *composeFixture) mustApply(t *testing.T, yaml string) *orkstackv1.Orkflo
 func (f *composeFixture) validate(t *testing.T, yaml string) []*orkstackv1.ValidationIssue {
 	t.Helper()
 	resp, err := f.orkflowClient().ValidateOrkflow(context.Background(), connect.NewRequest(
-		&orkstackv1.ValidateOrkflowRequest{Yaml: yaml, Namespace: "team-a"}))
+		&orkstackv1.ValidateOrkflowRequest{Yaml: yaml, Namespace: "team_a"}))
 	must.OKf(t, err, "ValidateOrkflow")
 	return resp.Msg.GetIssues()
 }
 
 func (f *composeFixture) submit(name string) (*orkstackv1.SubmitRunResponse, error) {
 	resp, err := f.runClient().SubmitRun(context.Background(), connect.NewRequest(&orkstackv1.SubmitRunRequest{
-		OrkflowName: name, Namespace: "team-a",
+		OrkflowName: name, Namespace: "team_a",
 	}))
 	if err != nil {
 		return nil, err
@@ -130,7 +130,7 @@ func (f *composeFixture) plans() []engine.RunPlan {
 // there. digest is its stamped definition digest.
 func (f *composeFixture) putStored(t *testing.T, name, version, digest string, tasks ...*orkstackv1.Task) {
 	t.Helper()
-	wf := &orkstackv1.Orkflow{Namespace: "team-a", Name: name, Version: version, DefinitionDigest: digest, Tasks: tasks}
+	wf := &orkstackv1.Orkflow{Namespace: "team_a", Name: name, Version: version, DefinitionDigest: digest, Tasks: tasks}
 	if _, _, err := f.store.Put(context.Background(), wf, artifacts.NoHeadExpectation()); err != nil {
 		t.Fatalf("put %s@%s: %v", name, version, err)
 	}
@@ -184,7 +184,7 @@ func TestApplyOrkflow_StampsTheChildDigest(t *testing.T) {
 	if digest, _ := dsl.DefinitionDigest(unstamped); digest == parent.GetDefinitionDigest() {
 		t.Fatal("the parent's digest does not cover the child's")
 	}
-	got, err := f.store.Get(context.Background(), "team-a", "deploy", "1.0.0")
+	got, err := f.store.Get(context.Background(), "team_a", "deploy", "1.0.0")
 	if err != nil || got.GetTasks()[1].GetOrkflow().GetDefinitionDigest() != child.GetDefinitionDigest() {
 		t.Fatalf("stored parent = %v, %v", got, err)
 	}
@@ -194,11 +194,11 @@ func TestValidateOrkflow_UnknownChildVersionNamesTheVersionsThatExist(t *testing
 	f := newComposeFixture(t)
 	f.mustApply(t, strings.Replace(composeChildYAML, `"2.1.0"`, `"2.0.3"`, 1))
 	f.mustApply(t, composeChildYAML)
-	issues := f.validate(t, strings.Replace(composeParentYAML, "release-block@2.1.0", "release-block@9.9.9", 1))
+	issues := f.validate(t, strings.Replace(composeParentYAML, "release_block@2.1.0", "release_block@9.9.9", 1))
 	requireIssue(t, issues, "tasks[1].uses",
-		`orkflow "release-block" has no version "9.9.9" in namespace "team-a" (versions: 2.1.0 (current), 2.0.3)`, errorIssue)
-	issues = f.validate(t, strings.Replace(composeParentYAML, "release-block@2.1.0", "ghost@1", 1))
-	requireIssue(t, issues, "tasks[1].uses", `no orkflow "ghost" exists in namespace "team-a"`, errorIssue)
+		`orkflow "release_block" has no version "9.9.9" in namespace "team_a" (versions: 2.1.0 (current), 2.0.3)`, errorIssue)
+	issues = f.validate(t, strings.Replace(composeParentYAML, "release_block@2.1.0", "ghost@1", 1))
+	requireIssue(t, issues, "tasks[1].uses", `no orkflow "ghost" exists in namespace "team_a"`, errorIssue)
 }
 
 // failingVersions is an orkflow store whose catalog read fails.
@@ -211,15 +211,15 @@ func (failingVersions) Versions(context.Context, string, string) (artifacts.Orkf
 func TestValidateOrkflow_MissingVersionIsEnrichedWithStoredVersions(t *testing.T) {
 	f := newComposeFixture(t)
 	f.mustApply(t, composeChildYAML)
-	noVersion := strings.Replace(composeParentYAML, "release-block@2.1.0", "release-block", 1)
+	noVersion := strings.Replace(composeParentYAML, "release_block@2.1.0", "release_block", 1)
 	issues := f.validate(t, noVersion)
-	want := `task "release": uses: orkflow:release-block needs a version — a composed task pins one immutable version and never follows a pointer; list them with orkctl orkflow versions release-block; versions in namespace "team-a": 2.1.0 (current)`
+	want := `task "release": uses: orkflow:release_block needs a version — a composed task pins one immutable version and never follows a pointer; list them with orkctl orkflow versions release_block; versions in namespace "team_a": 2.1.0 (current)`
 	if len(issues) != 1 || issues[0].GetField() != "tasks[1].uses" || issues[0].GetMessage() != want {
 		t.Fatalf("issues = %v\nwant %s", issues, want)
 	}
-	other := strings.Replace(composeParentYAML, "release-block@2.1.0", "ghost", 1)
+	other := strings.Replace(composeParentYAML, "release_block@2.1.0", "ghost", 1)
 	if issues := f.validate(t, other); len(issues) != 1 ||
-		!strings.HasSuffix(issues[0].GetMessage(), `; no orkflow "ghost" exists in namespace "team-a"`) {
+		!strings.HasSuffix(issues[0].GetMessage(), `; no orkflow "ghost" exists in namespace "team_a"`) {
 		t.Fatalf("issues = %v", issues)
 	}
 
@@ -227,7 +227,7 @@ func TestValidateOrkflow_MissingVersionIsEnrichedWithStoredVersions(t *testing.T
 		cfg.Orkflows = failingVersions{engine.NewMemoryOrkflowStore()}
 	})
 	issues = broken.validate(t, noVersion)
-	compilerOnly := `task "release": uses: orkflow:release-block needs a version — a composed task pins one immutable version and never follows a pointer; list them with orkctl orkflow versions release-block`
+	compilerOnly := `task "release": uses: orkflow:release_block needs a version — a composed task pins one immutable version and never follows a pointer; list them with orkctl orkflow versions release_block`
 	if len(issues) != 1 || issues[0].GetMessage() != compilerOnly {
 		t.Fatalf("a failed catalog read changed the sentence: %v", issues)
 	}
@@ -236,10 +236,10 @@ func TestValidateOrkflow_MissingVersionIsEnrichedWithStoredVersions(t *testing.T
 func TestValidateOrkflow_StaleDescendantDigestIsAnError(t *testing.T) {
 	f := newComposeFixture(t)
 	f.putStored(t, "notarize", "1.0", "sha256:bbb", shellTask("stamp"))
-	f.putStored(t, "release-block", "2.1.0", "sha256:rb", composedTask("notarize", "notarize", "1.0", "sha256:aaa"))
+	f.putStored(t, "release_block", "2.1.0", "sha256:rb", composedTask("notarize", "notarize", "1.0", "sha256:aaa"))
 	issues := f.validate(t, composeParentYAMLWithout(t))
 	requireIssue(t, issues, "tasks[1].uses",
-		"release → release-block@2.1.0 → notarize@1.0: release-block@2.1.0 pins notarize@1.0 as sha256:aaa, but the stored notarize@1.0 is sha256:bbb — it was deleted and created again with other content; create release-block as a new version to re-pin it",
+		"release → release_block@2.1.0 → notarize@1.0: release_block@2.1.0 pins notarize@1.0 as sha256:aaa, but the stored notarize@1.0 is sha256:bbb — it was deleted and created again with other content; create release_block as a new version to re-pin it",
 		errorIssue)
 }
 
@@ -257,31 +257,31 @@ tasks:
     uses: shell
     with: { op: eval, command: ["true"] }
   - id: release
-    uses: orkflow:release-block@2.1.0
+    uses: orkflow:release_block@2.1.0
     needs: [build]
 `
 }
 
 func TestValidateOrkflow_CompositionCycleIsAnError(t *testing.T) {
 	f := newComposeFixture(t)
-	f.putStored(t, "release-block", "2.1.0", "sha256:rb", composedTask("notarize", "notarize", "1.0", "sha256:nt"))
-	f.putStored(t, "notarize", "1.0", "sha256:nt", composedTask("back", "release-block", "2.1.0", "sha256:rb"))
+	f.putStored(t, "release_block", "2.1.0", "sha256:rb", composedTask("notarize", "notarize", "1.0", "sha256:nt"))
+	f.putStored(t, "notarize", "1.0", "sha256:nt", composedTask("back", "release_block", "2.1.0", "sha256:rb"))
 	issues := f.validate(t, composeParentYAMLWithout(t))
 	requireIssue(t, issues, "tasks[1].uses",
-		"composition cycle: deploy@1.0.0 → release-block@2.1.0 → notarize@1.0 → release-block@2.1.0", errorIssue)
+		"composition cycle: deploy@1.0.0 → release_block@2.1.0 → notarize@1.0 → release_block@2.1.0", errorIssue)
 }
 
 func TestValidateOrkflow_TreeDeeperThanTheCapIsAnError(t *testing.T) {
 	f := newComposeFixture(t)
-	// release-block → l2 → l3 → l4 → l5: five levels below deploy.
+	// release_block → l2 → l3 → l4 → l5: five levels below deploy.
 	f.putStored(t, "l5", "1", "sha256:l5", shellTask("x"))
 	f.putStored(t, "l4", "1", "sha256:l4", composedTask("x", "l5", "1", "sha256:l5"))
 	f.putStored(t, "l3", "1", "sha256:l3", composedTask("x", "l4", "1", "sha256:l4"))
 	f.putStored(t, "l2", "1", "sha256:l2", composedTask("x", "l3", "1", "sha256:l3"))
-	f.putStored(t, "release-block", "2.1.0", "sha256:rb", composedTask("x", "l2", "1", "sha256:l2"))
+	f.putStored(t, "release_block", "2.1.0", "sha256:rb", composedTask("x", "l2", "1", "sha256:l2"))
 	issues := f.validate(t, composeParentYAMLWithout(t))
 	requireIssue(t, issues, "tasks[1].uses",
-		"composition is 5 levels deep (deploy → release-block → l2 → l3 → l4 → l5); this deployment allows 4 (ORK_COMPOSE_MAX_DEPTH)",
+		"composition is 5 levels deep (deploy → release_block → l2 → l3 → l4 → l5); this deployment allows 4 (ORK_COMPOSE_MAX_DEPTH)",
 		errorIssue)
 }
 
@@ -289,7 +289,7 @@ func TestValidateOrkflow_ChildPoolAndSecretPolicyAreChecked(t *testing.T) {
 	f := newComposeFixture(t)
 	f.mustApply(t, strings.Replace(composeChildYAML, "  - id: sign\n    uses: shell\n",
 		"  - id: sign\n    uses: shell\n    pool: gpu\n    secrets: [{name: key, source: \"env:SIGNING_KEY\"}]\n", 1))
-	ns, _ := f.reg.Get(context.Background(), "team-a")
+	ns, _ := f.reg.Get(context.Background(), "team_a")
 	next := proto.Clone(ns).(*orkstackv1.Namespace)
 	next.AllowedPools = []string{"main"}
 	next.AllowedSecrets = []string{"env:TEAM_A_*"}
@@ -297,7 +297,7 @@ func TestValidateOrkflow_ChildPoolAndSecretPolicyAreChecked(t *testing.T) {
 		t.Fatal(err)
 	}
 	issues := f.validate(t, composeParentYAML)
-	requireIssue(t, issues, "tasks[1].uses", "child orkflow release-block@2.1.0 (task release): ", errorIssue)
+	requireIssue(t, issues, "tasks[1].uses", "child orkflow release_block@2.1.0 (task release): ", errorIssue)
 	requireIssue(t, issues, "tasks[1].uses", "gpu", errorIssue)
 	requireIssue(t, issues, "tasks[1].uses", "env:SIGNING_KEY", errorIssue)
 }
@@ -307,7 +307,7 @@ func TestValidateOrkflow_ComposedDefinitionsOverThePlanBudget(t *testing.T) {
 	big, _ := structpb.NewStruct(map[string]any{"op": "eval", "blob": strings.Repeat("x", 300*1024)})
 	task := shellTask("sign")
 	task.With = big
-	f.putStored(t, "release-block", "2.1.0", "sha256:rb", task)
+	f.putStored(t, "release_block", "2.1.0", "sha256:rb", task)
 	issues := f.validate(t, composeParentYAMLWithout(t))
 	requireIssue(t, issues, "tasks[1].uses", "the Orkflows this document composes total", errorIssue)
 	requireIssue(t, issues, "tasks[1].uses", "which may be at most 256 KiB — compose fewer or smaller Orkflows", errorIssue)
@@ -319,7 +319,7 @@ func TestValidateOrkflow_ChildInputContract(t *testing.T) {
 	missingRequired := strings.Replace(composeParentYAML, "      image: '{{ .tasks.build.output.value }}'\n",
 		"      count: '{{ .tasks.build.output.n }}'\n", 1)
 	issues := f.validate(t, missingRequired)
-	requireIssue(t, issues, "tasks[1].with.image", "with.image is required by release-block@2.1.0 and is not supplied", errorIssue)
+	requireIssue(t, issues, "tasks[1].with.image", "with.image is required by release_block@2.1.0 and is not supplied", errorIssue)
 	if findIssue(issues, "tasks[1].with.count", "") != nil {
 		t.Fatalf("a templated value into a number input was typed: %v", issues)
 	}
@@ -328,9 +328,9 @@ func TestValidateOrkflow_ChildInputContract(t *testing.T) {
 		"      image: '{{ .tasks.build.output.value }}'\n      count: three\n      extra: 1\n", 1)
 	issues = f.validate(t, warnings)
 	requireIssue(t, issues, "tasks[1].with.extra",
-		"with.extra is not an input of release-block@2.1.0 (inputs: count, image, notes); the child run will carry it, and no template of the child can read it",
+		"with.extra is not an input of release_block@2.1.0 (inputs: count, image, notes); the child run will carry it, and no template of the child can read it",
 		warningIssue)
-	requireIssue(t, issues, "tasks[1].with.count", "with.count is a string, but release-block@2.1.0 declares input count as number", warningIssue)
+	requireIssue(t, issues, "tasks[1].with.count", "with.count is a string, but release_block@2.1.0 declares input count as number", warningIssue)
 	resp, err := f.apply(t, warnings)
 	must.OKf(t, err, "warnings refused the apply")
 	joined := strings.Join(resp.GetWarnings(), "\n")
@@ -354,7 +354,7 @@ tasks:
     uses: shell
     with: { op: eval, command: ["true"] }
   - id: release
-    uses: orkflow:release-block@2.1.0
+    uses: orkflow:release_block@2.1.0
     needs: [build]
     with:
       image: x
@@ -366,7 +366,7 @@ tasks:
 `
 	issues := f.validate(t, doc)
 	requireIssue(t, issues, "tasks[2].with.body",
-		`.tasks.release.output.digets: release-block@2.1.0 declares no output "digets" (outputs: digest, url)`, errorIssue)
+		`.tasks.release.output.digets: release_block@2.1.0 declares no output "digets" (outputs: digest, url)`, errorIssue)
 	requireIssue(t, issues, "tasks[2].condition", `declares no output "ok"`, errorIssue)
 	requireIssue(t, issues, "outputs.out", `declares no output "urll"`, errorIssue)
 
@@ -375,7 +375,7 @@ tasks:
 		"outputs:\n  digest: '{{ .tasks.sign.output.value }}'\n  url: '{{ .tasks.sign.output.value }}'\n", "", 1))
 	issues = g.validate(t, composeParentYAML)
 	requireIssue(t, issues, "tasks[2].with.command[1]",
-		`release-block@2.1.0 declares no outputs, so task "release" has no values to read`, errorIssue)
+		`release_block@2.1.0 declares no outputs, so task "release" has no values to read`, errorIssue)
 }
 
 func TestValidateOrkflow_ChildCallbackAwaitIsAWarning(t *testing.T) {
@@ -383,10 +383,10 @@ func TestValidateOrkflow_ChildCallbackAwaitIsAWarning(t *testing.T) {
 	f.mustApply(t, `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: approval-gate
+name: approval_gate
 version: "1.0"
 tasks:
-  - id: sign-off
+  - id: sign_off
     await: { timeout_seconds: 60, callback: true }
 `)
 	issues := f.validate(t, `
@@ -396,20 +396,20 @@ name: deploy
 version: "1.0.0"
 tasks:
   - id: approve
-    uses: orkflow:approval-gate@1.0
+    uses: orkflow:approval_gate@1.0
 `)
 	requireIssue(t, issues, "tasks[0].uses",
-		"child orkflow approval-gate@1.0 (task approve) declares callback awaits (sign-off); as a child run its callback tokens are minted and disclosed to no one: resolve them with orkctl run resolve <child-run> --task sign-off or on the child run's page",
+		"child orkflow approval_gate@1.0 (task approve) declares callback awaits (sign_off); as a child run its callback tokens are minted and disclosed to no one: resolve them with orkctl run resolve <child-run> --task sign_off or on the child run's page",
 		warningIssue)
 }
 
 func TestApplyOrkflow_CompositionRefusalWritesNothing(t *testing.T) {
 	f := newComposeFixture(t)
 	_, err := f.apply(t, composeParentYAML)
-	if connect.CodeOf(err) != connect.CodeInvalidArgument || !strings.Contains(err.Error(), `no orkflow "release-block" exists`) {
+	if connect.CodeOf(err) != connect.CodeInvalidArgument || !strings.Contains(err.Error(), `no orkflow "release_block" exists`) {
 		t.Fatalf("apply = %v", err)
 	}
-	if _, err := f.store.Get(context.Background(), "team-a", "deploy", ""); !errors.Is(err, artifacts.ErrNotFound) {
+	if _, err := f.store.Get(context.Background(), "team_a", "deploy", ""); !errors.Is(err, artifacts.ErrNotFound) {
 		t.Fatalf("a refused apply stored something: %v", err)
 	}
 }
@@ -525,10 +525,10 @@ func TestSubmitRun_ChildVersionDeletedIsFailedPrecondition(t *testing.T) {
 	f := newComposeFixture(t)
 	f.mustApply(t, composeChildYAML)
 	f.mustApply(t, composeParentYAML)
-	must.OK(t, f.store.Delete(context.Background(), "team-a", "release-block"))
+	must.OK(t, f.store.Delete(context.Background(), "team_a", "release_block"))
 	_, err := f.submit("deploy")
 	requireRefusal(t, err, connect.CodeFailedPrecondition,
-		`child orkflow release-block@2.1.0 of task "release" no longer exists in namespace "team-a"; apply it again, or submit a version of deploy that composes an existing one`)
+		`child orkflow release_block@2.1.0 of task "release" no longer exists in namespace "team_a"; apply it again, or submit a version of deploy that composes an existing one`)
 	assertComposeNothingBehind(t, f)
 }
 
@@ -550,10 +550,10 @@ func TestSubmitRun_ChildDigestMismatchIsFailedPrecondition(t *testing.T) {
 	f := newComposeFixture(t)
 	f.mustApply(t, composeChildYAML)
 	f.mustApply(t, composeParentYAML)
-	must.OK(t, f.store.Delete(context.Background(), "team-a", "release-block"))
+	must.OK(t, f.store.Delete(context.Background(), "team_a", "release_block"))
 	f.mustApply(t, strings.Replace(composeChildYAML, `command: ["true"]`, `command: ["false"]`, 1))
 	_, err := f.submit("deploy")
-	requireRefusal(t, err, connect.CodeFailedPrecondition, "deploy@1.0.0 pins release-block@2.1.0 as sha256:",
+	requireRefusal(t, err, connect.CodeFailedPrecondition, "deploy@1.0.0 pins release_block@2.1.0 as sha256:",
 		"it was deleted and created again with other content")
 	assertComposeNothingBehind(t, f)
 }
@@ -568,9 +568,9 @@ func TestSubmitRun_RefusesATreeDeeperThanTheCap(t *testing.T) {
 		NewRunID: func() string { return "never" },
 	})
 	_, err := lowered.SubmitRun(context.Background(), connect.NewRequest(&orkstackv1.SubmitRunRequest{
-		OrkflowName: "deploy", Namespace: "team-a"}))
+		OrkflowName: "deploy", Namespace: "team_a"}))
 	requireRefusal(t, err, connect.CodeFailedPrecondition,
-		"composition is 2 levels deep (deploy → release-block → notarize); this deployment now allows 1 (ORK_COMPOSE_MAX_DEPTH was lowered after deploy@1.0.0 was applied)")
+		"composition is 2 levels deep (deploy → release_block → notarize); this deployment now allows 1 (ORK_COMPOSE_MAX_DEPTH was lowered after deploy@1.0.0 was applied)")
 	if len(f.starter.startedRuns()) != 0 {
 		t.Fatal("a refused submit started a run")
 	}
@@ -591,31 +591,31 @@ func TestSubmitRun_ChildPoolRefusalNamesTheChild(t *testing.T) {
 	f.mustApply(t, strings.Replace(composeChildYAML, "  - id: sign\n    uses: shell\n", "  - id: sign\n    uses: shell\n    pool: gpu\n", 1))
 	f.mustApply(t, composeParentYAML)
 	_, err := f.submit("deploy")
-	requireRefusal(t, err, connect.CodeFailedPrecondition, `child orkflow release-block@2.1.0 (task "release"): `, "gpu")
+	requireRefusal(t, err, connect.CodeFailedPrecondition, `child orkflow release_block@2.1.0 (task "release"): `, "gpu")
 	assertComposeNothingBehind(t, f)
 
 	// allow_empty_pool applies to the whole tree.
 	resp, err := f.runClient().SubmitRun(context.Background(), connect.NewRequest(&orkstackv1.SubmitRunRequest{
-		OrkflowName: "deploy", Namespace: "team-a", AllowEmptyPool: true}))
+		OrkflowName: "deploy", Namespace: "team_a", AllowEmptyPool: true}))
 	must.OKf(t, err, "allow_empty_pool did not reach the child")
 	if resp.Msg.GetRun().GetId() == "" {
 		t.Fatal("no run")
 	}
 
 	// A pool the namespace no longer allows: the caller's document to fix.
-	ns, _ := f.reg.Get(context.Background(), "team-a")
+	ns, _ := f.reg.Get(context.Background(), "team_a")
 	next := proto.Clone(ns).(*orkstackv1.Namespace)
 	next.AllowedPools = []string{"main"}
 	if _, err := f.reg.Put(context.Background(), next, artifacts.PutConditions{}); err != nil {
 		t.Fatal(err)
 	}
 	_, err = f.submit("deploy")
-	requireRefusal(t, err, connect.CodeInvalidArgument, `child orkflow release-block@2.1.0 (task "release"): `)
+	requireRefusal(t, err, connect.CodeInvalidArgument, `child orkflow release_block@2.1.0 (task "release"): `)
 }
 
 func TestSubmitRun_ChildImagePolicyRefusalNamesTheChild(t *testing.T) {
 	f := newPolicyFixture(t, policyOptions{})
-	if err := f.apply(strings.Replace(orkflowUsing("release-block", "docker.io/library/alpine:3.20"),
+	if err := f.apply(strings.Replace(orkflowUsing("release_block", "docker.io/library/alpine:3.20"),
 		"version: 0.1.0", "version: \"2.1.0\"", 1), ""); err != nil {
 		t.Fatalf("apply child: %v", err)
 	}
@@ -626,13 +626,13 @@ name: deploy
 version: "1.0.0"
 tasks:
   - id: release
-    uses: orkflow:release-block@2.1.0
+    uses: orkflow:release_block@2.1.0
 `, ""); err != nil {
 		t.Fatalf("apply parent: %v", err)
 	}
 	f.floor(t, &orkstackv1.ImagePolicy{AllowedRegistries: []string{"ghcr.io/"}})
 	_, err := f.submit("deploy", "", "", false)
-	requirePolicyCode(t, err, connect.CodeFailedPrecondition, `child orkflow release-block@2.1.0 (task "release"): `, alpineRefusal)
+	requirePolicyCode(t, err, connect.CodeFailedPrecondition, `child orkflow release_block@2.1.0 (task "release"): `, alpineRefusal)
 	if len(f.starter.startedRuns()) != 0 {
 		t.Fatal("a refused submit started a run")
 	}
@@ -643,7 +643,7 @@ func TestSubmitRun_ChildEachCapIsRechecked(t *testing.T) {
 	f.mustApply(t, `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: release-block
+name: release_block
 version: "2.1.0"
 inputs:
   parts: { type: array }
@@ -659,8 +659,8 @@ tasks:
 		NewRunID: func() string { return "never" },
 	})
 	_, err := lowered.SubmitRun(context.Background(), connect.NewRequest(&orkstackv1.SubmitRunRequest{
-		OrkflowName: "deploy", Namespace: "team-a"}))
-	requireRefusal(t, err, connect.CodeFailedPrecondition, `child orkflow release-block@2.1.0 (task "release"): `,
+		OrkflowName: "deploy", Namespace: "team_a"}))
+	requireRefusal(t, err, connect.CodeFailedPrecondition, `child orkflow release_block@2.1.0 (task "release"): `,
 		"ORK_EACH_MAX_ITEMS was lowered")
 }
 
@@ -670,11 +670,11 @@ func TestSubmitRun_PlanOverBudgetIsFailedPreconditionAndMintsNothing(t *testing.
 	big, _ := structpb.NewStruct(map[string]any{"op": "eval", "blob": strings.Repeat("x", 100*1024)})
 	task := shellTask("sign")
 	task.With = big
-	f.putStored(t, "release-block", "2.1.0", "sha256:rb", task)
+	f.putStored(t, "release_block", "2.1.0", "sha256:rb", task)
 	f.putStored(t, "deploy", "1.0.0", "sha256:dp",
-		composedTask("a", "release-block", "2.1.0", "sha256:rb"),
-		composedTask("b", "release-block", "2.1.0", "sha256:rb"),
-		composedTask("c", "release-block", "2.1.0", "sha256:rb"))
+		composedTask("a", "release_block", "2.1.0", "sha256:rb"),
+		composedTask("b", "release_block", "2.1.0", "sha256:rb"),
+		composedTask("c", "release_block", "2.1.0", "sha256:rb"))
 	_, err := f.submit("deploy")
 	requireRefusal(t, err, connect.CodeFailedPrecondition,
 		"the run's plan — this definition and the 3 child runs it composes — encodes to",
@@ -687,10 +687,10 @@ func TestSubmitRun_ChildCallbackTokensAreDisclosedToNoOne(t *testing.T) {
 	f.mustApply(t, `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: approval-gate
+name: approval_gate
 version: "1.0"
 tasks:
-  - id: sign-off
+  - id: sign_off
     await: { timeout_seconds: 60, callback: true }
 `)
 	f.mustApply(t, `
@@ -700,14 +700,14 @@ name: deploy
 version: "1.0.0"
 tasks:
   - id: approve
-    uses: orkflow:approval-gate@1.0
+    uses: orkflow:approval_gate@1.0
 `)
 	resp, err := f.submit("deploy")
 	must.OKf(t, err, "SubmitRun")
 	if len(resp.GetAwaitCallbacks()) != 0 {
 		t.Fatalf("the child's callback tokens were disclosed: %v", resp.GetAwaitCallbacks())
 	}
-	cred := f.plans()[0].Children["approve"].Plan.Awaits["sign-off"]
+	cred := f.plans()[0].Children["approve"].Plan.Awaits["sign_off"]
 	if cred.Salt == "" || cred.Digest == "" {
 		t.Fatalf("the child plan carries no credential digest: %+v", cred)
 	}
@@ -719,7 +719,7 @@ func TestSubmitRun_KeyedRepeatDiscardsTheCandidatesChildIds(t *testing.T) {
 	f.mustApply(t, composeParentYAML)
 	submit := func() *orkstackv1.Run {
 		resp, err := f.runClient().SubmitRun(context.Background(), connect.NewRequest(&orkstackv1.SubmitRunRequest{
-			OrkflowName: "deploy", Namespace: "team-a", IdempotencyKey: "once"}))
+			OrkflowName: "deploy", Namespace: "team_a", IdempotencyKey: "once"}))
 		must.OKf(t, err, "SubmitRun")
 		return resp.Msg.GetRun()
 	}
@@ -739,8 +739,8 @@ func TestTriggerInvoke_ChildRefusalIs412(t *testing.T) {
 	f := newComposeFixture(t)
 	f.mustApply(t, composeChildYAML)
 	f.mustApply(t, composeParentYAML)
-	must.OK(t, f.store.Delete(context.Background(), "team-a", "release-block"))
-	trigger, secret := f.createTrigger(t, &orkstackv1.CreateTriggerRequest{OrkflowName: "deploy", Namespace: "team-a"})
+	must.OK(t, f.store.Delete(context.Background(), "team_a", "release_block"))
+	trigger, secret := f.createTrigger(t, &orkstackv1.CreateTriggerRequest{OrkflowName: "deploy", Namespace: "team_a"})
 	status, body := f.invoke(t, trigger.GetId(), bearer(secret), `{}`, nil)
 	if status != http.StatusPreconditionFailed {
 		t.Fatalf("status = %d, want 412: %s", status, body)
@@ -765,7 +765,7 @@ func composedRun(f *evidenceFixture, runID string) *orkstackv1.Run {
 		{
 			TaskId: "release", Status: orkstackv1.Status_STATUS_SUCCEEDED, ValuesRef: values,
 			ScheduledAt: timestamppb.New(at), StartedAt: timestamppb.New(at), FinishedAt: timestamppb.New(at.Add(time.Minute)),
-			Child: &orkstackv1.TaskChild{OrkflowName: "release-block", OrkflowVersion: "2.1.0",
+			Child: &orkstackv1.TaskChild{OrkflowName: "release_block", OrkflowVersion: "2.1.0",
 				OrkflowDefinitionDigest: "sha256:rb", RunId: "ork-child-1"},
 		},
 	}})
@@ -782,7 +782,7 @@ func TestStreamTaskLogs_ComposedTaskIsFailedPrecondition(t *testing.T) {
 		}
 		err = stream.Err()
 	}
-	want := `task "release" of run "ork-parent-logs" runs orkflow release-block@2.1.0 as child run ork-child-1 and writes no logs of its own; read the child's: orkctl run logs ork-child-1`
+	want := `task "release" of run "ork-parent-logs" runs orkflow release_block@2.1.0 as child run ork-child-1 and writes no logs of its own; read the child's: orkctl run logs ork-child-1`
 	if connect.CodeOf(err) != connect.CodeFailedPrecondition || !strings.Contains(err.Error(), want) {
 		t.Fatalf("StreamTaskLogs = %v", err)
 	}
@@ -827,7 +827,7 @@ func TestDiffRuns_ComposedRowComparesStatusErrorDuration(t *testing.T) {
 	child := func(runID string) func(*orkstackv1.TaskRun) {
 		return func(task *orkstackv1.TaskRun) {
 			task.Attempt, task.OrkerId, task.Pool, task.ExitCode = 0, "", "", 0
-			task.Child = &orkstackv1.TaskChild{OrkflowName: "release-block", OrkflowVersion: "2.1.0", RunId: runID}
+			task.Child = &orkstackv1.TaskChild{OrkflowName: "release_block", OrkflowVersion: "2.1.0", RunId: runID}
 		}
 	}
 	from := diffRun("ork-mon", nil, diffTask("extract"), diffTask("release", child("ork-child-a")))
@@ -877,7 +877,7 @@ func artifactParentYAML(bindings, with string) string {
 	return `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: release-model
+name: release_model
 version: "4.1.0"
 tasks:
   - id: build
@@ -928,7 +928,7 @@ func TestChildInputIssues_ComposedProducerMustReturnTheArtifact(t *testing.T) {
 	doc := `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: release-model
+name: release_model
 version: "4.1.0"
 tasks:
   - id: build
@@ -938,7 +938,7 @@ tasks:
       command:
         - "true"
   - id: release
-    uses: orkflow:release-block@2.1.0
+    uses: orkflow:release_block@2.1.0
     needs:
       - build
     with:
@@ -952,7 +952,7 @@ tasks:
 `
 	issues := f.validate(t, doc)
 	requireIssue(t, issues, "tasks[2].artifacts.dataset",
-		`artifacts.dataset: release-block@2.1.0 returns no artifact "bundle.tar" (artifact outputs: none)`, errorIssue)
+		`artifacts.dataset: release_block@2.1.0 returns no artifact "bundle.tar" (artifact outputs: none)`, errorIssue)
 }
 
 // TestValidateOrkflow_FanOutOverAComposedTasksArtifact: a fan-out over the
@@ -980,7 +980,7 @@ outputs:
 		return `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: convert-all
+name: convert_all
 version: "1.0.0"
 tasks:
   - id: listing
@@ -1029,7 +1029,7 @@ tasks:
 	doc := `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: release-model
+name: release_model
 version: "4.1.0"
 tasks:
   - id: train

@@ -101,8 +101,8 @@ func forgedMarkerEngine(t *testing.T, s *resumeStack, orkerID, pool string) (fun
 	cas := artifacts.NewMemoryCAS()
 	docs := artifacts.NewAccessStoreOn(cas)
 	_, err := docs.Write(s.ctx, &orkstackv1.AccessDocument{SchemaVersion: 1,
-		Roles: []*orkstackv1.Role{{Name: "forged-orker", Permissions: []string{"identity.token.mint", "task.result.commit"}}},
-		Bindings: []*orkstackv1.Binding{{Name: "forged-orker", Role: "forged-orker", Scope: "pool:" + pool,
+		Roles: []*orkstackv1.Role{{Name: "forged_orker", Permissions: []string{"identity.token.mint", "task.result.commit"}}},
+		Bindings: []*orkstackv1.Binding{{Name: "forged_orker", Role: "forged_orker", Scope: "pool:" + pool,
 			Subjects: []string{"serviceaccount:" + orkerID}}}}, nil, artifacts.AccessWrite{At: time.Now()})
 	must.OK(t, err)
 	// The checks and the recorder are built as the engine builds them
@@ -201,7 +201,7 @@ func TestIntegration_AForgedMarkerDispatchesNothingThatRuns(t *testing.T) {
 	create := s.serveAPI(api.Config{Catalog: catalog, Resolver: dsl.NewResolver(""), Orkflows: orkflows})
 	create.apply(t, ctx, `apiVersion: orkstack/v1
 kind: Orkflow
-name: forged-marker
+name: forged_marker
 version: "1.0.0"
 tasks:
   - id: approval
@@ -220,7 +220,7 @@ tasks:
         - echo
         - ok
 `)
-	wf, err := orkflows.Get(ctx, artifacts.DefaultNamespace, "forged-marker", "1.0.0")
+	wf, err := orkflows.Get(ctx, artifacts.DefaultNamespace, "forged_marker", "1.0.0")
 	must.OKf(t, err, "the created Orkflow")
 	for _, tk := range wf.GetTasks() {
 		if tk.GetId() == "apply" && (tk.GetImage().GetIndexDigest() == "" || tk.GetImage().GetPinned() == "") {

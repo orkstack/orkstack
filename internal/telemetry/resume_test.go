@@ -21,10 +21,10 @@ func TestRecordResumeAnomaly_CountsByNamespaceAndKind(t *testing.T) {
 	var buf bytes.Buffer
 	o := newTestEngineObserver(t, reader, &buf, false)
 	ctx := context.Background()
-	o.RecordResumeAnomaly(ctx, "team-a", "reset_unreadable")
-	o.RecordResumeAnomaly(ctx, "team-a", "reset_unreadable")
+	o.RecordResumeAnomaly(ctx, "team_a", "reset_unreadable")
+	o.RecordResumeAnomaly(ctx, "team_a", "reset_unreadable")
 	var nilObserver *EngineObserver
-	nilObserver.RecordResumeAnomaly(ctx, "team-a", "reset_unreadable") // no observer, nothing recorded
+	nilObserver.RecordResumeAnomaly(ctx, "team_a", "reset_unreadable") // no observer, nothing recorded
 
 	var got int64
 	for _, sm := range collect(t, reader).ScopeMetrics {
@@ -35,7 +35,7 @@ func TestRecordResumeAnomaly_CountsByNamespaceAndKind(t *testing.T) {
 			for _, dp := range m.Data.(metricdata.Sum[int64]).DataPoints {
 				kind, _ := dp.Attributes.Value(AttrResumeAnomalyKind)
 				ns, _ := dp.Attributes.Value(AttrNamespace)
-				if kind.AsString() == "reset_unreadable" && ns.AsString() == "team-a" {
+				if kind.AsString() == "reset_unreadable" && ns.AsString() == "team_a" {
 					got += dp.Value
 				}
 			}
@@ -69,7 +69,7 @@ func TestObserveEvent_AResumedRunsEndingIsLabelled(t *testing.T) {
 			var buf bytes.Buffer
 			o := newTestEngineObserver(t, reader, &buf, false)
 			started := time.Unix(1755302400, 0).UTC()
-			run := &orkstackv1.Run{Id: "run-1", Namespace: "team-a", Status: orkstackv1.Status_STATUS_FAILED, TaskRuns: tc.rows,
+			run := &orkstackv1.Run{Id: "run-1", Namespace: "team_a", Status: orkstackv1.Status_STATUS_FAILED, TaskRuns: tc.rows,
 				Error: &orkstackv1.Error{Code: tc.code}, StartedAt: timestamppb.New(started), FinishedAt: timestamppb.New(started.Add(time.Second))}
 			o.ObserveEvent(context.Background(), runEvent("run-1", orkstackv1.EventType_EVENT_TYPE_RUN_FAILED, run.GetStatus(), ""), run)
 
@@ -157,17 +157,17 @@ func TestResumeMetrics_AreRecordedWithTheirLabels(t *testing.T) {
 	var buf bytes.Buffer
 	o := newTestEngineObserver(t, reader, &buf, false)
 	ctx := context.Background()
-	run := &orkstackv1.Run{Id: "run-1", Namespace: "team-a"}
+	run := &orkstackv1.Run{Id: "run-1", Namespace: "team_a"}
 
-	o.RecordResumeRequest(ctx, ResumeRequest{Namespace: "team-a", Action: orkstackv1.ResumeAction_RESUME_ACTION_RETRY_FROM, ForceCanceled: true, Outcome: "refused", Refusal: "CHILD_RUN"})
-	o.RecordResumeRequest(ctx, ResumeRequest{Namespace: "team-a", Action: orkstackv1.ResumeAction_RESUME_ACTION_RESUME, Outcome: "resumed"})
-	o.RecordResumeRequest(ctx, ResumeRequest{Namespace: "team-a", Action: orkstackv1.ResumeAction_RESUME_ACTION_RESUME, Outcome: "dial tcp: refused"})
-	o.RecordResumePreflight(ctx, "team-a", 0.4)
-	o.RecordResumeConfirmed(ctx, ResumeConfirmed{Namespace: "team-a", Tasks: map[string]int{"kept": 3}, Ordinal: 2, Took: time.Second, SinceFailure: time.Minute})
-	o.RecordResumeConfirmed(ctx, ResumeConfirmed{Namespace: "team-a", Ordinal: 1, SinceFailure: -time.Second})
-	o.RecordReadBackCall(ctx, "team-a", 2)
-	o.RecordResumeEnding(ctx, ResumeEnding{Namespace: "team-a", Outcome: "failed", Nth: 7, BeforeAnythingReran: true, Active: time.Minute})
-	o.RecordResumeEnding(ctx, ResumeEnding{Namespace: "team-a", Outcome: "terminated", Nth: 1, Active: -1})
+	o.RecordResumeRequest(ctx, ResumeRequest{Namespace: "team_a", Action: orkstackv1.ResumeAction_RESUME_ACTION_RETRY_FROM, ForceCanceled: true, Outcome: "refused", Refusal: "CHILD_RUN"})
+	o.RecordResumeRequest(ctx, ResumeRequest{Namespace: "team_a", Action: orkstackv1.ResumeAction_RESUME_ACTION_RESUME, Outcome: "resumed"})
+	o.RecordResumeRequest(ctx, ResumeRequest{Namespace: "team_a", Action: orkstackv1.ResumeAction_RESUME_ACTION_RESUME, Outcome: "dial tcp: refused"})
+	o.RecordResumePreflight(ctx, "team_a", 0.4)
+	o.RecordResumeConfirmed(ctx, ResumeConfirmed{Namespace: "team_a", Tasks: map[string]int{"kept": 3}, Ordinal: 2, Took: time.Second, SinceFailure: time.Minute})
+	o.RecordResumeConfirmed(ctx, ResumeConfirmed{Namespace: "team_a", Ordinal: 1, SinceFailure: -time.Second})
+	o.RecordReadBackCall(ctx, "team_a", 2)
+	o.RecordResumeEnding(ctx, ResumeEnding{Namespace: "team_a", Outcome: "failed", Nth: 7, BeforeAnythingReran: true, Active: time.Minute})
+	o.RecordResumeEnding(ctx, ResumeEnding{Namespace: "team_a", Outcome: "terminated", Nth: 1, Active: -1})
 	for _, reason := range []string{"RUN_FAILED", "RUN_FORCE_CANCELED"} {
 		e := runEvent("run-1", orkstackv1.EventType_EVENT_TYPE_RUN_RESUMED, orkstackv1.Status_STATUS_RUNNING, "")
 		e.Resumed = &orkstackv1.RunResumed{Action: orkstackv1.ResumeAction_RESUME_ACTION_RESUME, SupersededReason: reason}
@@ -179,26 +179,26 @@ func TestResumeMetrics_AreRecordedWithTheirLabels(t *testing.T) {
 
 	for name, want := range map[string]map[string]float64{
 		ResumesMetric: {
-			"action=retry_from,from_state=canceled_force,ork.namespace=team-a,ork.refusal.reason=child_run,outcome=refused": 1,
-			"action=resume,from_state=failed,ork.namespace=team-a,outcome=resumed":                                          1,
-			"action=resume,from_state=failed,ork.namespace=team-a,outcome=other":                                            1,
+			"action=retry_from,from_state=canceled_force,ork.namespace=team_a,ork.refusal.reason=child_run,outcome=refused": 1,
+			"action=resume,from_state=failed,ork.namespace=team_a,outcome=resumed":                                          1,
+			"action=resume,from_state=failed,ork.namespace=team_a,outcome=other":                                            1,
 		},
 		ResumedMetric: {
-			"action=resume,from_state=failed,ork.namespace=team-a":         1,
-			"action=resume,from_state=canceled_force,ork.namespace=team-a": 1,
+			"action=resume,from_state=failed,ork.namespace=team_a":         1,
+			"action=resume,from_state=canceled_force,ork.namespace=team_a": 1,
 		},
-		ResumeHeadroomMetric:         {"ork.namespace=team-a": 1},
-		ResumeTasksMetric:            {"kind=kept,ork.namespace=team-a": 1},
-		ResumeOrdinalMetric:          {"ork.namespace=team-a": 2},
-		ResumeConfirmDurationMetric:  {"ork.namespace=team-a": 2},
-		ResumeSinceFailureMetric:     {"ork.namespace=team-a": 1}, // never a negative age
-		ResumeReadBackAttemptsMetric: {"ork.namespace=team-a": 1},
-		ResumeReadBackDurationMetric: {"ork.namespace=team-a,outcome=kept": 1},
+		ResumeHeadroomMetric:         {"ork.namespace=team_a": 1},
+		ResumeTasksMetric:            {"kind=kept,ork.namespace=team_a": 1},
+		ResumeOrdinalMetric:          {"ork.namespace=team_a": 2},
+		ResumeConfirmDurationMetric:  {"ork.namespace=team_a": 2},
+		ResumeSinceFailureMetric:     {"ork.namespace=team_a": 1}, // never a negative age
+		ResumeReadBackAttemptsMetric: {"ork.namespace=team_a": 1},
+		ResumeReadBackDurationMetric: {"ork.namespace=team_a,outcome=kept": 1},
 		ResumeOutcomeMetric: {
-			"before_anything_reran=true,nth=3+,ork.namespace=team-a,outcome=failed":     1,
-			"before_anything_reran=false,nth=1,ork.namespace=team-a,outcome=terminated": 1,
+			"before_anything_reran=true,nth=3+,ork.namespace=team_a,outcome=failed":     1,
+			"before_anything_reran=false,nth=1,ork.namespace=team_a,outcome=terminated": 1,
 		},
-		ResumeActiveDurationMetric: {"ork.namespace=team-a,status=failed": 1}, // an unknown one is not recorded
+		ResumeActiveDurationMetric: {"ork.namespace=team_a,status=failed": 1}, // an unknown one is not recorded
 	} {
 		if got := resumePoints(t, reader, name); !maps.Equal(got, want) {
 			t.Errorf("%s = %v, want %v", name, got, want)
@@ -254,28 +254,28 @@ func TestObserveEvent_AResumedRunsEndingRecordsItsOutcome(t *testing.T) {
 		"a first resume that succeeded": {
 			event:       orkstackv1.EventType_EVENT_TYPE_RUN_SUCCEEDED,
 			run:         &orkstackv1.Run{Status: orkstackv1.Status_STATUS_SUCCEEDED, Resumes: resume(1, 1), TaskRuns: rows(1, true)},
-			outcome:     map[string]float64{"before_anything_reran=false,nth=1,ork.namespace=team-a,outcome=succeeded": 1},
-			activeLabel: "ork.namespace=team-a,status=succeeded",
+			outcome:     map[string]float64{"before_anything_reran=false,nth=1,ork.namespace=team_a,outcome=succeeded": 1},
+			activeLabel: "ork.namespace=team_a,status=succeeded",
 		},
 		"a second resume that failed before anything ran again": {
 			event:       orkstackv1.EventType_EVENT_TYPE_RUN_FAILED,
 			run:         &orkstackv1.Run{Status: orkstackv1.Status_STATUS_FAILED, Resumes: resume(2, 2), TaskRuns: rows(1, true)},
-			outcome:     map[string]float64{"before_anything_reran=true,nth=2,ork.namespace=team-a,outcome=failed": 1},
-			activeLabel: "ork.namespace=team-a,status=failed",
+			outcome:     map[string]float64{"before_anything_reran=true,nth=2,ork.namespace=team_a,outcome=failed": 1},
+			activeLabel: "ork.namespace=team_a,status=failed",
 		},
 		"a resumed run force-cancelled": {
 			event: orkstackv1.EventType_EVENT_TYPE_RUN_CANCELED,
 			run: &orkstackv1.Run{Status: orkstackv1.Status_STATUS_CANCELED, Resumes: resume(3, 3), TaskRuns: rows(3, true),
 				Error: &orkstackv1.Error{Code: "RUN_FORCE_CANCELED"}},
-			outcome:     map[string]float64{"before_anything_reran=false,nth=3+,ork.namespace=team-a,outcome=terminated": 1},
-			activeLabel: "ork.namespace=team-a,status=terminated",
+			outcome:     map[string]float64{"before_anything_reran=false,nth=3+,ork.namespace=team_a,outcome=terminated": 1},
+			activeLabel: "ork.namespace=team_a,status=terminated",
 		},
 		"a resumed run cancelled, whose fan-out item ran again": {
 			event: orkstackv1.EventType_EVENT_TYPE_RUN_CANCELED,
 			run: &orkstackv1.Run{Status: orkstackv1.Status_STATUS_CANCELED, Resumes: resume(2, 2), TaskRuns: []*orkstackv1.TaskRun{
 				{TaskId: "each", Items: rows(2, true)}}},
-			outcome:     map[string]float64{"before_anything_reran=false,nth=2,ork.namespace=team-a,outcome=canceled": 1},
-			activeLabel: "ork.namespace=team-a,status=canceled",
+			outcome:     map[string]float64{"before_anything_reran=false,nth=2,ork.namespace=team_a,outcome=canceled": 1},
+			activeLabel: "ork.namespace=team_a,status=canceled",
 		},
 		"a resumed run's task ending": {
 			event: orkstackv1.EventType_EVENT_TYPE_TASK_SUCCEEDED,
@@ -287,7 +287,7 @@ func TestObserveEvent_AResumedRunsEndingRecordsItsOutcome(t *testing.T) {
 			var buf bytes.Buffer
 			o := newTestEngineObserver(t, reader, &buf, false)
 			run := tc.run
-			run.Id, run.Namespace = "run-1", "team-a"
+			run.Id, run.Namespace = "run-1", "team_a"
 			e := runEvent("run-1", tc.event, run.GetStatus(), "")
 			if tc.event == orkstackv1.EventType_EVENT_TYPE_TASK_SUCCEEDED {
 				e.TaskId = "deploy"

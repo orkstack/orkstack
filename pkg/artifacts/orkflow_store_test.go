@@ -38,7 +38,7 @@ func helloOrkflow(t *testing.T, version string) *orkstackv1.Orkflow {
 		t.Fatalf("inputs: %v", err)
 	}
 	return &orkstackv1.Orkflow{
-		Name:        "hello-ork",
+		Name:        "hello_ork",
 		Version:     version,
 		Description: "Fetch JSON, extract a field, and persist it as an artifact.",
 		Labels:      map[string]string{"owner": "platform"},
@@ -50,36 +50,36 @@ func helloOrkflow(t *testing.T, version string) *orkstackv1.Orkflow {
 			TimeoutSeconds: 300,
 			Retry:          &orkstackv1.RetryPolicy{MaximumAttempts: 3, BackoffCoefficient: 2},
 		}},
-		SourceYaml: "name: hello-ork\nversion: \"" + version + "\"\n",
+		SourceYaml: "name: hello_ork\nversion: \"" + version + "\"\n",
 		CreatedAt:  timestamppb.New(time.Date(2026, 8, 16, 12, 0, 0, 0, time.UTC)),
 	}
 }
 
 func TestOrkflowKey_AddressesOneVersionUnderItsNamespace(t *testing.T) {
-	key, err := OrkflowKey("payments", "hello-ork", "0.1.0")
+	key, err := OrkflowKey("payments", "hello_ork", "0.1.0")
 	if err != nil {
 		t.Fatalf("OrkflowKey: %v", err)
 	}
-	if want := "metadata/orkflows/payments/hello-ork/0.1.0.json"; key != want {
+	if want := "metadata/orkflows/payments/hello_ork/0.1.0.json"; key != want {
 		t.Fatalf("OrkflowKey = %q, want %q", key, want)
 	}
 
 	// An absent namespace is the default one, and it is a real key segment:
 	// there is no unnamespaced shelf that a later namespace could shadow.
-	fallback, err := OrkflowKey("", "hello-ork", "0.1.0")
+	fallback, err := OrkflowKey("", "hello_ork", "0.1.0")
 	if err != nil {
 		t.Fatalf("OrkflowKey(default): %v", err)
 	}
-	if want := "metadata/orkflows/default/hello-ork/0.1.0.json"; fallback != want {
+	if want := "metadata/orkflows/default/hello_ork/0.1.0.json"; fallback != want {
 		t.Fatalf("OrkflowKey(\"\") = %q, want %q", fallback, want)
 	}
-	if explicit, err := OrkflowKey(DefaultNamespace, "hello-ork", "0.1.0"); err != nil || explicit != fallback {
+	if explicit, err := OrkflowKey(DefaultNamespace, "hello_ork", "0.1.0"); err != nil || explicit != fallback {
 		t.Fatalf("OrkflowKey(%q) = %q, %v; want the same key as the empty namespace",
 			DefaultNamespace, explicit, err)
 	}
 
 	// The same name in another namespace is another object.
-	other, err := OrkflowKey("billing", "hello-ork", "0.1.0")
+	other, err := OrkflowKey("billing", "hello_ork", "0.1.0")
 	if err != nil {
 		t.Fatalf("OrkflowKey: %v", err)
 	}
@@ -88,14 +88,14 @@ func TestOrkflowKey_AddressesOneVersionUnderItsNamespace(t *testing.T) {
 	}
 
 	// A second version is a second object; the first one's key is untouched.
-	next, err := OrkflowKey("payments", "hello-ork", "0.2.0")
+	next, err := OrkflowKey("payments", "hello_ork", "0.2.0")
 	if err != nil {
 		t.Fatalf("OrkflowKey: %v", err)
 	}
 	if next == key {
 		t.Fatal("two versions share one key")
 	}
-	if !strings.HasPrefix(next, OrkflowPrefix+"/payments/hello-ork/") {
+	if !strings.HasPrefix(next, OrkflowPrefix+"/payments/hello_ork/") {
 		t.Fatalf("version key %q is not under the orkflow's prefix", next)
 	}
 }
@@ -103,26 +103,26 @@ func TestOrkflowKey_AddressesOneVersionUnderItsNamespace(t *testing.T) {
 func TestOrkflowKey_RejectsCoordinatesThatCouldEscapeThePrefix(t *testing.T) {
 	cases := []struct{ namespace, name, version string }{
 		{"payments", "", "0.1.0"},
-		{"payments", "hello-ork", ""},
+		{"payments", "hello_ork", ""},
 		{"payments", "..", "0.1.0"},
-		{"payments", "hello-ork", ".."},
+		{"payments", "hello_ork", ".."},
 		{"payments", "../../etc/passwd", "0.1.0"},
 		{"payments", "hello/ork", "0.1.0"},
-		{"payments", "hello-ork", "0.1.0/../../secret"},
-		{"payments", "hello-ork", "0.1.0\n"},
+		{"payments", "hello_ork", "0.1.0/../../secret"},
+		{"payments", "hello_ork", "0.1.0\n"},
 		{"payments", ".hidden", "0.1.0"},
 		{"payments", "hello ork", "0.1.0"},
 		{"payments", strings.Repeat("a", maxOrkflowComponent+1), "0.1.0"},
 		// The namespace is validated exactly as the other two are: it is a
 		// path component like any other, and a component that could climb out
 		// of it would make namespace isolation decorative.
-		{"..", "hello-ork", "0.1.0"},
-		{"../billing", "hello-ork", "0.1.0"},
-		{"payments/../billing", "hello-ork", "0.1.0"},
-		{".hidden", "hello-ork", "0.1.0"},
-		{"pay ments", "hello-ork", "0.1.0"},
-		{"payments\n", "hello-ork", "0.1.0"},
-		{strings.Repeat("n", maxOrkflowComponent+1), "hello-ork", "0.1.0"},
+		{"..", "hello_ork", "0.1.0"},
+		{"../billing", "hello_ork", "0.1.0"},
+		{"payments/../billing", "hello_ork", "0.1.0"},
+		{".hidden", "hello_ork", "0.1.0"},
+		{"pay ments", "hello_ork", "0.1.0"},
+		{"payments\n", "hello_ork", "0.1.0"},
+		{strings.Repeat("n", maxOrkflowComponent+1), "hello_ork", "0.1.0"},
 	}
 	for _, tc := range cases {
 		key, err := OrkflowKey(tc.namespace, tc.name, tc.version)
@@ -182,10 +182,10 @@ func TestOrkflowKey_AddressesANonSlugNameSoItStaysListableAndDeletable(t *testin
 
 func TestParseOrkflowKey_RoundTripsGeneratedKeysAndSkipsForeignOnes(t *testing.T) {
 	for _, want := range []struct{ namespace, name, version string }{
-		{"default", "hello-ork", "0.1.0"},
-		{"payments", "hello-ork", "0.1.0"},
+		{"default", "hello_ork", "0.1.0"},
+		{"payments", "hello_ork", "0.1.0"},
 		{"a", "a", "1"},
-		{"team-42", "hello-ork-m4", "2026.08.16-rc1"},
+		{"team_42", "hello_ork_m4", "2026.08.16-rc1"},
 	} {
 		key, err := OrkflowKey(want.namespace, want.name, want.version)
 		if err != nil {
@@ -202,12 +202,12 @@ func TestParseOrkflowKey_RoundTripsGeneratedKeysAndSkipsForeignOnes(t *testing.T
 	// name manifests, the pre-namespace layout, and anything nested deeper are
 	// ignored, not decoded.
 	foreign := []string{
-		"orkflows/hello-ork/fetch/ork-1755302400123456789-1/body",
-		"manifests/orkflows/hello-ork/fetch/ork-1/body",
-		"metadata/orkflows/default/hello-ork/0.1.0.txt",
-		"metadata/orkflows/default/hello-ork",
-		"metadata/orkflows/hello-ork/0.1.0.json",
-		"metadata/orkflows/default/hello-ork/nested/0.1.0.json",
+		"orkflows/hello_ork/fetch/ork-1755302400123456789-1/body",
+		"manifests/orkflows/hello_ork/fetch/ork-1/body",
+		"metadata/orkflows/default/hello_ork/0.1.0.txt",
+		"metadata/orkflows/default/hello_ork",
+		"metadata/orkflows/hello_ork/0.1.0.json",
+		"metadata/orkflows/default/hello_ork/nested/0.1.0.json",
 		"metadata/namespaces/default.json",
 		"metadata/runs/ork-1/run.json",
 		"",
@@ -266,13 +266,13 @@ func TestMarshalOrkflow_IsByteStableAndLossless(t *testing.T) {
 }
 
 func TestUnmarshalOrkflow_ReadsADocumentWrittenByANewerEngine(t *testing.T) {
-	document := []byte(`{"name":"hello-ork","version":"0.1.0","futureField":{"a":1}}`)
+	document := []byte(`{"name":"hello_ork","version":"0.1.0","futureField":{"a":1}}`)
 	wf, err := unmarshalOrkflow(document)
 	if err != nil {
 		t.Fatalf("unmarshalOrkflow: %v", err)
 	}
-	if wf.GetName() != "hello-ork" || wf.GetVersion() != "0.1.0" {
-		t.Fatalf("decoded %s@%s, want hello-ork@0.1.0", wf.GetName(), wf.GetVersion())
+	if wf.GetName() != "hello_ork" || wf.GetVersion() != "0.1.0" {
+		t.Fatalf("decoded %s@%s, want hello_ork@0.1.0", wf.GetName(), wf.GetVersion())
 	}
 }
 
@@ -284,7 +284,7 @@ func TestUnmarshalOrkflow_RejectsADocumentThatIsNotAnOrkflow(t *testing.T) {
 
 func TestLatestOrkflow_IsTheMostRecentlyApplied(t *testing.T) {
 	stamp := func(version string, at time.Time) *orkstackv1.Orkflow {
-		return &orkstackv1.Orkflow{Name: "hello-ork", Version: version, CreatedAt: timestamppb.New(at)}
+		return &orkstackv1.Orkflow{Name: "hello_ork", Version: version, CreatedAt: timestamppb.New(at)}
 	}
 	base := time.Date(2026, 8, 16, 12, 0, 0, 0, time.UTC)
 
@@ -359,7 +359,7 @@ func TestSameStoredOrkflow_ComparesTheWholeSource(t *testing.T) {
 		wf.SourceYaml = source
 		return wf
 	}
-	const body = "name: hello-ork\nversion: \"0.1.0\"\ntasks: []\n"
+	const body = "name: hello_ork\nversion: \"0.1.0\"\ntasks: []\n"
 	onLine1 := dsl.OrkflowHeader + body
 	below := "# one\n" + dsl.OrkflowHeader + body
 	if !SameStoredOrkflow(with(onLine1), with(onLine1)) {

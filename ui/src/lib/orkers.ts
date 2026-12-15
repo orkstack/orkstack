@@ -15,7 +15,7 @@ import {
 	type ProfileCordon,
 	type ProviderInfo
 } from './gen/orkstack/v1/activity_pb';
-import { shellQuote } from './runDetail';
+import { cliLine, shellQuote } from './runDetail';
 
 // The Orker inventory's rendering rules, shared by Admin → Pools and its
 // tests (docs/DEPLOY.md "Removing an Orker safely: cordon and drain"). They mirror `orkctl orker list`
@@ -131,15 +131,15 @@ export function orkerLoad(orker: Orker): string {
  */
 export function orkerCommand(orker: Orker): string {
 	if (operatorCordoned(orker)) {
-		return `orkctl orker cordon ${shellQuote(orker.orkerId)} --reason ${shellQuote(orker.cordonReason)}`;
+		return cordonCommand(orker.orkerId, orker.cordonReason);
 	}
-	if (orker.storeOutage || orker.stopping || orker.profileCordons.length > 0) return `orkctl orker get ${shellQuote(orker.orkerId)}`;
-	return `orkctl orker uncordon ${shellQuote(orker.orkerId)}`;
+	if (orker.storeOutage || orker.stopping || orker.profileCordons.length > 0) return cliLine(['orkctl', 'orker', 'get'], [orker.orkerId]);
+	return cliLine(['orkctl', 'orker', 'uncordon'], [orker.orkerId]);
 }
 
 /** The command the cordon dialog is about to run, previewed as the reason is typed. */
 export function cordonCommand(orkerId: string, reason: string): string {
-	return `orkctl orker cordon ${shellQuote(orkerId)} --reason ${shellQuote(reason)}`;
+	return cliLine(['orkctl', 'orker', 'cordon'], [orkerId], ['--reason', reason]);
 }
 
 /**

@@ -1,6 +1,6 @@
 Schedule:     plain (sch-00000000000000b1)
 Namespace:    default
-Runs:         hello-ork@current
+Runs:         hello_ork@current
 Description:  -
 Bound by:     -
 Consent:      -

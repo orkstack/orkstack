@@ -81,7 +81,7 @@ export function defineRunPageCeilingSpec(c: RunPageCeiling): void {
 	const TEMPORAL_NAMESPACE = temporalNamespace(c.name);
 
 	const STAMP = Date.now().toString(36);
-	const GATED_ORKFLOW = `${c.orkflowPrefix}-${STAMP}`;
+	const GATED_ORKFLOW = `${c.orkflowPrefix}_${STAMP}`;
 
 	// The gated task size, the ceiling the engine below applies.
 	const GATED_TASKS = c.tasks;

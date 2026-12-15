@@ -242,12 +242,12 @@ func TestSubmitRun_FleetCheckCoversComposedChildren(t *testing.T) {
 	f := newComposeFixture(t, func(cfg *api.Config) {
 		cfg.EachMaxItems, cfg.ContinuationEnabled, cfg.Capabilities = 5000, true, caps
 	})
-	f.mustApply(t, strings.Replace(fanOutDoc("release-block", 5000, 1), "name: release-block\n",
-		"name: release-block\nversion: \"2.1.0\"\n", 1))
+	f.mustApply(t, strings.Replace(fanOutDoc("release_block", 5000, 1), "name: release_block\n",
+		"name: release_block\nversion: \"2.1.0\"\n", 1))
 	f.mustApply(t, composeParentYAMLWithout(t))
 	_, err := f.submit("deploy")
 	if connect.CodeOf(err) != connect.CodeFailedPrecondition ||
-		!strings.Contains(err.Error(), "orkflow release-block@2.1.0 declares 5000 fan-out items") {
+		!strings.Contains(err.Error(), "orkflow release_block@2.1.0 declares 5000 fan-out items") {
 		t.Fatalf("submit = %v; want the child's items refused", err)
 	}
 }

@@ -29,7 +29,7 @@ import (
 )
 
 // The composed fixtures: real histories of the shipped composition examples — a parent
-// (composed-release) whose composed task's child (release-block) declares
+// (composed_release) whose composed task's child (release_block) declares
 // outputs and whose own outputs project them — recorded once by a versioned
 // worker against a real cluster by TestIntegration_RecordComposedRunHistory,
 // never hand-edited (testdata/history/README.md). They hold the first

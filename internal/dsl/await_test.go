@@ -15,7 +15,7 @@ import (
 )
 
 func TestCompile_AwaitTaskCompiles(t *testing.T) {
-	wf, err := dsl.CompileFile("testdata/orkflows/awaited-approval.ork.yaml")
+	wf, err := dsl.CompileFile("testdata/orkflows/awaited_approval.ork.yaml")
 	must.OKf(t, err, "compile the example")
 	var approval *orkstackv1.Task
 	for _, task := range wf.GetTasks() {
@@ -52,7 +52,7 @@ func TestCompile_AwaitWithNoSchemaCompilesToNoSchemaField(t *testing.T) {
 	wf, err := dsl.Compile([]byte(`
 apiVersion: orkstack/v1
 kind: Orkflow
-name: bare-await
+name: bare_await
 tasks:
   - id: gate
     await: {timeout_seconds: 60}
@@ -203,7 +203,7 @@ func TestCompile_ArtifactHelperNamingAnAwaitIsRefused(t *testing.T) {
 	_, err := dsl.Compile([]byte(`
 apiVersion: orkstack/v1
 kind: Orkflow
-name: artifact-await
+name: artifact_await
 tasks:
   - id: gate
     await: {timeout_seconds: 60}
@@ -224,7 +224,7 @@ func TestCompile_TemplatesMayReadAnAwaitsOutput(t *testing.T) {
 	_, err := dsl.Compile([]byte(`
 apiVersion: orkstack/v1
 kind: Orkflow
-name: read-await
+name: read_await
 tasks:
   - id: gate
     await: {timeout_seconds: 60}

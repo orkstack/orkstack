@@ -67,7 +67,7 @@ const ENGINE = `http://127.0.0.1:${ENGINE_PORT}`;
 const UI_ORIGIN = ENGINE;
 const STAMP = Date.now().toString(36);
 const TEMPORAL_NAMESPACE = `ork-ui-deliveries-${STAMP}`;
-const ORKFLOW = `deliveries-${STAMP}`;
+const ORKFLOW = `deliveries_${STAMP}`;
 const PROOF_DIR = process.env.ORK_PROOF_DIR
 	? path.join(process.env.ORK_PROOF_DIR, 'admin-webhooks-deliveries')
 	: path.join(uiDir, 'test-results', 'admin-webhooks-deliveries');

@@ -182,7 +182,7 @@ func TestClassify_ASetupFailureIsAnyStepBeforeTheProofStepOfAPartJob(t *testing.
 		{"ui-e2e (1)", "Chromium (host)", attemptSetupFailed},
 		{"activity-fixture (shell)", "fetch build", attemptSetupFailed},
 		{"observability", "observability stack", attemptSetupFailed},
-		{"fast", "bun install (site)", attemptSetupFailed},
+		{"fast", "bun install", attemptSetupFailed},
 		{"race", "Run actions/checkout@v7", attemptSetupFailed},
 		// The plan and the build are what every other part needs: their
 		// failures are never answered by running the job again.

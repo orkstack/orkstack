@@ -5,7 +5,7 @@ import type { Task } from './gen/orkstack/v1/orkflow_pb';
 import type { ActivityInfo, ActivityInterface, FieldSchema } from './gen/orkstack/v1/activity_service_pb';
 import { toJson } from '@bufbuild/protobuf';
 import { ValueSchema } from '@bufbuild/protobuf/wkt';
-import { shellQuote } from './runDetail';
+import { cliLine } from './runDetail';
 
 // An activity is an image. This module holds the two things the
 // UI needs to say about that, in one place because both are answered from a
@@ -257,6 +257,5 @@ export function pinnedReference(info: ActivityInfo): string {
  * inspect file`); anything else is single-quoted.
  */
 export function inspectCommand(reference: string): string {
-	const word = /^[A-Za-z0-9_./:@-]+$/.test(reference) ? reference : shellQuote(reference);
-	return `orkctl activity inspect ${word}`;
+	return cliLine(['orkctl', 'activity', 'inspect'], [reference]);
 }

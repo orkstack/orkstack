@@ -53,7 +53,7 @@ const UI_ORIGIN = ENGINE;
 const TEMPORAL_NAMESPACE = temporalNamespace('each-fan-out-ceiling');
 
 const STAMP = Date.now().toString(36);
-const GATED = `each-fan-out-gated-${STAMP}`;
+const GATED = `each_fan_out_gated_${STAMP}`;
 
 // The gated size: the built-in item maximum (internal/dsl MaxEachItems),
 // which the fan-out soak measured (ORK_SOAK_ITEMS selects a fallback size, as
@@ -223,7 +223,7 @@ test('the run page and the item list at the gated size are interactive within 5 
 	await measure('live');
 	await expect(page.getByTestId('run-status')).toHaveText('Running');
 
-	await rpc('RunService/CancelRun', { runId: run, reason: 'each-fan-out e2e: gated-size render measured' });
+	await rpc('RunService/CancelRun', { runId: run, reason: 'each_fan_out e2e: gated-size render measured' });
 	await waitFor(`run ${run} finished`, async () => {
 		const answer = await rpc<{ run?: { status?: string } }>('RunService/GetRun', { runId: run });
 		return answer.run?.status === 'STATUS_CANCELED';

@@ -31,13 +31,13 @@ test('awaitCurl single-quotes a real token and double-quotes the placeholder', (
 
 test('resolveCli round-trips a value containing a quote', () => {
 	const command = resolveCli({
-		namespace: 'team-a',
+		namespace: 'team_a',
 		runId: 'ork-1',
 		taskId: 'approval',
 		valuesJson: `{"approver":"o'brien"}`
 	});
 	expect(command).toBe(
-		`orkctl -n team-a run resolve ork-1 -t approval --values '{"approver":"o'"'"'brien"}'`
+		`orkctl -n team_a run resolve ork-1 -t approval --values '{"approver":"o'"'"'brien"}'`
 	);
 	expect(resolveCli({ namespace: '', runId: 'ork-1', taskId: 'gate', reject: true, reason: 'no' })).toBe(
 		`orkctl -n default run resolve ork-1 -t gate --reject --reason no`

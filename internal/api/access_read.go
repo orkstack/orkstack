@@ -16,6 +16,7 @@ import (
 	"github.com/orkstack/orkstack/internal/authz"
 	"github.com/orkstack/orkstack/internal/dsl"
 	"github.com/orkstack/orkstack/pkg/artifacts"
+	"github.com/orkstack/orkstack/pkg/names"
 )
 
 // The reasons ExplainAccess gives a denial.
@@ -135,7 +136,7 @@ func explainResource(m *orkstackv1.ExplainAccessRequest) (authz.Resource, error)
 		if m.GetNamespace() != "" || m.GetOrkflow() != "" {
 			return invalid(errors.New("a pool is named alone, with no namespace or Orkflow"))
 		}
-		if err := dsl.ValidSlug("pool", pool); err != nil {
+		if err := names.CheckPool(pool); err != nil {
 			return invalid(err)
 		}
 		return authz.Resource{Pool: pool}, nil

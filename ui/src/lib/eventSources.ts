@@ -18,7 +18,7 @@ import {
 } from '#lib/gen/orkstack/v1/event_source_pb.ts';
 import type { BindingRef } from '#lib/gen/orkstack/v1/access_pb.ts';
 import { NAMESPACE_PARAM, namespaceLabel } from '#lib/namespace.ts';
-import { shellQuote } from '#lib/runDetail.ts';
+import { cliLine } from '#lib/runDetail.ts';
 
 export type Tone = 'ok' | 'wait' | 'fail' | 'paused' | 'plain';
 
@@ -173,16 +173,13 @@ export function eventSourceHref(namespace: string, name: string): string {
 
 /** The commands of one source, as orkctl spells them (docs/EVENT_SOURCES.md "Commands"). */
 export function eventSourceCommands(s: Pick<EventSource, 'namespace' | 'name'>) {
-	const base = ['orkctl', '-n', shellQuote(namespaceLabel(s.namespace)), 'event-source'];
-	const line = (...args: string[]) => [...base, ...args].join(' ');
-	const name = shellQuote(s.name);
+	const line = (verb: string, flags: string[] = []) => cliLine(['orkctl', '-n', namespaceLabel(s.namespace), 'event-source', verb], [s.name], flags);
 	return {
-		get: line('get', name),
-		resume: line('resume', name),
-		pause: (reason: string) => line('pause', name, '--reason', shellQuote(reason || 'REASON')),
-		delete: line('delete', name),
-		restart: (inPlace = false, refreshImage = false) =>
-			line('restart', name, ...(inPlace ? ['--in-place'] : []), ...(refreshImage ? ['--refresh-image'] : []))
+		get: line('get'),
+		resume: line('resume'),
+		pause: (reason: string) => line('pause', ['--reason', reason || 'REASON']),
+		delete: line('delete'),
+		restart: (inPlace = false, refreshImage = false) => line('restart', [...(inPlace ? ['--in-place'] : []), ...(refreshImage ? ['--refresh-image'] : [])])
 	};
 }
 

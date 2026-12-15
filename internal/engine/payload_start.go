@@ -216,7 +216,7 @@ func keylessEnding(ctx workflow.Context, continued bool, cause string) (any, err
 	// An id read from a memo is held to its shape before it names an object;
 	// a run whose memo fails it ends with its failure alone.
 	name, version := memoString(MemoOrkflowName), memoString(MemoOrkflowVersion)
-	if !runIDShape.MatchString(runID) || dsl.ValidSlug("namespace", namespace) != nil ||
+	if !runIDShape.MatchString(runID) || dsl.ValidNamespace(namespace) != nil ||
 		(name != "" && dsl.ValidSlug("orkflow", name) != nil) || !versionShape.MatchString(version) {
 		workflow.GetLogger(ctx).Error("a run whose start cannot be read has no well-formed id or namespace; it ends with no event",
 			"code", RunStartUnreadableCode)

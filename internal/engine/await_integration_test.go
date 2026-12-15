@@ -89,7 +89,7 @@ func newAwaitStack(t *testing.T, opts awaitStackOptions) *awaitStack {
 
 	store, err := artifacts.New(cfg)
 	must.OKf(t, err, "open artifact store")
-	token := fmt.Sprintf("%d-%d", os.Getpid(), time.Now().UnixNano())
+	token := fmt.Sprintf("%d_%d", os.Getpid(), time.Now().UnixNano())
 	s := &awaitStack{
 		t: t, ctx: ctx, client: temporalClient, namespace: namespace,
 		runQueue:   "ork-await-run-" + token,
@@ -291,14 +291,14 @@ func writeAwaitProof(t *testing.T, name, body string) {
 const awaitIntegrationYAML = `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: await-integration
+name: await_integration
 version: "1.0.0"
 tasks:
-  - id: submit-training
+  - id: submit_training
     uses: shell
     with: {op: exec, command: ["echo", "submit"]}
   - id: training
-    needs: [submit-training]
+    needs: [submit_training]
     await:
       timeout_seconds: 3600
       callback: true
@@ -315,7 +315,7 @@ tasks:
 func TestIntegration_AwaitResolvedFeedsItsValuesDownstream(t *testing.T) {
 	s := newAwaitStack(t, awaitStackOptions{})
 	s.apply(awaitIntegrationYAML)
-	submitted := s.submit("await-integration")
+	submitted := s.submit("await_integration")
 	runID := submitted.GetRun().GetId()
 	if len(submitted.GetAwaitCallbacks()) != 1 {
 		t.Fatalf("callbacks = %v", submitted.GetAwaitCallbacks())
@@ -362,7 +362,7 @@ func TestIntegration_AwaitResolvedFeedsItsValuesDownstream(t *testing.T) {
 // A deadline, two seconds.
 func TestIntegration_AwaitTimesOutAndFailsTheRunExplicitly(t *testing.T) {
 	s := newAwaitStack(t, awaitStackOptions{noOrker: true})
-	wf := &orkstackv1.Orkflow{Name: "await-timeout", Version: "1.0.0", Tasks: []*orkstackv1.Task{
+	wf := &orkstackv1.Orkflow{Name: "await_timeout", Version: "1.0.0", Tasks: []*orkstackv1.Task{
 		{Id: "gate", Await: &orkstackv1.AwaitSpec{TimeoutSeconds: 2}},
 	}}
 	runID := engine.NewRunID()
@@ -380,7 +380,7 @@ func TestIntegration_AwaitTimesOutAndFailsTheRunExplicitly(t *testing.T) {
 func TestIntegration_AwaitRejectionFailsTheRunWithItsReason(t *testing.T) {
 	s := newAwaitStack(t, awaitStackOptions{})
 	s.apply(awaitIntegrationYAML)
-	runID := s.submit("await-integration").GetRun().GetId()
+	runID := s.submit("await_integration").GetRun().GetId()
 	s.waitTask(runID, "training", orkstackv1.Status_STATUS_AWAITING)
 	req := connect.NewRequest(&orkstackv1.ResolveAwaitRequest{
 		RunId: runID, TaskId: "training", Reject: true, Reason: "databricks job cancelled",
@@ -401,7 +401,7 @@ func TestIntegration_AwaitRejectionFailsTheRunWithItsReason(t *testing.T) {
 // The run is cancelled while it awaits.
 func TestIntegration_RunCanceledWhileAwaitingEndsCanceled(t *testing.T) {
 	s := newAwaitStack(t, awaitStackOptions{noOrker: true})
-	wf := &orkstackv1.Orkflow{Name: "await-cancel", Version: "1.0.0", Tasks: []*orkstackv1.Task{
+	wf := &orkstackv1.Orkflow{Name: "await_cancel", Version: "1.0.0", Tasks: []*orkstackv1.Task{
 		{Id: "gate", Await: &orkstackv1.AwaitSpec{TimeoutSeconds: 3600}},
 	}}
 	runID := engine.NewRunID()
@@ -421,7 +421,7 @@ func TestIntegration_RunCanceledWhileAwaitingEndsCanceled(t *testing.T) {
 func TestIntegration_ResolutionDeliveredWithNoEngineWorkerIsAppliedAfterRestart(t *testing.T) {
 	s := newAwaitStack(t, awaitStackOptions{})
 	s.apply(awaitIntegrationYAML)
-	submitted := s.submit("await-integration")
+	submitted := s.submit("await_integration")
 	runID := submitted.GetRun().GetId()
 	s.waitTask(runID, "training", orkstackv1.Status_STATUS_AWAITING)
 
@@ -444,7 +444,7 @@ func TestIntegration_ResolutionDeliveredWithNoEngineWorkerIsAppliedAfterRestart(
 func TestIntegration_ConcurrentResolutionsApplyExactlyOne(t *testing.T) {
 	s := newAwaitStack(t, awaitStackOptions{})
 	s.apply(awaitIntegrationYAML)
-	submitted := s.submit("await-integration")
+	submitted := s.submit("await_integration")
 	runID := submitted.GetRun().GetId()
 	s.waitTask(runID, "training", orkstackv1.Status_STATUS_AWAITING)
 	callback := submitted.GetAwaitCallbacks()[0]
@@ -488,19 +488,19 @@ func TestIntegration_ConcurrentResolutionsApplyExactlyOne(t *testing.T) {
 	}
 }
 
-// No Orker polls anything; an await-only orkflow still submits and runs.
+// No Orker polls anything; an await_only orkflow still submits and runs.
 func TestIntegration_AwaitOnlyOrkflowRunsWithNoOrker(t *testing.T) {
 	s := newAwaitStack(t, awaitStackOptions{noOrker: true})
 	s.apply(`
 apiVersion: orkstack/v1
 kind: Orkflow
-name: await-only-integration
+name: await_only_integration
 version: "1.0.0"
 tasks:
   - id: gate
     await: {timeout_seconds: 600}
 `)
-	runID := s.submit("await-only-integration").GetRun().GetId()
+	runID := s.submit("await_only_integration").GetRun().GetId()
 	s.waitTask(runID, "gate", orkstackv1.Status_STATUS_AWAITING)
 	if _, err := s.runs().ResolveAwait(s.ctx, connect.NewRequest(&orkstackv1.ResolveAwaitRequest{
 		RunId: runID, TaskId: "gate", ValuesJson: `{"ok":true}`,
@@ -536,7 +536,7 @@ func TestIntegration_RecordAwaitedRunHistories(t *testing.T) {
 
 	namespace := versioningNamespace()
 	temporalClient := dialVersioningCluster(t, ctx, namespace)
-	suffix := fmt.Sprintf("%d-%d", os.Getpid(), time.Now().UnixNano())
+	suffix := fmt.Sprintf("%d_%d", os.Getpid(), time.Now().UnixNano())
 	runQueue := "ork-awaited-run-" + suffix
 	orkerQueue := "ork-awaited-tasks-" + suffix
 	deployment := task.Deployment{Name: "ork-awaited-" + suffix, BuildID: "v1"}
@@ -635,7 +635,7 @@ func TestIntegration_RecordAwaitedRunHistories(t *testing.T) {
 
 func awaitedFixtureOrkflow(timeoutSeconds int32) *orkstackv1.Orkflow {
 	return &orkstackv1.Orkflow{
-		Name:    "awaited-replay",
+		Name:    "awaited_replay",
 		Version: "1.0.0",
 		Tasks: []*orkstackv1.Task{
 			{Id: "a", Uses: "shell"},

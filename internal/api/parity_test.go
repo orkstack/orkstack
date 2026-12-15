@@ -24,9 +24,9 @@ import (
 func TestValidateOrkflowDoesNotWriteAndReturnsDocumentIssues(t *testing.T) {
 	store := engine.NewMemoryOrkflowStore()
 	svc := api.NewService(api.Config{Orkflows: store})
-	valid := "apiVersion: orkstack/v1\nkind: Orkflow\nname: validate-only\ntasks:\n  - id: one\n    uses: busybox:latest\n"
+	valid := "apiVersion: orkstack/v1\nkind: Orkflow\nname: validate_only\ntasks:\n  - id: one\n    uses: busybox:latest\n"
 	response, err := svc.ValidateOrkflow(context.Background(), connect.NewRequest(&orkstackv1.ValidateOrkflowRequest{Yaml: valid}))
-	if err != nil || response.Msg.GetOrkflow().GetName() != "validate-only" {
+	if err != nil || response.Msg.GetOrkflow().GetName() != "validate_only" {
 		t.Fatalf("ValidateOrkflow = %v, %v", response, err)
 	}
 	// A document that pins no version has none until an apply mints one, so it
@@ -34,11 +34,11 @@ func TestValidateOrkflowDoesNotWriteAndReturnsDocumentIssues(t *testing.T) {
 	if wf := response.Msg.GetOrkflow(); wf.GetVersion() != "" || wf.GetDefinitionDigest() != "" {
 		t.Fatalf("validated before any apply: version %q, digest %q, want both empty", wf.GetVersion(), wf.GetDefinitionDigest())
 	}
-	pinned, err := svc.ValidateOrkflow(context.Background(), connect.NewRequest(&orkstackv1.ValidateOrkflowRequest{Yaml: "apiVersion: orkstack/v1\nkind: Orkflow\nname: validate-only\nversion: 1.0.0\ntasks:\n  - id: one\n    uses: busybox:latest\n"}))
+	pinned, err := svc.ValidateOrkflow(context.Background(), connect.NewRequest(&orkstackv1.ValidateOrkflowRequest{Yaml: "apiVersion: orkstack/v1\nkind: Orkflow\nname: validate_only\nversion: 1.0.0\ntasks:\n  - id: one\n    uses: busybox:latest\n"}))
 	if err != nil || pinned.Msg.GetOrkflow().GetVersion() != "1.0.0" || pinned.Msg.GetOrkflow().GetDefinitionDigest() == "" {
 		t.Fatalf("ValidateOrkflow of a pinned document = %v, %v", pinned, err)
 	}
-	if _, err := store.Get(context.Background(), "default", "validate-only", ""); !errors.Is(err, artifacts.ErrNotFound) {
+	if _, err := store.Get(context.Background(), "default", "validate_only", ""); !errors.Is(err, artifacts.ErrNotFound) {
 		t.Fatalf("validation wrote a definition: %v", err)
 	}
 	invalid, err := svc.ValidateOrkflow(context.Background(), connect.NewRequest(&orkstackv1.ValidateOrkflowRequest{Yaml: "apiVersion: orkstack/v1\nkind: Orkflow\nname: bad\ntasks:\n - id: a\n   uses: busybox\n   needs: [missing]\n"}))
@@ -63,7 +63,7 @@ func TestValidateOrkflowWarnsAboutAPinThatKeepsEveryImagesOwnUser(t *testing.T) 
 	const allDefault = `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: pin-default-user
+name: pin_default_user
 pins:
   build: {}
 tasks:
@@ -80,7 +80,7 @@ tasks:
 	if err != nil {
 		t.Fatalf("ValidateOrkflow = %v", err)
 	}
-	if warned.Msg.GetOrkflow().GetName() != "pin-default-user" {
+	if warned.Msg.GetOrkflow().GetName() != "pin_default_user" {
 		t.Fatalf("a warning must not cost the validated document: %#v", warned.Msg)
 	}
 	issues := warned.Msg.GetIssues()
@@ -112,7 +112,7 @@ tasks:
 	// And an unpinned document's response is exactly what it was before pins
 	// existed: no pins, no issues.
 	unpinned, err := svc.ValidateOrkflow(context.Background(), connect.NewRequest(
-		&orkstackv1.ValidateOrkflowRequest{Yaml: "apiVersion: orkstack/v1\nkind: Orkflow\nname: unpinned-doc\ntasks:\n  - id: a\n    uses: busybox:latest\n"}))
+		&orkstackv1.ValidateOrkflowRequest{Yaml: "apiVersion: orkstack/v1\nkind: Orkflow\nname: unpinned_doc\ntasks:\n  - id: a\n    uses: busybox:latest\n"}))
 	if err != nil {
 		t.Fatalf("ValidateOrkflow (unpinned) = %v", err)
 	}

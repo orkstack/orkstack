@@ -191,7 +191,7 @@ func baseInput(t *testing.T, taskID string, command ...string) *orkstackv1.Execu
 	_, digest, _ := strings.Cut(pinned, "@")
 	return &orkstackv1.ExecuteTaskInput{
 		RunId:          "ork-dispatch-" + taskID,
-		OrkflowName:    "dispatch-test",
+		OrkflowName:    "dispatch_test",
 		OrkflowVersion: "1.0.0",
 		Namespace:      "default",
 		Pool:           "main",
@@ -804,7 +804,7 @@ func TestIntegration_ContractViolationsAreRefusedWithTheirReasonCode(t *testing.
 		counting := &countingRuntime{ContainerRuntime: dispatcher.Runtime}
 		dispatcher.Runtime = counting
 		dispatcher.Policy.SecretAllow = []string{"env:SANDBOX_*"}
-		in := baseInput(t, "violate-secret", "/bin/sh", "-c", `cat /orkstack/input/secrets/db`)
+		in := baseInput(t, "violate_secret", "/bin/sh", "-c", `cat /orkstack/input/secrets/db`)
 		in.Secrets = []*orkstackv1.SecretRef{{Name: "db", Source: "env:PROD_DB_PASSWORD"}}
 
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
@@ -842,7 +842,7 @@ func TestIntegration_TheDefaultFloorRefusesTheOrkersOwnSourcesBeforeAPull(t *tes
 			}
 			counting := &countingRuntime{ContainerRuntime: dispatcher.Runtime}
 			dispatcher.Runtime = counting
-			in := baseInput(t, "own-secret", "/bin/sh", "-c", `cat /orkstack/input/secrets/s3`)
+			in := baseInput(t, "own_secret", "/bin/sh", "-c", `cat /orkstack/input/secrets/s3`)
 			in.Secrets = []*orkstackv1.SecretRef{{Name: "s3", Source: source}}
 
 			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)

@@ -55,7 +55,7 @@ const STAMP = Date.now().toString(36);
 const TEMPORAL_NAMESPACE = `ork-ui-outage-${STAMP}`;
 const ORKER = `orker-ui-outage-${STAMP}`;
 const REASON = 'runtime patch';
-const ORKFLOW = `store-outage-wait-${STAMP}`;
+const ORKFLOW = `store_outage_wait_${STAMP}`;
 let waitingRun = '';
 
 const PROOF_DIR = process.env.ORK_PROOF_DIR
@@ -206,7 +206,7 @@ version: "0.1.0"
 description: One task on the pool in the outage.
 
 tasks:
-  - id: wait-store
+  - id: wait_store
     uses: shell
     timeout_seconds: 120
     with:
@@ -291,21 +291,21 @@ test('A run sent during the outage is accepted and says it waits for object stor
 	note(`${waitingRun} accepted during the outage and waiting`);
 
 	await page.goto(`${ENGINE}/runs/${waitingRun}?ns=default`);
-	await expect(page.getByTestId('run-store-outage-note')).toContainText('wait-store is waiting for object storage', { timeout: 30_000 });
+	await expect(page.getByTestId('run-store-outage-note')).toContainText('wait_store is waiting for object storage', { timeout: 30_000 });
 	await expect(page.getByTestId('run-store-outage-note')).toContainText('cannot reach it');
 	await expect(page.getByTestId('run-capacity-note')).toHaveCount(0);
-	await selectTask(page, 'wait-store');
-	const live = page.getByTestId('task-wait-store-live');
+	await selectTask(page, 'wait_store');
+	const live = page.getByTestId('task-wait_store-live');
 	await expect(live).toHaveAttribute('data-live', 'store-outage');
 	await expect(live).toContainText('Waiting for object storage');
-	await expect(page.getByTestId('task-wait-store-card-status')).toHaveText('Waiting for object storage');
+	await expect(page.getByTestId('task-wait_store-card-status')).toHaveText('Waiting for object storage');
 	await expect(page.getByTestId('run-waits-store-outage')).toContainText('uses no attempt');
 	await shot(page, 'run-waiting-for-object-storage.png');
 
 	const args = ['--server', ENGINE, '--namespace', 'default', 'run', 'inspect', waitingRun];
 	const out = execFileSync(bin('orkctl'), args, { cwd: repoRoot, encoding: 'utf8' });
 	note(`$ orkctl ${args.join(' ')}\n${out}`);
-	expect(out).toContain('wait-store: waiting for object storage for');
+	expect(out).toContain('wait_store: waiting for object storage for');
 	expect(out).toContain('1 orker of pool main cannot reach it');
 });
 
@@ -360,6 +360,6 @@ test('The run that waited out the outage succeeds on its first attempt', async (
 	await expect(page.getByTestId('run-status')).toHaveText('Succeeded', { timeout: 150_000 });
 	await expect(page.getByTestId('run-store-outage-note')).toHaveCount(0);
 	const run = await callEngine<{ run: { taskRuns?: { taskId: string; attempt?: number }[] } }>(ENGINE, 'RunService/GetRun', { runId: waitingRun });
-	expect(run.run.taskRuns?.find((t) => t.taskId === 'wait-store')?.attempt).toBe(1);
+	expect(run.run.taskRuns?.find((t) => t.taskId === 'wait_store')?.attempt).toBe(1);
 	note(`${waitingRun} succeeded on attempt 1 after the store returned`);
 });

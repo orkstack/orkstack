@@ -191,7 +191,7 @@ func snapshotURIFor(runID string, sequence int64) string {
 // so a reader wired with WithSnapshotStore resolves them.
 func helloRun(t *testing.T, runID string) ([]*historypb.HistoryEvent, *countingSnapshotStore) {
 	t.Helper()
-	wf := &orkstackv1.Orkflow{Name: "hello-ork", Version: "0.1.0"}
+	wf := &orkstackv1.Orkflow{Name: "hello_ork", Version: "0.1.0"}
 	events := []*historypb.HistoryEvent{startedEvent(t, runID, wf)}
 	store := &countingSnapshotStore{objects: map[string][]byte{}}
 
@@ -537,7 +537,7 @@ func TestTemporalRunReader_GetRunReturnsTheLatestPublishedSnapshot(t *testing.T)
 
 	run, err := reader.GetRun(context.Background(), runID)
 	must.OKf(t, err, "GetRun")
-	if run.GetId() != runID || run.GetOrkflowName() != "hello-ork" || run.GetOrkflowVersion() != "0.1.0" {
+	if run.GetId() != runID || run.GetOrkflowName() != "hello_ork" || run.GetOrkflowVersion() != "0.1.0" {
 		t.Fatalf("GetRun returned %s / %s@%s", run.GetId(), run.GetOrkflowName(), run.GetOrkflowVersion())
 	}
 	if run.GetStatus() != orkstackv1.Status_STATUS_SUCCEEDED {
@@ -625,13 +625,13 @@ func TestTemporalRunReader_ReportsATerminatedRunAsEnded(t *testing.T) {
 // history: the run is already readable, from the arguments it was started with.
 func TestTemporalRunReader_AnswersBeforeTheFirstEventIsPublished(t *testing.T) {
 	const runID = "ork-read-5"
-	wf := &orkstackv1.Orkflow{Name: "hello-ork", Version: "0.1.0"}
+	wf := &orkstackv1.Orkflow{Name: "hello_ork", Version: "0.1.0"}
 	reader, _ := readerOver([]*historypb.HistoryEvent{startedEvent(t, runID, wf)}, runID)
 
 	run, err := reader.GetRun(context.Background(), runID)
 	must.OKf(t, err, "GetRun")
-	if run.GetOrkflowName() != "hello-ork" || run.GetOrkflowVersion() != "0.1.0" {
-		t.Fatalf("GetRun returned %s@%s, want hello-ork@0.1.0",
+	if run.GetOrkflowName() != "hello_ork" || run.GetOrkflowVersion() != "0.1.0" {
+		t.Fatalf("GetRun returned %s@%s, want hello_ork@0.1.0",
 			run.GetOrkflowName(), run.GetOrkflowVersion())
 	}
 	if run.GetStatus() != orkstackv1.Status_STATUS_PENDING {
@@ -676,7 +676,7 @@ func TestTemporalRunReader_ReportsAMissingRunAsNotFound(t *testing.T) {
 func TestTemporalRunReader_ListsRunsFromVisibility(t *testing.T) {
 	fake := &fakeReadClient{
 		executions: []*workflowpb.WorkflowExecutionInfo{
-			visibilityRecord(t, "ork-list-1", "hello-ork", "0.1.0",
+			visibilityRecord(t, "ork-list-1", "hello_ork", "0.1.0",
 				enumspb.WORKFLOW_EXECUTION_STATUS_RUNNING, readerEpoch),
 			visibilityRecord(t, "ork-list-2", "other-ork", "2.0.0",
 				enumspb.WORKFLOW_EXECUTION_STATUS_COMPLETED, readerEpoch.Add(time.Minute)),
@@ -692,8 +692,8 @@ func TestTemporalRunReader_ListsRunsFromVisibility(t *testing.T) {
 	if fake.listQuery != fmt.Sprintf("WorkflowType = %q", RunWorkflowType) {
 		t.Errorf("ListRuns queried %q, want only run workflows", fake.listQuery)
 	}
-	if all[0].GetOrkflowName() != "hello-ork" || all[0].GetOrkflowVersion() != "0.1.0" {
-		t.Errorf("listed run 1 = %s@%s, want hello-ork@0.1.0",
+	if all[0].GetOrkflowName() != "hello_ork" || all[0].GetOrkflowVersion() != "0.1.0" {
+		t.Errorf("listed run 1 = %s@%s, want hello_ork@0.1.0",
 			all[0].GetOrkflowName(), all[0].GetOrkflowVersion())
 	}
 	if all[0].GetStatus() != orkstackv1.Status_STATUS_RUNNING {
@@ -724,14 +724,14 @@ func TestTemporalRunReader_ListsRunsFromVisibility(t *testing.T) {
 // the unbounded answer.
 func TestTemporalRunReader_ExhaustiveListWalksPastTheFirstPage(t *testing.T) {
 	pages := [][]*workflowpb.WorkflowExecutionInfo{
-		{visibilityRecord(t, "ork-newer", "hello-ork", "1.0.0",
+		{visibilityRecord(t, "ork-newer", "hello_ork", "1.0.0",
 			enumspb.WORKFLOW_EXECUTION_STATUS_COMPLETED, readerEpoch.Add(time.Hour))},
-		{visibilityRecord(t, "ork-older-active", "hello-ork", "1.0.0",
+		{visibilityRecord(t, "ork-older-active", "hello_ork", "1.0.0",
 			enumspb.WORKFLOW_EXECUTION_STATUS_RUNNING, readerEpoch)},
 	}
 	bounded, err := newRunReader(&pagedReadClient{pages: pages},
 		converter.GetDefaultDataConverter()).
-		ListRuns(context.Background(), RunQuery{OrkflowName: "hello-ork", Limit: 1})
+		ListRuns(context.Background(), RunQuery{OrkflowName: "hello_ork", Limit: 1})
 	must.OKf(t, err, "bounded ListRuns")
 	if len(bounded) != 1 || bounded[0].GetId() != "ork-newer" {
 		t.Fatalf("bounded list = %v, want only the newest run", bounded)
@@ -741,7 +741,7 @@ func TestTemporalRunReader_ExhaustiveListWalksPastTheFirstPage(t *testing.T) {
 	// the refusal can count honestly.
 	all, err := newRunReader(&pagedReadClient{pages: pages},
 		converter.GetDefaultDataConverter()).
-		ListRuns(context.Background(), RunQuery{OrkflowName: "hello-ork", Exhaustive: true})
+		ListRuns(context.Background(), RunQuery{OrkflowName: "hello_ork", Exhaustive: true})
 	must.OKf(t, err, "exhaustive ListRuns")
 	if len(all) != 2 {
 		t.Fatalf("exhaustive list returned %d runs, want both pages", len(all))
@@ -757,14 +757,14 @@ func TestTemporalRunReader_ExhaustiveListWalksPastTheFirstPage(t *testing.T) {
 // it gets is found by walking past the page it was not on.
 func TestTemporalRunReader_ExhaustiveListStillHonoursLimit(t *testing.T) {
 	pages := [][]*workflowpb.WorkflowExecutionInfo{
-		{visibilityRecord(t, "ork-newer", "hello-ork", "1.0.0",
+		{visibilityRecord(t, "ork-newer", "hello_ork", "1.0.0",
 			enumspb.WORKFLOW_EXECUTION_STATUS_COMPLETED, readerEpoch.Add(time.Hour))},
-		{visibilityRecord(t, "ork-older-active", "hello-ork", "1.0.0",
+		{visibilityRecord(t, "ork-older-active", "hello_ork", "1.0.0",
 			enumspb.WORKFLOW_EXECUTION_STATUS_RUNNING, readerEpoch)},
 	}
 	capped, err := newRunReader(&pagedReadClient{pages: pages},
 		converter.GetDefaultDataConverter()).
-		ListRuns(context.Background(), RunQuery{OrkflowName: "hello-ork", Limit: 1, Exhaustive: true})
+		ListRuns(context.Background(), RunQuery{OrkflowName: "hello_ork", Limit: 1, Exhaustive: true})
 	must.OKf(t, err, "exhaustive ListRuns(Limit=1)")
 	if len(capped) != 1 {
 		t.Fatalf("exhaustive list with Limit 1 returned %d runs, want 1; Exhaustive controls "+
@@ -777,7 +777,7 @@ func TestTemporalRunReader_ExhaustiveListStillHonoursLimit(t *testing.T) {
 	live, err := newRunReader(&pagedReadClient{pages: pages},
 		converter.GetDefaultDataConverter()).
 		ListRuns(context.Background(), RunQuery{
-			OrkflowName: "hello-ork",
+			OrkflowName: "hello_ork",
 			Status:      orkstackv1.Status_STATUS_RUNNING,
 			Limit:       1,
 			Exhaustive:  true,
@@ -793,8 +793,8 @@ func TestTemporalRunReader_CompletePageSortsEqualTimestampIDsAcrossVisibilityPag
 	// contract is created_at descending then ID descending, so stopping after
 	// the first two rows would permanently skip ork-c behind the page boundary.
 	pages := [][]*workflowpb.WorkflowExecutionInfo{
-		{visibilityRecord(t, "ork-a", "hello-ork", "1.0.0", enumspb.WORKFLOW_EXECUTION_STATUS_COMPLETED, readerEpoch), visibilityRecord(t, "ork-b", "hello-ork", "1.0.0", enumspb.WORKFLOW_EXECUTION_STATUS_COMPLETED, readerEpoch)},
-		{visibilityRecord(t, "ork-c", "hello-ork", "1.0.0", enumspb.WORKFLOW_EXECUTION_STATUS_COMPLETED, readerEpoch)},
+		{visibilityRecord(t, "ork-a", "hello_ork", "1.0.0", enumspb.WORKFLOW_EXECUTION_STATUS_COMPLETED, readerEpoch), visibilityRecord(t, "ork-b", "hello_ork", "1.0.0", enumspb.WORKFLOW_EXECUTION_STATUS_COMPLETED, readerEpoch)},
+		{visibilityRecord(t, "ork-c", "hello_ork", "1.0.0", enumspb.WORKFLOW_EXECUTION_STATUS_COMPLETED, readerEpoch)},
 	}
 	got, err := newRunReader(&pagedReadClient{pages: pages}, converter.GetDefaultDataConverter()).ListRuns(context.Background(), RunQuery{Limit: 2, Complete: true})
 	must.OK(t, err)
@@ -935,7 +935,7 @@ func TestTemporalRunReader_OrdinaryListStaysOnTheBoundedBudget(t *testing.T) {
 	}}
 	runs, err := newRunReader(client, converter.GetDefaultDataConverter()).
 		ListRuns(context.Background(), RunQuery{
-			OrkflowName: "hello-ork",
+			OrkflowName: "hello_ork",
 			Status:      orkstackv1.Status_STATUS_RUNNING,
 			Limit:       1,
 		})
@@ -950,7 +950,7 @@ func TestTemporalRunReader_OrdinaryListStaysOnTheBoundedBudget(t *testing.T) {
 }
 
 func TestTemporalRunReader_CompletePageFailsWhenContinuationCannotBeDetermined(t *testing.T) {
-	client := &endlessReadClient{page: []*workflowpb.WorkflowExecutionInfo{visibilityRecord(t, "ork-a", "hello-ork", "1.0.0", enumspb.WORKFLOW_EXECUTION_STATUS_RUNNING, readerEpoch)}}
+	client := &endlessReadClient{page: []*workflowpb.WorkflowExecutionInfo{visibilityRecord(t, "ork-a", "hello_ork", "1.0.0", enumspb.WORKFLOW_EXECUTION_STATUS_RUNNING, readerEpoch)}}
 	_, err := newRunReader(client, converter.GetDefaultDataConverter()).ListRuns(context.Background(), RunQuery{Limit: 1, Complete: true})
 	if err == nil || !strings.Contains(err.Error(), "could not determine whether history continues") {
 		t.Fatalf("complete page error = %v", err)
@@ -999,7 +999,7 @@ func TestTemporalRunReader_PushesTheStatusPredicateIntoVisibility(t *testing.T) 
 			client := &endlessReadClient{}
 			_, err := newRunReader(client, converter.GetDefaultDataConverter()).
 				ListRuns(context.Background(), RunQuery{
-					OrkflowName: "hello-ork", Status: tc.status, Limit: 1,
+					OrkflowName: "hello_ork", Status: tc.status, Limit: 1,
 				})
 			must.OKf(t, err, "ListRuns")
 			if len(client.queries) == 0 {
@@ -1019,7 +1019,7 @@ func TestTemporalRunReader_PushesNoStatusPredicateForAnUnfilteredList(t *testing
 	client := &endlessReadClient{}
 	if _, err := newRunReader(client, converter.GetDefaultDataConverter()).
 		ListRuns(context.Background(), RunQuery{
-			OrkflowName: "hello-ork", Status: orkstackv1.Status_STATUS_UNSPECIFIED, Limit: 1,
+			OrkflowName: "hello_ork", Status: orkstackv1.Status_STATUS_UNSPECIFIED, Limit: 1,
 		}); err != nil {
 		t.Fatalf("ListRuns: %v", err)
 	}
@@ -1056,7 +1056,7 @@ func TestTemporalRunReader_AsksNothingForAStatusVisibilityCannotDecode(t *testin
 			client := &endlessReadClient{}
 			runs, err := newRunReader(client, converter.GetDefaultDataConverter()).
 				ListRuns(context.Background(), RunQuery{
-					OrkflowName: "hello-ork", Status: tc.status, Limit: 1,
+					OrkflowName: "hello_ork", Status: tc.status, Limit: 1,
 				})
 			must.OKf(t, err, "ListRuns")
 			if len(runs) != 0 {
@@ -1080,7 +1080,7 @@ func TestTemporalRunReader_ExhaustiveAlsoAsksNothingForAnImpossibleStatus(t *tes
 	client := &endlessReadClient{}
 	runs, err := newRunReader(client, converter.GetDefaultDataConverter()).
 		ListRuns(context.Background(), RunQuery{
-			Namespace: "payments", OrkflowName: "hello-ork",
+			Namespace: "payments", OrkflowName: "hello_ork",
 			Status: orkstackv1.Status_STATUS_PENDING, Exhaustive: true,
 		})
 	must.OKf(t, err, "exhaustive ListRuns")

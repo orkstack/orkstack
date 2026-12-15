@@ -16,7 +16,7 @@
 #          engine, issuing IAM users at Moto as aws/creds/orkstack-examples;
 #          and JWT login (auth/jwt) for the engine's task identity tokens,
 #          with the role orkstack-examples (the providers namespace's tasks)
-#          and orkstack-payload-keys (the encrypted-vault namespace's key
+#          and orkstack-payload-keys (the encrypted_vault namespace's key
 #          user)
 #
 # Every value it writes is an example's and guards nothing.
@@ -128,7 +128,7 @@ else
 		die "Moto at $MOTO did not create the IAM role orkstack-examples"
 	say "IAM role orkstack-examples created"
 fi
-# The parameters and the secret examples/secrets-from-aws.ork.yaml reads.
+# The parameters and the secret examples/secrets_from_aws.ork.yaml reads.
 # PutParameter with Overwrite writes the same value again.
 awsjson ssm AmazonSSM.PutParameter '{"Name":"/orkstack/examples/greeting","Type":"String","Value":"hello from parameter store","Overwrite":true}' >/dev/null ||
 	die "Moto at $MOTO did not write the parameter /orkstack/examples/greeting"
@@ -170,7 +170,7 @@ else
 	say "Vault secret secret/orkstack/example written"
 fi
 # KV version 1 at kv/, beside the development server's version 2 at
-# secret/: examples/secrets-from-vault.ork.yaml reads one of each.
+# secret/: examples/secrets_from_vault.ork.yaml reads one of each.
 if contains "$mounts" '"kv/"'; then
 	say "Vault KV version 1 engine kv/ is there"
 else
@@ -182,7 +182,7 @@ vault -X POST -d '{"password":"kv1-example-password-guards-nothing"}' "$VAULT/v1
 say "Vault secret kv/orkstack/example written"
 # The aws secrets engine, at Moto: a read of aws/creds/orkstack-examples
 # makes an IAM user there, leased for 15 minutes, which Vault deletes when
-# the lease is revoked (examples/vault-credentials.ork.yaml).
+# the lease is revoked (examples/vault_credentials.ork.yaml).
 if contains "$mounts" '"aws/"'; then
 	say "Vault aws secrets engine is there"
 else
@@ -217,12 +217,12 @@ policy() { vault -X PUT -d "{\"policy\":\"$2\"}" "$VAULT/v1/sys/policies/acl/$1"
 policy orkstack-examples 'path \"secret/data/orkstack/*\" { capabilities = [\"read\"] }\npath \"kv/orkstack/*\" { capabilities = [\"read\"] }\npath \"aws/creds/orkstack-examples\" { capabilities = [\"read\"] }'
 policy orkstack-payload-keys 'path \"transit/datakey/plaintext/orkstack-dev\" { capabilities = [\"update\"] }\npath \"transit/encrypt/orkstack-dev\" { capabilities = [\"update\"] }\npath \"transit/decrypt/orkstack-dev\" { capabilities = [\"update\"] }'
 # A role per subject: the providers namespace's tasks, and the
-# encrypted-vault namespace's key user, exactly (docs/PAYLOAD_ENCRYPTION.md).
+# encrypted_vault namespace's key user, exactly (docs/PAYLOAD_ENCRYPTION.md).
 # Service tokens of ten minutes, which an attempt's end revokes.
 role() {
 	vault -X POST -d "{\"role_type\":\"jwt\",\"user_claim\":\"sub\",\"bound_audiences\":[\"$VAULT_AUDIENCE\"],\"bound_claims_type\":\"glob\",\"bound_claims\":{\"sub\":\"$2\"},\"token_type\":\"service\",\"token_ttl\":\"10m\",\"token_max_ttl\":\"1h\",\"token_policies\":[\"$1\",\"default\"]}" \
 		"$VAULT/v1/auth/jwt/role/$1" >/dev/null || die "Vault at $VAULT did not write the role $1"
 }
 role orkstack-examples 'ork:namespace:providers:*'
-role orkstack-payload-keys 'ork:namespace:encrypted-vault:payload-keys'
+role orkstack-payload-keys 'ork:namespace:encrypted_vault:payload-keys'
 say "Vault roles orkstack-examples and orkstack-payload-keys log in tokens of $ISSUER for $VAULT_AUDIENCE"

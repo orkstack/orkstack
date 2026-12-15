@@ -33,7 +33,7 @@ func TestIntegration_AHandWiredPlanOnAReservedChannelFailsReservedQueue(t *testi
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			s := newAwaitStack(t, awaitStackOptions{noOrker: true})
-			wf := &orkstackv1.Orkflow{Name: "hand-wired", Version: "1.0.0", Tasks: []*orkstackv1.Task{
+			wf := &orkstackv1.Orkflow{Name: "hand_wired", Version: "1.0.0", Tasks: []*orkstackv1.Task{
 				{Id: "crunch", Pool: tc.pool, Image: &orkstackv1.ImageRef{Reference: "alpine"}},
 			}}
 			runID := engine.NewRunID()

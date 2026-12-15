@@ -92,13 +92,13 @@ func TestIntegration_EveryExampleValidatesClean(t *testing.T) {
 	x := newExamplesStack(ctx, t, examplesOptions{})
 	defer x.finish(t, "E1")
 	ensureExampleImages(ctx, t, x.orkctlPath, x.root)
-	x.apply(orkflowFixtures + "/release-block.ork.yaml")
-	x.apply("examples/notify-block.ork.yaml")
-	x.apply("examples/checksum-block.ork.yaml")
+	x.apply(orkflowFixtures + "/release_block.ork.yaml")
+	x.apply("examples/notify_block.ork.yaml")
+	x.apply("examples/checksum_block.ork.yaml")
 
-	// The whole of the documented exceptions: cached-pipeline's train sets
+	// The whole of the documented exceptions: cached_pipeline's train sets
 	// no TTL on purpose (TestCompile_CacheCompiles asserts it).
-	expectedWarnings := map[string]string{orkflowFixtures + "/cached-pipeline.ork.yaml": "tasks[2].cache.ttl_seconds"}
+	expectedWarnings := map[string]string{orkflowFixtures + "/cached_pipeline.ork.yaml": "tasks[2].cache.ttl_seconds"}
 	for _, file := range append(append(exampleFiles(t, x.root), customImageRecipe), fixtureFiles(t, x.root)...) {
 		// An example that reads a provider through a grant validates only in
 		// the namespace its header names, whose automation document grants
@@ -132,7 +132,7 @@ func TestIntegration_EveryExampleValidatesClean(t *testing.T) {
 	shipped, err := os.ReadFile(filepath.Join(x.root, "examples", "automation", "examples.ork.yaml"))
 	must.OK(t, err)
 	variant := x.variantFile("examples.ork.yaml", automationVariant(t, shipped, x.ns, x.services.base))
-	x.in("orkflow", "create", "examples/poll-until-ready.ork.yaml", "examples/approval-gate.ork.yaml")
+	x.in("orkflow", "create", "examples/poll_until_ready.ork.yaml", "examples/approval_gate.ork.yaml")
 	out := x.in("--json", "automation", "apply", variant, "--dry-run")
 	var report orkstackv1.ApplyReport
 	if err := api.UnmarshalJSON([]byte(out), &report); err != nil {
@@ -156,23 +156,23 @@ func TestIntegration_EveryExampleValidatesClean(t *testing.T) {
 	}
 	want := map[string]orkstackv1.AutomationAction{
 		"AUTOMATION_OBJECT_KIND_NAMESPACE/" + x.ns:      orkstackv1.AutomationAction_AUTOMATION_ACTION_UPDATE,
-		"AUTOMATION_OBJECT_KIND_SCHEDULE/poll-exports":  orkstackv1.AutomationAction_AUTOMATION_ACTION_CREATE,
-		"AUTOMATION_OBJECT_KIND_TRIGGER/change-from-ci": orkstackv1.AutomationAction_AUTOMATION_ACTION_CREATE,
-		"AUTOMATION_OBJECT_KIND_WEBHOOK/run-succeeded":  orkstackv1.AutomationAction_AUTOMATION_ACTION_CREATE,
+		"AUTOMATION_OBJECT_KIND_SCHEDULE/poll_exports":  orkstackv1.AutomationAction_AUTOMATION_ACTION_CREATE,
+		"AUTOMATION_OBJECT_KIND_TRIGGER/change_from_ci": orkstackv1.AutomationAction_AUTOMATION_ACTION_CREATE,
+		"AUTOMATION_OBJECT_KIND_WEBHOOK/run_succeeded":  orkstackv1.AutomationAction_AUTOMATION_ACTION_CREATE,
 	}
 	if !reflect.DeepEqual(planned, want) {
 		t.Fatalf("automation plan = %v, want %v", planned, want)
 	}
-	x.note("every example and fixture validated with no warning but cached-pipeline's documented one; the automation plan is %v", planned)
+	x.note("every example and fixture validated with no warning but cached_pipeline's documented one; the automation plan is %v", planned)
 }
 
-// E2: the decide-and-route example.
+// E2: the decide_and_route example.
 func TestIntegration_DecideAndRouteExampleRunsAsShipped(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Minute)
 	defer cancel()
 	x := newExamplesStack(ctx, t, examplesOptions{})
 	x.scenario(t, "E2", func(t *testing.T) {
-		x.apply("examples/decide-and-route.ork.yaml")
+		x.apply("examples/decide_and_route.ork.yaml")
 		cases := []struct {
 			name    string
 			flags   []string
@@ -182,15 +182,15 @@ func TestIntegration_DecideAndRouteExampleRunsAsShipped(t *testing.T) {
 			plan    string
 		}{
 			{"default input", nil, `{"result":{"route":"direct","notify":false}}`,
-				[]string{"direct"}, []string{"canary", "hold", "notify-owner"}, "direct: all traffic at once"},
+				[]string{"direct"}, []string{"canary", "hold", "notify_owner"}, "direct: all traffic at once"},
 			{"a risky change", []string{"--input-json", `{"change":{"service":"payments","risk":"high","files_changed":40}}`},
 				`{"result":{"route":"canary","notify":true}}`,
-				[]string{"canary", "notify-owner"}, []string{"direct", "hold"}, "canary: 5%, then 50%, then 100% of traffic"},
+				[]string{"canary", "notify_owner"}, []string{"direct", "hold"}, "canary: 5%, then 50%, then 100% of traffic"},
 			{"a freeze", []string{"--input", "freeze=true"}, `{"result":{"route":"hold","notify":false}}`,
-				[]string{"hold"}, []string{"canary", "direct", "notify-owner"}, "hold: a change freeze is on, nothing rolls out"},
+				[]string{"hold"}, []string{"canary", "direct", "notify_owner"}, "hold: a change freeze is on, nothing rolls out"},
 		}
 		for _, c := range cases {
-			run := x.runToEnd("decide-and-route", c.flags...)
+			run := x.runToEnd("decide_and_route", c.flags...)
 			requireRunStatus(t, run, orkstackv1.Status_STATUS_SUCCEEDED)
 			requireStatuses(t, run, orkstackv1.Status_STATUS_SUCCEEDED, append([]string{"decide", "report"}, c.ran...)...)
 			requireStatuses(t, run, orkstackv1.Status_STATUS_SKIPPED, c.skipped...)
@@ -201,10 +201,10 @@ func TestIntegration_DecideAndRouteExampleRunsAsShipped(t *testing.T) {
 				t.Fatalf("%s: report = %v, want %v", c.name, got, want)
 			}
 			// The plan, given the decision the run made, plans exactly what ran.
-			plan := x.plan(append(append([]string{"decide-and-route"}, c.flags...), "--output", "decide="+c.decide)...)
+			plan := x.plan(append(append([]string{"decide_and_route"}, c.flags...), "--output", "decide="+c.decide)...)
 			requirePlanMatchesRun(t, plan, run)
 		}
-		stdout, stderr, code := x.taskRun("--json", "--file", "examples/decide-and-route.ork.yaml", "--task", "decide",
+		stdout, stderr, code := x.taskRun("--json", "--file", "examples/decide_and_route.ork.yaml", "--task", "decide",
 			"--input-json", `{"change":{"risk":"high","files_changed":3}}`)
 		if code != 0 {
 			t.Fatalf("task run decide exit %d\n%s\n%s", code, stdout, stderr)
@@ -215,14 +215,14 @@ func TestIntegration_DecideAndRouteExampleRunsAsShipped(t *testing.T) {
 	})
 }
 
-// E3: the each-fan-out example.
+// E3: the each_fan_out example.
 func TestIntegration_EachFanOutExampleRunsAsShipped(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Minute)
 	defer cancel()
 	x := newExamplesStack(ctx, t, examplesOptions{})
 	x.scenario(t, "E3", func(t *testing.T) {
-		x.apply("examples/each-fan-out.ork.yaml")
-		run := x.runToEnd("each-fan-out")
+		x.apply("examples/each_fan_out.ork.yaml")
+		run := x.runToEnd("each_fan_out")
 		requireRunStatus(t, run, orkstackv1.Status_STATUS_SUCCEEDED)
 		if got, want := taskOutput(t, run, "list"), mustJSON(t, `{"result":[{"name":"a"},{"name":"b"},{"name":"c"},{"name":"d"}]}`); !reflect.DeepEqual(got, want) {
 			t.Fatalf("list = %v, want %v", got, want)
@@ -242,15 +242,15 @@ func TestIntegration_EachFanOutExampleRunsAsShipped(t *testing.T) {
 	})
 }
 
-// E4: the inputs-and-escaping example.
+// E4: the inputs_and_escaping example.
 func TestIntegration_InputsAndEscapingExampleRunsAsShipped(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Minute)
 	defer cancel()
 	x := newExamplesStack(ctx, t, examplesOptions{})
 	x.scenario(t, "E4", func(t *testing.T) {
-		x.apply("examples/inputs-and-escaping.ork.yaml")
-		x.apply(x.variantFile("inputs-required.ork.yaml", requiredReleaseVariant(t, x.root)))
-		run := x.runToEnd("inputs-and-escaping", "--input", "release=1.4.2")
+		x.apply("examples/inputs_and_escaping.ork.yaml")
+		x.apply(x.variantFile("inputs_required.ork.yaml", requiredReleaseVariant(t, x.root)))
+		run := x.runToEnd("inputs_and_escaping", "--input", "release=1.4.2")
 		requireRunStatus(t, run, orkstackv1.Status_STATUS_SUCCEEDED)
 		const note = "it's a test; echo unsafe"
 		if got := string(x.download(run.GetId(), "positional", "note.txt", -1)); got != "note="+note+"\n" {
@@ -266,7 +266,7 @@ func TestIntegration_InputsAndEscapingExampleRunsAsShipped(t *testing.T) {
 			}
 		}
 		var inputs any
-		if err := json.Unmarshal(x.download(run.GetId(), "as-json", "inputs.json", -1), &inputs); err != nil {
+		if err := json.Unmarshal(x.download(run.GetId(), "as_json", "inputs.json", -1), &inputs); err != nil {
 			t.Fatalf("inputs.json: %v", err)
 		}
 		if want := mustJSON(t, `{"note":"it's a test; echo unsafe","release":"1.4.2","retries":3}`); !reflect.DeepEqual(inputs, want) {
@@ -281,14 +281,14 @@ func TestIntegration_InputsAndEscapingExampleRunsAsShipped(t *testing.T) {
 		// Without a required input (the shipped example declares a default,
 		// so this variant declares none), the first task that renders it fails
 		// RENDER_FAILED, a ContractViolation, and nothing that renders it ran.
-		run = x.runToEnd("inputs-required")
+		run = x.runToEnd("inputs_required")
 		requireRunStatus(t, run, orkstackv1.Status_STATUS_FAILED)
 		failedAt := strings.Trim(strings.TrimPrefix(run.GetError().GetDetails(), "task "), `"`)
 		taskErr := taskRunOf(t, run, failedAt).GetError()
 		if taskErr.GetCode() != "RENDER_FAILED" || taskErr.GetCategory() != orkstackv1.FailureCategory_FAILURE_CATEGORY_CONTRACT_VIOLATION {
 			t.Fatalf("the run failed at %s with %v, want RENDER_FAILED (ContractViolation)", failedAt, taskErr)
 		}
-		for _, id := range []string{"as-json", "publish", "stamp", "archive"} {
+		for _, id := range []string{"as_json", "publish", "stamp", "archive"} {
 			if got := taskRunOf(t, run, id).GetStatus(); got == orkstackv1.Status_STATUS_SUCCEEDED {
 				t.Fatalf("%s, which renders .inputs.release, succeeded without it", id)
 			}
@@ -296,17 +296,17 @@ func TestIntegration_InputsAndEscapingExampleRunsAsShipped(t *testing.T) {
 	})
 }
 
-// E5: the order-saga example.
+// E5: the order_saga example.
 func TestIntegration_OrderSagaExampleRunsAsShipped(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Minute)
 	defer cancel()
 	x := newExamplesStack(ctx, t, examplesOptions{})
 	base := x.services.base
 	x.scenario(t, "E5", func(t *testing.T) {
-		x.apply("examples/notify-block.ork.yaml")
-		x.apply("examples/order-saga.ork.yaml")
+		x.apply("examples/notify_block.ork.yaml")
+		x.apply("examples/order_saga.ork.yaml")
 		saga := func(order string) *orkstackv1.Run {
-			return x.runToEnd("order-saga", "--input", "api="+base, "--input", "shipping_api="+base, "--input", "notify_url="+base+"/notify",
+			return x.runToEnd("order_saga", "--input", "api="+base, "--input", "shipping_api="+base, "--input", "notify_url="+base+"/notify",
 				"--input-json", `{"order":`+order+`}`)
 		}
 
@@ -383,18 +383,18 @@ func TestIntegration_OrderSagaExampleRunsAsShipped(t *testing.T) {
 	})
 }
 
-// E6: the approval-gate example.
+// E6: the approval_gate example.
 func TestIntegration_ApprovalGateExampleRunsAsShipped(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Minute)
 	defer cancel()
 	x := newExamplesStack(ctx, t, examplesOptions{})
 	base := x.services.base
 	x.scenario(t, "E6", func(t *testing.T) {
-		x.apply("examples/notify-block.ork.yaml")
-		x.apply("examples/approval-gate.ork.yaml")
+		x.apply("examples/notify_block.ork.yaml")
+		x.apply("examples/approval_gate.ork.yaml")
 		const payments = `{"changes":[{"service":"payments","setting":"limit","value":"10"}]}`
 		awaitApproval := func(extra ...string) string {
-			runID := x.submit("approval-gate", append([]string{"--input", "notify_url=" + base + "/notify"}, extra...)...)
+			runID := x.submit("approval_gate", append([]string{"--input", "notify_url=" + base + "/notify"}, extra...)...)
 			x.await(runID, func(run *orkstackv1.Run) bool {
 				for _, tr := range run.GetTaskRuns() {
 					if tr.GetTaskId() == "approval" && tr.GetStatus() == orkstackv1.Status_STATUS_AWAITING {
@@ -413,7 +413,7 @@ func TestIntegration_ApprovalGateExampleRunsAsShipped(t *testing.T) {
 
 		// (a) a low-risk change needs no approval.
 		mark := len(x.services.Notifications(t, 0))
-		run := x.runToEnd("approval-gate", "--input", "notify_url="+base+"/notify")
+		run := x.runToEnd("approval_gate", "--input", "notify_url="+base+"/notify")
 		requireRunStatus(t, run, orkstackv1.Status_STATUS_SUCCEEDED)
 		requireTaskStatus(t, run, "approval", orkstackv1.Status_STATUS_SKIPPED)
 		requireTaskStatus(t, run, "apply", orkstackv1.Status_STATUS_SUCCEEDED)
@@ -451,7 +451,7 @@ func TestIntegration_ApprovalGateExampleRunsAsShipped(t *testing.T) {
 		if code := requireRunFailedAt(t, run, "approval").GetCode(); code != "AWAIT_REJECTED" {
 			t.Fatalf("approval failed with %s, want AWAIT_REJECTED", code)
 		}
-		requireTaskStatus(t, run, "tell-requester", orkstackv1.Status_STATUS_SUCCEEDED)
+		requireTaskStatus(t, run, "tell_requester", orkstackv1.Status_STATUS_SUCCEEDED)
 		if got := taskRunOf(t, run, "announce").GetStatus(); got == orkstackv1.Status_STATUS_SUCCEEDED {
 			t.Fatal("announce succeeded in a rejected run")
 		}
@@ -462,7 +462,7 @@ func TestIntegration_ApprovalGateExampleRunsAsShipped(t *testing.T) {
 	})
 }
 
-// E7: the poll-until-ready example.
+// E7: the poll_until_ready example.
 func TestIntegration_PollUntilReadyExampleRunsAsShipped(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Minute)
 	defer cancel()
@@ -470,12 +470,12 @@ func TestIntegration_PollUntilReadyExampleRunsAsShipped(t *testing.T) {
 	base := x.services.base
 	x.scenario(t, "E7", func(t *testing.T) {
 		x.services.SetNotReady(2)
-		x.apply("examples/poll-until-ready.ork.yaml")
-		run := x.runToEnd("poll-until-ready", "--input", "status_url="+base+"/exports/status",
+		x.apply("examples/poll_until_ready.ork.yaml")
+		run := x.runToEnd("poll_until_ready", "--input", "status_url="+base+"/exports/status",
 			"--input", "export_url="+base+"/exports/latest.json")
 		requireRunStatus(t, run, orkstackv1.Status_STATUS_SUCCEEDED)
 		var resp orkstackv1.ListTaskAttemptsResponse
-		must.OKf(t, api.UnmarshalJSON([]byte(x.in("--json", "run", "attempts", run.GetId(), "--task", "wait-ready")), &resp), "decode run attempts")
+		must.OKf(t, api.UnmarshalJSON([]byte(x.in("--json", "run", "attempts", run.GetId(), "--task", "wait_ready")), &resp), "decode run attempts")
 		var outcomes []orkstackv1.AttemptOutcome
 		for _, a := range resp.GetAttempts() {
 			outcomes = append(outcomes, a.GetOutcome())
@@ -486,37 +486,37 @@ func TestIntegration_PollUntilReadyExampleRunsAsShipped(t *testing.T) {
 			orkstackv1.AttemptOutcome_ATTEMPT_OUTCOME_SUCCEEDED,
 		}
 		if !reflect.DeepEqual(outcomes, wantOutcomes) {
-			t.Fatalf("wait-ready attempts = %v, want two failed polls and one that saw ready", outcomes)
+			t.Fatalf("wait_ready attempts = %v, want two failed polls and one that saw ready", outcomes)
 		}
 		// 04:04 is Berlin time in January: the task's env: {TZ: Europe/Berlin}
 		// reached jq.
 		if got, want := taskOutput(t, run, "summarize"), mustJSON(t, `{"result":{"rows":2,"total":12.5,"generated_local":"2026-01-02 04:04"}}`); !reflect.DeepEqual(got, want) {
 			t.Fatalf("summarize = %v, want %v", got, want)
 		}
-		x.note("wait-ready: %v; summarize: %s", outcomes, asJSON(t, taskOutput(t, run, "summarize")))
+		x.note("wait_ready: %v; summarize: %s", outcomes, asJSON(t, taskOutput(t, run, "summarize")))
 	})
 }
 
-// E12: the http-post example, and the file-read, shell-eval and pinned-build fixtures.
+// E12: the http_post example, and the file_read, shell_eval and pinned_build fixtures.
 func TestIntegration_SmallExamplesRunAsShipped(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Minute)
 	defer cancel()
 	x := newExamplesStack(ctx, t, examplesOptions{})
 	base := x.services.base
 	x.scenario(t, "E12", func(t *testing.T) {
-		for _, file := range []string{orkflowFixtures + "/file-read", orkflowFixtures + "/shell-eval", "examples/http-post", orkflowFixtures + "/pinned-build"} {
+		for _, file := range []string{orkflowFixtures + "/file_read", orkflowFixtures + "/shell_eval", "examples/http_post", orkflowFixtures + "/pinned_build"} {
 			x.apply(file + ".ork.yaml")
 		}
-		run := x.runToEnd("file-read")
+		run := x.runToEnd("file_read")
 		requireRunStatus(t, run, orkstackv1.Status_STATUS_SUCCEEDED)
 
-		run = x.runToEnd("shell-eval")
+		run = x.runToEnd("shell_eval")
 		requireRunStatus(t, run, orkstackv1.Status_STATUS_SUCCEEDED)
 		if got := string(x.download(run.GetId(), "report", "report.txt", -1)); got != "text=orkstack bytes=8 probe_exit=1\n" {
-			t.Fatalf("shell-eval report.txt = %q", got)
+			t.Fatalf("shell_eval report.txt = %q", got)
 		}
 
-		run = x.runToEnd("http-post", "--input", "url="+base+"/post")
+		run = x.runToEnd("http_post", "--input", "url="+base+"/post")
 		requireRunStatus(t, run, orkstackv1.Status_STATUS_SUCCEEDED)
 		requireTaskStatus(t, run, "summarize", orkstackv1.Status_STATUS_SUCCEEDED)
 
@@ -524,7 +524,7 @@ func TestIntegration_SmallExamplesRunAsShipped(t *testing.T) {
 		// in the message stay inside its string: the bytes sent are exactly
 		// the compact JSON of the rendered mapping.
 		posted := len(x.services.Requests("/post"))
-		run = x.runToEnd("http-post", "--input-json", `{"url":"`+base+`/post","message":"say \"hi\" \\ bye\nnext"}`)
+		run = x.runToEnd("http_post", "--input-json", `{"url":"`+base+`/post","message":"say \"hi\" \\ bye\nnext"}`)
 		requireRunStatus(t, run, orkstackv1.Status_STATUS_SUCCEEDED)
 		requireTaskStatus(t, run, "summarize", orkstackv1.Status_STATUS_SUCCEEDED)
 		requests := x.services.Requests("/post")
@@ -533,14 +533,14 @@ func TestIntegration_SmallExamplesRunAsShipped(t *testing.T) {
 		}
 		received := requests[len(requests)-1]
 		if want := `{"message":"say \"hi\" \\ bye\nnext"}`; string(received.Body) != want || received.ContentType != "application/json" {
-			t.Fatalf("http-post sent %q with Content-Type %q, want %q as application/json", received.Body, received.ContentType, want)
+			t.Fatalf("http_post sent %q with Content-Type %q, want %q as application/json", received.Body, received.ContentType, want)
 		}
-		x.note("http-post with a quote, a backslash and a newline sent %s (Content-Type %s)", received.Body, received.ContentType)
+		x.note("http_post with a quote, a backslash and a newline sent %s (Content-Type %s)", received.Body, received.ContentType)
 
-		run = x.runToEnd("pinned-build")
+		run = x.runToEnd("pinned_build")
 		requireRunStatus(t, run, orkstackv1.Status_STATUS_SUCCEEDED)
 		if got := string(x.download(run.GetId(), "read", "version.txt", -1)); got != "release: 1.4.2\nhost-local handoff: this file never leaves the pin\n" {
-			t.Fatalf("pinned-build version.txt = %q", got)
+			t.Fatalf("pinned_build version.txt = %q", got)
 		}
 	})
 }
@@ -567,14 +567,14 @@ func (x *examplesStack) gitVariant(t *testing.T, file string) string {
 	return x.variantFile(file, withAccess)
 }
 
-// E9: the pinned-checkout example.
+// E9: the pinned_checkout example.
 func TestIntegration_PinnedCheckoutExampleRunsAsShipped(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Minute)
 	defer cancel()
 	x, repo, first := newGitExamplesStack(ctx, t)
 	x.scenario(t, "E9", func(t *testing.T) {
-		x.apply(x.gitVariant(t, "pinned-checkout.ork.yaml"))
-		run := x.runToEnd("pinned-checkout", "--input", "repo="+repo, "--input", "ref=main", "--input", "environment=prod")
+		x.apply(x.gitVariant(t, "pinned_checkout.ork.yaml"))
+		run := x.runToEnd("pinned_checkout", "--input", "repo="+repo, "--input", "ref=main", "--input", "environment=prod")
 		requireRunStatus(t, run, orkstackv1.Status_STATUS_SUCCEEDED)
 		checkout := taskRunOf(t, run, "checkout")
 		if checkout.GetPin() == "" || checkout.GetOrkerId() == "" {
@@ -604,13 +604,13 @@ func TestIntegration_PinnedCheckoutExampleRunsAsShipped(t *testing.T) {
 	})
 }
 
-// E8: the config-from-git example.
+// E8: the config_from_git example.
 func TestIntegration_ConfigFromGitExampleRunsAsShipped(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Minute)
 	defer cancel()
 	x, repo, first := newGitExamplesStack(ctx, t)
 	x.scenario(t, "E8", func(t *testing.T) {
-		x.apply(x.gitVariant(t, "config-from-git.ork.yaml"))
+		x.apply(x.gitVariant(t, "config_from_git.ork.yaml"))
 		input := []string{"--input", "repo=" + repo, "--input", "ref=main", "--input", "environment=prod"}
 		cached := []string{"readme", "tmpl", "prepare", "manifest"}
 		outcomes := func(label string, run *orkstackv1.Run) {
@@ -633,7 +633,7 @@ func TestIntegration_ConfigFromGitExampleRunsAsShipped(t *testing.T) {
 		}
 
 		// Run 1.
-		run1 := x.runToEnd("config-from-git", input...)
+		run1 := x.runToEnd("config_from_git", input...)
 		requireRunStatus(t, run1, orkstackv1.Status_STATUS_SUCCEEDED)
 		if got := taskOutput(t, run1, "resolve"); got["commit"] != first || got["ref"] != "refs/heads/main" {
 			t.Fatalf("resolve = %v, want commit %s ref refs/heads/main", got, first)
@@ -660,7 +660,7 @@ func TestIntegration_ConfigFromGitExampleRunsAsShipped(t *testing.T) {
 
 		// Run 2, same commit: the fetches run again, everything after them hits.
 		before := x.git.AuthenticatedRequests("private/examples.git")
-		run2 := x.runToEnd("config-from-git", input...)
+		run2 := x.runToEnd("config_from_git", input...)
 		requireRunStatus(t, run2, orkstackv1.Status_STATUS_SUCCEEDED)
 		for _, id := range []string{"resolve", "clone"} {
 			requireTaskStatus(t, run2, id, orkstackv1.Status_STATUS_SUCCEEDED)
@@ -687,7 +687,7 @@ func TestIntegration_ConfigFromGitExampleRunsAsShipped(t *testing.T) {
 		// Run 3, after a push changing only VERSION: a new commit, so the
 		// derived files miss and name it.
 		second := x.git.PushCommit(t, "private/examples.git", map[string]string{"VERSION": "1.4.3\n"})
-		run3 := x.runToEnd("config-from-git", input...)
+		run3 := x.runToEnd("config_from_git", input...)
 		requireRunStatus(t, run3, orkstackv1.Status_STATUS_SUCCEEDED)
 		if got := taskOutput(t, run3, "resolve")["commit"]; got != second {
 			t.Fatalf("run 3 resolved %v, want the pushed commit %s", got, second)
@@ -734,28 +734,28 @@ func TestIntegration_ExamplesRunWithNoInputs(t *testing.T) {
 	}
 
 	results := map[string]func(t *testing.T){
-		"approval-gate": func(t *testing.T) {
+		"approval_gate": func(t *testing.T) {
 			mark := len(x.services.Requests("/post"))
-			run := x.runToEnd("approval-gate")
+			run := x.runToEnd("approval_gate")
 			requireRunStatus(t, run, orkstackv1.Status_STATUS_SUCCEEDED)
-			requireStatuses(t, run, orkstackv1.Status_STATUS_SKIPPED, "approval", "tell-requester")
+			requireStatuses(t, run, orkstackv1.Status_STATUS_SKIPPED, "approval", "tell_requester")
 			requireStatuses(t, run, orkstackv1.Status_STATUS_SUCCEEDED, "apply", "announce")
 			if notes := posted(t, mark); len(notes) != 1 || notes[0] != (notification{Subject: "change", Text: "applied: web: replicas = 3"}) {
 				t.Fatalf("notifications = %+v", notes)
 			}
 		},
-		"checksum-block": func(t *testing.T) {
+		"checksum_block": func(t *testing.T) {
 			// A block with an artifact input: no submit can hand it a file, so
-			// a reader runs it only through hand-off-artifacts.
-			stdout, stderr, code := x.run("run", "submit", "checksum-block", "-n", x.ns)
+			// a reader runs it only through hand_off_artifacts.
+			stdout, stderr, code := x.run("run", "submit", "checksum_block", "-n", x.ns)
 			if code == 0 || !strings.Contains(stderr, "ARTIFACT_INPUT_UNSUPPORTED") {
-				t.Fatalf("submit checksum-block exit %d, want a refusal naming ARTIFACT_INPUT_UNSUPPORTED\nstdout:\n%s\nstderr:\n%s", code, stdout, stderr)
+				t.Fatalf("submit checksum_block exit %d, want a refusal naming ARTIFACT_INPUT_UNSUPPORTED\nstdout:\n%s\nstderr:\n%s", code, stdout, stderr)
 			}
 		},
-		"concurrency-limit": func(t *testing.T) {
+		"concurrency_limit": func(t *testing.T) {
 			// Two runs for one environment: the second waits for the first.
-			first := x.submit("concurrency-limit")
-			second := x.submit("concurrency-limit")
+			first := x.submit("concurrency_limit")
+			second := x.submit("concurrency_limit")
 			a, b := x.await(first, terminal), x.await(second, terminal)
 			for _, run := range []*orkstackv1.Run{a, b} {
 				requireRunStatus(t, run, orkstackv1.Status_STATUS_SUCCEEDED)
@@ -765,8 +765,8 @@ func TestIntegration_ExamplesRunWithNoInputs(t *testing.T) {
 				t.Fatalf("the second deploy started at %v, before the first run ended at %v", started, ended)
 			}
 		},
-		"hand-off-artifacts": func(t *testing.T) {
-			run := x.runToEnd("hand-off-artifacts")
+		"hand_off_artifacts": func(t *testing.T) {
+			run := x.runToEnd("hand_off_artifacts")
 			requireRunStatus(t, run, orkstackv1.Status_STATUS_SUCCEEDED)
 			requireStatuses(t, run, orkstackv1.Status_STATUS_SUCCEEDED, "build", "checksum", "verify")
 			sum := sha256.Sum256([]byte("id,name\n1,alpha\n2,beta\n"))
@@ -774,28 +774,52 @@ func TestIntegration_ExamplesRunWithNoInputs(t *testing.T) {
 				t.Fatalf("the child's report = %q, want %q", got, want)
 			}
 		},
-		"run-context": func(t *testing.T) {
-			run := x.runToEnd("run-context")
+		"run_context": func(t *testing.T) {
+			run := x.runToEnd("run_context")
 			requireRunStatus(t, run, orkstackv1.Status_STATUS_SUCCEEDED)
-			requireStatuses(t, run, orkstackv1.Status_STATUS_SUCCEEDED, "describe", "last-attempt")
-			requireTaskStatus(t, run, "only-scheduled", orkstackv1.Status_STATUS_SKIPPED)
-			if got, want := taskOutput(t, run, "describe"), mustJSON(t, `{"value":"run-context 0.1.0, started by SUBMIT","exitCode":0}`); !reflect.DeepEqual(got, want) {
+			requireStatuses(t, run, orkstackv1.Status_STATUS_SUCCEEDED, "describe", "last_attempt")
+			requireTaskStatus(t, run, "only_scheduled", orkstackv1.Status_STATUS_SKIPPED)
+			if got, want := taskOutput(t, run, "describe"), mustJSON(t, `{"value":"run_context 0.1.0, started by SUBMIT","exitCode":0}`); !reflect.DeepEqual(got, want) {
 				t.Fatalf("describe = %v, want %v", got, want)
 			}
 			var resp orkstackv1.ListTaskAttemptsResponse
-			must.OKf(t, api.UnmarshalJSON([]byte(x.in("--json", "run", "attempts", run.GetId(), "--task", "last-attempt")), &resp), "decode run attempts")
+			must.OKf(t, api.UnmarshalJSON([]byte(x.in("--json", "run", "attempts", run.GetId(), "--task", "last_attempt")), &resp), "decode run attempts")
 			if got := len(resp.GetAttempts()); got != 3 {
-				t.Fatalf("last-attempt made %d attempts, want two that failed and the last that took its fallback", got)
+				t.Fatalf("last_attempt made %d attempts, want two that failed and the last that took its fallback", got)
 			}
 		},
-		"resume-after-failure": func(t *testing.T) {
-			run := x.runToEnd("resume-after-failure")
+		"resume_after_failure": func(t *testing.T) {
+			run := x.runToEnd("resume_after_failure")
 			requireRunStatus(t, run, orkstackv1.Status_STATUS_FAILED)
 			requireTaskStatus(t, run, "build", orkstackv1.Status_STATUS_SUCCEEDED)
 			requireTaskStatus(t, run, "deploy", orkstackv1.Status_STATUS_FAILED)
 
-			// The step its header names: the same run, resumed.
-			x.in("run", "resume", run.GetId(), "--reason", "deploy fixed", "--yes", "--wait")
+			// The step its header names: the same run, resumed. A run whose
+			// ending is recorded may still be closing on the cluster, and a
+			// resume then answers STILL_STOPPING with exit 75, "try again"
+			// (docs/RESUME.md); the caller tries again, as a person would, and
+			// any other answer fails the test.
+			resumeArgs := []string{"run", "resume", run.GetId(), "--reason", "deploy fixed", "--yes", "--wait", "-n", x.ns}
+			start := time.Now()
+			deadline := start.Add(2 * time.Minute)
+			for attempt := 1; ; attempt++ {
+				stdout, stderr, code := x.run(resumeArgs...)
+				if code == 0 {
+					break
+				}
+				if code != exitResumeWait || !strings.Contains(stderr, "STILL_STOPPING") || time.Now().After(deadline) {
+					t.Fatalf("orkctl %s exit = %d, want 0 (attempt %d, %s after the first)\nstdout:\n%s\nstderr:\n%s",
+						strings.Join(resumeArgs, " "), code, attempt, time.Since(start).Round(time.Millisecond), stdout, stderr)
+				}
+				t.Logf("resume attempt %d refused STILL_STOPPING %s after the first; trying again: %s",
+					attempt, time.Since(start).Round(time.Millisecond), strings.TrimSpace(stderr))
+				x.note("resume attempt %d: still stopping, tried again", attempt)
+				select {
+				case <-x.ctx.Done():
+					t.Fatalf("resume run %s: %v", run.GetId(), x.ctx.Err())
+				case <-time.After(time.Second):
+				}
+			}
 			resumed := x.await(run.GetId(), terminal)
 			x.note("run %s resumed: %s", resumed.GetId(), summarizeRun(resumed))
 			requireRunStatus(t, resumed, orkstackv1.Status_STATUS_SUCCEEDED)
@@ -808,8 +832,8 @@ func TestIntegration_ExamplesRunWithNoInputs(t *testing.T) {
 				}
 			}
 		},
-		"secret-on-memory": func(t *testing.T) {
-			run := x.runToEnd("secret-on-memory")
+		"secret_on_memory": func(t *testing.T) {
+			run := x.runToEnd("secret_on_memory")
 			requireRunStatus(t, run, orkstackv1.Status_STATUS_SUCCEEDED)
 			requireStatuses(t, run, orkstackv1.Status_STATUS_SUCCEEDED, "check")
 			logs := x.in("run", "logs", run.GetId(), "--task", "check")
@@ -823,25 +847,25 @@ func TestIntegration_ExamplesRunWithNoInputs(t *testing.T) {
 				t.Fatalf("check's log masks the identifier it reads with mask: false:\n%s", logs)
 			}
 		},
-		"concurrency-latest": func(t *testing.T) {
-			run := x.runToEnd("concurrency-latest")
+		"concurrency_latest": func(t *testing.T) {
+			run := x.runToEnd("concurrency_latest")
 			requireRunStatus(t, run, orkstackv1.Status_STATUS_SUCCEEDED)
 			requireStatuses(t, run, orkstackv1.Status_STATUS_SUCCEEDED, "build")
 		},
-		"run-retention": func(t *testing.T) {
+		"run_retention": func(t *testing.T) {
 			// Retirement needs cleanup on, which this stack leaves off: the
 			// quickstart smoke runs the header's steps.
-			run := x.runToEnd("run-retention")
+			run := x.runToEnd("run_retention")
 			requireRunStatus(t, run, orkstackv1.Status_STATUS_SUCCEEDED)
 			requireStatuses(t, run, orkstackv1.Status_STATUS_SUCCEEDED, "report")
 		},
-		"run-timeout": func(t *testing.T) {
-			run := x.runToEnd("run-timeout")
+		"run_timeout": func(t *testing.T) {
+			run := x.runToEnd("run_timeout")
 			requireRunStatus(t, run, orkstackv1.Status_STATUS_SUCCEEDED)
 			requireStatuses(t, run, orkstackv1.Status_STATUS_SUCCEEDED, "work", "tidy")
 
 			// The path its header names: more work than the run allows.
-			run = x.runToEnd("run-timeout", "--input", "work_seconds=300")
+			run = x.runToEnd("run_timeout", "--input", "work_seconds=300")
 			requireRunStatus(t, run, orkstackv1.Status_STATUS_FAILED)
 			if code := run.GetError().GetCode(); code != "RUN_TIMED_OUT" {
 				t.Fatalf("the run failed with %s, want RUN_TIMED_OUT", code)
@@ -851,8 +875,8 @@ func TestIntegration_ExamplesRunWithNoInputs(t *testing.T) {
 			}
 			requireTaskStatus(t, run, "tidy", orkstackv1.Status_STATUS_SUCCEEDED)
 		},
-		"config-from-git": func(t *testing.T) {
-			run := x.runToEnd("config-from-git")
+		"config_from_git": func(t *testing.T) {
+			run := x.runToEnd("config_from_git")
 			requireRunStatus(t, run, orkstackv1.Status_STATUS_SUCCEEDED)
 			if got := taskOutput(t, run, "resolve"); got["commit"] != commit || got["ref"] != "refs/heads/master" {
 				t.Fatalf("resolve = %v, want commit %s ref refs/heads/master", got, commit)
@@ -861,7 +885,7 @@ func TestIntegration_ExamplesRunWithNoInputs(t *testing.T) {
 			if got := string(x.download(run.GetId(), "render", "api.conf", 0)); got != wantConf {
 				t.Fatalf("api.conf = %q, want %q", got, wantConf)
 			}
-			again := x.runToEnd("config-from-git")
+			again := x.runToEnd("config_from_git")
 			requireRunStatus(t, again, orkstackv1.Status_STATUS_SUCCEEDED)
 			for _, id := range []string{"readme", "tmpl", "prepare", "manifest"} {
 				requireCacheOutcome(t, again, id, orkstackv1.CacheOutcome_CACHE_OUTCOME_HIT)
@@ -872,20 +896,20 @@ func TestIntegration_ExamplesRunWithNoInputs(t *testing.T) {
 				}
 			}
 		},
-		"orders-nats": func(t *testing.T) {
+		"orders_nats": func(t *testing.T) {
 			// With no inputs it runs for its default order; its event source
 			// is run as shipped elsewhere (sourceExamplesProven).
-			run := x.runToEnd("orders-nats")
+			run := x.runToEnd("orders_nats")
 			requireRunStatus(t, run, orkstackv1.Status_STATUS_SUCCEEDED)
 			requireStatuses(t, run, orkstackv1.Status_STATUS_SUCCEEDED, "receive")
 		},
-		"encrypted-run": func(t *testing.T) {
+		"encrypted_run": func(t *testing.T) {
 			// Run in plaintext here, by name: this suite runs no KMS, so its
 			// namespace selects no payload key and the run is not encrypted.
 			// Its encryption is proven on make up IDENTITY=1, which runs Moto,
 			// and through a namespace that selects a key by
 			// TestIntegration_AnEncryptedRunThroughTheRealEngine.
-			run := x.runToEnd("encrypted-run")
+			run := x.runToEnd("encrypted_run")
 			requireRunStatus(t, run, orkstackv1.Status_STATUS_SUCCEEDED)
 			requireStatuses(t, run, orkstackv1.Status_STATUS_SUCCEEDED, "card", "receipt")
 			if run.GetPayloadEncrypted() {
@@ -895,22 +919,22 @@ func TestIntegration_ExamplesRunWithNoInputs(t *testing.T) {
 				t.Fatalf("card = %v, want %v", got, want)
 			}
 		},
-		"orders-sqs": func(t *testing.T) {
+		"orders_sqs": func(t *testing.T) {
 			// With no inputs it runs for its default order; its event source
 			// is run as shipped elsewhere (sourceExamplesProven).
-			run := x.runToEnd("orders-sqs")
+			run := x.runToEnd("orders_sqs")
 			requireRunStatus(t, run, orkstackv1.Status_STATUS_SUCCEEDED)
 			requireStatuses(t, run, orkstackv1.Status_STATUS_SUCCEEDED, "echo")
 		},
-		"orders-identity": func(t *testing.T) {
-			// As orders-nats: its event source, which holds an identity, is
+		"orders_identity": func(t *testing.T) {
+			// As orders_nats: its event source, which holds an identity, is
 			// run as shipped elsewhere (sourceExamplesProven).
-			run := x.runToEnd("orders-identity")
+			run := x.runToEnd("orders_identity")
 			requireRunStatus(t, run, orkstackv1.Status_STATUS_SUCCEEDED)
 			requireStatuses(t, run, orkstackv1.Status_STATUS_SUCCEEDED, "receive")
 		},
-		"bake-then-verify": func(t *testing.T) {
-			run := x.runToEnd("bake-then-verify")
+		"bake_then_verify": func(t *testing.T) {
+			run := x.runToEnd("bake_then_verify")
 			requireRunStatus(t, run, orkstackv1.Status_STATUS_SUCCEEDED)
 			requireStatuses(t, run, orkstackv1.Status_STATUS_SUCCEEDED, "change", "bake", "verify")
 			bake, verify := taskRunOf(t, run, "bake"), taskRunOf(t, run, "verify")
@@ -928,27 +952,27 @@ func TestIntegration_ExamplesRunWithNoInputs(t *testing.T) {
 				t.Fatalf("change = %v, want %v", got, want)
 			}
 		},
-		"decide-and-route": func(t *testing.T) {
-			run := x.runToEnd("decide-and-route")
+		"decide_and_route": func(t *testing.T) {
+			run := x.runToEnd("decide_and_route")
 			requireRunStatus(t, run, orkstackv1.Status_STATUS_SUCCEEDED)
-			requireStatuses(t, run, orkstackv1.Status_STATUS_SKIPPED, "canary", "hold", "notify-owner")
+			requireStatuses(t, run, orkstackv1.Status_STATUS_SKIPPED, "canary", "hold", "notify_owner")
 			if got, want := taskOutput(t, run, "report"), mustJSON(t, `{"result":{"plan":"direct: all traffic at once"}}`); !reflect.DeepEqual(got, want) {
 				t.Fatalf("report = %v, want %v", got, want)
 			}
 		},
-		"each-fan-out": func(t *testing.T) {
-			run := x.runToEnd("each-fan-out")
+		"each_fan_out": func(t *testing.T) {
+			run := x.runToEnd("each_fan_out")
 			requireRunStatus(t, run, orkstackv1.Status_STATUS_SUCCEEDED)
 			if got := string(x.download(run.GetId(), "merge", "merged.txt", -1)); got != "a\nb\nc\nd\n" {
 				t.Fatalf("merged.txt = %q", got)
 			}
 		},
-		"each-lines": func(t *testing.T) {
-			run := x.runToEnd("each-lines")
+		"each_lines": func(t *testing.T) {
+			run := x.runToEnd("each_lines")
 			requireRunStatus(t, run, orkstackv1.Status_STATUS_SUCCEEDED)
-			requireStatuses(t, run, orkstackv1.Status_STATUS_SUCCEEDED, "rows", "per-row", "per-batch", "report")
+			requireStatuses(t, run, orkstackv1.Status_STATUS_SUCCEEDED, "rows", "per_row", "per_batch", "report")
 			// Seven lines: one item per line, and ceil(7/3) = 3 batches.
-			for id, want := range map[string]int{"per-row": 7, "per-batch": 3} {
+			for id, want := range map[string]int{"per_row": 7, "per_batch": 3} {
 				items := taskRunOf(t, run, id).GetItems()
 				if len(items) != want {
 					t.Fatalf("%s ran %d items, want %d", id, len(items), want)
@@ -960,13 +984,13 @@ func TestIntegration_ExamplesRunWithNoInputs(t *testing.T) {
 				}
 			}
 		},
-		"http-post": func(t *testing.T) {
-			run := x.runToEnd("http-post")
+		"http_post": func(t *testing.T) {
+			run := x.runToEnd("http_post")
 			requireRunStatus(t, run, orkstackv1.Status_STATUS_SUCCEEDED)
 			requireTaskStatus(t, run, "summarize", orkstackv1.Status_STATUS_SUCCEEDED)
 		},
-		"inputs-and-escaping": func(t *testing.T) {
-			run := x.runToEnd("inputs-and-escaping")
+		"inputs_and_escaping": func(t *testing.T) {
+			run := x.runToEnd("inputs_and_escaping")
 			requireRunStatus(t, run, orkstackv1.Status_STATUS_SUCCEEDED)
 			requireTaskStatus(t, run, "regional", orkstackv1.Status_STATUS_SUCCEEDED)
 			requireTaskStatus(t, run, "publish", orkstackv1.Status_STATUS_SKIPPED)
@@ -974,17 +998,17 @@ func TestIntegration_ExamplesRunWithNoInputs(t *testing.T) {
 				t.Fatalf("stamp.txt = %q", got)
 			}
 		},
-		"notify-block": func(t *testing.T) {
+		"notify_block": func(t *testing.T) {
 			mark := len(x.services.Requests("/post"))
-			run := x.runToEnd("notify-block")
+			run := x.runToEnd("notify_block")
 			requireRunStatus(t, run, orkstackv1.Status_STATUS_SUCCEEDED)
-			if notes := posted(t, mark); len(notes) != 1 || notes[0] != (notification{Text: "hello from notify-block"}) {
+			if notes := posted(t, mark); len(notes) != 1 || notes[0] != (notification{Text: "hello from notify_block"}) {
 				t.Fatalf("notifications = %+v", notes)
 			}
 		},
-		"order-saga": func(t *testing.T) {
+		"order_saga": func(t *testing.T) {
 			mark := len(x.services.Requests("/post"))
-			run := x.runToEnd("order-saga")
+			run := x.runToEnd("order_saga")
 			requireRunStatus(t, run, orkstackv1.Status_STATUS_SUCCEEDED)
 			requireStatuses(t, run, orkstackv1.Status_STATUS_SKIPPED, "release", "refund")
 			var seen []string
@@ -1001,15 +1025,15 @@ func TestIntegration_ExamplesRunWithNoInputs(t *testing.T) {
 
 			// The failure path its header names: the shipping service refuses.
 			mark = len(x.services.Requests("/post"))
-			run = x.runToEnd("order-saga", "--input", "shipping_api="+base+"/absent")
+			run = x.runToEnd("order_saga", "--input", "shipping_api="+base+"/absent")
 			requireRunFailedAt(t, run, "shipped")
 			requireStatuses(t, run, orkstackv1.Status_STATUS_SUCCEEDED, "release", "refund", "report", "notify")
 			if notes := posted(t, mark); len(notes) != 1 || !strings.HasPrefix(notes[0].Text, "order ord-1001 failed at shipped (") {
 				t.Fatalf("notifications = %+v", notes)
 			}
 		},
-		"pinned-checkout": func(t *testing.T) {
-			run := x.runToEnd("pinned-checkout")
+		"pinned_checkout": func(t *testing.T) {
+			run := x.runToEnd("pinned_checkout")
 			requireRunStatus(t, run, orkstackv1.Status_STATUS_SUCCEEDED)
 			checkout := taskRunOf(t, run, "checkout")
 			for _, id := range []string{"validate", "merge", "package"} {
@@ -1026,16 +1050,16 @@ func TestIntegration_ExamplesRunWithNoInputs(t *testing.T) {
 				t.Fatalf("config.json = %v, want %v", got, want)
 			}
 		},
-		"poll-until-ready": func(t *testing.T) {
+		"poll_until_ready": func(t *testing.T) {
 			// httpbin answers 503 or 200 at random; the stand-in answers 503
 			// twice, so the run's polling is observed rather than likely.
 			x.services.SetNotReady(2)
-			run := x.runToEnd("poll-until-ready")
+			run := x.runToEnd("poll_until_ready")
 			requireRunStatus(t, run, orkstackv1.Status_STATUS_SUCCEEDED)
 			var resp orkstackv1.ListTaskAttemptsResponse
-			must.OKf(t, api.UnmarshalJSON([]byte(x.in("--json", "run", "attempts", run.GetId(), "--task", "wait-ready")), &resp), "decode run attempts")
+			must.OKf(t, api.UnmarshalJSON([]byte(x.in("--json", "run", "attempts", run.GetId(), "--task", "wait_ready")), &resp), "decode run attempts")
 			if got := len(resp.GetAttempts()); got != 3 {
-				t.Fatalf("wait-ready made %d attempts, want two failed polls and one that succeeded", got)
+				t.Fatalf("wait_ready made %d attempts, want two failed polls and one that succeeded", got)
 			}
 			if got, want := taskOutput(t, run, "summarize"), mustJSON(t, `{"result":{"rows":2,"total":12.5,"generated_local":"2026-01-02 04:04"}}`); !reflect.DeepEqual(got, want) {
 				t.Fatalf("summarize = %v, want %v", got, want)
@@ -1044,7 +1068,7 @@ func TestIntegration_ExamplesRunWithNoInputs(t *testing.T) {
 	}
 
 	x.scenario(t, "E13", func(t *testing.T) {
-		x.apply(x.noInputVariant(t, "notify-block.ork.yaml"))
+		x.apply(x.noInputVariant(t, "notify_block.ork.yaml"))
 		for _, path := range exampleFiles(t, x.root) {
 			file := filepath.Base(path)
 			name := strings.TrimSuffix(file, ".ork.yaml")
@@ -1059,7 +1083,7 @@ func TestIntegration_ExamplesRunWithNoInputs(t *testing.T) {
 			if !ok {
 				t.Fatalf("%s has no stated result here: add it, so a new example is run with no inputs too", file)
 			}
-			if name != "notify-block" {
+			if name != "notify_block" {
 				x.apply(x.noInputVariant(t, file))
 			}
 			result(t)
@@ -1120,7 +1144,7 @@ func TestIntegration_CustomImageExampleRunsAsShipped(t *testing.T) {
 
 	document := x.variantFile("custom-image.ork.yaml", customImageDocument(t, x.root))
 	x.apply(document)
-	run := x.runToEnd("custom-image")
+	run := x.runToEnd("custom_image")
 	requireRunStatus(t, run, orkstackv1.Status_STATUS_SUCCEEDED)
 	report := taskOutput(t, run, "report")
 	if report["label"] != "no sdk required" {
@@ -1136,18 +1160,18 @@ func TestIntegration_CustomImageExampleRunsAsShipped(t *testing.T) {
 		t.Fatalf("report has no stats: %v", report)
 	}
 	goReport := x.download(run.GetId(), "report", "report.txt", -1)
-	shReport := x.download(run.GetId(), "report-shell", "report-shell.txt", -1)
+	shReport := x.download(run.GetId(), "report_shell", "report_shell.txt", -1)
 	if !bytes.Equal(goReport, shReport) {
 		t.Fatalf("the two images' reports differ:\n--- go\n%s--- shell\n%s", goReport, shReport)
 	}
-	x.note("report.txt and report-shell.txt are byte-identical, sha256 %s", sha256Hex(goReport))
-	if items := taskRunOf(t, run, "per-label").GetItems(); len(items) != 3 {
-		t.Fatalf("per-label has %d items, want 3", len(items))
+	x.note("report.txt and report_shell.txt are byte-identical, sha256 %s", sha256Hex(goReport))
+	if items := taskRunOf(t, run, "per_label").GetItems(); len(items) != 3 {
+		t.Fatalf("per_label has %d items, want 3", len(items))
 	}
 	var want []any
 	for i, label := range []string{"alpha", "beta", "gamma"} {
 		want = append(want, map[string]any{"index": float64(i), "label": label,
-			"idempotencyKey": fmt.Sprintf("%s/%s/per-label/%d", x.ns, run.GetId(), i)})
+			"idempotencyKey": fmt.Sprintf("%s/%s/per_label/%d", x.ns, run.GetId(), i)})
 	}
 	if got := taskOutput(t, run, "summary")["result"]; !reflect.DeepEqual(got, want) {
 		t.Fatalf("summary = %v, want %v", got, want)
@@ -1170,33 +1194,33 @@ func TestIntegration_AutomationExampleAppliesAndFires(t *testing.T) {
 	x := newExamplesStack(ctx, t, examplesOptions{})
 	defer x.finish(t, "E11")
 	base := x.services.base
-	x.apply("examples/notify-block.ork.yaml")
+	x.apply("examples/notify_block.ork.yaml")
 
 	shipped, err := os.ReadFile(filepath.Join(x.root, "examples", "automation", "examples.ork.yaml"))
 	must.OK(t, err)
 	variant := x.variantFile("examples.ork.yaml", automationVariant(t, shipped, x.ns, base))
-	x.in("orkflow", "create", "examples/poll-until-ready.ork.yaml", "examples/approval-gate.ork.yaml")
+	x.in("orkflow", "create", "examples/poll_until_ready.ork.yaml", "examples/approval_gate.ork.yaml")
 	out := x.in("--json", "automation", "apply", variant)
 	var report orkstackv1.ApplyReport
 	if err := api.UnmarshalJSON([]byte(out), &report); err != nil {
 		t.Fatalf("decode ApplyReport: %v\n%s", err, out)
 	}
-	triggerID, token := disclosed(t, &report, "change-from-ci")
+	triggerID, token := disclosed(t, &report, "change_from_ci")
 	scheduleID := ""
 	for _, doc := range report.GetAutomation() {
 		for _, result := range doc.GetResults() {
-			if step := doc.GetPlan().GetSteps()[result.GetStep()]; step.GetName() == "poll-exports" {
+			if step := doc.GetPlan().GetSteps()[result.GetStep()]; step.GetName() == "poll_exports" {
 				scheduleID = result.GetId()
 			}
 		}
 	}
 	if scheduleID == "" {
-		t.Fatalf("the apply created no schedule poll-exports:\n%s", out)
+		t.Fatalf("the apply created no schedule poll_exports:\n%s", out)
 	}
 	x.mustRun(0, "automation", "apply", variant, "--check")
 
 	// One fire of the schedule, as if its time had come.
-	x.in("schedule", "fire", "poll-exports")
+	x.in("schedule", "fire", "poll_exports")
 	var scheduled string
 	deadline := time.Now().Add(2 * time.Minute)
 	for scheduled == "" && time.Now().Before(deadline) {

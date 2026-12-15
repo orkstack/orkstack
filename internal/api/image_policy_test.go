@@ -324,14 +324,14 @@ func TestUpdateImagePolicy_RefusesAListThatExcludesTheCatalog(t *testing.T) {
 
 func TestUpdateImagePolicy_RefusesRemovingAKeyANamespaceNames(t *testing.T) {
 	f := newPolicyFixture(t, policyOptions{},
-		&orkstackv1.Namespace{Name: "prod-payments", RequireSignedBy: "cosign:acme-release"},
-		&orkstackv1.Namespace{Name: "prod-ledger", RequireSignedBy: "cosign:acme-release"})
-	f.policies.set(&orkstackv1.ImagePolicy{SigningKeys: map[string]string{"acme-release": task.FixedSigningKeyPEM}})
+		&orkstackv1.Namespace{Name: "prod_payments", RequireSignedBy: "cosign:acme_release"},
+		&orkstackv1.Namespace{Name: "prod_ledger", RequireSignedBy: "cosign:acme_release"})
+	f.policies.set(&orkstackv1.ImagePolicy{SigningKeys: map[string]string{"acme_release": task.FixedSigningKeyPEM}})
 	_, err := f.svc.UpdateImagePolicy(context.Background(), connect.NewRequest(&orkstackv1.UpdateImagePolicyRequest{
 		Policy: &orkstackv1.ImagePolicy{},
 	}))
 	requirePolicyCode(t, err, connect.CodeFailedPrecondition,
-		`signing key "acme-release" is still required by namespace(s) prod-ledger, prod-payments; clear their require_signed_by first`)
+		`signing key "acme_release" is still required by namespace(s) prod_ledger, prod_payments; clear their require_signed_by first`)
 	if n := f.policies.putCount(); n != 0 {
 		t.Fatalf("a refused policy was written %d time(s)", n)
 	}
@@ -595,18 +595,18 @@ func TestSubmitRun_AnAcceptedRunIsNotRevisitedWhenThePolicyTightens(t *testing.T
 
 func TestCreateNamespace_RefusesASignerNamingAnUnknownKey(t *testing.T) {
 	f := newPolicyFixture(t, policyOptions{})
-	f.floor(t, &orkstackv1.ImagePolicy{SigningKeys: map[string]string{"acme-staging": task.FixedSigningKeyPEM}})
+	f.floor(t, &orkstackv1.ImagePolicy{SigningKeys: map[string]string{"acme_staging": task.FixedSigningKeyPEM}})
 	_, err := f.svc.CreateNamespace(context.Background(), connect.NewRequest(&orkstackv1.CreateNamespaceRequest{
-		Namespace: &orkstackv1.Namespace{Name: "prod-payments", RequireSignedBy: "cosign:acme-release"},
+		Namespace: &orkstackv1.Namespace{Name: "prod_payments", RequireSignedBy: "cosign:acme_release"},
 	}))
 	requirePolicyCode(t, err, connect.CodeInvalidArgument,
-		`namespace "prod-payments" require_signed_by "cosign:acme-release" names a signing key this deployment does not hold; known keys: acme-staging (orkctl admin image-policy set --signing-key)`)
+		`namespace "prod_payments" require_signed_by "cosign:acme_release" names a signing key this deployment does not hold; known keys: acme_staging (orkctl admin image-policy set --signing-key)`)
 	_, err = f.svc.CreateNamespace(context.Background(), connect.NewRequest(&orkstackv1.CreateNamespaceRequest{
-		Namespace: &orkstackv1.Namespace{Name: "prod-payments", RequireSignedBy: "notary:x"},
+		Namespace: &orkstackv1.Namespace{Name: "prod_payments", RequireSignedBy: "notary:x"},
 	}))
 	requirePolicyCode(t, err, connect.CodeInvalidArgument, "cosign is the only signer this deployment understands")
 	if _, err := f.svc.CreateNamespace(context.Background(), connect.NewRequest(&orkstackv1.CreateNamespaceRequest{
-		Namespace: &orkstackv1.Namespace{Name: "prod-payments", RequireSignedBy: "cosign:acme-staging"},
+		Namespace: &orkstackv1.Namespace{Name: "prod_payments", RequireSignedBy: "cosign:acme_staging"},
 	})); err != nil {
 		t.Fatalf("a known key: %v", err)
 	}
@@ -638,25 +638,25 @@ func TestUpdateNamespace_ChecksTheKeyOnlyWhenTheSignerChanges(t *testing.T) {
 func TestCreateNamespace_IdempotentRepeatComparesRequireSignedBy(t *testing.T) {
 	f := newPolicyFixture(t, policyOptions{})
 	f.floor(t, &orkstackv1.ImagePolicy{SigningKeys: map[string]string{
-		"acme-release": task.FixedSigningKeyPEM, "acme-staging": task.FixedSigningKeyPEM,
+		"acme_release": task.FixedSigningKeyPEM, "acme_staging": task.FixedSigningKeyPEM,
 	}})
 	create := func(signer string) (*orkstackv1.CreateNamespaceResponse, error) {
 		resp, err := f.svc.CreateNamespace(context.Background(), connect.NewRequest(&orkstackv1.CreateNamespaceRequest{
-			Namespace: &orkstackv1.Namespace{Name: "prod-payments", RequireSignedBy: signer},
+			Namespace: &orkstackv1.Namespace{Name: "prod_payments", RequireSignedBy: signer},
 		}))
 		if err != nil {
 			return nil, err
 		}
 		return resp.Msg, nil
 	}
-	if first, err := create("cosign:acme-release"); err != nil || !first.GetCreated() {
+	if first, err := create("cosign:acme_release"); err != nil || !first.GetCreated() {
 		t.Fatalf("first create: %v %v", first, err)
 	}
-	if again, err := create("cosign:acme-release"); err != nil || again.GetCreated() {
+	if again, err := create("cosign:acme_release"); err != nil || again.GetCreated() {
 		t.Fatalf("idempotent repeat = %v, %v; want created=false", again, err)
 	}
-	_, err := create("cosign:acme-staging")
-	requirePolicyCode(t, err, connect.CodeAlreadyExists, `require_signed_by is "cosign:acme-release", not "cosign:acme-staging"`)
+	_, err := create("cosign:acme_staging")
+	requirePolicyCode(t, err, connect.CodeAlreadyExists, `require_signed_by is "cosign:acme_release", not "cosign:acme_staging"`)
 	_, err = create("")
-	requirePolicyCode(t, err, connect.CodeAlreadyExists, `require_signed_by is "cosign:acme-release", not "" (none)`)
+	requirePolicyCode(t, err, connect.CodeAlreadyExists, `require_signed_by is "cosign:acme_release", not "" (none)`)
 }

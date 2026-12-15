@@ -36,8 +36,8 @@ const ENGINE = 'http://127.0.0.1:18089';
 // The engine serves the UI (harness.ts uiEnv), so the page's origin is its own.
 const UI = ENGINE;
 const TEMPORAL_NAMESPACE = temporalNamespace('authoring');
-const NS = 'authoring-ops';
-const FLOW = `authoring-${Date.now().toString(36)}`;
+const NS = 'authoring_ops';
+const FLOW = `authoring_${Date.now().toString(36)}`;
 const proof = proofOut(process.env.ORK_PROOF_DIR ? path.join(process.env.ORK_PROOF_DIR, 'authoring-operations') : path.join(uiDir, 'test-results', 'authoring-operations'));
 const rpc = <T>(method: string, body: unknown) => callEngine<T>(ENGINE, method, body);
 
@@ -206,7 +206,7 @@ test('apply validates without writing, imports and exports exact YAML, and guard
 // is proven the same way — Apply is refused in the engine's words and
 // nothing is stored — rather than by a disabled button.
 test('apply reports a missing required with key as an error and an undeclared key as a warning that survives apply', async ({ page }) => {
-	const name = `${FLOW}-iface`;
+	const name = `${FLOW}_iface`;
 	const missing = `apiVersion: orkstack/v1
 kind: Orkflow
 name: ${name}

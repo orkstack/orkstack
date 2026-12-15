@@ -338,7 +338,7 @@ func TestSubmitRun_RunThatNeverReachedTemporalIsRecorded(t *testing.T) {
 		t.Fatalf("Apply: %v", err)
 	}
 	if _, err := fixture.runClient().SubmitRun(ctx,
-		connect.NewRequest(&orkstackv1.SubmitRunRequest{OrkflowName: "hello-ork"})); err == nil {
+		connect.NewRequest(&orkstackv1.SubmitRunRequest{OrkflowName: "hello_ork"})); err == nil {
 		t.Fatal("SubmitRun succeeded even though the starter failed")
 	}
 	_, headers := f.awaitDelivery(t)
@@ -643,7 +643,7 @@ func TestListDeliveries_NamespaceFilterIsHeldToTheNameRule(t *testing.T) {
 	_, err := f.svc.ListDeliveries(context.Background(), connect.NewRequest(&orkstackv1.ListDeliveriesRequest{
 		Filters: filters(t, "namespace=Payments"),
 	}))
-	want := `filters[0]: namespace "Payments" is not a slug`
+	want := `filters[0]: namespace "Payments" is not a name`
 	if connect.CodeOf(err) != connect.CodeInvalidArgument || !strings.Contains(err.Error(), want) {
 		t.Errorf("namespace=Payments = %v, want InvalidArgument %q", err, want)
 	}

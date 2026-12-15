@@ -77,7 +77,7 @@ func TestListIssuedTokens_ASourcesInstances(t *testing.T) {
 	for i, index := range []int32{0, 1, 1} {
 		rec := artifacts.SourceIssuedRecord{Namespace: "default", EventSource: "orders", EventSourceID: id, Index: index, Epoch: 7, Attempt: int32(i + 1),
 			Principal: "serviceaccount:orker-1", OrkerID: "orker-1", IssuedAt: at.Add(time.Duration(i) * time.Second),
-			Tokens: []artifacts.IssuedEntry{{Name: "grant:sqs-read", Audience: "sts", Subject: "ork:namespace:default:event-source:orders:grant:sqs-read",
+			Tokens: []artifacts.IssuedEntry{{Name: "grant:sqs_read", Audience: "sts", Subject: "ork:namespace:default:event-source:orders:grant:sqs_read",
 				JTI: "j" + string(rune('1'+i)), KID: "k1", IssuedAtUnix: at.Unix(), ExpiresAtUnix: at.Add(time.Hour).Unix()}}}
 		if _, err := store.WriteSourceIssued(ctx, rec); err != nil {
 			t.Fatal(err)
@@ -89,7 +89,7 @@ func TestListIssuedTokens_ASourcesInstances(t *testing.T) {
 		t.Fatalf("all = %v, %v", all, err)
 	}
 	row := all.Msg.GetRecords()[0]
-	if row.Instance == nil || row.GetInstance() != 0 || row.GetEpoch() != 7 || row.GetTaskId() != "" || row.Item != nil || row.GetTokens()[0].GetName() != "grant:sqs-read" {
+	if row.Instance == nil || row.GetInstance() != 0 || row.GetEpoch() != 7 || row.GetTaskId() != "" || row.Item != nil || row.GetTokens()[0].GetName() != "grant:sqs_read" {
 		t.Fatalf("row = %v", row)
 	}
 	one, err := s.ListIssuedTokens(ctx, connect.NewRequest(&orkstackv1.ListIssuedTokensRequest{EventSource: "orders", Instance: ptr(int32(1))}))

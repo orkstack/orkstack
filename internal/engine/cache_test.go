@@ -254,7 +254,7 @@ func TestRunWorkflow_CachedFanOutItemsCarryCache(t *testing.T) {
 }
 
 func TestSimulate_CachedTaskCarriesItsSpec(t *testing.T) {
-	wf := compileFixture(t, "cached-pipeline.ork.yaml")
+	wf := compileFixture(t, "cached_pipeline.ork.yaml")
 	plan := simulate(t, wf, payload(t, nil), assumedPayloads(t, map[string]map[string]any{"stamp": {"value": "1"}}))
 	for _, pt := range plan.GetTasks() {
 		switch pt.GetTaskId() {
@@ -363,7 +363,7 @@ func TestGroupMemoInventory(t *testing.T) {
 const cachePoolsDocument = `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: cache-pools
+name: cache_pools
 tasks:
   - id: fetch
     uses: shell

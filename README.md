@@ -1,7 +1,7 @@
 <p align="center">
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="site/public/logo/mark-colour-dark.svg">
-  <img alt="The OrkStack mark: a copper S-shaped path crossing a ring from one edge to the other" src="site/public/logo/mark-colour-light.svg" width="104" height="104">
+  <source media="(prefers-color-scheme: dark)" srcset="https://orkstack.io/logo/mark-colour-dark.svg">
+  <img alt="The OrkStack mark: a copper S-shaped path crossing a ring from one edge to the other" src="https://orkstack.io/logo/mark-colour-light.svg" width="104" height="104">
 </picture>
 </p>
 
@@ -63,8 +63,8 @@ build takes a few minutes.
 git clone -b main https://github.com/orkstack/orkstack.git && cd orkstack
 docker compose up --build -d --wait
 alias orkctl='docker compose run --rm --no-deps orkctl'
-orkctl orkflow create examples/each-fan-out.ork.yaml
-orkctl run submit each-fan-out -w
+orkctl orkflow create examples/each_fan_out.ork.yaml
+orkctl run submit each_fan_out -w
 ```
 
 Then open the UI at http://localhost:8080 and sign in as `dev@example.test`,
@@ -85,7 +85,7 @@ The same Orkflow created, planned, run and read on the local stack:
 <p align="center">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/cli-quickstart-dark.gif">
-  <img alt="A terminal recording: orkctl creates the each-fan-out Orkflow, plans it, submits it and watches it to SUCCEEDED, then prints the merge task's log." src="docs/images/cli-quickstart-light.gif" width="880">
+  <img alt="A terminal recording: orkctl creates the each_fan_out Orkflow, plans it, submits it and watches it to SUCCEEDED, then prints the merge task's log." src="docs/images/cli-quickstart-light.gif" width="880">
 </picture>
 </p>
 
@@ -99,7 +99,7 @@ to the end, and its merged artifact opened:
 <p align="center">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/ui-demo-dark.webp">
-  <img alt="The OrkStack UI: the each-fan-out Orkflow is created from the Create Orkflow page, its run is planned and submitted, the run page follows it live until it succeeds, and the merge task's merged.txt artifact is shown with its provenance." src="docs/images/ui-demo-light.webp" width="880">
+  <img alt="The OrkStack UI: the each_fan_out Orkflow is created from the Create Orkflow page, its run is planned and submitted, the run page follows it live until it succeeds, and the merge task's merged.txt artifact is shown with its provenance." src="docs/images/ui-demo-light.webp" width="880">
 </picture>
 </p>
 
@@ -113,14 +113,14 @@ and schedules and triggers.
 
 ### An Orkflow is a DAG of tasks
 
-[`examples/each-fan-out.ork.yaml`](./examples/each-fan-out.ork.yaml): compute
+[`examples/each_fan_out.ork.yaml`](./examples/each_fan_out.ork.yaml): compute
 a list in one task, convert each element as its own durable item, then merge
 the results.
 
 ```yaml
 apiVersion: orkstack/v1
 kind: Orkflow
-name: each-fan-out
+name: each_fan_out
 version: "0.3.0"
 description: "List parts in a json task, convert each part as its own item, merge them."
 
@@ -179,7 +179,7 @@ files they wrote:
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/each-fan-out-run-dark.svg">
-  <img alt="The each-fan-out run as a graph: list computes four parts, convert runs one item per part, two at a time, and merge reads every item's part.txt." src="docs/images/each-fan-out-run-light.svg">
+  <img alt="The each_fan_out run as a graph: list computes four parts, convert runs one item per part, two at a time, and merge reads every item's part.txt." src="docs/images/each-fan-out-run-light.svg">
 </picture>
 
 Creating an Orkflow stores an immutable version with every image resolved to

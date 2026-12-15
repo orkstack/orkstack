@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"log/slog"
 	"strings"
 	"testing"
 	"time"
@@ -152,5 +153,44 @@ func TestMayUseKey_NoPoolIsNoPermission(t *testing.T) {
 		if err := s.mayUseKey(context.Background(), anOrker, pools); err == nil {
 			t.Fatalf("pools %q: allowed", pools)
 		}
+	}
+}
+
+// A namespace the caller sent is recorded only once it is a namespace: a refusal
+// that comes before the request is validated (here, a credential naming no
+// Orker) never writes the raw text into the audit record or the log.
+func TestGetPayloadKey_AnInvalidNamespaceNeverReachesTheAuditRecord(t *testing.T) {
+	use := []*orkstackv1.Role{{Name: "keys", Permissions: []string{"payload.key.use"}}}
+	s, _, audits := keyService(t, use, &orkstackv1.Binding{Name: "b", Role: "keys", Scope: "pool:main", Subjects: []string{"serviceaccount:x"}})
+	ctx := asOrker(authn.ModeEnforce, &authn.Principal{Kind: authn.KindService, ID: "serviceaccount:x", Issuer: "serviceaccount", Method: authn.MethodServiceAccount})
+	const raw = "evil\nnamespace-x"
+	var logged bytes.Buffer
+	s.logger = slog.New(slog.NewTextHandler(&logged, nil))
+	_, err := s.GetPayloadKey(ctx, connect.NewRequest(&orkstackv1.GetPayloadKeyRequest{RunId: "ork-1", Namespace: raw}))
+	if connect.CodeOf(err) != connect.CodeFailedPrecondition {
+		t.Fatalf("err = %v, want FailedPrecondition", err)
+	}
+	page, lerr := audits.ListAuditRecords(context.Background(), artifacts.AuditQuery{Limit: 100, Until: time.Now().Add(time.Hour)})
+	if lerr != nil {
+		t.Fatal(lerr)
+	}
+	found := false
+	for _, r := range page.Records {
+		if r.GetAction() != "payload.key.refused" {
+			continue
+		}
+		found = true
+		if strings.Contains(r.GetNamespace(), "evil") || strings.ContainsAny(r.GetDetail(), "\n") {
+			t.Fatalf("the audit record's key holds the unvalidated namespace, or its detail an unescaped one: %q / %q", r.GetNamespace(), r.GetDetail())
+		}
+		if want := `(claimed namespace "evil\nnamespace-x")`; !strings.Contains(r.GetDetail(), want) {
+			t.Fatalf("the audit detail %q does not carry %s", r.GetDetail(), want)
+		}
+	}
+	if !found {
+		t.Fatal("no payload.key.refused record was written")
+	}
+	if !strings.Contains(logged.String(), `claimed namespace \"evil\\nnamespace-x\"`) {
+		t.Fatalf("the warning does not carry the claimed namespace: %s", logged.String())
 	}
 }

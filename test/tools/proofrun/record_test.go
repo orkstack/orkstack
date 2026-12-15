@@ -54,9 +54,10 @@ func setGate(gates []gateRecord, gate, result string) {
 	}
 }
 
-// The merge gate's gate list names the site, after the UI gates and before
-// Playwright: a full proof without a passing site gate is not merge-eligible.
-func TestFullGates_NameTheSiteGateAmongTheFastGates(t *testing.T) {
+// The merge gate's gate list runs the fast gates first, the alerts gate right
+// after the UI gates, then Playwright and observability last: a full proof
+// without a passing alerts gate is not merge-eligible.
+func TestFullGates_NameTheAlertsGateAmongTheFastGates(t *testing.T) {
 	idx := map[string]int{}
 	for i, g := range fullGates {
 		if _, dup := idx[g]; dup {
@@ -64,20 +65,20 @@ func TestFullGates_NameTheSiteGateAmongTheFastGates(t *testing.T) {
 		}
 		idx[g] = i
 	}
-	site, ok := idx["site"]
+	alerts, ok := idx["alerts"]
 	if !ok {
-		t.Fatalf("fullGates = %v: no site gate", fullGates)
+		t.Fatalf("fullGates = %v: no alerts gate", fullGates)
 	}
-	if site != idx["ui-unit"]+1 || idx["alerts"] != site+1 || idx["ui-e2e"] != len(fullGates)-2 || idx["observability"] != len(fullGates)-1 {
-		t.Errorf("fullGates = %v: the site gate runs right after ui-unit, the alerts gate right after it, then ui-e2e, and observability last", fullGates)
+	if alerts != idx["ui-unit"]+1 || idx["ui-e2e"] != len(fullGates)-2 || idx["observability"] != len(fullGates)-1 {
+		t.Errorf("fullGates = %v: the alerts gate runs right after ui-unit, then ui-e2e, and observability last", fullGates)
 	}
 	// The nightly tier runs the deferred tests and nothing else.
 	r := passingFull()
 	r.Tier = "nightly"
 	r.Gates = []gateRecord{{Gate: "integration", Result: "pass"}}
 	verdict(&r, 0, map[string]bool{"integration": true})
-	if strings.Contains(strings.Join(r.Ineligible, "\n"), "gate site") {
-		t.Errorf("a nightly proof is held to the site gate: %v", r.Ineligible)
+	if strings.Contains(strings.Join(r.Ineligible, "\n"), "gate alerts") {
+		t.Errorf("a nightly proof is held to the alerts gate: %v", r.Ineligible)
 	}
 }
 
@@ -95,8 +96,8 @@ func TestVerdict(t *testing.T) {
 		{name: "a failed gate", mutate: func(r *proofRecord) { r.Gates[5].Result = "fail" }, result: "fail", reason: "the proof did not pass"},
 		{name: "the script's own failure", status: 1, result: "fail", reason: "the proof did not pass"},
 		{name: "a missing gate", mutate: func(r *proofRecord) { r.Gates = withoutGate(r.Gates, "ui-e2e") }, result: "pass", reason: "gate ui-e2e did not run"},
-		{name: "the site gate missing", mutate: func(r *proofRecord) { r.Gates = withoutGate(r.Gates, "site") }, result: "pass", reason: "gate site did not run"},
-		{name: "the site gate failed", mutate: func(r *proofRecord) { setGate(r.Gates, "site", "fail") }, result: "fail", reason: "the proof did not pass"},
+		{name: "the alerts gate missing", mutate: func(r *proofRecord) { r.Gates = withoutGate(r.Gates, "alerts") }, result: "pass", reason: "gate alerts did not run"},
+		{name: "the alerts gate failed", mutate: func(r *proofRecord) { setGate(r.Gates, "alerts", "fail") }, result: "fail", reason: "the proof did not pass"},
 		{name: "the observability gate missing", mutate: func(r *proofRecord) { r.Gates = withoutGate(r.Gates, "observability") }, result: "pass", reason: "gate observability did not run"},
 		{name: "PROOF_GATES", mutate: func(r *proofRecord) { r.GatesOverride = "unit" }, result: "pass", reason: "PROOF_GATES=unit chose the gates"},
 		{name: "a dirty start", mutate: func(r *proofRecord) { r.CleanStart = false }, result: "pass", reason: "not clean when the proof started"},

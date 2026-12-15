@@ -64,8 +64,8 @@ const TEMPORAL_NAMESPACE = temporalNamespace('continuation');
 const IMAGE = process.env.ORK_TEST_CONTAINER_IMAGE ?? activityRef('shell');
 
 const STAMP = Date.now().toString(36);
-const LONG = `continuation-${STAMP}`;
-const SHORT = `continuation-short-${STAMP}`;
+const LONG = `continuation_${STAMP}`;
+const SHORT = `continuation_short_${STAMP}`;
 
 const PROOF_DIR = process.env.ORK_PROOF_DIR
 	? path.join(process.env.ORK_PROOF_DIR, 'run-continuation')

@@ -277,7 +277,7 @@ func TestRestartEventSource_RefreshImageNeedsTheUpdatesRights(t *testing.T) {
 	}
 	s.eventSources, s.eventSourceSettings.Enabled, s.system.BuildID = store, true, "b1"
 	if _, err := store.Create(context.Background(), &orkstackv1.EventSource{Id: "evs-0123456789abcdef", Namespace: "default", Name: "orders",
-		OrkflowName: "handle-order", Uses: "ghcr.io/acme/source:1", ServiceRevision: 1}); err != nil {
+		OrkflowName: "handle_order", Uses: "ghcr.io/acme/source:1", ServiceRevision: 1}); err != nil {
 		t.Fatal(err)
 	}
 	_, err = s.RestartEventSource(asAlice(authn.ModeEnforce), connect.NewRequest(&orkstackv1.RestartEventSourceRequest{Name: "orders", RefreshImage: true}))

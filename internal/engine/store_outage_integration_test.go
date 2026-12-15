@@ -130,13 +130,13 @@ func awaitStoreCheck(t *testing.T, ctx context.Context, what string, done func()
 // submit is accepted and waits as well, and the wait names the outage.
 func TestIntegration_StoreOutage_TasksWaitWithNoAttemptUsedAndCompleteWhenTheStoreReturns(t *testing.T) {
 	ctx := cordonContext(t, 12*time.Minute)
-	pool := fmt.Sprintf("outage-%d", time.Now().UnixNano()%1_000_000)
-	controlPool := pool + "-control"
+	pool := fmt.Sprintf("outage_%d", time.Now().UnixNano()%1_000_000)
+	controlPool := pool + "_control"
 	d := newCordonDeployment(t, ctx, "outage", pool, controlPool)
 	o, proxy, checks := storeOutageOrker(d, "orker-out-"+d.token, pool)
 	control := d.orker("orker-ctl-"+d.token, controlPool, pinOrkerConfig{})
-	d.storeOrkflow("echo-"+d.token, pool, cordonEchoYAML, 0)
-	d.storeOrkflow("ctl-"+d.token, controlPool, cordonEchoYAML, 0)
+	d.storeOrkflow("echo_"+d.token, pool, cordonEchoYAML, 0)
+	d.storeOrkflow("ctl_"+d.token, controlPool, cordonEchoYAML, 0)
 
 	// A blip shorter than the failure threshold cordons nothing, and a good check
 	// between blips starts the count again: three blips of one failed check would
@@ -154,7 +154,7 @@ func TestIntegration_StoreOutage_TasksWaitWithNoAttemptUsedAndCompleteWhenTheSto
 			t.Fatalf("blip %d cordoned the Orker: %v", blip, row)
 		}
 	}
-	blipRun := d.await(d.submit("echo-" + d.token))
+	blipRun := d.await(d.submit("echo_" + d.token))
 	if blipRun.GetStatus() != orkstackv1.Status_STATUS_SUCCEEDED {
 		t.Fatalf("a run after the blips ended %v: %v", blipRun.GetStatus(), blipRun.GetError())
 	}
@@ -176,7 +176,7 @@ func TestIntegration_StoreOutage_TasksWaitWithNoAttemptUsedAndCompleteWhenTheSto
 	// control that the system was making progress in this window.
 	controlRuns := 0
 	for time.Since(cutAt) < storeOutagePollDrain {
-		ctlRun := d.await(d.submit("ctl-" + d.token))
+		ctlRun := d.await(d.submit("ctl_" + d.token))
 		if ctlRun.GetStatus() != orkstackv1.Status_STATUS_SUCCEEDED {
 			t.Fatalf("the control run ended %v: %v", ctlRun.GetStatus(), ctlRun.GetError())
 		}
@@ -184,12 +184,12 @@ func TestIntegration_StoreOutage_TasksWaitWithNoAttemptUsedAndCompleteWhenTheSto
 		time.Sleep(2 * time.Second)
 	}
 
-	runID := d.submit("echo-" + d.token)
+	runID := d.submit("echo_" + d.token)
 	d.transcript.line("run %s submitted into the outage", runID)
 	windowEnd := time.Now().Add(15 * time.Second)
 	progressed := 0
 	for time.Now().Before(windowEnd) {
-		ctlRun := d.await(d.submit("ctl-" + d.token))
+		ctlRun := d.await(d.submit("ctl_" + d.token))
 		if ctlRun.GetStatus() != orkstackv1.Status_STATUS_SUCCEEDED {
 			t.Fatalf("the control run ended %v: %v", ctlRun.GetStatus(), ctlRun.GetError())
 		}
@@ -236,7 +236,7 @@ func TestIntegration_StoreOutage_TasksWaitWithNoAttemptUsedAndCompleteWhenTheSto
 	if remaining := engine.DefaultPollerFreshness + 15*time.Second - time.Since(cutAt); remaining > 0 {
 		time.Sleep(remaining)
 	}
-	lateRun := d.submit("echo-" + d.token)
+	lateRun := d.submit("echo_" + d.token)
 	d.transcript.line("a plain submit %s accepted %s into the outage", lateRun, time.Since(cutAt).Round(time.Second))
 
 	d.transcript.section("the store returns")
@@ -286,12 +286,12 @@ tasks:
 // beside it, the running count stays, and the same attempt finishes.
 func TestIntegration_StoreOutage_LeavesARunningContainerAlone(t *testing.T) {
 	ctx := cordonContext(t, 8*time.Minute)
-	pool := fmt.Sprintf("outage-run-%d", time.Now().UnixNano()%1_000_000)
+	pool := fmt.Sprintf("outage_run_%d", time.Now().UnixNano()%1_000_000)
 	d := newCordonDeployment(t, ctx, "outagerun", pool)
 	o, proxy, _ := storeOutageOrker(d, "orker-out-"+d.token, pool)
-	d.storeOrkflow("hold-"+d.token, pool, storeOutageHoldYAML, 45)
+	d.storeOrkflow("hold_"+d.token, pool, storeOutageHoldYAML, 45)
 
-	runID := d.submit("hold-" + d.token)
+	runID := d.submit("hold_" + d.token)
 	d.awaitFleet(orkersWhere("orker_id", o.id), 2*time.Minute, "the container is running", func(rows []*orkstackv1.Orker) bool {
 		return len(rows) == 1 && rows[0].GetRunningTasks() == 1 && o.sawPhase(runID, "hold", "run")
 	})
@@ -320,7 +320,7 @@ func TestIntegration_StoreOutage_LeavesARunningContainerAlone(t *testing.T) {
 // so the check's own timeout is what declares it.
 func TestIntegration_StoreOutage_AndAnOperatorsCordonAreIndependent(t *testing.T) {
 	ctx := cordonContext(t, 6*time.Minute)
-	pool := fmt.Sprintf("outage-two-%d", time.Now().UnixNano()%1_000_000)
+	pool := fmt.Sprintf("outage_two_%d", time.Now().UnixNano()%1_000_000)
 	d := newCordonDeployment(t, ctx, "outagetwo", pool)
 	o, proxy, _ := storeOutageOrker(d, "orker-out-"+d.token, pool)
 

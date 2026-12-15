@@ -17,7 +17,7 @@ import (
 // workflow code that starts it (each is run again on every replay).
 func TestReadyLoop_HeldTasksConditionsAreEvaluatedWhenTheyDispatch(t *testing.T) {
 	const tasks, capMax = 40, 3
-	wf := &orkstackv1.Orkflow{Name: "held-conditions", Version: "v1", Namespace: "team-a"}
+	wf := &orkstackv1.Orkflow{Name: "held-conditions", Version: "v1", Namespace: "team_a"}
 	for i := 0; i < tasks; i++ {
 		wf.Tasks = append(wf.Tasks, &orkstackv1.Task{Id: fmt.Sprintf("t%d", i),
 			Image: &orkstackv1.ImageRef{Reference: "alpine"}, Condition: "{{ eq 1 1 }}"})
@@ -100,7 +100,7 @@ func TestEvaluateConditionIn_ParsingIsChargedToThePool(t *testing.T) {
 func TestReadyLoop_EveryPassHasAFreshConditionPool(t *testing.T) {
 	const tasks, capMax = 300, 3
 	cond := strings.Repeat("{{ eq 1 1 }}", 380) // about 12k steps: the pool holds about 80 of these
-	wf := &orkstackv1.Orkflow{Name: "pool-refill", Version: "v1", Namespace: "team-a"}
+	wf := &orkstackv1.Orkflow{Name: "pool-refill", Version: "v1", Namespace: "team_a"}
 	for i := 0; i < tasks; i++ {
 		wf.Tasks = append(wf.Tasks, &orkstackv1.Task{Id: fmt.Sprintf("t%d", i),
 			Image: &orkstackv1.ImageRef{Reference: "alpine"}, Condition: cond + fmt.Sprintf("{{ eq %d %d }}", i, i)})
@@ -119,7 +119,7 @@ func TestReadyLoop_EveryPassHasAFreshConditionPool(t *testing.T) {
 // A held task whose condition is false is skipped once the cap lets it
 // through, and one whose join says so is skipped at once.
 func TestReadyLoop_HeldTasksAreSkippedByTheirConditionOrJoin(t *testing.T) {
-	wf := &orkstackv1.Orkflow{Name: "held-skips", Version: "v1", Namespace: "team-a"}
+	wf := &orkstackv1.Orkflow{Name: "held-skips", Version: "v1", Namespace: "team_a"}
 	img := &orkstackv1.ImageRef{Reference: "alpine"}
 	for i := 0; i < 6; i++ {
 		wf.Tasks = append(wf.Tasks, &orkstackv1.Task{Id: fmt.Sprintf("a%d", i), Image: img})

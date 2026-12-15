@@ -1,7 +1,7 @@
 Filters (--filter FIELD OP VALUE, repeatable; every filter must hold):
   FIELD        OPERATORS       VALUES
   created_at   >= <            RFC 3339 instant with a zone (2026-10-09T00:00:00Z)
-  namespace    = != =a,b ~ ^   a name (a-z, 0-9, -; at most 200 bytes) or empty
+  namespace    = != =a,b ~ ^   a namespace (names joined by '.', as team_a.prod; each a-z, 0-9, _ and starting with a letter; at most 200 bytes) or empty
   run_id       = != =a,b       text
   webhook_id   = != =a,b       text
   event        = != =a,b       RUN_QUEUED RUN_STARTED RUN_SUCCEEDED RUN_FAILED RUN_CANCELED TASK_QUEUED TASK_SCHEDULED TASK_STARTED TASK_AWAITING TASK_RESOLVED TASK_SLEEPING TASK_SUCCEEDED TASK_FAILED RUN_PAUSED RUN_UNPAUSED RUN_RESUMED RUN_RESULTS_KEPT

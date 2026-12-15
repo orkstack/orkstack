@@ -134,7 +134,7 @@ func scenarioNightly() (*orkstackv1.Run, []*orkstackv1.TaskAttempt) {
 	verifyS := at("2026-09-22T09:22:40Z")
 
 	run := &orkstackv1.Run{
-		Id: runID, Namespace: "data", OrkflowName: "nightly-etl", OrkflowVersion: "1.2.0",
+		Id: runID, Namespace: "data", OrkflowName: "nightly_etl", OrkflowVersion: "1.2.0",
 		Status:     orkstackv1.Status_STATUS_FAILED,
 		CreatedAt:  ts(at("2026-09-22T09:14:01Z")),
 		StartedAt:  ts(at("2026-09-22T09:14:01Z")),

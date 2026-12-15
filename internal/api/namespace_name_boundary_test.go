@@ -12,9 +12,10 @@ import (
 	"github.com/orkstack/orkstack/internal/api"
 	"github.com/orkstack/orkstack/internal/engine"
 	"github.com/orkstack/orkstack/pkg/artifacts"
+	"github.com/orkstack/orkstack/pkg/names"
 )
 
-// A namespace name has one rule (artifacts: ^[a-z][a-z0-9-]*$, the DSL's slug
+// A namespace name has one rule (artifacts: names.NamespacePattern, the DSL's slug
 // rule), and a request that breaks it is a bad request — on every path, not
 // only on the ones that write.
 //
@@ -30,7 +31,7 @@ import (
 // invalidNamespaceNames is the corpus, one per way the rule can be broken:
 // case, whitespace, a leading digit, and a separator that would address
 // another prefix in the store.
-var invalidNamespaceNames = []string{"Payments", "pay ments", "1payments", "pay/ments"}
+var invalidNamespaceNames = []string{"Payments", "pay ments", "1payments", "pay/ments", "pay..ments", "pay.", ".pay"}
 
 // namespaceCarryingCalls is every RPC that takes a namespace, as a closure per
 // call. A path missing here is a path where a malformed name still fails
@@ -127,7 +128,7 @@ func TestNamespaceName_IsCheckedAtTheBoundaryOfEveryPathThatTakesOne(t *testing.
 			// The refusal has to be actionable: the name that was refused, and
 			// the rule it broke. "invalid namespace" alone sends the reader to
 			// the source.
-			for _, want := range []string{name, "^[a-z][a-z0-9-]*$"} {
+			for _, want := range []string{name, names.NamespacePattern} {
 				if !strings.Contains(err.Error(), want) {
 					t.Errorf("%s(namespace %q) error %q does not name %q",
 						call, name, err, want)
@@ -196,6 +197,22 @@ func TestNamespaceName_AStoreThatRefusesTheNameIsStillABadRequest(t *testing.T) 
 			if code := connect.CodeOf(err); code != connect.CodeInvalidArgument {
 				t.Errorf("%s(namespace %q) against a validating store: code = %v, "+
 					"want InvalidArgument (err: %v)", call, name, code, err)
+			}
+		}
+	}
+}
+
+// A dotted namespace is a namespace: no path that takes one refuses it as a
+// bad name (AGENTS.md §7). Some answer NotFound or another error for a
+// namespace that does not exist, never InvalidArgument for its spelling.
+func TestNamespaceName_ADottedNamespaceIsNotABadRequestOnAnyPath(t *testing.T) {
+	reg := newFakeRegistry(&orkstackv1.Namespace{Name: "payments"}, &orkstackv1.Namespace{Name: "team_a.prod"})
+	svc, _ := namespacedService(t, reg)
+	for call, invoke := range namespaceCarryingCalls(svc) {
+		for _, name := range []string{"team_a.prod", "a.json"} {
+			if err := invoke(context.Background(), name); connect.CodeOf(err) == connect.CodeInvalidArgument &&
+				strings.Contains(err.Error(), "is not a") && strings.Contains(err.Error(), name) {
+				t.Errorf("%s(namespace %q) refused its spelling: %v", call, name, err)
 			}
 		}
 	}

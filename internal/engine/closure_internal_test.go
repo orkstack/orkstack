@@ -135,7 +135,7 @@ func TestClosureOf_EqualsTheEagerClosure(t *testing.T) {
 // needs nothing), staged (250 lanes; stage i of a lane needs stage i−1 of
 // the same lane) and deep (⌈n/380⌉ lanes of at most 380).
 func soakShape(shape string, n int) *orkstackv1.Orkflow {
-	wf := &orkstackv1.Orkflow{Name: shape, Version: "v1", Namespace: "team-a"}
+	wf := &orkstackv1.Orkflow{Name: shape, Version: "v1", Namespace: "team_a"}
 	lanes := 1
 	switch shape {
 	case "flat":
@@ -358,7 +358,7 @@ func TestReadyLoop_JoinChainClosureCost(t *testing.T) {
 		t.Skip("scale test: every proof's unit gate runs it; make check skips it")
 	}
 	n := int(DefaultOrkflowMaxTasks)
-	wf := &orkstackv1.Orkflow{Name: "join-chain", Version: "v1", Namespace: "team-a"}
+	wf := &orkstackv1.Orkflow{Name: "join-chain", Version: "v1", Namespace: "team_a"}
 	wf.Tasks = append(wf.Tasks, &orkstackv1.Task{Id: "t0", Image: &orkstackv1.ImageRef{Reference: "alpine"}})
 	for i := 1; i < n; i++ {
 		tk := &orkstackv1.Task{Id: fmt.Sprintf("t%d", i), Image: &orkstackv1.ImageRef{Reference: "alpine"},

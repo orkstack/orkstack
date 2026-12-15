@@ -60,7 +60,7 @@ func admitAsk() SourceAdmitAsk {
 		Digest:   strings.Repeat("a", 64), Save: "sv-01", BuiltBy: artifacts.SourceBuiltBySave,
 		Declared: SourceDeclared{
 			Identities: []SourceIdentityDecl{{Name: "broker", Audience: "https://broker.example"}},
-			Secrets:    []SourceSecretDecl{{Name: "queue", Source: "aws:queue", Grant: "sqs-read"}},
+			Secrets:    []SourceSecretDecl{{Name: "queue", Source: "aws:queue", Grant: "sqs_read"}},
 		},
 		Providers:     declaredInstanceProviders,
 		Writer:        &authz.Subject{ID: "user:corp:alice", Kind: "user", Issuer: "corp", Groups: []string{"payments"}},
@@ -80,7 +80,7 @@ func TestAdmitSourceSpec_ASaveWritesItsRecord(t *testing.T) {
 	rec := reads.written[0]
 	want := []artifacts.SourceAdmitted{
 		{Name: "broker", Audience: "https://broker.example"},
-		{Name: "queue", Grant: "sqs-read", Provider: "aws", Principal: "arn:aws:iam::1:role/r"},
+		{Name: "queue", Grant: "sqs_read", Provider: "aws", Principal: "arn:aws:iam::1:role/r"},
 	}
 	if len(rec.Table) != 2 || rec.Table[0] != want[0] || rec.Table[1] != want[1] {
 		t.Fatalf("table = %+v", rec.Table)
@@ -120,7 +120,7 @@ func TestAdmitSourceSpec_RefusalsAndUnavailable(t *testing.T) {
 			a.Declared.Identities[0].Refresh = orkstackv1.RefreshPolicy_REFRESH_POLICY_BEST_EFFORT
 		}, verdict: SourceAdmitRefused, cause: AdmitCauseRefresh, reason: "INVALID_ARGUMENT"},
 		{name: "best-effort credential", change: func(_ *admitReads, a *SourceAdmitAsk) {
-			a.Declared.Credentials = []SourceGrantDecl{{Name: "c", Grant: "sqs-read", Refresh: orkstackv1.RefreshPolicy_REFRESH_POLICY_BEST_EFFORT}}
+			a.Declared.Credentials = []SourceGrantDecl{{Name: "c", Grant: "sqs_read", Refresh: orkstackv1.RefreshPolicy_REFRESH_POLICY_BEST_EFFORT}}
 		}, verdict: SourceAdmitRefused, cause: AdmitCauseRefresh, reason: "INVALID_ARGUMENT"},
 		{name: "subject too long", change: func(_ *admitReads, a *SourceAdmitAsk) {
 			a.Source = "o" + strings.Repeat("x", 199)
@@ -235,9 +235,9 @@ func TestAdmitSourceSpec_ADerivedSpec(t *testing.T) {
 		"a longer lifetime":           {func(_ *admitReads, a *SourceAdmitAsk) { a.Declared.Identities[0].TTLSeconds = 99999 }, AdmitCauseWidened},
 		"a save that wrote no record": {func(_ *admitReads, a *SourceAdmitAsk) { a.SaveRecord = nil }, AdmitCauseWidened},
 		"a grant repointed": {func(r *admitReads, _ *SourceAdmitAsk) {
-			g := r.policy.Grants["sqs-read"]
+			g := r.policy.Grants["sqs_read"]
 			g.Principal = "arn:aws:iam::1:role/other"
-			r.policy.Grants["sqs-read"] = g
+			r.policy.Grants["sqs_read"] = g
 		}, AdmitCauseWidened},
 		"a grant withdrawn": {func(r *admitReads, _ *SourceAdmitAsk) { r.policy.Grants = nil }, AdmitCauseGrant},
 		"another save's record": {func(_ *admitReads, a *SourceAdmitAsk) {
@@ -258,7 +258,7 @@ func TestAdmitSourceSpec_ADerivedSpec(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			reads := admittingReads(t)
-			reads.policy.Grants = map[string]artifacts.Grant{"sqs-read": stillPolicyAllowing().Grants["sqs-read"]}
+			reads.policy.Grants = map[string]artifacts.Grant{"sqs_read": stillPolicyAllowing().Grants["sqs_read"]}
 			ask := derived()
 			tc.change(reads, &ask)
 			got := AdmitSourceSpec(context.Background(), reads, ask)
@@ -278,7 +278,7 @@ func TestDeclaredFromSpec_AgreesWithTheSpec(t *testing.T) {
 	for _, secrets := range [][]eventsources.SpecSecret{
 		nil,
 		{{Name: "t", Source: "env:TOKEN"}},
-		{{Name: "q", Source: "vault:kv/q", Grant: "sqs-read"}},
+		{{Name: "q", Source: "vault:kv/q", Grant: "sqs_read"}},
 		{{Name: "q", Source: "grant:reader"}},
 		{{Name: "t", Source: "env:TOKEN"}, {Name: "q", Source: "vault:kv/q", Grant: "g"}},
 	} {
@@ -288,7 +288,7 @@ func TestDeclaredFromSpec_AgreesWithTheSpec(t *testing.T) {
 		}
 	}
 	id := []eventsources.SpecIdentity{{Name: "bus", Audience: "https://bus.example", Refresh: "REFRESH_POLICY_REQUIRED"}}
-	cred := []eventsources.SpecCredential{{Name: "aws", Grant: "sqs-read", Refresh: "REFRESH_POLICY_REQUIRED"}}
+	cred := []eventsources.SpecCredential{{Name: "aws", Grant: "sqs_read", Refresh: "REFRESH_POLICY_REQUIRED"}}
 	for name, spec := range map[string]eventsources.ServiceSpec{
 		"identities only":        {Identities: id},
 		"credentials only":       {Credentials: cred},
@@ -311,7 +311,7 @@ func TestDeclaredFromSpec_IdentitiesAndCredentials(t *testing.T) {
 			{Name: "odd", Audience: "a", Refresh: "sometimes"},
 		},
 		Credentials: []eventsources.SpecCredential{
-			{Name: "aws", Grant: "sqs-read", Path: "p", Refresh: "REFRESH_POLICY_BEST_EFFORT"},
+			{Name: "aws", Grant: "sqs_read", Path: "p", Refresh: "REFRESH_POLICY_BEST_EFFORT"},
 		},
 	}
 	d := DeclaredFromSpec(spec)
@@ -322,7 +322,7 @@ func TestDeclaredFromSpec_IdentitiesAndCredentials(t *testing.T) {
 	if len(d.Identities) != 2 || d.Identities[0] != want[0] || d.Identities[1] != want[1] {
 		t.Fatalf("identities = %+v", d.Identities)
 	}
-	if len(d.Credentials) != 1 || d.Credentials[0] != (SourceGrantDecl{Name: "aws", Grant: "sqs-read", Refresh: orkstackv1.RefreshPolicy_REFRESH_POLICY_BEST_EFFORT}) {
+	if len(d.Credentials) != 1 || d.Credentials[0] != (SourceGrantDecl{Name: "aws", Grant: "sqs_read", Refresh: orkstackv1.RefreshPolicy_REFRESH_POLICY_BEST_EFFORT}) {
 		t.Fatalf("credentials = %+v", d.Credentials)
 	}
 	if !d.Any() || !spec.DeclaresIdentity() {
@@ -337,7 +337,7 @@ func TestDeclaredFromSpec_BuiltSpecRoundTrips(t *testing.T) {
 	src := &orkstackv1.EventSource{Id: "evs-0123456789abcdef", Namespace: "default", Name: "orders", OrkflowName: "ingest",
 		Image: "ghcr.io/acme/source@sha256:" + strings.Repeat("b", 64), Pool: "main",
 		Identities:  []*orkstackv1.IdentityRef{{Name: "bus", Audience: "https://bus.example", TtlSeconds: 900}},
-		Credentials: []*orkstackv1.CredentialRef{{Name: "aws", Grant: "sqs-read", Refresh: orkstackv1.RefreshPolicy_REFRESH_POLICY_BEST_EFFORT}}}
+		Credentials: []*orkstackv1.CredentialRef{{Name: "aws", Grant: "sqs_read", Refresh: orkstackv1.RefreshPolicy_REFRESH_POLICY_BEST_EFFORT}}}
 	spec, _, _, err := eventsources.BuildServiceSpec(src, eventsources.Image{Contracts: []int32{1}, Profiles: []int32{1}}, eventsources.Limits{}, 0)
 	if err != nil {
 		t.Fatal(err)
@@ -347,7 +347,7 @@ func TestDeclaredFromSpec_BuiltSpecRoundTrips(t *testing.T) {
 		Refresh: orkstackv1.RefreshPolicy_REFRESH_POLICY_REQUIRED}) {
 		t.Fatalf("identities = %+v", d.Identities)
 	}
-	if len(d.Credentials) != 1 || d.Credentials[0] != (SourceGrantDecl{Name: "aws", Grant: "sqs-read", Refresh: orkstackv1.RefreshPolicy_REFRESH_POLICY_BEST_EFFORT}) {
+	if len(d.Credentials) != 1 || d.Credentials[0] != (SourceGrantDecl{Name: "aws", Grant: "sqs_read", Refresh: orkstackv1.RefreshPolicy_REFRESH_POLICY_BEST_EFFORT}) {
 		t.Fatalf("credentials = %+v", d.Credentials)
 	}
 }
@@ -357,7 +357,7 @@ func TestDeclaredFromSpec_BuiltSpecRoundTrips(t *testing.T) {
 func TestAdmitSourceSpec_ABestEffortCredentialFromASpec(t *testing.T) {
 	ask := admitAsk()
 	ask.Declared = DeclaredFromSpec(eventsources.ServiceSpec{Credentials: []eventsources.SpecCredential{
-		{Name: "aws", Grant: "sqs-read", Refresh: "REFRESH_POLICY_BEST_EFFORT"}}})
+		{Name: "aws", Grant: "sqs_read", Refresh: "REFRESH_POLICY_BEST_EFFORT"}}})
 	got := AdmitSourceSpec(context.Background(), admittingReads(t), ask)
 	if got.Cause != AdmitCauseRefresh {
 		t.Fatalf("answer = %+v, want cause %q", got, AdmitCauseRefresh)

@@ -24,7 +24,7 @@ import (
 func checkpointRunForTest() *orkstackv1.Run {
 	return &orkstackv1.Run{
 		Id:          "ork-1-2",
-		Namespace:   "team-a",
+		Namespace:   "team_a",
 		OrkflowName: "pipeline",
 		Status:      orkstackv1.Status_STATUS_RUNNING,
 		CreatedAt:   timestamppb.New(timestamppb.Now().AsTime().Truncate(1e9)),
@@ -46,7 +46,7 @@ func TestCheckpointRun_ConcatenatedPartsDecodeAsOne(t *testing.T) {
 	run := checkpointRunForTest()
 	for _, rowsPerPart := range []int{1, 2, 100} {
 		parts := checkpointPartsForTest(run, rowsPerPart)
-		data, obj := checkpointObjectForTest(t, parts, "team-a", "ork-1-2", 0)
+		data, obj := checkpointObjectForTest(t, parts, "team_a", "ork-1-2", 0)
 
 		// Readers: the whole object gunzipped as one multistream and
 		// unmarshalled once.
@@ -131,7 +131,7 @@ func TestCheckpointRun_HeaderOnlyInPartZero(t *testing.T) {
 		t.Fatalf("header on part 2: err = %v", err)
 	}
 	// The stored object is refused the same way.
-	data, obj := checkpointObjectForTest(t, parts, "team-a", "ork-1-2", 0)
+	data, obj := checkpointObjectForTest(t, parts, "team_a", "ork-1-2", 0)
 	if _, err := DecodeCheckpoint(data, obj); err == nil || !strings.Contains(err.Error(), "part 2 holds a run header") {
 		t.Fatalf("DecodeCheckpoint with a header on part 2: err = %v", err)
 	}
@@ -139,7 +139,7 @@ func TestCheckpointRun_HeaderOnlyInPartZero(t *testing.T) {
 
 func TestDecodeCheckpoint_VerifiesSizeHashAndParts(t *testing.T) {
 	run := checkpointRunForTest()
-	data, obj := checkpointObjectForTest(t, checkpointPartsForTest(run, 2), "team-a", "ork-1-2", 0)
+	data, obj := checkpointObjectForTest(t, checkpointPartsForTest(run, 2), "team_a", "ork-1-2", 0)
 	mutate := func(f func(o *orkstackv1.ContinuationObject)) *orkstackv1.ContinuationObject {
 		c := proto.Clone(obj).(*orkstackv1.ContinuationObject)
 		f(c)
@@ -186,7 +186,7 @@ func TestDecodeCheckpoint_VerifiesSizeHashAndParts(t *testing.T) {
 
 func TestDecodeSwitchSnapshot_VerifiesSizeAndHash(t *testing.T) {
 	run := checkpointRunForTest()
-	data, obj := gzipObjectForTest(t, run, "team-a", "ork-1-2", 0, artifacts.ContinuationKindSnapshot)
+	data, obj := gzipObjectForTest(t, run, "team_a", "ork-1-2", 0, artifacts.ContinuationKindSnapshot)
 	got, err := DecodeSwitchSnapshot(data, obj)
 	must.OKf(t, err, "DecodeSwitchSnapshot")
 	if !proto.Equal(got, run) {
@@ -222,7 +222,7 @@ func TestDecodeSwitchSnapshot_VerifiesSizeAndHash(t *testing.T) {
 // a row larger than that goes alone, no part is empty, only part 0 holds the
 // header, and the parts reassemble into exactly the run they came from.
 func TestCheckpointParts_BoundsEveryPartAndReassembles(t *testing.T) {
-	run := &orkstackv1.Run{Id: "ork-1-2", Namespace: "team-a", Status: orkstackv1.Status_STATUS_RUNNING}
+	run := &orkstackv1.Run{Id: "ork-1-2", Namespace: "team_a", Status: orkstackv1.Status_STATUS_RUNNING}
 	uri := func(i, n int) string { return fmt.Sprintf("s3://x/%06d/", i) + strings.Repeat("v", n) }
 	// Many small rows, so an accounting error per row adds up past the bound.
 	for i := 0; i < 30000; i++ {
@@ -336,7 +336,7 @@ func TestCheckpointRun_RefusesMalformedParts(t *testing.T) {
 // such rather than read.
 func TestDecodeEventSegment_VerifiesSizeAndHash(t *testing.T) {
 	segment := &orkstackv1.RunEventSegment{RunId: "ork-1-2"}
-	data, obj := gzipObjectForTest(t, segment, "team-a", "ork-1-2", 0, artifacts.ContinuationKindEvents)
+	data, obj := gzipObjectForTest(t, segment, "team_a", "ork-1-2", 0, artifacts.ContinuationKindEvents)
 	got, err := DecodeEventSegment(data, obj)
 	if err != nil || !proto.Equal(got, segment) {
 		t.Fatalf("DecodeEventSegment = %v, %v; want the segment", got, err)
@@ -368,7 +368,7 @@ func TestDecodeEventSegment_VerifiesSizeAndHash(t *testing.T) {
 // byte over it is not (and comes back with its size and no URI).
 func TestWriteCheckpoint_TheCapIsInclusive(t *testing.T) {
 	run := checkpointRunForTest()
-	in := ContinuationObservationInput{Namespace: "team-a"}
+	in := ContinuationObservationInput{Namespace: "team_a"}
 	sized, err := NewSnapshotActivities(newMemSnapshotStore()).WriteCheckpoint(context.Background(), run, 1, 1<<30, in, nil, nil, "")
 	if err != nil || sized.GetUri() == "" {
 		t.Fatalf("WriteCheckpoint = %v, %v; want it written", sized, err)

@@ -39,7 +39,7 @@ func TestIntegration_DescribeOrkerTravelsThroughTemporalToTheRealOrkerActivity(t
 	defer cancel()
 	c := dialVersioningCluster(t, ctx, poolRoutingNamespace())
 
-	pool := fmt.Sprintf("describe-%d", os.Getpid())
+	pool := fmt.Sprintf("describe_%d", os.Getpid())
 	queue, err := task.QueueForPool(pool, "")
 	must.OKf(t, err, "QueueForPool")
 	policy := orker.DefaultSecurityPolicy()

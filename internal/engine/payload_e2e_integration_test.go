@@ -240,7 +240,7 @@ func TestIntegration_ASealedRunEndToEnd(t *testing.T) {
 		for _, pinned := range []*orkstackv1.Task{keep, read} {
 			pinned.Pin, pinned.RunAsOrkerUser = "share", true
 		}
-		wf := &orkstackv1.Orkflow{Name: "sealed-e2e", Version: "1", Description: engine.Canary, Pins: []*orkstackv1.Pin{{Name: "share"}},
+		wf := &orkstackv1.Orkflow{Name: "sealed_e2e", Version: "1", Description: engine.Canary, Pins: []*orkstackv1.Pin{{Name: "share"}},
 			Tasks: []*orkstackv1.Task{s.shell("list", rows+sealedValues), convert, keep, read}}
 		plan := s.plan()
 		plan.EachLines = engine.DefaultEachLinesPolicy()
@@ -290,7 +290,7 @@ func TestIntegration_ASealedRunEndToEnd(t *testing.T) {
 	// what there is to see.
 	for _, sealed := range []bool{true, false} {
 		t.Run(fmt.Sprintf("a failing run, sealed %v", sealed), func(t *testing.T) {
-			wf := &orkstackv1.Orkflow{Name: "sealed-fails", Version: "1", Tasks: []*orkstackv1.Task{
+			wf := &orkstackv1.Orkflow{Name: "sealed_fails", Version: "1", Tasks: []*orkstackv1.Task{
 				s.shell("fails", `echo `+engine.Canary+` >&2; exit 3`)}}
 			runID, err := s.startRun(wf, s.plan(), sealed)
 			if err == nil {
@@ -375,8 +375,8 @@ func TestIntegration_ASealedSchedulesFires(t *testing.T) {
 
 	input, err := structpbStruct(map[string]any{"who": engine.Canary})
 	must.OK(t, err)
-	rec := &orkstackv1.ScheduleRecord{ScheduleId: scheduleID, Name: "sealed-" + suffix, Namespace: "default",
-		OrkflowName: "sealed-e2e", Input: &orkstackv1.Payload{Data: input},
+	rec := &orkstackv1.ScheduleRecord{ScheduleId: scheduleID, Name: "sealed_" + suffix, Namespace: "default",
+		OrkflowName: "sealed_e2e", Input: &orkstackv1.Payload{Data: input},
 		Spec: &orkstackv1.ScheduleSpec{Cron: []string{"0 2 * * *"}}}
 	handle, err := s.temporal.ScheduleClient().Create(s.ctx, client.ScheduleOptions{
 		ID: scheduleID, Spec: client.ScheduleSpec{CronExpressions: []string{"0 2 * * *"}},
@@ -457,7 +457,7 @@ func TestIntegration_ASealedRunOutlivesItsProvider(t *testing.T) {
 		s.shell("first", `true`+sealedValues), s.shell("second", `true`+sealedValues, "first")}})
 	must.OKf(t, done.Get(s.ctx, nil), "a sealed run with its provider away")
 
-	long := start(&orkstackv1.Orkflow{Name: "outlives-cancel", Version: "1", Tasks: []*orkstackv1.Task{
+	long := start(&orkstackv1.Orkflow{Name: "outlives_cancel", Version: "1", Tasks: []*orkstackv1.Task{
 		s.shell("wait", `sleep 300`+sealedValues)}})
 	deadline := time.Now().Add(2 * time.Minute)
 	for {

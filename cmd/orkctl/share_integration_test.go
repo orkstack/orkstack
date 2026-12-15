@@ -26,8 +26,8 @@ func TestIntegration_CLISharedOrkflowRunsInTheCallersNamespace(t *testing.T) {
 	cluster := startPlanCluster(ctx, t, true)
 	isolateCLIEnv(t)
 	server := "http://" + cluster.a.addr
-	stamp := fmt.Sprintf("%d-%d", os.Getpid(), time.Now().UnixNano()%1_000_000_000)
-	owner, caller := "platform-"+stamp, "search-"+stamp
+	stamp := fmt.Sprintf("%d_%d", os.Getpid(), time.Now().UnixNano()%1_000_000_000)
+	owner, caller := "platform_"+stamp, "search_"+stamp
 	for _, ns := range []string{owner, caller} {
 		planCLI(t, server, "namespace", "create", ns).requireExit(t, exitOK)
 	}
@@ -70,9 +70,9 @@ tasks:
   - id: deploy
     uses: orkflow:`+owner+`/deploy@1.0.0
 `)
-	usesPrivate := write("uses-private.ork.yaml", `apiVersion: orkstack/v1
+	usesPrivate := write("uses_private.ork.yaml", `apiVersion: orkstack/v1
 kind: Orkflow
-name: uses-private
+name: uses_private
 version: "1"
 tasks:
   - id: p

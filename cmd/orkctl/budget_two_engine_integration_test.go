@@ -76,12 +76,12 @@ func newBudgetStack(ctx context.Context, t *testing.T, label string) *budgetStac
 			b:         replicaB,
 			bAdmin:    bAdmin,
 			bLog:      bLog,
-			namespace: fmt.Sprintf("analytics-%d-%d", os.Getpid(), stamp%1_000_000_000),
+			namespace: fmt.Sprintf("analytics_%d_%d", os.Getpid(), stamp%1_000_000_000),
 			orkflow:   "reconcile",
-			slow:      "reconcile-slow",
+			slow:      "reconcile_slow",
 		},
 		artifactCfg: artifactCfg,
-		probe:       "usage-probe",
+		probe:       "usage_probe",
 	}
 	fmt.Fprintf(&s.transcript, "# namespace budgets, two engine replicas (%s)\n", time.Now().UTC().Format(time.RFC3339))
 	fmt.Fprintf(&s.transcript, "partition  %s\nnamespace  %s\nreplica A  %s\nreplica B  %s (metrics on %s)\n"+

@@ -9,8 +9,14 @@ import { PlanOutcome, type PlanRunResponse, type PlanTask } from './gen/orkstack
 import { eachPlanDetail } from './each';
 import { cachePlanDetail } from './cache';
 import { isFailureHandler, joinWord } from './join';
+import { cliLine } from './runDetail';
 
 /** The lower-case OUTCOME word the CLI's table prints. */
+/** The `orkctl run plan` that plans a composed task's child, which a plan never recurses into. */
+export function composedPlanCommand(name: string, version: string): string {
+	return cliLine(['orkctl', 'run', 'plan'], [name], ['--version', version]);
+}
+
 export function planOutcomeWord(outcome: PlanOutcome): string {
 	switch (outcome) {
 		case PlanOutcome.RUNS:
@@ -91,7 +97,7 @@ function planOutcomeDetail(task: PlanTask, plan: PlanRunResponse): string {
 			// the child (cmd/orkctl run_plan.go composedPlanDetail).
 			if (task.orkflow) {
 				const { name, version } = task.orkflow;
-				return `orkflow ${name}@${version} as a child run (not planned: orkctl run plan ${name} --version ${version})`;
+				return `orkflow ${name}@${version} as a child run (not planned: ${composedPlanCommand(name, version)})`;
 			}
 			return task.pin ? `pin ${task.pin}` : '';
 		case PlanOutcome.AWAITS: {

@@ -55,12 +55,12 @@ const TEMPORAL_NAMESPACE = temporalNamespace('laptop-floor');
 const BUCKET = ownBucket('laptop-floor');
 // A name no other word on any page can contain, so a page that still prints
 // its namespace is found by the name alone.
-const NS = `floor-ns-${STAMP}`;
-const FLOW = `floor-flow-${STAMP}`;
-const FAILING = `floor-failing-${STAMP}`;
-const LONG = `floor-long-${STAMP}`;
-const DERIVED = `floor-derived-${STAMP}`;
-const HEX_FLOW = `floor-hex-${STAMP}`;
+const NS = `floor_ns_${STAMP}`;
+const FLOW = `floor_flow_${STAMP}`;
+const FAILING = `floor_failing_${STAMP}`;
+const LONG = `floor_long_${STAMP}`;
+const DERIVED = `floor_derived_${STAMP}`;
+const HEX_FLOW = `floor_hex_${STAMP}`;
 const HEX_VERSION = 'b5bb9d8014a0f9b1d61e21e796d78dccdf1352f23cd32812f4850b878ae4944c';
 
 const PROOF_DIR = process.env.ORK_PROOF_DIR
@@ -103,7 +103,7 @@ test.beforeAll(async () => {
 		return (answer.pools ?? []).some((p) => (p.liveOrkerCount ?? 0) > 0);
 	});
 	await rpc('NamespaceService/CreateNamespace', {
-		namespace: { name: `floor-held-${STAMP}`, allowedPools: ['main'], defaultPool: 'main', maxRunning: 5, description: 'A held namespace on the floor.' }
+		namespace: { name: `floor_held_${STAMP}`, allowedPools: ['main'], defaultPool: 'main', maxRunning: 5, description: 'A held namespace on the floor.' }
 	});
 	webhookId = (
 		await rpc<{ webhook: { id: string } }>('WebhookService/RegisterWebhook', { url: 'https://hooks.example.invalid/orkstack/a-fairly-long-path', events: ['RUN_FAILED'] })
@@ -225,7 +225,7 @@ const floorPages = (): { path: string; ready: string; name: string }[] => [
 	{ path: `/runs/${runId}/compare?to=${runId}`, ready: 'breadcrumb-current', name: 'compare' },
 	{ path: '/admin', ready: 'system-info', name: 'admin' },
 	{ path: '/admin/namespaces', ready: 'namespace-list', name: 'admin-namespaces' },
-	{ path: `/admin/namespaces/${NS}`, ready: 'namespace-facts', name: 'admin-namespace' },
+	{ path: `/admin/namespaces/show?name=${NS}`, ready: 'namespace-facts', name: 'admin-namespace' },
 	{ path: '/admin/releases', ready: 'releases-scope', name: 'admin-releases' },
 	{ path: '/admin/activities', ready: 'activity-list', name: 'admin-activities' },
 	{ path: '/admin/webhooks', ready: 'webhooks-scope', name: 'admin-webhooks' },
@@ -367,7 +367,7 @@ test('namespaces: the list fits the floor, and a name opens that namespace at an
 	await page.screenshot({ path: out('screenshot-namespaces-list.png') });
 
 	await page.getByTestId(`namespace-edit-${NS}`).click();
-	await expect(page).toHaveURL(new RegExp(`/admin/namespaces/${NS}\\?`));
+	await expect(page).toHaveURL(new RegExp(`/admin/namespaces/show\\?(.*&)?name=${NS}(&|$)`));
 	await expect(page.getByTestId('breadcrumb-current')).toHaveText(NS);
 	await expect(page.getByTestId(`admin-tab-namespaces`)).toHaveAttribute('aria-current', 'page');
 	await expect(page.getByTestId(`namespace-budget-${NS}`)).toHaveText('unbounded');
@@ -385,7 +385,7 @@ test('namespaces: the list fits the floor, and a name opens that namespace at an
 	await expect(page.getByTestId(`namespace-edit-form-${NS}`)).toHaveCount(0);
 
 	// A namespace nobody has says so, and offers the way back.
-	await page.goto(url('/admin/namespaces/no-such-namespace'));
+	await page.goto(url('/admin/namespaces/show?name=no_such_namespace'));
 	await expect(page.getByTestId('namespace-detail-error')).toBeVisible();
 });
 
@@ -420,12 +420,12 @@ test('links: a webhook and a trigger open their edit from their name, at an addr
 
 	// A schedule's name opens its edit at an address of its own, and its fires stay behind their button.
 	await page.goto(url(`/orkflows/${FLOW}?tab=schedules`));
-	await page.getByTestId('schedule-name').fill('floor-nightly');
+	await page.getByTestId('schedule-name').fill('floor_nightly');
 	await page.getByTestId('schedule-cron').fill('0 2 * * *');
 	await page.getByTestId('schedule-create-form').getByRole('button', { name: 'Create schedule' }).click();
-	const open = page.getByTestId('edit-schedule-floor-nightly');
+	const open = page.getByTestId('edit-schedule-floor_nightly');
 	await open.click();
-	await expect(page).toHaveURL(/edit=floor-nightly/);
+	await expect(page).toHaveURL(/edit=floor_nightly/);
 	const dialog = page.getByTestId('schedule-edit-dialog');
 	await expect(dialog).toBeVisible();
 	await page.reload();
@@ -433,7 +433,7 @@ test('links: a webhook and a trigger open their edit from their name, at an addr
 	await page.keyboard.press('Escape');
 	await expect(dialog).toHaveCount(0);
 	await expect(page).not.toHaveURL(/edit=/);
-	const expand = page.getByTestId('schedule-expand-floor-nightly');
+	const expand = page.getByTestId('schedule-expand-floor_nightly');
 	await expect(expand).toHaveAttribute('aria-expanded', 'false');
 	await expand.click();
 	await expect(expand).toHaveAttribute('aria-expanded', 'true');
@@ -445,7 +445,7 @@ for (const theme of ['light', 'dark'] as const) {
 	test(`schedule edit: the dialog fits the floor in ${theme}, its last control reachable, no axe violation`, async ({ page }) => {
 		await page.setViewportSize({ width: 1280, height: 800 });
 		await page.emulateMedia({ colorScheme: theme });
-		const schedule = `floor-edit-${theme}`;
+		const schedule = `floor_edit_${theme}`;
 		await rpc('ScheduleService/CreateSchedule', {
 			namespace: NS,
 			name: schedule,
@@ -502,7 +502,7 @@ for (const theme of ['light', 'dark'] as const) {
 
 test('namespaces: unsaved typing is not lost moving from one namespace page to another', async ({ page }) => {
 	await page.setViewportSize({ width: 1280, height: 800 });
-	await page.goto(url(`/admin/namespaces/${NS}`));
+	await page.goto(url(`/admin/namespaces/show?name=${NS}`));
 	const description = page.getByTestId(`ns-edit-description-${NS}`);
 	await description.fill('typed and not saved');
 	const asked: string[] = [];
@@ -516,12 +516,21 @@ test('namespaces: unsaved typing is not lost moving from one namespace page to a
 		link.href = href;
 		document.querySelector('main')!.appendChild(link);
 		link.click();
-	}, `/admin/namespaces/floor-held-${STAMP}?ns=${NS}`);
+	}, `/admin/namespaces/show?name=floor_held_${STAMP}&ns=${NS}`);
 	await expect.poll(() => asked.length).toBe(1);
 	expect(asked[0]).toContain('Discard the namespace changes');
 	await expect(description).toHaveValue('typed and not saved');
-	expect(page.url()).toContain(`/admin/namespaces/${NS}`);
+	expect(new URL(page.url()).searchParams.get('name')).toBe(NS);
 	await page.evaluate(() => document.querySelector('main > a:last-child')?.remove());
+	// The picker is the same route and the same ?name=: no prompt, the name and the typed text stay.
+	asked.length = 0;
+	await page.getByTestId('namespace-picker').click();
+	await page.getByTestId('namespace-picker-option-default').click();
+	await expect.poll(() => new URL(page.url()).searchParams.get('ns')).toBe('default');
+	expect(new URL(page.url()).pathname).toBe('/admin/namespaces/show');
+	expect(new URL(page.url()).searchParams.get('name')).toBe(NS);
+	expect(asked).toEqual([]);
+	await expect(description).toHaveValue('typed and not saved');
 	await description.fill('Edited on the floor.');
 	await page.getByTestId(`ns-edit-cancel-${NS}`).click();
 	await expect(page.getByTestId(`namespace-edit-form-${NS}`)).toHaveCount(0);
@@ -625,7 +634,7 @@ for (const [width, height] of [[1920, 1080], [2560, 1440], [3440, 1440]] as cons
 
 test('wide: a run of a thousand tasks fills 3440 wide, its timeline with it, and what the width costs is recorded', async ({ page }) => {
 	test.setTimeout(5 * 60_000);
-	const big = `floor-big-${STAMP}`;
+	const big = `floor_big_${STAMP}`;
 	const COUNT = 1000;
 	await rpc('OrkflowService/ApplyOrkflow', {
 		namespace: NS,

@@ -9,6 +9,7 @@ import (
 	"unicode"
 
 	orkstackv1 "github.com/orkstack/orkstack/gen/go/orkstack/v1"
+	"github.com/orkstack/orkstack/pkg/names"
 )
 
 // The rules a declared identity, credential and grant secret meet in the
@@ -65,7 +66,7 @@ func AudienceRefusal(audience string) string {
 }
 
 // IdentitiesRefusal holds identities to rule 59: at most MaxIdentities, each
-// with a name of ^[a-z][a-z0-9-]{0,62}$ declared once, an audience, and a
+// with a name of ^[a-z][a-z0-9_]{0,62}$ declared once, an audience, and a
 // life of 0 (the deployment's default) or at least MinIdentityTTLSeconds.
 func IdentitiesRefusal(ids []*orkstackv1.IdentityRef) *RefRefusal {
 	if len(ids) > MaxIdentities {
@@ -75,7 +76,7 @@ func IdentitiesRefusal(ids []*orkstackv1.IdentityRef) *RefRefusal {
 	for i, id := range ids {
 		switch {
 		case ValidCredentialName(id.GetName()) != nil:
-			return refuseRef(i, "name", "identity name %q must match ^[a-z][a-z0-9-]{0,62}$", id.GetName())
+			return refuseRef(i, "name", "identity name %q must match %s", id.GetName(), names.PatternN(MaxIdentityNameBytes))
 		case seen[id.GetName()]:
 			return refuseRef(i, "name", "identity %q is declared twice", id.GetName())
 		}
@@ -101,7 +102,7 @@ func CredentialsRefusal(creds []*orkstackv1.CredentialRef) *RefRefusal {
 	for i, c := range creds {
 		switch {
 		case ValidCredentialName(c.GetName()) != nil:
-			return refuseRef(i, "name", "credential name %q must match ^[a-z][a-z0-9-]{0,62}$", c.GetName())
+			return refuseRef(i, "name", "credential name %q must match %s", c.GetName(), names.PatternN(MaxCredentialNameBytes))
 		case seen[c.GetName()]:
 			return refuseRef(i, "name", "credential %q is declared twice", c.GetName())
 		}

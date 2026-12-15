@@ -55,7 +55,7 @@ func TestS3Reads_OrkflowPointersAreBoundedByMaxPointerBytes(t *testing.T) {
 		t.Fatal(err)
 	}
 	raw := newRawS3Client(t, cfg)
-	ns, name := "default", "e122-"+strings.ToLower(uniqueToken(t))
+	ns, name := "default", "e122_"+strings.ToLower(uniqueToken(t))
 
 	currentKey, err := artifacts.OrkflowCurrentKey(ns, name)
 	if err != nil {
@@ -100,7 +100,7 @@ func TestS3Reads_NameManifestIsBoundedByMaxNameManifestBytes(t *testing.T) {
 	st, cfg := newS3Store(t)
 	raw := newRawS3Client(t, cfg)
 	ctx := context.Background()
-	prov := testRun(t, "e122-"+strings.ToLower(uniqueToken(t)), "save")
+	prov := testRun(t, "e122_"+strings.ToLower(uniqueToken(t)), "save")
 	// An opaque name keeps a companion manifest the name is read back from.
 	ref := putS3(t, st, prov, "nested/report copy.txt", []byte("body"), artifacts.PutOptions{})
 	u, err := url.Parse(ref.URI)
@@ -127,7 +127,7 @@ func TestS3Reads_NamespaceDocumentIsBoundedByMaxNamespaceBytes(t *testing.T) {
 		t.Fatal(err)
 	}
 	raw := newRawS3Client(t, cfg)
-	nsName := "e122-ns-" + strings.ToLower(uniqueToken(t))
+	nsName := "e122_ns_" + strings.ToLower(uniqueToken(t))
 	key := artifacts.NamespacePrefix + "/" + nsName + ".json"
 	t.Cleanup(func() {
 		_, _ = raw.DeleteObject(context.Background(), &s3.DeleteObjectInput{Bucket: aws.String(cfg.S3Bucket), Key: aws.String(key)})
@@ -201,7 +201,7 @@ func TestS3Reads_AnOversizedTriggerIsDeletedOnlyFromItsNamespace(t *testing.T) {
 	t.Cleanup(func() {
 		_, _ = raw.DeleteObject(context.Background(), &s3.DeleteObjectInput{Bucket: aws.String(cfg.S3Bucket), Key: aws.String(key)})
 	})
-	body := `{"id":"` + id + `","namespace":"team-b","orkflowName":"flow","description":"` +
+	body := `{"id":"` + id + `","namespace":"team_b","orkflowName":"flow","description":"` +
 		strings.Repeat("d", artifacts.MaxTriggerBytes) + `"}`
 	if _, err := raw.PutObject(ctx, &s3.PutObjectInput{Bucket: aws.String(cfg.S3Bucket), Key: aws.String(key),
 		Body: strings.NewReader(body)}); err != nil {
@@ -212,13 +212,13 @@ func TestS3Reads_AnOversizedTriggerIsDeletedOnlyFromItsNamespace(t *testing.T) {
 		_, err := raw.HeadObject(ctx, &s3.HeadObjectInput{Bucket: aws.String(cfg.S3Bucket), Key: aws.String(key)})
 		return err == nil
 	}
-	if deleted, err := store.Delete(ctx, id, "team-a"); err != nil || deleted {
+	if deleted, err := store.Delete(ctx, id, "team_a"); err != nil || deleted {
 		t.Fatalf("Delete from another namespace = %v, %v; want not found", deleted, err)
 	}
 	if !stored() {
 		t.Fatal("the record is gone after a delete from another namespace")
 	}
-	if deleted, err := store.Delete(ctx, id, "team-b"); err != nil || !deleted {
+	if deleted, err := store.Delete(ctx, id, "team_b"); err != nil || !deleted {
 		t.Fatalf("Delete from its own namespace = %v, %v; want it removed", deleted, err)
 	}
 	if stored() {

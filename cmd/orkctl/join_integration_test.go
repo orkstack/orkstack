@@ -19,15 +19,15 @@ import (
 
 // The join-policy CLI scenarios (docs/DSL.md "Joins and failure handlers"): real `ork` and
 // `orker` binaries, real Temporal and MinIO, and the BUILT orkctl, on
-// internal/dsl/testdata/orkflows/branch-and-recover.ork.yaml as it stands (applied under a stamped
+// internal/dsl/testdata/orkflows/branch_and_recover.ork.yaml as it stands (applied under a stamped
 // name so parallel suites never share a definition).
 
 // branchAndRecoverDoc is the fixture under name.
 func branchAndRecoverDoc(t *testing.T, name string) string {
 	t.Helper()
-	raw, err := os.ReadFile("../../internal/dsl/testdata/orkflows/branch-and-recover.ork.yaml")
+	raw, err := os.ReadFile("../../internal/dsl/testdata/orkflows/branch_and_recover.ork.yaml")
 	must.OK(t, err)
-	return strings.Replace(string(raw), "name: branch-and-recover\n", "name: "+name+"\n", 1)
+	return strings.Replace(string(raw), "name: branch_and_recover\n", "name: "+name+"\n", 1)
 }
 
 // awaitRunTerminal is awaitTerminalOnB with room for the example's retries
@@ -58,7 +58,7 @@ func joinStack(t *testing.T) (*taskRunStack, string) {
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Minute)
 	t.Cleanup(cancel)
 	s := newTaskRunStack(ctx, t)
-	name := fmt.Sprintf("branch-and-recover-%d-%d", os.Getpid(), time.Now().UnixNano())
+	name := fmt.Sprintf("branch_and_recover_%d_%d", os.Getpid(), time.Now().UnixNano())
 	s.apply(branchAndRecoverDoc(t, name))
 	return s, name
 }

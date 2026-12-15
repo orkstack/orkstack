@@ -62,7 +62,7 @@ test('registryPrefixesError bounds the list and refuses a trailing-slash duplica
 });
 
 test('signingKeyNameError is the slug rule bounded at 64 bytes', () => {
-	expect(signingKeyNameError('acme-release')).toBeNull();
+	expect(signingKeyNameError('acme_release')).toBeNull();
 	expect(signingKeyNameError('Acme')).toContain('must match');
 	expect(signingKeyNameError('a'.repeat(65))).toContain('65 bytes');
 	expect(signingKeyNameError('')).toContain('required');

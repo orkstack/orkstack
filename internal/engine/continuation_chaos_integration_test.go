@@ -97,7 +97,7 @@ func TestIntegration_ContinuationChaosC1_HoldWithTwelveTasksRunning(t *testing.T
 	s.startOrker("orker-1", gated(g, running...))
 	plan, _ := s.tcPlan()
 	runID := s.recordedRunID()
-	s.start(runID, compile(t, flatAndChain("c1-hold", 12, 12)), nil, plan)
+	s.start(runID, compile(t, flatAndChain("c1_hold", 12, 12)), nil, plan)
 	stream := s.openStream(s.reader, runID, 0)
 	hold := s.logs.wait(t, ctx, logQuiesce, runID, 2*time.Minute)
 	for _, key := range running {
@@ -176,7 +176,7 @@ func TestIntegration_ContinuationChaosC1_HoldWithTwelveTasksRunning(t *testing.T
 // the run's history to its hold line while slow runs.
 func (s *chaosStack) c2Run(t *testing.T, image, command, realQueue string) (string, *streamCollector) {
 	t.Helper()
-	doc := "apiVersion: orkstack/v1\nkind: Orkflow\nname: c2-orker-killed\nversion: \"1.0.0\"\ntasks:\n" +
+	doc := "apiVersion: orkstack/v1\nkind: Orkflow\nname: c2_orker_killed\nversion: \"1.0.0\"\ntasks:\n" +
 		"  - id: slow\n    uses: shell\n    needs: []\n    pool: real\n    retry: {maximum_attempts: 3}\n    with: {op: exec}\n" +
 		guardChain("c", 40, "")
 	wf := compile(t, doc)
@@ -463,7 +463,7 @@ func TestIntegration_ContinuationChaosC3_ResolutionRacingTheSwitch(t *testing.T)
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 	defer cancel()
 	s := newChaosStack(t, ctx, "C3")
-	runID, stream, _ := s.raceTheSwitch(t, "c3-race", func(runID string) {
+	runID, stream, _ := s.raceTheSwitch(t, "c3_race", func(runID string) {
 		must.OKf(t, s.starter.SignalAwait(ctx, runID, completion("approve", `{"approved":true}`, "chaos")), "resolve approve")
 		s.transcript.step("approve's resolution recorded while the switching task was open")
 	})
@@ -506,7 +506,7 @@ func TestIntegration_ContinuationChaosC4_CancelRacingTheSwitch(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 	defer cancel()
 	s := newChaosStack(t, ctx, "C4/racing")
-	runID, stream, _ := s.raceTheSwitch(t, "c4-race", func(runID string) {
+	runID, stream, _ := s.raceTheSwitch(t, "c4_race", func(runID string) {
 		must.OKf(t, s.starter.CancelRun(ctx, runID, engine.CancelRequest{}), "cancel")
 		s.transcript.step("the operator's cancel recorded while the switching task was open")
 	})
@@ -537,7 +537,7 @@ func TestIntegration_ContinuationChaosC4_CancelAfterTheSwitch(t *testing.T) {
 	s.startOrker("orker-1", instant)
 	plan, _ := s.tcPlan()
 	runID := s.recordedRunID()
-	s.start(runID, compile(t, awaitChainDocument("c4-after", 12, 3600)), nil, plan)
+	s.start(runID, compile(t, awaitChainDocument("c4_after", 12, 3600)), nil, plan)
 	stream := s.openStream(s.reader, runID, 0)
 	s.waitChain(runID, 1, 2*time.Minute)
 	// The await keeps the run alive in its new generation; cancel it there,
@@ -569,7 +569,7 @@ func TestIntegration_ContinuationChaosC5_AwaitDeadlineCrossesTheSwitch(t *testin
 	s.startOrker("orker-1", instant)
 	plan, _ := s.tcPlan()
 	runID := s.recordedRunID()
-	s.start(runID, compile(t, awaitChainDocument("c5-deadline", 12, 40)), nil, plan)
+	s.start(runID, compile(t, awaitChainDocument("c5_deadline", 12, 40)), nil, plan)
 	stream := s.openStream(s.reader, runID, 0)
 	s.waitChain(runID, 1, 2*time.Minute)
 	switched := time.Now()
@@ -622,11 +622,11 @@ func TestIntegration_ContinuationChaosC5_AwaitDeadlineCrossesTheSwitch(t *testin
 // its callback, open from the start beside a chain that crosses the budget.
 func c5DoorsYAML() string {
 	var b strings.Builder
-	b.WriteString("apiVersion: orkstack/v1\nkind: Orkflow\nname: c5-doors\nversion: \"1.0.0\"\ntasks:\n")
-	b.WriteString("  - id: approve-api\n    needs: []\n    await: {timeout_seconds: 3600}\n")
-	b.WriteString("  - id: approve-callback\n    needs: []\n    await: {timeout_seconds: 3600, callback: true}\n")
+	b.WriteString("apiVersion: orkstack/v1\nkind: Orkflow\nname: c5_doors\nversion: \"1.0.0\"\ntasks:\n")
+	b.WriteString("  - id: approve_api\n    needs: []\n    await: {timeout_seconds: 3600}\n")
+	b.WriteString("  - id: approve_callback\n    needs: []\n    await: {timeout_seconds: 3600, callback: true}\n")
 	b.WriteString(guardChain("c", 12, ""))
-	b.WriteString("  - id: merge\n    uses: shell\n    needs: [c11, approve-api, approve-callback]\n    with: {op: exec}\n")
+	b.WriteString("  - id: merge\n    uses: shell\n    needs: [c11, approve_api, approve_callback]\n    with: {op: exec}\n")
 	return b.String()
 }
 
@@ -643,18 +643,18 @@ func TestIntegration_ContinuationChaosC5_ResolutionsAfterTheSwitch(t *testing.T)
 	s.startOrker("orker-1", instant)
 	a := s.serveAPI(tcAPIConfig())
 	a.apply(t, ctx, c5DoorsYAML())
-	submitted := a.submit(t, ctx, "c5-doors")
+	submitted := a.submit(t, ctx, "c5_doors")
 	runID := submitted.GetRun().GetId()
 	s.transcript.run(runID)
 	if len(submitted.GetAwaitCallbacks()) != 1 {
-		t.Fatalf("callbacks %v, want approve-callback's", submitted.GetAwaitCallbacks())
+		t.Fatalf("callbacks %v, want approve_callback's", submitted.GetAwaitCallbacks())
 	}
 	stream := s.openStream(s.reader, runID, 0)
 	s.waitChain(runID, 1, 2*time.Minute)
 	s.logs.wait(t, ctx, logRestored, runID, time.Minute)
 	s.transcript.step("the run switched; resolving both awaits in its carried generation")
 	if _, err := a.runs.ResolveAwait(ctx, connect.NewRequest(&orkstackv1.ResolveAwaitRequest{
-		RunId: runID, TaskId: "approve-api", ValuesJson: `{"approved":true}`,
+		RunId: runID, TaskId: "approve_api", ValuesJson: `{"approved":true}`,
 	})); err != nil {
 		t.Fatalf("the API door refused a resolution after the switch: %v", err)
 	}
@@ -670,8 +670,8 @@ func TestIntegration_ContinuationChaosC5_ResolutionsAfterTheSwitch(t *testing.T)
 	run, err := s.reader.GetRun(ctx, runID)
 	must.OK(t, err)
 	for id, via := range map[string]orkstackv1.AwaitResolvedVia{
-		"approve-api":      orkstackv1.AwaitResolvedVia_AWAIT_RESOLVED_VIA_API,
-		"approve-callback": orkstackv1.AwaitResolvedVia_AWAIT_RESOLVED_VIA_CALLBACK,
+		"approve_api":      orkstackv1.AwaitResolvedVia_AWAIT_RESOLVED_VIA_API,
+		"approve_callback": orkstackv1.AwaitResolvedVia_AWAIT_RESOLVED_VIA_CALLBACK,
 	} {
 		row := taskRunOfRun(run, id)
 		if row.GetStatus() != orkstackv1.Status_STATUS_SUCCEEDED || row.GetAwait().GetResolvedVia() != via {
@@ -696,7 +696,7 @@ func TestIntegration_ContinuationChaosC5_ResolutionsAfterTheSwitch(t *testing.T)
 // needs the first (p1 → u → p2), beside a 40-task chain that grows the run
 // to its hold line while the pin is open.
 func c6PinDocument() string {
-	return "apiVersion: orkstack/v1\nkind: Orkflow\nname: c6-pin\nversion: \"1.0.0\"\npins:\n  build: {}\ntasks:\n" +
+	return "apiVersion: orkstack/v1\nkind: Orkflow\nname: c6_pin\nversion: \"1.0.0\"\npins:\n  build: {}\ntasks:\n" +
 		"  - id: p1\n    uses: shell\n    pin: build\n    needs: []\n    with: {op: exec}\n" +
 		"  - id: u\n    uses: shell\n    needs: [p1]\n    with: {op: exec}\n" +
 		"  - id: p2\n    uses: shell\n    pin: build\n    needs: [u]\n    with: {op: exec}\n" +
@@ -725,7 +725,7 @@ const (
 // history from its first task, so the chain is short enough to finish in it
 // (C13 is the run whose other work never does).
 func c6AwaitPinDocument() string {
-	return "apiVersion: orkstack/v1\nkind: Orkflow\nname: c6-await-pin\nversion: \"1.0.0\"\npins:\n  deploy: {}\ntasks:\n" +
+	return "apiVersion: orkstack/v1\nkind: Orkflow\nname: c6_await_pin\nversion: \"1.0.0\"\npins:\n  deploy: {}\ntasks:\n" +
 		"  - id: q1\n    uses: shell\n    pin: deploy\n    needs: []\n    with: {op: exec}\n" +
 		"  - id: approve\n    needs: [q1]\n    await: {timeout_seconds: 3600}\n" +
 		"  - id: q2\n    uses: shell\n    pin: deploy\n    needs: [approve]\n    with: {op: exec}\n" +
@@ -750,7 +750,7 @@ func (h *pinHost) kill() {
 func (s *chaosStack) startPinHosts(behavior chaosBehavior) []*pinHost {
 	var hosts []*pinHost
 	for i := 1; i <= 3; i++ {
-		name := fmt.Sprintf("pin-host-%d", i)
+		name := fmt.Sprintf("pin_host_%d", i)
 		proxy := s.temporalProxy()
 		hosts = append(hosts, &pinHost{proxy: proxy,
 			orker: s.startOrkerWith(name, s.orkerQueue, s.dial(name, proxy.Addr()), behavior)})
@@ -914,7 +914,7 @@ func TestIntegration_ContinuationChaosC6_PinBehindAnAwaitGivesTheHoldUp(t *testi
 		"longest history %d of %d events", reason, host, len(chain), len(events), longest, plan.History.MaxEvents)
 }
 
-const c7ChildDocument = "apiVersion: orkstack/v1\nkind: Orkflow\nname: release-block\nversion: \"2.1.0\"\ninputs:\n  image: {type: string, required: true}\ntasks:\n"
+const c7ChildDocument = "apiVersion: orkstack/v1\nkind: Orkflow\nname: release_block\nversion: \"2.1.0\"\ninputs:\n  image: {type: string, required: true}\ntasks:\n"
 
 // TestIntegration_ContinuationChaosC7_ComposedChildHoldsTheSwitch: a run
 // fired by a schedule reaches its hold line while a composed child is in
@@ -929,8 +929,8 @@ func TestIntegration_ContinuationChaosC7_ComposedChildHoldsTheSwitch(t *testing.
 		mu     sync.Mutex
 		runIDs []string
 	)
-	parentDoc := "apiVersion: orkstack/v1\nkind: Orkflow\nname: c7-parent\nversion: \"1.0.0\"\ntasks:\n" +
-		"  - id: release\n    uses: orkflow:release-block@2.1.0\n    needs: []\n    with: {image: fixed}\n" +
+	parentDoc := "apiVersion: orkstack/v1\nkind: Orkflow\nname: c7_parent\nversion: \"1.0.0\"\ntasks:\n" +
+		"  - id: release\n    uses: orkflow:release_block@2.1.0\n    needs: []\n    with: {image: fixed}\n" +
 		guardChain("c", 30, "") +
 		"  - id: post\n    uses: shell\n    needs: [release, c29]\n    with: {op: exec}\n"
 	prepare := func(_ context.Context, rec *orkstackv1.ScheduleRecord, at time.Time, _ time.Time) (*orkstackv1.ScheduledRunPreparation, error) {
@@ -983,7 +983,7 @@ func TestIntegration_ContinuationChaosC7_ComposedChildHoldsTheSwitch(t *testing.
 	scheduler := engine.NewTemporalScheduler(s.control, s.runQueue)
 	rec := &orkstackv1.ScheduleRecord{
 		ScheduleId: "sch-00000000" + fmt.Sprintf("%08x", time.Now().UnixNano()&0xffffffff),
-		Name:       fmt.Sprintf("c7-%d", time.Now().UnixNano()), Namespace: "default", OrkflowName: "c7-parent",
+		Name:       fmt.Sprintf("c7_%d", time.Now().UnixNano()), Namespace: "default", OrkflowName: "c7_parent",
 		Spec: &orkstackv1.ScheduleSpec{Cron: []string{"0 2 * * *"}, Overlap: orkstackv1.OverlapPolicy_OVERLAP_POLICY_ALLOW_ALL},
 	}
 	if _, err := scheduler.Create(ctx, rec, true); err != nil {
@@ -1094,7 +1094,7 @@ func TestIntegration_ContinuationChaosC8_ReplicaStoppedMidHold(t *testing.T) {
 	s.startOrker("orker-1", gated(g, running...))
 	plan, _ := s.tcPlan()
 	runID := s.recordedRunID()
-	s.start(runID, compile(t, flatAndChain("c8-hold", 12, 12)), nil, plan)
+	s.start(runID, compile(t, flatAndChain("c8_hold", 12, 12)), nil, plan)
 	hold := s.logs.wait(t, ctx, logQuiesce, runID, 2*time.Minute)
 	if hold.Source != "replica-a" {
 		t.Fatalf("the hold was decided by %s, want replica-a", hold.Source)
@@ -1139,7 +1139,7 @@ func TestIntegration_ContinuationChaosC8_ReplicaStoppedRightAfterASwitch(t *test
 	s.startOrker("orker-1", instant)
 	plan, _ := s.tcPlan()
 	runID := s.recordedRunID()
-	s.start(runID, compile(t, "apiVersion: orkstack/v1\nkind: Orkflow\nname: c8-after\nversion: \"1.0.0\"\ntasks:\n"+guardChain("c", 30, "")), nil, plan)
+	s.start(runID, compile(t, "apiVersion: orkstack/v1\nkind: Orkflow\nname: c8_after\nversion: \"1.0.0\"\ntasks:\n"+guardChain("c", 30, "")), nil, plan)
 	chain := s.waitChain(runID, 1, 2*time.Minute)
 	b := s.startReplica("replica-b", replicaOptions{})
 	a.stop()
@@ -1223,7 +1223,7 @@ func TestIntegration_ContinuationChaosC9_RolloutWhileAChainSwitches(t *testing.T
 	defer cancel()
 	s := newChaosStack(t, ctx, "C9")
 	g := newGates()
-	suffix := fmt.Sprintf("%d-%d", os.Getpid(), time.Now().UnixNano())
+	suffix := fmt.Sprintf("%d_%d", os.Getpid(), time.Now().UnixNano())
 	v1 := task.Deployment{Name: "ork-chaos-c9-" + suffix, BuildID: "v1"}
 	v2 := task.Deployment{Name: v1.Name, BuildID: "v2"}
 	s.startReplica("replica-v1", replicaOptions{deployment: v1})
@@ -1241,7 +1241,7 @@ func TestIntegration_ContinuationChaosC9_RolloutWhileAChainSwitches(t *testing.T
 
 	plan, _ := s.tcPlan()
 	runID := s.recordedRunID()
-	s.start(runID, compile(t, "apiVersion: orkstack/v1\nkind: Orkflow\nname: c9-rollout\nversion: \"1.0.0\"\ntasks:\n"+
+	s.start(runID, compile(t, "apiVersion: orkstack/v1\nkind: Orkflow\nname: c9_rollout\nversion: \"1.0.0\"\ntasks:\n"+
 		"  - id: gate\n    uses: shell\n    needs: []\n    with: {op: exec}\n"+guardChain("c", 30, "gate")), nil, plan)
 	g.waitEntered(t, "gate", 2*time.Minute)
 
@@ -1433,7 +1433,7 @@ func TestIntegration_ContinuationChaosC10_FirstGenerationDeletedWhileTheRunConti
 	s.startOrker("orker-1", gated(g, "c20"))
 	plan, _ := s.tcPlan()
 	runID := s.recordedRunID()
-	s.start(runID, compile(t, "apiVersion: orkstack/v1\nkind: Orkflow\nname: c10-delete\nversion: \"1.0.0\"\ntasks:\n"+guardChain("c", 30, "")), nil, plan)
+	s.start(runID, compile(t, "apiVersion: orkstack/v1\nkind: Orkflow\nname: c10_delete\nversion: \"1.0.0\"\ntasks:\n"+guardChain("c", 30, "")), nil, plan)
 	stream := s.openStream(s.reader, runID, 0)
 	g.waitEntered(t, "c20", 2*time.Minute)
 	chain := s.chain(runID)
@@ -1473,10 +1473,10 @@ func TestIntegration_ContinuationChaosC11_RetireDeletesEveryGeneration(t *testin
 	s.startReplica("replica-a", replicaOptions{})
 	s.startProjection(nil)
 	s.startOrker("orker-1", instant)
-	const orkNamespace = "chaos-retire"
+	const orkNamespace = "chaos_retire"
 	plan, _ := s.tcPlan()
 	plan.Namespace = orkNamespace
-	wf := compile(t, "apiVersion: orkstack/v1\nkind: Orkflow\nname: c11-retire\nversion: \"1.0.0\"\ntasks:\n"+guardChain("c", 30, ""))
+	wf := compile(t, "apiVersion: orkstack/v1\nkind: Orkflow\nname: c11_retire\nversion: \"1.0.0\"\ntasks:\n"+guardChain("c", 30, ""))
 	wf.Namespace = orkNamespace
 	runID := s.recordedRunID()
 	s.start(runID, wf, nil, plan)
@@ -1576,7 +1576,7 @@ func TestIntegration_ContinuationChaosC12_ARunIsNeverInvisibleWhileItSwitches(t 
 
 	namespaces, err := artifacts.NewS3NamespaceStore(ctx, s.cfg)
 	must.OK(t, err)
-	ns := fmt.Sprintf("chaos-c12-%d-%d", os.Getpid(), time.Now().UnixNano()%1_000_000_000)
+	ns := fmt.Sprintf("chaos_c12_%d_%d", os.Getpid(), time.Now().UnixNano()%1_000_000_000)
 	if _, err := namespaces.Put(ctx, &orkstackv1.Namespace{Name: ns, MaxRunning: 3}, artifacts.PutConditions{}); err != nil {
 		t.Fatalf("write the namespace document: %v", err)
 	}
@@ -1598,11 +1598,11 @@ func TestIntegration_ContinuationChaosC12_ARunIsNeverInvisibleWhileItSwitches(t 
 		}
 		return resp.Msg, nil
 	}
-	apply("apiVersion: orkstack/v1\nkind: Orkflow\nname: c12-chain\nversion: \"1.0.0\"\ntasks:\n" + guardChain("c", 30, ""))
-	apply("apiVersion: orkstack/v1\nkind: Orkflow\nname: c12-middle\nversion: \"1.0.0\"\ntasks:\n  - id: wait\n    await: {timeout_seconds: 3600}\n")
-	apply("apiVersion: orkstack/v1\nkind: Orkflow\nname: c12-quick\nversion: \"1.0.0\"\ntasks:\n  - id: one\n    uses: shell\n    with: {op: exec}\n")
+	apply("apiVersion: orkstack/v1\nkind: Orkflow\nname: c12_chain\nversion: \"1.0.0\"\ntasks:\n" + guardChain("c", 30, ""))
+	apply("apiVersion: orkstack/v1\nkind: Orkflow\nname: c12_middle\nversion: \"1.0.0\"\ntasks:\n  - id: wait\n    await: {timeout_seconds: 3600}\n")
+	apply("apiVersion: orkstack/v1\nkind: Orkflow\nname: c12_quick\nversion: \"1.0.0\"\ntasks:\n  - id: one\n    uses: shell\n    with: {op: exec}\n")
 
-	chainRun, err := submit("c12-chain")
+	chainRun, err := submit("c12_chain")
 	must.OKf(t, err, "submit the chain")
 	runID := chainRun.GetRun().GetId()
 	s.transcript.run(runID)
@@ -1612,7 +1612,7 @@ func TestIntegration_ContinuationChaosC12_ARunIsNeverInvisibleWhileItSwitches(t 
 	// A run created after the chain but started before its next
 	// generation: by StartTime the chain looks newer, by created_at it is
 	// older, and every user-facing page must say the latter.
-	middleRun, err := submit("c12-middle")
+	middleRun, err := submit("c12_middle")
 	must.OKf(t, err, "submit the middle run")
 	middleID := middleRun.GetRun().GetId()
 	s.transcript.step("chain %s and middle %s submitted (max_running 3)", runID, middleID)
@@ -1682,7 +1682,7 @@ func TestIntegration_ContinuationChaosC12_ARunIsNeverInvisibleWhileItSwitches(t 
 				}
 			}
 			p.OrderOK = chainAt >= 0 && middleAt >= 0 && middleAt < chainAt // newest created_at first
-			_, err = a.svc.DeleteOrkflow(ctx, connect.NewRequest(&orkstackv1.DeleteOrkflowRequest{Name: "c12-chain", Namespace: ns}))
+			_, err = a.svc.DeleteOrkflow(ctx, connect.NewRequest(&orkstackv1.DeleteOrkflowRequest{Name: "c12_chain", Namespace: ns}))
 			if err != nil {
 				p.GateRefused, p.GateMessage = connect.CodeOf(err) == connect.CodeFailedPrecondition, err.Error()
 			}
@@ -1702,7 +1702,7 @@ func TestIntegration_ContinuationChaosC12_ARunIsNeverInvisibleWhileItSwitches(t 
 
 	hook.waitEntered(t, 2*time.Minute)
 	s.transcript.step("the run's next generation is starting (its first saved-state read held): submit at max_running − 1")
-	quick, err := submit("c12-quick")
+	quick, err := submit("c12_quick")
 	must.OKf(t, err, "a submit at max_running − 1 while the run switched was refused")
 	s.transcript.step("submit admitted: %s", quick.GetRun().GetId())
 	hook.open(nil)
@@ -1805,7 +1805,7 @@ func TestIntegration_ContinuationChaosC13_NeverIdleFailsBeforeTheLimit(t *testin
 	const maxEvents = 3000
 	budget := engine.DefaultContinuationBudget(300, 1<<20, 5*time.Minute)
 	plan := s.plan(maxEvents, engine.DefaultHistoryMaxBytes, &budget)
-	doc := "apiVersion: orkstack/v1\nkind: Orkflow\nname: c13-never-idle\nversion: \"1.0.0\"\npins:\n  deploy: {}\ntasks:\n" +
+	doc := "apiVersion: orkstack/v1\nkind: Orkflow\nname: c13_never_idle\nversion: \"1.0.0\"\npins:\n  deploy: {}\ntasks:\n" +
 		"  - id: q1\n    uses: shell\n    pin: deploy\n    needs: []\n    with: {op: exec}\n" +
 		"  - id: approve\n    needs: [q1]\n    await: {timeout_seconds: 3600}\n" +
 		"  - id: q2\n    uses: shell\n    pin: deploy\n    needs: [approve]\n    with: {op: exec}\n" +
@@ -1877,7 +1877,7 @@ func TestIntegration_ContinuationChaosC16_OverwrittenCheckpointIsCorrupt(t *test
 	hook := newBlockingHook(func(_ string, offset int64) bool { return offset == 0 })
 	t.Cleanup(func() { hook.open(nil) })
 	_, budget := s.tcPlan()
-	runID, stream, carry := s.switchThenHoldTheRead(t, "c16-corrupt", budget, replicaOptions{}, hook)
+	runID, stream, carry := s.switchThenHoldTheRead(t, "c16_corrupt", budget, replicaOptions{}, hook)
 	raw := newRawS3ClientForCommitE2E(t, s.cfg)
 	bucket, key := s3Key(t, carry.GetCheckpoint().GetUri())
 	forged := bytes.Repeat([]byte("not the run's saved state "), int(carry.GetCheckpoint().GetSizeBytes())/26+1)
@@ -1948,7 +1948,7 @@ func TestIntegration_ContinuationChaosC17_DeletedCheckpointIsUnavailable(t *test
 	hook := newBlockingHook(func(_ string, offset int64) bool { return offset == 0 })
 	t.Cleanup(func() { hook.open(nil) })
 	budget := engine.DefaultContinuationBudget(120, 1<<20, time.Minute)
-	runID, stream, carry := s.switchThenHoldTheRead(t, "c17-deleted", budget, replicaOptions{}, hook)
+	runID, stream, carry := s.switchThenHoldTheRead(t, "c17_deleted", budget, replicaOptions{}, hook)
 	raw := newRawS3ClientForCommitE2E(t, s.cfg)
 	bucket, key := s3Key(t, carry.GetCheckpoint().GetUri())
 	if _, err := raw.DeleteObject(ctx, &s3.DeleteObjectInput{Bucket: aws.String(bucket), Key: aws.String(key)}); err != nil {
@@ -2016,7 +2016,7 @@ func TestIntegration_ContinuationChaosC17_StoreBackWithinTheWindowContinues(t *t
 	hook.onEntry = proxy.Cut
 	t.Cleanup(func() { hook.open(nil) })
 	budget := engine.DefaultContinuationBudget(120, 1<<20, time.Minute)
-	runID, stream, _ := s.switchThenHoldTheRead(t, "c17-restored", budget,
+	runID, stream, _ := s.switchThenHoldTheRead(t, "c17_restored", budget,
 		replicaOptions{store: s.snapshotStoreVia(proxy)}, hook)
 	s.transcript.step("object storage cut at the first saved-state read")
 	hook.open(nil)
@@ -2062,7 +2062,7 @@ func TestIntegration_ContinuationChaosC18_ForgedCarriesEndExplicitly(t *testing.
 			version = 1
 		}
 		runID := s.recordedRunID()
-		wf := compile(t, "apiVersion: orkstack/v1\nkind: Orkflow\nname: c18-forged\nversion: \"1.0.0\"\ntasks:\n"+guardChain("c", 3, ""))
+		wf := compile(t, "apiVersion: orkstack/v1\nkind: Orkflow\nname: c18_forged\nversion: \"1.0.0\"\ntasks:\n"+guardChain("c", 3, ""))
 		wf.Namespace = "default"
 		carry := &orkstackv1.RunContinuation{Version: version, Generation: 1, EventSequence: 0}
 		if _, err := s.control.ExecuteWorkflow(ctx, client.StartWorkflowOptions{ID: runID, TaskQueue: s.runQueue},
@@ -2152,7 +2152,7 @@ func TestIntegration_ContinuationChaosC18_MalformedSavedStateEndsExplicitly(t *t
 			RunId: runID, Generation: 0, FirstSequence: 1, LastSequence: 2, Events: events}, "default", obs)
 		must.OKf(t, err, "write the earlier events")
 		state := func(r []*orkstackv1.TaskRun) *orkstackv1.Run {
-			return &orkstackv1.Run{Id: runID, Namespace: "default", OrkflowName: "c18-malformed", OrkflowVersion: "1.0.0",
+			return &orkstackv1.Run{Id: runID, Namespace: "default", OrkflowName: "c18_malformed", OrkflowVersion: "1.0.0",
 				Status: orkstackv1.Status_STATUS_RUNNING, CreatedAt: created, StartedAt: created, TaskRuns: r}
 		}
 		switched := state(rows(atSwitch...))
@@ -2221,7 +2221,7 @@ func TestIntegration_ContinuationChaosC18_MalformedSavedStateEndsExplicitly(t *t
 	} {
 		runID := s.recordedRunID()
 		carry, switched := tc.forge(runID)
-		wf := compile(t, "apiVersion: orkstack/v1\nkind: Orkflow\nname: c18-malformed\nversion: \"1.0.0\"\ntasks:\n"+guardChain("c", len(ids), ""))
+		wf := compile(t, "apiVersion: orkstack/v1\nkind: Orkflow\nname: c18_malformed\nversion: \"1.0.0\"\ntasks:\n"+guardChain("c", len(ids), ""))
 		wf.Namespace = "default"
 		if _, err := s.control.ExecuteWorkflow(ctx, client.StartWorkflowOptions{ID: runID, TaskQueue: s.runQueue},
 			engine.RunWorkflowType, "", wf, (*orkstackv1.Payload)(nil), plan, carry); err != nil {
@@ -2321,7 +2321,7 @@ func TestIntegration_ContinuationChaosC19_CancelWhileReadsBackOff(t *testing.T) 
 	hook.onEntry = proxy.Cut
 	t.Cleanup(func() { hook.open(nil) })
 	_, budget := s.tcPlan()
-	runID, _, _ := s.switchThenHoldTheRead(t, "c19-backoff", budget, replicaOptions{store: s.snapshotStoreVia(proxy)}, hook)
+	runID, _, _ := s.switchThenHoldTheRead(t, "c19_backoff", budget, replicaOptions{store: s.snapshotStoreVia(proxy)}, hook)
 	hook.open(nil)
 	// Long enough that Temporal is backing off between failing reads.
 	time.Sleep(20 * time.Second)
@@ -2388,7 +2388,7 @@ func TestIntegration_ContinuationChaosC19_CancelWhileAReadIsBlocked(t *testing.T
 	hook := newBlockingHook(func(_ string, offset int64) bool { return offset == 0 })
 	t.Cleanup(func() { hook.open(nil) })
 	_, budget := s.tcPlan()
-	runID, _, carry := s.switchThenHoldTheRead(t, "c19-blocked", budget, replicaOptions{}, hook)
+	runID, _, carry := s.switchThenHoldTheRead(t, "c19_blocked", budget, replicaOptions{}, hook)
 	canceledAt := time.Now()
 	must.OK(t, s.starter.CancelRun(ctx, runID, engine.CancelRequest{}))
 	status, _ := s.wait(runID, 2*time.Minute)
@@ -2424,7 +2424,7 @@ func TestIntegration_ContinuationChaosC20_PinHostLostDuringAHold(t *testing.T) {
 	s.startProjection(nil)
 	hosts := s.startPinHosts(gated(g, "p1"))
 	plan, _ := s.tcPlan()
-	doc := "apiVersion: orkstack/v1\nkind: Orkflow\nname: c20-pin-lost\nversion: \"1.0.0\"\npins:\n  build: {}\ntasks:\n" +
+	doc := "apiVersion: orkstack/v1\nkind: Orkflow\nname: c20_pin_lost\nversion: \"1.0.0\"\npins:\n  build: {}\ntasks:\n" +
 		"  - id: p1\n    uses: shell\n    pin: build\n    needs: []\n    with: {op: exec}\n" +
 		"  - id: p2\n    uses: shell\n    pin: build\n    needs: [p1]\n    with: {op: exec}\n" +
 		guardChain("c", 40, "")
@@ -2530,7 +2530,7 @@ func TestIntegration_ContinuationChaosC14_StorageCutDuringTheSwitchWrites(t *tes
 	s.startOrker("orker-1", instant)
 	plan, _ := s.tcPlan()
 	runID := s.recordedRunID()
-	s.start(runID, compile(t, "apiVersion: orkstack/v1\nkind: Orkflow\nname: c14-store-cut\nversion: \"1.0.0\"\ntasks:\n"+guardChain("c", 30, "")), nil, plan)
+	s.start(runID, compile(t, "apiVersion: orkstack/v1\nkind: Orkflow\nname: c14_store_cut\nversion: \"1.0.0\"\ntasks:\n"+guardChain("c", 30, "")), nil, plan)
 	hook.waitEntered(t, 2*time.Minute)
 	cutAt := time.Now()
 	s.transcript.step("object storage cut as the switch began writing")
@@ -2590,7 +2590,7 @@ func TestIntegration_ContinuationChaosC21_ReplicaKilledBetweenTheWritesAndTheCom
 	s.startOrker("orker-1", instant)
 	plan, _ := s.tcPlan()
 	runID := s.recordedRunID()
-	s.start(runID, compile(t, "apiVersion: orkstack/v1\nkind: Orkflow\nname: c21-killed\nversion: \"1.0.0\"\ntasks:\n"+guardChain("c", 30, "")), nil, plan)
+	s.start(runID, compile(t, "apiVersion: orkstack/v1\nkind: Orkflow\nname: c21_killed\nversion: \"1.0.0\"\ntasks:\n"+guardChain("c", 30, "")), nil, plan)
 	stream := s.openStream(s.reader, runID, 0)
 	entered := hook.waitEntered(t, 2*time.Minute)
 	execution, _ := s.current(runID)
@@ -2659,7 +2659,7 @@ func TestIntegration_ContinuationChaosC22_CurrentGenerationTerminated(t *testing
 	s.startOrker("orker-1", instant)
 	plan, _ := s.tcPlan()
 	runID := s.recordedRunID()
-	s.start(runID, compile(t, awaitChainDocument("c22-terminated", 12, 3600)), nil, plan)
+	s.start(runID, compile(t, awaitChainDocument("c22_terminated", 12, 3600)), nil, plan)
 	s.waitChain(runID, 1, 2*time.Minute)
 	// Terminate once the run is idle on its await in its latest generation.
 	deadline := time.Now().Add(2 * time.Minute)
@@ -2751,7 +2751,7 @@ func TestIntegration_ContinuationChaosC28_FrontendUnreachableDuringTheSwitch(t *
 	s := newChaosStack(t, ctx, "C28")
 	hook := newBlockingHook(func(kind string, _ int64) bool { return kind == "checkpoint" })
 	t.Cleanup(func() { hook.open(nil) })
-	runID, stream, proxy := s.frontendCutRun(t, "c28-frontend", hook, false)
+	runID, stream, proxy := s.frontendCutRun(t, "c28_frontend", hook, false)
 	status, err := s.wait(runID, 3*time.Minute)
 	if status != enums.WORKFLOW_EXECUTION_STATUS_COMPLETED || err != nil {
 		t.Fatalf("the run closed %v: %v", status, err)
@@ -2781,7 +2781,7 @@ func TestIntegration_ContinuationChaosC29_FrontendUnreachableDuringTheStart(t *t
 	s := newChaosStack(t, ctx, "C29")
 	hook := newBlockingHook(func(_ string, offset int64) bool { return offset == 0 })
 	t.Cleanup(func() { hook.open(nil) })
-	runID, stream, proxy := s.frontendCutRun(t, "c29-frontend", hook, true)
+	runID, stream, proxy := s.frontendCutRun(t, "c29_frontend", hook, true)
 	status, err := s.wait(runID, 3*time.Minute)
 	if status != enums.WORKFLOW_EXECUTION_STATUS_COMPLETED || err != nil {
 		t.Fatalf("the run closed %v: %v", status, err)
@@ -2839,7 +2839,7 @@ func TestIntegration_ContinuationChaosC15_LongItemsStillSwitch(t *testing.T) {
 		return instant(actx, s, orker, in)
 	})
 	plan, _ := s.tcPlan()
-	doc := "apiVersion: orkstack/v1\nkind: Orkflow\nname: c15-long-items\nversion: \"1.0.0\"\ntasks:\n" +
+	doc := "apiVersion: orkstack/v1\nkind: Orkflow\nname: c15_long_items\nversion: \"1.0.0\"\ntasks:\n" +
 		"  - id: list8\n    uses: shell\n    needs: []\n    with: {op: exec}\n" +
 		"  - id: convert\n    uses: shell\n    needs: [list8]\n" +
 		"    each: {over: \"{{ .tasks.list8.output.parts }}\", as: part, max_items: 50, max_parallel: 4}\n" +
@@ -2962,7 +2962,7 @@ func TestIntegration_ContinuationChaosC25_InFlightCapBoundsAWideRun(t *testing.T
 	limit := engine.DefaultInFlightLimit(500)
 	plan.InFlight = &limit
 	var b strings.Builder
-	b.WriteString("apiVersion: orkstack/v1\nkind: Orkflow\nname: c25-wide\nversion: \"1.0.0\"\ntasks:\n" +
+	b.WriteString("apiVersion: orkstack/v1\nkind: Orkflow\nname: c25_wide\nversion: \"1.0.0\"\ntasks:\n" +
 		"  - id: list1200\n    uses: shell\n    needs: []\n    with: {op: exec}\n" +
 		"  - id: spread\n    uses: shell\n    needs: [list1200]\n" +
 		"    each: {over: \"{{ .tasks.list1200.output.parts }}\", as: part, max_items: 1000}\n" +
@@ -3067,7 +3067,7 @@ func TestIntegration_ContinuationChaosC26_BytesDrivenSwitch(t *testing.T) {
 	budget := engine.DefaultContinuationBudget(engine.DefaultContinuationEvents, budgetBytes, engine.DefaultContinuationRestoreTimeout)
 	plan := s.plan(engine.DefaultHistoryMaxEvents, 10<<20, &budget)
 	runID := s.recordedRunID()
-	s.start(runID, compile(t, "apiVersion: orkstack/v1\nkind: Orkflow\nname: c26-bytes\nversion: \"1.0.0\"\ninputs:\n  blob: {type: string}\ntasks:\n"+guardChain("c", 40, "")),
+	s.start(runID, compile(t, "apiVersion: orkstack/v1\nkind: Orkflow\nname: c26_bytes\nversion: \"1.0.0\"\ninputs:\n  blob: {type: string}\ntasks:\n"+guardChain("c", 40, "")),
 		blobInput(t, 128<<10), plan)
 	stream := s.openStream(s.reader, runID, 0)
 	status, err := s.wait(runID, 6*time.Minute)
@@ -3111,7 +3111,7 @@ func TestIntegration_ContinuationChaosC27_BytesDrivenGuard(t *testing.T) {
 	const maxBytes = 4 << 20
 	plan := s.plan(engine.DefaultHistoryMaxEvents, maxBytes, nil)
 	var b strings.Builder
-	b.WriteString("apiVersion: orkstack/v1\nkind: Orkflow\nname: c27-guard\nversion: \"1.0.0\"\ninputs:\n  blob: {type: string}\ntasks:\n")
+	b.WriteString("apiVersion: orkstack/v1\nkind: Orkflow\nname: c27_guard\nversion: \"1.0.0\"\ninputs:\n  blob: {type: string}\ntasks:\n")
 	for i := 0; i < 40; i++ {
 		fmt.Fprintf(&b, "  - id: w%02d\n    uses: shell\n    needs: []\n    with: {op: exec}\n", i)
 	}
@@ -3170,7 +3170,7 @@ func TestIntegration_ContinuationChaosC30_LostSegmentIsAnExplicitGap(t *testing.
 	a := s.serveAPI(api.Config{})
 	plan, _ := s.tcPlan()
 	runID := s.recordedRunID()
-	s.start(runID, compile(t, "apiVersion: orkstack/v1\nkind: Orkflow\nname: c30-gap\nversion: \"1.0.0\"\ntasks:\n"+guardChain("c", 30, "")), nil, plan)
+	s.start(runID, compile(t, "apiVersion: orkstack/v1\nkind: Orkflow\nname: c30_gap\nversion: \"1.0.0\"\ntasks:\n"+guardChain("c", 30, "")), nil, plan)
 	g.waitEntered(t, "c20", 2*time.Minute)
 	execution, _ := s.current(runID)
 	carry := carryOf(t, s.history(runID, execution))
@@ -3345,7 +3345,7 @@ func TestIntegration_ContinuationChaosC31_RestoreRetriesStayWithinTheirBound(t *
 	s.startOrker("orker-1", instant)
 	plan := s.plan(1000, engine.DefaultHistoryMaxBytes, &budget)
 	runID := s.recordedRunID()
-	s.start(runID, compile(t, "apiVersion: orkstack/v1\nkind: Orkflow\nname: c31-restore\nversion: \"1.0.0\"\ntasks:\n"+guardChain("c", 30, "")), nil, plan)
+	s.start(runID, compile(t, "apiVersion: orkstack/v1\nkind: Orkflow\nname: c31_restore\nversion: \"1.0.0\"\ntasks:\n"+guardChain("c", 30, "")), nil, plan)
 	stream := s.openStream(s.reader, runID, 0)
 	window := time.Duration(budget.Restore.TimeoutSeconds) * time.Second
 	deadline := time.Now().Add(3 * time.Minute)
@@ -3486,7 +3486,7 @@ func TestIntegration_ContinuationChaosC23_ProjectionDownDuringTheSwitchDrain(t *
 	// holds; their completions are released one at a time.
 	s.startOrker("orker-1", gated(g, "convert[0]", "convert[1]"))
 	plan, _ := s.tcPlan()
-	doc := "apiVersion: orkstack/v1\nkind: Orkflow\nname: c23-drain\nversion: \"1.0.0\"\ntasks:\n" +
+	doc := "apiVersion: orkstack/v1\nkind: Orkflow\nname: c23_drain\nversion: \"1.0.0\"\ntasks:\n" +
 		"  - id: list100\n    uses: shell\n    needs: []\n    with: {op: exec}\n" +
 		"  - id: convert\n    uses: shell\n    needs: [list100]\n" +
 		"    each: {over: \"{{ .tasks.list100.output.parts }}\", as: part, max_items: 100, max_parallel: 2}\n" +
@@ -3613,7 +3613,7 @@ func TestIntegration_ContinuationChaosC24_SavedStateAtItsCap(t *testing.T) {
 
 	// Measure: the first switch's saved state, at the point a cap near it
 	// would switch (two dispatches of the input past the start).
-	calibration := s.c24Run(t, "c24-measure", 6, 192<<10, input)
+	calibration := s.c24Run(t, "c24_measure", 6, 192<<10, input)
 	if status, err := s.wait(calibration, 4*time.Minute); status != enums.WORKFLOW_EXECUTION_STATUS_COMPLETED || err != nil {
 		t.Fatalf("the measuring run closed %v: %v", status, err)
 	}
@@ -3629,7 +3629,7 @@ func TestIntegration_ContinuationChaosC24_SavedStateAtItsCap(t *testing.T) {
 	s.transcript.figure("measured_saved_state_bytes", size)
 
 	// Just above: it switches and completes.
-	under := s.c24Run(t, "c24-under", 40, size+margin, input)
+	under := s.c24Run(t, "c24_under", 40, size+margin, input)
 	if status, err := s.wait(under, 6*time.Minute); status != enums.WORKFLOW_EXECUTION_STATUS_COMPLETED || err != nil {
 		t.Fatalf("the run under its cap closed %v: %v", status, err)
 	}
@@ -3652,7 +3652,7 @@ func TestIntegration_ContinuationChaosC24_SavedStateAtItsCap(t *testing.T) {
 		margin, len(chain), most)
 
 	// Just below: it never switches, and the guard ends it naming the size.
-	over := s.c24Run(t, "c24-over", 400, size-margin, input)
+	over := s.c24Run(t, "c24_over", 400, size-margin, input)
 	status, _ := s.wait(over, 12*time.Minute)
 	if status != enums.WORKFLOW_EXECUTION_STATUS_FAILED {
 		t.Fatalf("the run over its cap closed %v, want Failed", status)

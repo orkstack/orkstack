@@ -48,7 +48,7 @@ func newReleaseWorld(t *testing.T, timeout time.Duration) *releaseWorld {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	t.Cleanup(cancel)
-	suffix := fmt.Sprintf("%d-%d", os.Getpid(), time.Now().UnixNano()%1_000_000_000)
+	suffix := fmt.Sprintf("%d_%d", os.Getpid(), time.Now().UnixNano()%1_000_000_000)
 	namespace := versioningNamespace() + "-rel-" + suffix
 	w := &releaseWorld{
 		t:          t,
@@ -247,7 +247,7 @@ func buildTaskOrkflow(name string) *orkstackv1.Orkflow {
 		Name: name, Version: "1.0.0",
 		Tasks: []*orkstackv1.Task{
 			{Id: "first", Uses: "shell", TimeoutSeconds: 300, With: mustStruct(map[string]any{"run": "echo first"})},
-			{Id: "on-build", Uses: "shell", Pool: "build", Needs: []string{"first"}, TimeoutSeconds: 300,
+			{Id: "on_build", Uses: "shell", Pool: "build", Needs: []string{"first"}, TimeoutSeconds: 300,
 				With: mustStruct(map[string]any{"run": "echo build"})},
 		},
 	}
@@ -320,7 +320,7 @@ func TestIntegration_ReleaseRunsCountsARunExecutingOnIt(t *testing.T) {
 	w.awaitRegistered("v2", w.runQueue, w.orkerQueue)
 
 	runID := "ork-release-runs-" + fmt.Sprint(time.Now().UnixNano())
-	must.OKf(t, w.starter.StartRun(w.ctx, runID, heldOrkflow("release-runs", "held"), nil, rawPlan(w.orkerQueue)), "start run")
+	must.OKf(t, w.starter.StartRun(w.ctx, runID, heldOrkflow("release_runs", "held"), nil, rawPlan(w.orkerQueue)), "start run")
 	defer close(held.hold)
 	select {
 	case <-held.held:
@@ -372,7 +372,7 @@ func TestIntegration_PoolUseSeesWaitingWorkWithNoPoller(t *testing.T) {
 	build.worker.Stop()
 	w.step("stopped v1's build Orker")
 	runID := "ork-release-backlog-" + fmt.Sprint(time.Now().UnixNano())
-	if err := w.starter.StartRun(w.ctx, runID, buildTaskOrkflow("release-backlog"), nil,
+	if err := w.starter.StartRun(w.ctx, runID, buildTaskOrkflow("release_backlog"), nil,
 		rawPlan(w.orkerQueue, "build")); err != nil {
 		t.Fatalf("start run: %v", err)
 	}
@@ -421,7 +421,7 @@ func TestIntegration_TheClustersOwnGuardAdmitsAReleaseMissingAQuietPool(t *testi
 	w.step("SetCurrentVersion(v2) with the cluster's guard ON succeeded although v2 has no Orker on build")
 
 	runID := "ork-release-quiet-" + fmt.Sprint(time.Now().UnixNano())
-	if err := w.starter.StartRun(w.ctx, runID, buildTaskOrkflow("release-quiet"), nil,
+	if err := w.starter.StartRun(w.ctx, runID, buildTaskOrkflow("release_quiet"), nil,
 		rawPlan(w.orkerQueue, "build")); err != nil {
 		t.Fatalf("start run: %v", err)
 	}
@@ -479,7 +479,7 @@ func TestIntegration_SetRoutingIsConfirmedOnTheEngineChannel(t *testing.T) {
 	w.step(fmt.Sprintf("promote v2: routing confirmed on the engine's channel after %s", time.Since(start).Round(time.Millisecond)))
 
 	runID := "ork-release-confirmed-" + fmt.Sprint(time.Now().UnixNano())
-	must.OKf(t, w.starter.StartRun(w.ctx, runID, heldOrkflow("release-confirmed", "only"), nil, rawPlan(w.orkerQueue)), "start run")
+	must.OKf(t, w.starter.StartRun(w.ctx, runID, heldOrkflow("release_confirmed", "only"), nil, rawPlan(w.orkerQueue)), "start run")
 	must.OKf(t, w.c.GetWorkflow(w.ctx, runID, "").Get(w.ctx, nil), "run %s", runID)
 	if build, ok := v2.ranBy(runID + "/only"); !ok || build != "v2" {
 		t.Fatalf("the run submitted right after the promote did not execute on v2 (%q, %v)", build, ok)

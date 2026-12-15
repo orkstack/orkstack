@@ -57,9 +57,9 @@ const UI_ORIGIN = ENGINE;
 const STAMP = Date.now().toString(36);
 const TEMPORAL_NAMESPACE = `ork-ui-authoring-sheets-${STAMP}`;
 const BUCKET = ownBucket('authoring-sheets');
-const SAGA = `sheets-saga-${STAMP}`;
-const QUIET = `sheets-quiet-${STAMP}`;
-const EMPTY_NS = `sheets-empty-${STAMP}`;
+const SAGA = `sheets_saga_${STAMP}`;
+const QUIET = `sheets_quiet_${STAMP}`;
+const EMPTY_NS = `sheets_empty_${STAMP}`;
 
 const PROOF_DIR = process.env.ORK_PROOF_DIR
 	? path.join(process.env.ORK_PROOF_DIR, 'authoring-sheets')
@@ -91,8 +91,8 @@ function saga(version: string): string {
 		'labels: {team: payments, tier: gold}',
 		'tasks:',
 		step('validate', []),
-		step('reserve-stock', ['validate']),
-		step('charge', ['reserve-stock']),
+		step('reserve_stock', ['validate']),
+		step('charge', ['reserve_stock']),
 		step('ship', ['charge']),
 		step('refund', ['charge'], '    join: any_failed'),
 		''
@@ -285,7 +285,7 @@ test('orkflow sheet: the DAG beside its versions, the header facts, its runs a t
 	await page.setViewportSize({ width: 1440, height: 900 });
 	await page.goto(sagaUrl());
 	await expect(page.getByTestId('orkflow-dag')).toBeVisible();
-	for (const id of ['validate', 'reserve-stock', 'charge', 'ship', 'refund']) {
+	for (const id of ['validate', 'reserve_stock', 'charge', 'ship', 'refund']) {
 		await expect(page.getByTestId(`dag-node-${id}`).locator('rect.dag-outline')).toHaveCount(1);
 	}
 	await expect(page.getByTestId('orkflow-sheet-versions')).toBeVisible();
@@ -403,7 +403,7 @@ test('create orkflow: issues carry their severity classes; the examples are a ru
 		await expect(items.nth(i).locator('h3')).toHaveCount(1);
 		await expect(items.nth(i).getByRole('button', { name: 'Use this example' })).toHaveCount(1);
 	}
-	const name = `${SAGA}-iface`;
+	const name = `${SAGA}_iface`;
 	await fillYaml(page, 'apply-yaml', 
 		['apiVersion: orkstack/v1', 'kind: Orkflow', `name: ${name}`, 'version: "1.0.0"', 'tasks:', '  - id: copy', '    uses: file', '    with:', '      op: copy', '      srcs: [why]', ''].join('\n')
 	);
@@ -459,7 +459,7 @@ test('screens: both themes, desktop and 390 px, with axe', async ({ page }) => {
 // Create Orkflow lives at /orkflows/+new, a segment no Orkflow name can be
 // (`+` fails ^[a-z][a-z0-9-]*$), so an Orkflow called new keeps /orkflows/new.
 test('an Orkflow named new opens its own page; Create Orkflow is at /orkflows/+new', async ({ page }) => {
-	const ns = `sheets-new-${STAMP}`;
+	const ns = `sheets_new_${STAMP}`;
 	await rpc('NamespaceService/CreateNamespace', { namespace: { name: ns } });
 	await rpc('OrkflowService/ApplyOrkflow', { namespace: ns, yaml: quiet().replace(`name: ${QUIET}`, 'name: new') });
 

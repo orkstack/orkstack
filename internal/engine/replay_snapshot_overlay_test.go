@@ -387,7 +387,7 @@ func TestSnapshotOverlay_FirstEmitOfAGenerationIsFull(t *testing.T) {
 	wf := compile(t, `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: carried-overlay
+name: carried_overlay
 inputs:
   regions: {type: array}
 tasks:

@@ -396,7 +396,9 @@ reached by is not answered here, and the other way round.
   isolate concurrent runs by pinning a queue no other agent polls (AGENTS.md
   §11.1). Prefer `ORK_ORKER_POOL`: a pool is a name the whole system speaks, a
   raw queue is nobody's pool and is reported as `main` with a boot log saying
-  so.
+  so. A raw queue that begins `ork-pool-` claims to be a pool's own,
+  so the rest must be a pool name: `ORK_ORKER_QUEUE=ork-pool-build-x` is
+  refused at boot, offering `build_x`, and is never reported as `main`.
 - **Set both and they must agree, or the process refuses to boot.** The check
   is `task.ResolvePoolBinding`, and both binaries run it:
 
@@ -782,7 +784,7 @@ then the variable it becomes.
 | `pool.name` | `ORK_ORKER_POOL` | `main` | **both** | the pool an Orker joins, and the pool the engine dispatches a task naming none to. The OrkStack-level setting; prefer it |
 | `pool.queue` | `ORK_ORKER_QUEUE` | *(derived from the pool)* | **both** | operator escape hatch: the raw execution channel, for test harnesses that isolate concurrent runs (AGENTS.md §11.1). Set with `ORK_ORKER_POOL` and the two must agree or the process refuses to boot. It does not move the engine's own channels (§2) |
 | `activities:` | `ORK_ACTIVITY_CATALOG` | built-in `shell`/`http`/`file`/`json`/`git`/`template` → `ghcr.io/orkstack/activity-*:0.4` | `ork` | the activity catalog: a YAML `activities:` map from catalog name to registry reference, resolved to a digest when the Orkflow is created. `make up` points it at the local registry |
-| `sources:` | `ORK_SOURCE_CATALOG` | built-in `nats`/`nats-jetstream`/`sqs` → `ghcr.io/orkstack/source-*:0.4` | `ork` | where an event source's first-party name resolves: a YAML `sources:` map from `nats`, `nats-jetstream` or `sqs` to a registry reference, resolved to a digest when the source is saved; a name it leaves out keeps its built-in image, and it adds no name. `make up` points it at the local registry |
+| `sources:` | `ORK_SOURCE_CATALOG` | built-in `nats`/`nats_jetstream`/`sqs` → `ghcr.io/orkstack/source-*:0.4` | `ork` | where an event source's first-party name resolves: a YAML `sources:` map from `nats`, `nats_jetstream` or `sqs` to a registry reference, resolved to a digest when the source is saved; a name it leaves out keeps its built-in image, and it adds no name. `make up` points it at the local registry |
 | `engine.registry_auth_file` | `ORK_REGISTRY_AUTH_FILE` | *(empty)* | `ork` | a docker `config.json` used only for manifest GETs during create-time resolution; grants no push and no execution |
 | `event_sources.enabled` | `ORK_EVENT_SOURCES_ENABLED` | `true` | `ork` | event sources (docs/EVENT_SOURCES.md); nothing runs until a source is created, and an engine that lacks what they need boots and its list says why. Off, every write of a source is refused `EVENT_SOURCES_DISABLED` and a source reads `DISABLED`. On is not enough for a source to be written. The first prerequisite the deployment lacks gives the reason, in this order: `EVENT_SOURCES_DISABLED`, `EVENT_SOURCES_REQUIRE_VERSIONING` (no `ORK_BUILD_ID`, so not a release), `EVENT_SOURCES_REQUIRE_AUTHENTICATION` (callers not authenticated; `auth.mode: enforce`), and `EVENT_SOURCES_IDENTITY_UNAVAILABLE` (a source declaring identities that this deployment cannot run); see [REASONS.md](REASONS.md#event-sources). A source's instances run on source hosts (`orker.event_sources.max_instances`); `make up` and the quickstart run one |
 | `event_sources.allow_asserted` | `ORK_EVENT_SOURCES_ALLOW_ASSERTED` | `false` | `ork` | `true` lets the event-source API answer where callers are not authenticated (`auth.mode` `asserted` or `observe`), so sources can be written, read and evaluated by whoever the gateway lets through. Logged as a warning at every boot. It never lets a source's instance run: none runs until authentication is enforced. Set the same on every replica |
@@ -1667,7 +1669,7 @@ the credential. An `orker` on the `local` backend signs nothing, so it asks
 nothing of the chain, but it still refuses half a key.
 
 The development store's key is set only by what starts the development stack:
-`make up`, `make run-ork`, `make run-orker`, `make site-media`'s own Orker, the
+`make up`, `make run-ork`, `make run-orker`, the
 quickstart's `compose.yaml`, the `kind` overlay, the tests and the proofs. The
 store refuses any other.
 
@@ -3289,6 +3291,10 @@ release runs nothing at all (§1).
    sent, and a newer engine asks a pool's Orkers before sending one a field
    it may not know ("Fan-out, caching and failure handlers need every Orker of
    a pool on a release that supports them").
+   A release that changes the stored access document's format must reach
+   every engine before any engine writes the new format: an engine that cannot
+   decode the document it reads refuses every caller but configured admins
+   ([ACCESS.md](./ACCESS.md#a-document-this-release-cannot-use)).
 
 2. **Check v2 can carry the work:**
 
@@ -3723,7 +3729,7 @@ payloads)`), and, on a deployment with no release current, those that run on
 no release. The count comes from the cluster's run index
 (`OrkflowPayloadEngineKey`, present on such a run), which trails the truth by
 seconds. With payload encryption off, the count asks whether the cluster
-indexes the encrypted-run mark: none means no such run is open, and a question
+indexes the encrypted_run mark: none means no such run is open, and a question
 the cluster does not answer counts as unknown, never 0.
 
 `orkctl release promote` and `rollback` are refused while any such run is
@@ -5046,7 +5052,7 @@ prerequisite:
 Then it deploys each base as it ships into a namespace of its own
 (`orkstack-check` unless `--namespace` names another). It changes only what
 [`deploy/kubernetes/check/common`](../deploy/kubernetes/check/common/)
-changes: one replica in the pool `k8s-check`, the per-task cap its limits run
+changes: one replica in the pool `k8s_check`, the per-task cap its limits run
 measures, and a smaller pod with a capacity to match. For each shape it
 checks:
 
@@ -5085,11 +5091,11 @@ Then it checks that the Orker refuses a mismatched work root, and that the
 user-namespaced engine does not start without its RuntimeClass. It deletes its
 namespace at the end (`KEEP=1` leaves it), the `orkstack-task-secrets` Secret
 it makes there with it, and creates nothing cluster-wide: the RuntimeClass
-must exist already. In OrkStack it leaves seven Orkflows (`k8s-orker-proof`,
-`k8s-orker-secrets`, `k8s-orker-cancel`, `k8s-orker-limits`,
-`k8s-orker-too-big`, `k8s-orker-usage`, `k8s-orker-drain`) in
+must exist already. In OrkStack it leaves seven Orkflows (`k8s_orker_proof`,
+`k8s_orker_secrets`, `k8s_orker_cancel`, `k8s_orker_limits`,
+`k8s_orker_too_big`, `k8s_orker_usage`, `k8s_orker_drain`) in
 `--ork-namespace` (`default` unless named) and their runs, kept by that
-namespace's retention. Its Orkers serve only the pool `k8s-check`, which that
+namespace's retention. Its Orkers serve only the pool `k8s_check`, which that
 namespace must allow, so they take no other run's tasks. Exit `0` means every
 check held. Exit `1` names the check that failed, and the namespace's state
 then is in its evidence (`.data/k8s-orker-check/<stamp>/`, or `--out`).
@@ -6770,7 +6776,7 @@ cosign generate-key-pair                                  # cosign.key, cosign.p
 cosign signing-config create --out signing-config.json    # names no service
 cosign sign --key cosign.key --signing-config signing-config.json ghcr.io/acme/migrate@sha256:<digest>
 orkctl admin image-policy set --signing-key release=cosign.pub
-orkctl namespace update prod-payments --require-signed-by cosign:release
+orkctl namespace update prod_payments --require-signed-by cosign:release
 ```
 
 **OrkStack's own images.** Each release signs every image it publishes to
@@ -7216,7 +7222,7 @@ They catch different halves, and neither is enough alone:
 | `TestRunWorkflow_ReplaysCommittedV1History` | Temporal's own replayer: command types and their order | a reordered, added or deleted activity; a changed scheduling order |
 | `TestCommittedHistory_CatchesAnEmitInsertedIntoTheStream` | the same replayer, run against a body with one extra emit — it must FAIL | the guard above going blind: it is the proof the fixture can reject an inserted command, on the day it is recorded rather than one change later |
 | `TestGoldenHistory_ActivityPayloadsMatchWhatCurrentCodeSends` | the payloads, by re-executing the fixture's own input against the recorded ones | a changed `task.ExecuteTaskInput`, a renamed event type, a reworded message, a changed `Run` projection |
-| `TestRunWorkflow_ReplaysCommittedJoinHistory` | the replayer against the join fixture (`run-join-v1.json`, `internal/dsl/testdata/orkflows/branch-and-recover.ork.yaml` with a failing `deploy`), plus the order the replay schedules tasks in | a changed join decision, a failure handler dispatched in a different place, a moved failing note or `RUN_FAILED` |
+| `TestRunWorkflow_ReplaysCommittedJoinHistory` | the replayer against the join fixture (`run-join-v1.json`, `internal/dsl/testdata/orkflows/branch_and_recover.ork.yaml` with a failing `deploy`), plus the order the replay schedules tasks in | a changed join decision, a failure handler dispatched in a different place, a moved failing note or `RUN_FAILED` |
 | `TestJoinHistory_ActivityPayloadsMatchWhatCurrentCodeSends` | the join fixture's payloads, re-executed from its own input | a changed `ExecuteTaskInput.join` or failed-need reference, a reworded skip, cancel or failing sentence |
 | `TestJoinHistory_CatchesAHandlerOnTheRunContext` | the replayer, against a body that dispatches failure handlers on the run's own context — it must FAIL | the join guard going blind to where a handler's activities are scheduled |
 | `TestCommittedFixtures_DeclareNoJoin` | every other fixture's `RunWorkflow` input | a fixture that declares `join:`, which would void the premise that no earlier history reaches a join branch |
@@ -7565,7 +7571,7 @@ telemetry:
     endpoint: http://localhost:4318
     protocol: http/protobuf
   sinks:
-    laptop-collector:
+    laptop_collector:
       endpoint: http://localhost:4318
       headers:
         X-Scope-OrgID:
@@ -7576,7 +7582,7 @@ orker:
 
 `service_name` needs no entry here: it defaults to `ork` / `orker` per
 binary (§1), which is exactly what this profile wants. `deploy/observability/README.md`
-has the file to save and the `--telemetry-sink laptop-collector` walkthrough
+has the file to save and the `--telemetry-sink laptop_collector` walkthrough
 that goes with it — or, with environment variables instead of a file, see
 the recipe there under "or, with environment variables". `make
 proof-observability` is the evidence gate that proves the whole path —
@@ -8218,7 +8224,7 @@ each reason, however often it is collected. The twins carry no namespace and no 
 default sink for every namespace. Telemetry never blocks or fails a delivery.
 
 `ork.event_source.image` is the source's `uses:` where it is a first-party
-name (`nats-jetstream`, `nats`, `sqs`), else `other`: no first-party image ships
+name (`nats_jetstream`, `nats`, `sqs`), else `other`: no first-party image ships
 in this release and an Orker's specs do not carry `uses:`, so it is `other`.
 A label an image or the engine makes up never becomes a value: `reason` is one
 of OrkStack's own `MESSAGE_*` reasons or `other`, and `cause` a closed set.
@@ -8338,7 +8344,7 @@ sinks:
     metrics_endpoint: http://otel-collector.internal:4318/v1/metrics
 ```
 
-A sink name is a slug (`^[a-z][a-z0-9_-]{0,63}$`) — it becomes a label and a
+A sink name is a name (`^[a-z][a-z0-9_]{0,63}$`) — it becomes a label and a
 selector a namespace names. `endpoint` is the base URL used for any signal
 that has no more specific `logs_endpoint`/`traces_endpoint`/`metrics_endpoint`;
 at least one of the two must resolve for every signal this deployment has

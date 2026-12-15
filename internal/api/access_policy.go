@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"sync"
 	"time"
 
@@ -50,12 +51,17 @@ type PolicyCache struct {
 	// refreshMu serialises reads of the store; mu guards the state below.
 	refreshMu sync.Mutex
 	mu        sync.Mutex
-	policy    *authz.Policy
-	etag      string
-	sha       string
-	readAt    time.Time // when the last good read was sent
-	failedAt  time.Time
-	lastErr   error
+	policy    *authz.Policy // the last good copy, as compiled
+	// restricted is what decides while degraded is set: configuration's
+	// bindings alone plus degraded's restrictions, and none of the last good
+	// copy. It is derived from those two alone, under mu, and is nil when
+	// degraded is nil.
+	restricted *authz.Policy
+	etag       string
+	sha        string
+	readAt     time.Time // when the last good read was sent
+	failedAt   time.Time
+	lastErr    error
 	// aroundPending is a head written around the API (or gone) that no
 	// admin has acknowledged; aroundRevision and aroundSHA name it (both
 	// empty for a head gone). acknowledged is the highest revision an
@@ -69,7 +75,14 @@ type PolicyCache struct {
 	ackStale     bool
 	onRead       func(outcome string)
 	onUnexpected func()
-	subs         map[chan struct{}]struct{}
+	// onUncompilable is OnUncompilable; degraded is set while the head does
+	// not compile or decode, and says what a fallback policy must still
+	// refuse.
+	onUncompilable func(reason, document string)
+	degraded       *policyDegraded
+	// decideHook is a test's hook between Decide's read and its snapshot.
+	decideHook func()
+	subs       map[chan struct{}]struct{}
 }
 
 // PolicyCacheOptions configures a cache. Zero durations take the defaults;
@@ -82,6 +95,10 @@ type PolicyCacheOptions struct {
 	// OnUnexpected each head found written around the API or gone.
 	OnRead       func(outcome string)
 	OnUnexpected func()
+	// OnUncompilable is told each read of a head that does not compile or
+	// decode, or that no read ever found: the reason (does_not_compile,
+	// unreadable, unread) and the document's location.
+	OnUncompilable func(reason, document string)
 	// ReadTimeout bounds one read of the store; zero takes
 	// DefaultPolicyReadTimeout.
 	ReadTimeout time.Duration
@@ -94,7 +111,7 @@ type PolicyCacheOptions struct {
 func NewPolicyCache(store *artifacts.AccessStore, opts PolicyCacheOptions) *PolicyCache {
 	c := &PolicyCache{store: store, configured: opts.Configured, refresh: opts.Refresh, staleLimit: opts.StaleLimit,
 		readTime: opts.ReadTimeout, now: opts.Now, logger: opts.Logger, subs: map[chan struct{}]struct{}{},
-		onRead: opts.OnRead, onUnexpected: opts.OnUnexpected}
+		onRead: opts.OnRead, onUnexpected: opts.OnUnexpected, onUncompilable: opts.OnUncompilable}
 	if c.readTime <= 0 {
 		c.readTime = DefaultPolicyReadTimeout
 	}
@@ -115,6 +132,24 @@ func NewPolicyCache(store *artifacts.AccessStore, opts PolicyCacheOptions) *Poli
 	}
 	return c
 }
+
+// policyDegraded is what a head this release cannot use still says: the
+// ids its `disabled` list holds, read without compiling the rest, or, when
+// the head does not decode at all, that nothing can be said (closed).
+type policyDegraded struct {
+	disabled []string
+	closed   bool
+	reason   string
+}
+
+// The reasons a head is not used (the `reason` of ork.auth.document.uncompilable).
+const (
+	DocumentDoesNotCompile = "does_not_compile"
+	DocumentUnreadable     = "unreadable"
+	// DocumentUnread: no head was ever read and the store could not be, so
+	// nothing is known of the document.
+	DocumentUnread = "unread"
+)
 
 // PolicyState is what the Access page's banners and the age metric read.
 type PolicyState struct {
@@ -187,7 +222,10 @@ func (c *PolicyCache) PolicyReadAfter(ctx context.Context, t time.Time) (*authz.
 	c.mu.Lock()
 	have := c.policy != nil && !c.readAt.Before(t)
 	c.mu.Unlock()
-	if !have {
+	c.mu.Lock()
+	recentFailure := !c.failedAt.IsZero() && c.now().Sub(c.failedAt) < policyRetryFloor
+	c.mu.Unlock()
+	if !have && !recentFailure {
 		c.revalidate(ctx)
 	}
 	c.mu.Lock()
@@ -198,7 +236,7 @@ func (c *PolicyCache) PolicyReadAfter(ctx context.Context, t time.Time) (*authz.
 		}
 		return nil, ErrPolicyUnavailable
 	}
-	return c.policy, nil
+	return c.view(), nil
 }
 
 // PolicyAt is Policy, or with after set PolicyReadAfter, answered with the
@@ -220,7 +258,7 @@ func (c *PolicyCache) PolicyAt(ctx context.Context, after time.Time) (*authz.Pol
 	if c.policy == nil || c.readAt.Before(after) {
 		return nil, time.Time{}, ErrPolicyUnavailable
 	}
-	return c.policy, c.readAt, nil
+	return c.view(), c.readAt, nil
 }
 
 // Last is the last copy this replica compiled, however old; nil before the
@@ -228,14 +266,49 @@ func (c *PolicyCache) PolicyAt(ctx context.Context, after time.Time) (*authz.Pol
 func (c *PolicyCache) Last() *authz.Policy {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	return c.policy
+	return c.view()
+}
+
+// Decide is the policy a decision is made against, and whether it is the
+// fallback (past the stale limit, or no copy was ever read). Once no copy
+// may be served, the answer is taken from the cache in one critical
+// section, so it is never a mix of one state's copy and another's
+// restrictions.
+func (c *PolicyCache) Decide(ctx context.Context) (*authz.Policy, bool) {
+	_, err := c.Policy(ctx)
+	if c.decideHook != nil {
+		c.decideHook()
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.restricted != nil {
+		return c.restricted, true
+	}
+	if err == nil && c.policy != nil {
+		// The copy now, not p: a head adopted since Policy() read may have
+		// lifted the restrictions p carried.
+		return c.policy, false
+	}
+	if c.policy != nil {
+		return c.policy.ConfigurationOnly(), true
+	}
+	return c.fallbackLocked(), true
+}
+
+func (c *PolicyCache) fallbackLocked() *authz.Policy {
+	// Compiling no document cannot fail: configuration was validated at boot.
+	p, _ := authz.Compile(nil, c.configured, c.now())
+	if d := c.degraded; d != nil {
+		p = p.Restricted(d.disabled, d.closed)
+	}
+	return p
 }
 
 func (c *PolicyCache) fresh() (*authz.Policy, bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.policy != nil && c.now().Sub(c.readAt) < c.refresh {
-		return c.policy, true
+		return c.view(), true
 	}
 	return nil, false
 }
@@ -244,7 +317,7 @@ func (c *PolicyCache) servable() (*authz.Policy, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.policy != nil && c.now().Sub(c.readAt) < c.refresh+c.staleLimit {
-		return c.policy, nil
+		return c.view(), nil
 	}
 	if c.lastErr != nil {
 		return nil, fmt.Errorf("%w: %w", ErrPolicyUnavailable, c.lastErr)
@@ -283,7 +356,9 @@ func (c *PolicyCache) revalidate(ctx context.Context) {
 	sent := c.now()
 	c.mu.Lock()
 	etag := c.etag
-	if c.policy == nil {
+	if c.policy == nil || c.degraded != nil {
+		// While the head is unusable it is read in full each time, so the
+		// restrictions come off the moment a usable head is stored.
 		etag = ""
 	}
 	c.mu.Unlock()
@@ -305,8 +380,22 @@ func (c *PolicyCache) revalidate(ctx context.Context) {
 		c.checkAcknowledged(ctx, true)
 		return
 	}
+	if errors.Is(err, artifacts.ErrAccessUnreadable) {
+		c.read("failed")
+		c.degrade(&policyDegraded{closed: true, reason: DocumentUnreadable}, DocumentUnreadable, 0, err)
+		c.fail(err)
+		return
+	}
 	if err != nil {
 		c.read("failed")
+		c.mu.Lock()
+		neverRead := c.policy == nil && (c.degraded == nil || c.degraded.reason == DocumentUnread)
+		c.mu.Unlock()
+		if neverRead {
+			// No head was ever read: nothing says who is disabled, so only
+			// configuration's admins are served until one is.
+			c.degrade(&policyDegraded{closed: true, reason: DocumentUnread}, DocumentUnread, 0, err)
+		}
 		c.fail(err)
 		return
 	}
@@ -324,8 +413,9 @@ func (c *PolicyCache) revalidate(ctx context.Context) {
 	}
 	p, err := authz.Compile(head.Document, c.configured, sent)
 	if err != nil {
-		c.logger.Error("access document does not compile; deciding from the last good copy until its stale limit",
-			"store", c.store.Location(), "revision", head.Meta.Revision, "error", err)
+		// The disabled list is ids, not role or scope names: it is read
+		// whatever else about the document does not compile.
+		c.degrade(&policyDegraded{disabled: slices.Clone(head.Document.GetDisabled()), reason: DocumentDoesNotCompile}, DocumentDoesNotCompile, head.Meta.Revision, err)
 		c.fail(err)
 		return
 	}
@@ -447,10 +537,64 @@ func (c *PolicyCache) writtenAround(ctx context.Context, head *artifacts.AccessH
 	return true
 }
 
+// degrade records a head this release cannot use (or that no read has ever
+// found), derives the policy that decides from then on (configuration alone
+// plus the head's disabled ids, never the last good copy), tells open
+// streams, logs the refusal and counts it. The caller holds refreshMu.
+func (c *PolicyCache) degrade(d *policyDegraded, reason string, revision int64, err error) {
+	c.mu.Lock()
+	changed := c.degraded == nil || c.degraded.closed != d.closed || !sameIDs(c.degraded.disabled, d.disabled)
+	c.degraded = d
+	// Configuration compiles alone: it was validated at boot.
+	base, _ := authz.Compile(nil, c.configured, c.now())
+	c.restricted = base.Restricted(d.disabled, d.closed).ConfigurationOnly()
+	subs := make([]chan struct{}, 0, len(c.subs))
+	for ch := range c.subs {
+		subs = append(subs, ch)
+	}
+	c.mu.Unlock()
+	if changed {
+		// Open streams are decided again: a principal this head disables
+		// must not keep a stream the last copy admitted.
+		notify(subs)
+	}
+	msg := "access document does not compile: principals it disables stay disabled, and configuration's bindings alone otherwise apply"
+	if reason == DocumentUnread {
+		msg = "access document has never been read and the store does not answer: every principal but configuration's admins is refused until it is"
+	} else if d.closed {
+		msg = "access document cannot be read: every principal but configuration's admins is refused until it is fixed"
+	}
+	c.logger.Error(msg, "reason", reason, "document", c.store.Location(), "revision", revision,
+		"disabled_honored", len(d.disabled), "error", err)
+	if c.onUncompilable != nil {
+		c.onUncompilable(reason, c.store.Location())
+	}
+}
+
+func sameIDs(a, b []string) bool {
+	x, y := slices.Clone(a), slices.Clone(b)
+	slices.Sort(x)
+	slices.Sort(y)
+	return slices.Equal(x, y)
+}
+
+// view is the copy a decision is made against: the last good one, or, while
+// the head cannot be used, configuration with its restrictions. The caller
+// holds mu.
+func (c *PolicyCache) view() *authz.Policy {
+	if c.restricted != nil {
+		return c.restricted
+	}
+	return c.policy
+}
+
 func (c *PolicyCache) adopt(p *authz.Policy, etag, sha string, sent time.Time, around bool) {
 	c.mu.Lock()
-	changed := c.policy == nil || c.etag != etag || c.policy.Revision != p.Revision
+	changed := c.policy == nil || c.etag != etag || c.policy.Revision != p.Revision || c.degraded != nil
+	// A usable head lifts the restrictions in the same section that
+	// replaces the copy: a reader sees one or the other, never neither.
 	c.policy, c.etag, c.readAt, c.failedAt, c.lastErr = p, etag, sent, time.Time{}, nil
+	c.degraded, c.restricted = nil, nil
 	if sha != "" {
 		c.sha = sha
 	}
@@ -556,4 +700,37 @@ func notify(subs []chan struct{}) {
 		default:
 		}
 	}
+}
+
+// ErrAccessClosed is a principal refused only because no usable document
+// could be read (DisabledID): the check is unavailable for it, it is not
+// disabled, so a sign-in is paused and not ended.
+var ErrAccessClosed = errors.New("the access document cannot be read")
+
+// DisabledID reports whether id is disabled, decided from one snapshot of
+// the cache: while the head cannot be used the restricted policy decides, so
+// a configured admin is answered even where no copy may be served; a
+// principal the head disables is disabled; and, when nothing can be said of
+// anyone else, ErrAccessClosed. Otherwise the copy decides, or the error
+// that no copy could be served.
+func (c *PolicyCache) DisabledID(ctx context.Context, id string) (bool, error) {
+	_, perr := c.Policy(ctx)
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if r := c.restricted; r != nil {
+		if r.FailClosed() {
+			if r.Disabled(id) {
+				return false, ErrAccessClosed
+			}
+			return false, nil
+		}
+		return r.Disabled(id), nil
+	}
+	if perr != nil || c.policy == nil {
+		if perr == nil {
+			perr = ErrPolicyUnavailable
+		}
+		return false, perr
+	}
+	return c.policy.Disabled(id), nil
 }

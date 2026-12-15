@@ -42,7 +42,7 @@ const ENGINE = 'http://127.0.0.1:18741';
 const UI = ENGINE;
 const TEMPORAL_NAMESPACE = temporalNamespace('cache-memoization');
 const STAMP = Date.now().toString(36);
-const NS = `cache-${STAMP}`;
+const NS = `cache_${STAMP}`;
 const PROOF_DIR = process.env.ORK_PROOF_DIR
 	? path.join(process.env.ORK_PROOF_DIR, 'cache-memoization')
 	: path.join(uiDir, 'test-results', 'cache-memoization');
@@ -55,7 +55,7 @@ const shot = (page: Page, name: string) => page.screenshot({ path: out(name), fu
 const example = (file: string) => readFileSync(path.join(repoRoot, 'internal', 'dsl', 'testdata', 'orkflows', file), 'utf8');
 // Every scenario gets its own stamped Orkflow, so one test's memos never feed
 // another's.
-const pipeline = (name: string) => example('cached-pipeline.ork.yaml').replace('name: cached-pipeline', `name: ${name}`);
+const pipeline = (name: string) => example('cached_pipeline.ork.yaml').replace('name: cached_pipeline', `name: ${name}`);
 // The fan-out over a run input, its convert cached (activity-shell writes its
 // own values.json, so the array comes from the input, as each-fan-out.spec.ts
 // does).
@@ -134,7 +134,7 @@ async function submitAndWait(name: string, input: Record<string, unknown> = {}, 
 }
 
 test('a second run shows the cached task and links to the run that produced it', async ({ page }) => {
-	const name = `cached-p1-${STAMP}`;
+	const name = `cached_p1_${STAMP}`;
 	await apply(pipeline(name));
 	const first = await submitAndWait(name);
 	const second = await submitAndWait(name);
@@ -158,7 +158,7 @@ test('a second run shows the cached task and links to the run that produced it',
 });
 
 test('a cache miss says why, and the attempt timeline shows it', async ({ page }) => {
-	const name = `cached-p2-${STAMP}`;
+	const name = `cached_p2_${STAMP}`;
 	await apply(pipeline(name));
 	const runId = await submitAndWait(name);
 	await page.goto(`${UI}/runs/${runId}?ns=${NS}`);
@@ -181,7 +181,7 @@ test('a cache miss says why, and the attempt timeline shows it', async ({ page }
 });
 
 test('a cached task that misses and then fails says its cache decision beside its failure', async ({ page }) => {
-	const name = `cached-fail-${STAMP}`;
+	const name = `cached_fail_${STAMP}`;
 	await apply(`apiVersion: orkstack/v1
 kind: Orkflow
 name: ${name}
@@ -212,7 +212,7 @@ tasks:
 });
 
 test('Ignore cached results runs every cached task', async ({ page }) => {
-	const name = `cached-p3-${STAMP}`;
+	const name = `cached_p3_${STAMP}`;
 	await apply(pipeline(name));
 	await submitAndWait(name);
 	await page.goto(`${UI}/orkflows/${name}?ns=${NS}`);
@@ -239,7 +239,7 @@ test('Ignore cached results runs every cached task', async ({ page }) => {
 });
 
 test('the Cache admin page shows the hit rate and purges memos', async ({ page }) => {
-	const name = `cached-p4-${STAMP}`;
+	const name = `cached_p4_${STAMP}`;
 	await apply(pipeline(name));
 	await submitAndWait(name);
 	await submitAndWait(name);
@@ -274,7 +274,7 @@ test('the Cache admin page shows the hit rate and purges memos', async ({ page }
 });
 
 test('a cached fan-out marks its cached items', async ({ page }) => {
-	const name = `cached-p5-${STAMP}`;
+	const name = `cached_p5_${STAMP}`;
 	await apply(cachedFanOut(name));
 	const parts = { parts: ['a', 'b', 'c', 'd'] };
 	await submitAndWait(name, parts);

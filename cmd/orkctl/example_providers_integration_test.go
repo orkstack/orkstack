@@ -35,11 +35,11 @@ import (
 // identity policy grants nothing, on a stack that declares no provider, and
 // refuse such an example this map does not name.
 var providerExamplesProven = map[string]string{
-	"aws-credentials.ork.yaml":    "TestIntegration_ProviderExamplesRunAsShipped",
-	"secrets-from-aws.ork.yaml":   "TestIntegration_ProviderExamplesRunAsShipped",
-	"secrets-from-kms.ork.yaml":   "TestIntegration_ProviderExamplesRunAsShipped",
-	"secrets-from-vault.ork.yaml": "TestIntegration_ProviderExamplesRunAsShipped",
-	"vault-credentials.ork.yaml":  "TestIntegration_ProviderExamplesRunAsShipped",
+	"aws_credentials.ork.yaml":    "TestIntegration_ProviderExamplesRunAsShipped",
+	"secrets_from_aws.ork.yaml":   "TestIntegration_ProviderExamplesRunAsShipped",
+	"secrets_from_kms.ork.yaml":   "TestIntegration_ProviderExamplesRunAsShipped",
+	"secrets_from_vault.ork.yaml": "TestIntegration_ProviderExamplesRunAsShipped",
+	"vault_credentials.ork.yaml":  "TestIntegration_ProviderExamplesRunAsShipped",
 }
 
 // exampleSecretFloor is the Orker floor `make up` and the quickstart give
@@ -121,15 +121,15 @@ func TestIntegration_ProviderExamplesRunAsShipped(t *testing.T) {
 
 	s.cli("automation", "apply", filepath.Join(root, "examples", "automation", "providers.ork.yaml"))
 
-	// secrets-from-kms as its header asks a reader to make it: a ciphertext
+	// secrets_from_kms as its header asks a reader to make it: a ciphertext
 	// of the stack's key, for the namespace providers, in place of the
 	// placeholder.
-	kms := filepath.Join(t.TempDir(), "secrets-from-kms.ork.yaml")
-	shipped, err := os.ReadFile(filepath.Join(root, "examples", "secrets-from-kms.ork.yaml"))
+	kms := filepath.Join(t.TempDir(), "secrets_from_kms.ork.yaml")
+	shipped, err := os.ReadFile(filepath.Join(root, "examples", "secrets_from_kms.ork.yaml"))
 	must.OK(t, err)
 	placeholder := regexp.MustCompile(`(?m)^(\s+ciphertext: ).*$`)
 	if n := len(placeholder.FindAll(shipped, -1)); n != 1 {
-		t.Fatalf("examples/secrets-from-kms.ork.yaml holds %d ciphertext lines, want 1", n)
+		t.Fatalf("examples/secrets_from_kms.ork.yaml holds %d ciphertext lines, want 1", n)
 	}
 	blob := motoEncrypt(ctx, t, m.URL(), "alias/orkstack-dev", "hello from kms", map[string]string{"ork:namespace": "providers"})
 	must.OK(t, os.WriteFile(kms, placeholder.ReplaceAll(shipped, []byte("${1}"+blob)), 0o644))
@@ -145,20 +145,20 @@ func TestIntegration_ProviderExamplesRunAsShipped(t *testing.T) {
 		// file is the document to create, when it is not the shipped one.
 		file string
 	}{
-		{"secrets-from-aws", []string{"read"}, map[string][]string{
+		{"secrets_from_aws", []string{"read"}, map[string][]string{
 			"read": {"greeting: 26 bytes, ***", "api-token: 32 bytes, ***", "db-password: 34 bytes, ***"},
 		}, ""},
-		{"secrets-from-kms", []string{"read"}, map[string][]string{
+		{"secrets_from_kms", []string{"read"}, map[string][]string{
 			"read": {"greeting: 14 bytes, ***"},
 		}, kms},
-		{"aws-credentials", []string{"keys"}, map[string][]string{
+		{"aws_credentials", []string{"keys"}, map[string][]string{
 			"keys": {"its secret key, masked: ***", "an identity token for dev.orkstack.invalid: ***"},
 		}, ""},
-		{"secrets-from-vault", []string{"read", "login"}, map[string][]string{
+		{"secrets_from_vault", []string{"read", "login"}, map[string][]string{
 			"read":  {"password: 35 bytes, ***"},
 			"login": {"masked: ***"},
 		}, ""},
-		{"vault-credentials", []string{"keys"}, map[string][]string{
+		{"vault_credentials", []string{"keys"}, map[string][]string{
 			"keys": {"its secret masked: ***"},
 		}, ""},
 	} {

@@ -278,8 +278,8 @@ func newChaosRig(t *testing.T, o chaosOptions) *chaosRig {
 		EngineBuild: "chaos-test", Now: time.Now}
 	svc := NewService(Config{AuditStore: artifacts.NewMemoryAuditStore(), Recorder: recorder, Artifacts: cfg})
 	binding := func(perms ...string) *AccessControl {
-		a, _ := accessFor(t, authn.ModeEnforce, []*orkstackv1.Role{{Name: "chaos-orker", Permissions: perms}},
-			&orkstackv1.Binding{Name: "chaos-orker", Role: "chaos-orker", Scope: "pool:main", Subjects: []string{"serviceaccount:" + orkerID}})
+		a, _ := accessFor(t, authn.ModeEnforce, []*orkstackv1.Role{{Name: "chaos_orker", Permissions: perms}},
+			&orkstackv1.Binding{Name: "chaos_orker", Role: "chaos_orker", Scope: "pool:main", Subjects: []string{"serviceaccount:" + orkerID}})
 		return a
 	}
 	svc.access = binding("identity.token.mint", "task.result.commit")

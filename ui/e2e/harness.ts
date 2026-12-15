@@ -472,5 +472,6 @@ export function removeBucket(bucket: string, report: (line: string) => void = co
  * developer's is not, and the spec must not care which it is given.
  */
 export function temporalNamespace(label: string): string {
+	if (!/^[a-z][a-z0-9-]{0,19}$/.test(label)) throw new Error(`temporalNamespace: label ${JSON.stringify(label)} must be ^[a-z][a-z0-9-]{0,19}$`);
 	return `${process.env.ORK_TEMPORAL_NAMESPACE ?? 'ork-ui'}-${label}-${process.pid}-${Date.now().toString(36)}`;
 }

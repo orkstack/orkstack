@@ -80,11 +80,11 @@ func TestTasksOnRecord_ListsRangesThenEachUnreachedTask(t *testing.T) {
 	}
 }
 
-// TestTasksOnRecord_HyphenatedNamesSortAsTheListingDoes: a listing orders a
-// task's entry as its name followed by "/", and "-" sorts below "/", so
-// "a-b/" comes before "a/" and "a/" before "a0/"; a task is never missed for
-// that, at a range's end or across a page.
-func TestTasksOnRecord_HyphenatedNamesSortAsTheListingDoes(t *testing.T) {
+// TestTasksOnRecord_UnderscoredNamesSortAsTheListingDoes: a listing orders a
+// task's entry as its name followed by "/", and "_" sorts above "/" and above
+// digits, so "a/" comes before "a0/" and "a0/" before "a_b/"; a task is never
+// missed for that, at a range's end or across a page.
+func TestTasksOnRecord_UnderscoredNamesSortAsTheListingDoes(t *testing.T) {
 	for _, pageKeys := range []int32{1, 2, 0} {
 		b, err := openLocalBlobs("test", t.TempDir())
 		if err != nil {
@@ -92,7 +92,7 @@ func TestTasksOnRecord_HyphenatedNamesSortAsTheListingDoes(t *testing.T) {
 		}
 		ctx := context.Background()
 		keyOf := map[string]string{}
-		for _, id := range []string{"a", "a-b", "a0"} {
+		for _, id := range []string{"a", "a_b", "a0"} {
 			k, _ := RecordKey(RecordComposed, "ns", "ork-1", id, 0)
 			keyOf[id] = k
 			if err := b.create(ctx, k, "application/json", []byte("{}")); err != nil {
@@ -102,7 +102,7 @@ func TestTasksOnRecord_HyphenatedNamesSortAsTheListingDoes(t *testing.T) {
 		r := &recordReader{b: b, slots: newRecordSlots(8, 4), spacing: fast,
 			many: manyLimits{RangeTasks: 1, RangePages: 1, PageKeys: pageKeys, Parallel: 4}}
 		got, err := r.tasksOnRecord(ctx, SlotRun, "ns", "ork-1", idsOf(keyOf))
-		if err != nil || !got["a"] || !got["a-b"] || !got["a0"] {
+		if err != nil || !got["a"] || !got["a_b"] || !got["a0"] {
 			t.Fatalf("page %d: on record = %v, %v", pageKeys, got, err)
 		}
 	}

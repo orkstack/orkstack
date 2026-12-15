@@ -208,7 +208,7 @@ func TestParseInterfaceDocument_Refuses(t *testing.T) {
 		{"required and default", header + "fields:\n  a:\n    type: string\n    required: true\n    default: x\n", `fields.a: required and default contradict`},
 		{"a null default", header + "fields:\n  a:\n    type: string\n    default: ~\n", `fields.a: null is not a default`},
 		{"a default of the wrong type", header + "fields:\n  a:\n    type: number\n    default: x\n", `fields.a: default is a string but type is number`},
-		{"an op name that is not lowercase", header + "ops:\n  Get: {}\n", `op "Get" is not a lowercase op name`},
+		{"an op name that is not lowercase", header + "ops:\n  Get: {}\n", `op name "Get" is not a name`},
 		{"defaultOp naming no op", header + "ops:\n  get: {}\ndefaultOp: post\n", `defaultOp "post" is not one of the declared ops (get)`},
 		{"a key both shared and under an op", header + "fields:\n  url:\n    type: string\nops:\n  get:\n    fields:\n      url:\n        type: string\n", `key "url" is declared both in fields and under op "get"`},
 		{"an invalid with: key", header + "fields:\n  \"a b\":\n    type: string\n", `fields: key "a b" is not a valid with: key`},

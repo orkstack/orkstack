@@ -70,7 +70,7 @@ func FuzzDecodeCheckpoint(f *testing.F) {
 	f.Fuzz(func(t *testing.T, plain, items, rowsPerPart, mode uint8, at uint32, delta byte, junk []byte) {
 		run := savedStateRun(plain, items)
 		parts := checkpointPartsForTest(run, int(rowsPerPart%5)+1)
-		data, obj := checkpointObjectForTest(t, parts, "team-a", "ork-1-2", 0)
+		data, obj := checkpointObjectForTest(t, parts, "team_a", "ork-1-2", 0)
 		delta |= 1
 
 		switch mode % 5 {

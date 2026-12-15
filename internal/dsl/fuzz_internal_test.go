@@ -256,7 +256,7 @@ func FuzzParseCatalog(f *testing.F) {
 	} {
 		f.Add([]byte(seed))
 	}
-	slug := regexp.MustCompile(`^[a-z][a-z0-9-]*$`)
+	slug := regexp.MustCompile(`^[a-z][a-z0-9_]*$`)
 	f.Fuzz(func(t *testing.T, document []byte) {
 		catalog, err := ParseCatalog(document)
 		if line, found := SecondDocumentLine(document); found {

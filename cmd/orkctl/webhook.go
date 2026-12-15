@@ -108,7 +108,7 @@ func newWebhookCreateCommand(g *globalFlags) *cobra.Command {
 			"The signing secret is printed once, here. Deliveries carry it as\n" +
 			"an HMAC-SHA256 of the request body in the " + webhooks.SignatureHeader + " header.",
 		Example: "  orkctl webhook create https://example.test/hooks --event RUN_SUCCEEDED --event RUN_FAILED\n" +
-			"  orkctl webhook create https://example.test/load -n analytics --orkflow nightly-etl \\\n" +
+			"  orkctl webhook create https://example.test/load -n analytics --orkflow nightly_etl \\\n" +
 			"      --task extract --event TASK_SUCCEEDED",
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -206,7 +206,7 @@ func newWebhookUpdateCommand(g *globalFlags) *cobra.Command {
 			"whose data is encrypted are sent to the subscription in plaintext. It is\n" +
 			"given for one URL and one scope: moving a subscription that has it to\n" +
 			"another URL or scope must say it again, or the update is refused.",
-		Example: "  orkctl webhook update wh-9f2e07c1a4b3d58e --name etl-loader\n" +
+		Example: "  orkctl webhook update wh-9f2e07c1a4b3d58e --name etl_loader\n" +
 			"  orkctl webhook update wh-9f2e07c1a4b3d58e --url https://hooks.example.test/v2",
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {

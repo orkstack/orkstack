@@ -298,7 +298,7 @@ func TestOwnKeys_AGuessAboutAnothersClaimSaysNothing(t *testing.T) {
 func TestOwnKeys_AClaimWithNoFingerprintIsItsReaders(t *testing.T) {
 	d := newKeyDeployment(t)
 	d.in(authn.ModeEnforce)
-	d.h.claimer.bind(d.h.key("k"), &orkstackv1.Run{Id: "ork-legacy", Namespace: artifacts.DefaultNamespace, OrkflowName: "hello-ork",
+	d.h.claimer.bind(d.h.key("k"), &orkstackv1.Run{Id: "ork-legacy", Namespace: artifacts.DefaultNamespace, OrkflowName: "hello_ork",
 		Status: orkstackv1.Status_STATUS_PENDING})
 	if got := d.run(asKeyCaller(authn.ModeEnforce, keyAlice), "k", "https://a"); got != "ork-legacy" {
 		t.Errorf("alice was answered %s", got)
@@ -333,8 +333,8 @@ func TestOwnKeys_AKeyIsValidUTF8(t *testing.T) {
 func TestTriggerInvoke_AKeyIsTheTriggers(t *testing.T) {
 	f := newFixture(t)
 	f.applyHello(t)
-	one, oneSecret := f.createTrigger(t, &orkstackv1.CreateTriggerRequest{OrkflowName: "hello-ork"})
-	two, twoSecret := f.createTrigger(t, &orkstackv1.CreateTriggerRequest{OrkflowName: "hello-ork"})
+	one, oneSecret := f.createTrigger(t, &orkstackv1.CreateTriggerRequest{OrkflowName: "hello_ork"})
+	two, twoSecret := f.createTrigger(t, &orkstackv1.CreateTriggerRequest{OrkflowName: "hello_ork"})
 	before := map[string]string{"Idempotency-Key": "before"}
 	if status, body := f.invoke(t, one.GetId(), bearer(oneSecret), `{}`, before); status != http.StatusCreated {
 		t.Fatalf("before the raise = %d: %s", status, body)

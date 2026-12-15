@@ -99,7 +99,7 @@ test('a spec carries kinds, enum values, rules and the unreachable-row flag', ()
 		'name:text', 'description:text', 'labels:labels', 'default_pool:text', 'hold.reason:text',
 		'require_signed_by:text', 'telemetry.sink:text', 'created_at:time', 'updated_at:time'
 	]);
-	expect(namespaces.fields[0].valueRule).toBe(FilterValueRule.NAME);
+	expect(namespaces.fields[0].valueRule).toBe(FilterValueRule.NAMESPACE);
 	const releases = specFor(ListReleasesRequestSchema);
 	expect(releases.fields.find((f) => f.path === 'role')?.values).toEqual(['CURRENT', 'RAMPING', 'PREVIOUS', 'CANDIDATE']);
 	expect(releases.fields.find((f) => f.path === 'drained')?.kind).toBe('bool');

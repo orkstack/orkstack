@@ -1,4 +1,5 @@
 import { EventType } from './gen/orkstack/v1/run_pb';
+import { name, namespace } from './names.gen';
 
 // The Admin → Webhooks page's pure rules, kept here so they are unit-tested
 // and cannot drift from orkctl's (cmd/orkctl/webhook.go).
@@ -48,7 +49,10 @@ export const TASK_EVENTS: EventType[] = [
  * browser anchors itself. The server stays the authority; this only catches
  * an obvious typo before the RPC.
  */
-export const SCOPE_SLUG_PATTERN = '[a-z][a-z0-9-]*';
+export const SCOPE_SLUG_PATTERN = name.pattern;
+
+/** The same for a namespace, which may be dotted (`team_a.prod`). */
+export const SCOPE_NAMESPACE_PATTERN = namespace.pattern;
 
 export interface WebhookScope {
 	namespace: string;

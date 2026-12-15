@@ -45,7 +45,7 @@ func (s *resumeStack) failedWithHandler(proxy *faultproxy.Proxy) (string, *dispa
 	s.startProjection(nil)
 	made := &dispatches{}
 	s.startOrker("orker-a", made.noting(s.committing(failsUntilResumed("deploy"))))
-	runID := s.startFailing(resumeDocument(s.t, "resume-handled", resumeTask{id: "build"}, resumeTask{id: "lint"},
+	runID := s.startFailing(resumeDocument(s.t, "resume_handled", resumeTask{id: "build"}, resumeTask{id: "lint"},
 		resumeTask{id: "deploy", needs: []string{"build", "lint"}},
 		resumeTask{id: "cleanup", needs: []string{"deploy"}, join: "any_failed"}))
 	s.requireRow(s.read(runID), "cleanup", orkstackv1.Status_STATUS_SUCCEEDED, "")
@@ -167,7 +167,7 @@ func TestIntegration_ResumeRunsItsFailureHandlerAgain(t *testing.T) {
 		}
 		return nil
 	})))
-	runID := s.startFailing(resumeDocument(t, "resume-handler", resumeTask{id: "build"},
+	runID := s.startFailing(resumeDocument(t, "resume_handler", resumeTask{id: "build"},
 		resumeTask{id: "deploy", needs: []string{"build"}}, resumeTask{id: "cleanup", needs: []string{"deploy"}, join: "any_failed"}))
 	door := s.serveResume(pastContainers)
 	preview := door.preview(runID)
@@ -391,7 +391,7 @@ func TestIntegration_ResumeOrkerKilledUnderARerunTask(t *testing.T) {
 	s := newResumeStack(t, ctx, "resume/rerun-killed")
 	s.startEngine()
 	a := s.startOrkerProcess("a")
-	wf := resumeDocument(t, "resume-rerun-killed",
+	wf := resumeDocument(t, "resume_rerun_killed",
 		resumeTask{id: "build", command: succeedCommand},
 		// Fails as submitted; its first attempt under the resume hangs until
 		// its Orker is killed, and the next succeeds.

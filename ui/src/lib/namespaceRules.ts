@@ -16,15 +16,16 @@
 // by hand.
 
 import { parseRetentionHours } from './retentionForm';
+import { matches, name as nameRule, namespace as namespaceRule, signingKeyName, type NameRule } from './names.gen';
 
-// SLUG_PATTERN mirrors internal/dsl.slugPattern / internal/task.poolPattern /
-// pkg/artifacts/namespace_store.go's namespaceNamePattern and poolNamePattern:
-// one rule, restated at every boundary that needs it (AGENTS.md §7).
-export const SLUG_PATTERN = /^[a-z][a-z0-9-]*$/;
+// SLUG_PATTERN is pkg/names' name rule, generated into names.gen.ts (the one
+// rule every boundary but a namespace holds, AGENTS.md §7): snake_case, so
+// `.tasks.<id>` reads without `index`. A namespace is dotted: namespaceRule.
+export const SLUG_PATTERN = nameRule.regex;
 
 // MAX_SLUG mirrors dsl.MaxSlug / task.MaxPoolName / the store's maxPoolName —
 // all 200, the same bound stated everywhere a slug is accepted.
-export const MAX_SLUG = 200;
+export const MAX_SLUG = nameRule.maxBytes;
 
 // DEFAULT_POOL_NAME is what an empty default_pool RESOLVES to
 // (pkg/artifacts/namespace_store.go's DefaultPool = "main"), which is what the
@@ -34,14 +35,14 @@ export const DEFAULT_POOL_NAME = 'main';
 // slugError names why a slug cannot be stored, or null when it can. `kind` is
 // the field's name in the sentence a person reads ("namespace name", "default
 // pool", "allowed pool").
-export function slugError(kind: string, value: string): string | null {
+export function slugError(kind: string, value: string, rule: NameRule = nameRule): string | null {
 	if (value === '') return `${kind} is required`;
 	const bytes = new TextEncoder().encode(value).length;
-	if (bytes > MAX_SLUG) {
-		return `${kind} of ${bytes} bytes exceeds the ${MAX_SLUG}-byte limit`;
+	if (bytes > rule.maxBytes) {
+		return `${kind} of ${bytes} bytes exceeds the ${rule.maxBytes}-byte limit`;
 	}
-	if (!SLUG_PATTERN.test(value)) {
-		return `${kind} ${JSON.stringify(value)} must match ${SLUG_PATTERN}`;
+	if (!matches(rule, value)) {
+		return `${kind} ${JSON.stringify(value)} must match ${rule.regex}`;
 	}
 	return null;
 }
@@ -154,7 +155,7 @@ export function signerError(value: string): string | null {
 	const refused = `require_signed_by ${JSON.stringify(value)} is not cosign:<key-name>; cosign is the only signer this deployment understands`;
 	if (!value.startsWith('cosign:')) return refused;
 	const name = value.slice('cosign:'.length);
-	if (name === '' || new TextEncoder().encode(name).length > 64 || !SLUG_PATTERN.test(name)) return refused;
+	if (name === '' || !matches(signingKeyName, name)) return refused;
 	return null;
 }
 
@@ -278,7 +279,7 @@ export function validateNamespaceForm(
 	const errors: NamespaceFormErrors = {};
 
 	if (opts.requireName || values.name !== '') {
-		const err = slugError('namespace name', values.name);
+		const err = slugError('namespace name', values.name, namespaceRule);
 		if (err) errors.name = err;
 	}
 

@@ -122,12 +122,11 @@ type proofRecord struct {
 // line: only a release moves it, and no change lands on it.
 const integrationBranch = "develop"
 
-// fullGates is every gate the merge gate runs. The site gate runs right after
-// the UI's fast gates (scripts/proof.sh), the alerts gate right after it,
-// ui-e2e after the integration gate,
-// and observability last. The nightly tier is
+// fullGates is every gate the merge gate runs. The alerts gate runs right
+// after the UI's fast gates (scripts/proof.sh), ui-e2e after the integration
+// gate, and observability last. The nightly tier is
 // held to the integration gate and the two lanes of nightlyGates (merge.go).
-var fullGates = []string{"lint", "build", "unit", suiteRace, "vet-integration", "images", "integration", "activity-fixture", "ui-check", "ui-unit", "site", "alerts", "ui-e2e", "observability"}
+var fullGates = []string{"lint", "build", "unit", suiteRace, "vet-integration", "images", "integration", "activity-fixture", "ui-check", "ui-unit", "alerts", "ui-e2e", "observability"}
 
 // nightlyGates are the gates the nightly tier is held to besides the
 // integration gate (and ui-e2e, when the tree lists a spec file): the race

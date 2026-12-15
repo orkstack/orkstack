@@ -62,15 +62,15 @@ import (
 
 const (
 	// pinVersionPin is the declared pin every member below belongs to.
-	pinVersionPin = "shared-build"
+	pinVersionPin = "shared_build"
 	// pinVersionGate is the pinned member held open across the rollout, so the
 	// pin is genuinely open while a newer version becomes Current.
-	pinVersionGate = "pin-gate"
+	pinVersionGate = "pin_gate"
 	// pinVersionAfter is the pinned member SCHEDULED AFTER the rollout. It is
 	// the whole point: a pin never moves, and this is the task that
 	// would move if the session's unversioned queue fell through to the current
 	// version of anything.
-	pinVersionAfter = "pin-after"
+	pinVersionAfter = "pin_after"
 	// The unpinned members of the same run, which must keep the ordinary
 	// version-pinned routing the existing versioning suite proves.
 	pinVersionPrepare = "prepare"
@@ -322,7 +322,7 @@ func TestIntegration_AnOpenPinStaysOnItsHostAcrossAVersionRollout(t *testing.T) 
 	namespace := versioningNamespace()
 	c := dialVersioningCluster(t, ctx, namespace)
 
-	suffix := fmt.Sprintf("%d-%d", os.Getpid(), time.Now().UnixNano())
+	suffix := fmt.Sprintf("%d_%d", os.Getpid(), time.Now().UnixNano())
 	deploymentName := "ork-pinver-" + suffix
 	runQueue := "ork-pinver-run-" + suffix
 	orkerQueue := "ork-pinver-tasks-" + suffix
@@ -866,10 +866,10 @@ func pinVersionOrkflow(gate bool) *orkstackv1.Orkflow {
 	if !gate {
 		// A run with no gate must not close the shared gate channel, and the
 		// stub keys that behaviour off the task id.
-		gateID = "pin-first"
+		gateID = "pin_first"
 	}
 	return &orkstackv1.Orkflow{
-		Name:    "versioned-pin",
+		Name:    "versioned_pin",
 		Version: "1.0.0",
 		Pins:    []*orkstackv1.Pin{{Name: pinVersionPin}},
 		Tasks: []*orkstackv1.Task{

@@ -9,6 +9,7 @@ import (
 
 	"github.com/orkstack/orkstack/internal/stablejson"
 	"github.com/orkstack/orkstack/pkg/eventsources"
+	"github.com/orkstack/orkstack/pkg/names"
 )
 
 // What engines, and only engines, record about an event source's instances
@@ -236,7 +237,7 @@ func (s *EventSourceInstanceStore) TombstoneOf(ctx context.Context, sourceID str
 func decodeTombstone(raw []byte, sourceID string) (namespace, name string) {
 	var doc tombstoneDocument
 	if len(raw) > maxTombstoneBytes || json.Unmarshal(raw, &doc, json.RejectUnknownMembers(true)) != nil || doc.SchemaVersion != 1 || doc.ID != sourceID ||
-		!eventSourceSlug.MatchString(doc.Namespace) || !eventSourceSlug.MatchString(doc.Name) {
+		!names.IsNamespace(doc.Namespace) || !names.Is(doc.Name) {
 		return "", ""
 	}
 	return doc.Namespace, doc.Name

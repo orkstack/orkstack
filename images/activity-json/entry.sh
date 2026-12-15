@@ -292,13 +292,13 @@ case "$op" in
         gather=$(jq -r '.gather' "$CONFIG")
         case "$gather" in
           [a-z]*) ;;
-          *) fail "with.gather must be a task id (^[a-z][a-z0-9-]*\$, at most 200 bytes): $gather" ;;
+          *) fail "with.gather must be a task id (^[a-z][a-z0-9_]*\$, at most 200 bytes): $gather" ;;
         esac
         case "$gather" in
-          *[!a-z0-9-]*) fail "with.gather must be a task id (^[a-z][a-z0-9-]*\$, at most 200 bytes): $gather" ;;
+          *[!a-z0-9_]*) fail "with.gather must be a task id (^[a-z][a-z0-9_]*\$, at most 200 bytes): $gather" ;;
         esac
         nid=$(printf '%s' "$gather" | wc -c | tr -d ' ')
-        [ "$nid" -le 200 ] || fail "with.gather must be a task id (^[a-z][a-z0-9-]*\$, at most 200 bytes): $gather"
+        [ "$nid" -le 200 ] || fail "with.gather must be a task id (^[a-z][a-z0-9_]*\$, at most 200 bytes): $gather"
 
         count=$(jq -r --arg id "$gather" '[(if (.inputs | has("eachUpstream")) then .inputs.eachUpstream else [] end)[] | select(.taskId == $id) | .count] | if length == 0 then empty else .[0] end' "$TASK")
         [ -n "$count" ] || fail "task.json lists no fan-out items for '$gather' — gather reads a fan-out that this task names in its needs: and that succeeded; read an ordinary upstream with src: upstream/$gather/values.json"

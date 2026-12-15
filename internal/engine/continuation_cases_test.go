@@ -24,7 +24,7 @@ import (
 const pinComposedDocument = `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: pin-composed
+name: pin_composed
 version: "1.0.0"
 pins:
   build: {}
@@ -35,7 +35,7 @@ tasks:
     run_as_orker_user: true
     with: {command: "echo prep"}
   - id: release
-    uses: orkflow:release-block@2.1.0
+    uses: orkflow:release_block@2.1.0
     needs: [prep]
     with: {image: fixed}
   - id: compile
@@ -162,7 +162,7 @@ func holdNeverSpinsAfterCancel(t *testing.T) {
 	const doc = `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: hold-cancel
+name: hold_cancel
 tasks:
   - id: slow
     uses: shell

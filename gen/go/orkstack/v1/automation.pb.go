@@ -333,7 +333,7 @@ type AutomationStep struct {
 	Id string `protobuf:"bytes,4,opt,name=id,proto3" json:"id,omitempty"`
 	// summary is one display line saying what the object is: "deploy@current",
 	// "reconcile@current  0 2 * * * (Europe/Lisbon)",
-	// "https://hooks.acme.dev/etl  payments/nightly-etl/*".
+	// "https://hooks.acme.dev/etl  payments/nightly_etl/*".
 	Summary string `protobuf:"bytes,5,opt,name=summary,proto3" json:"summary,omitempty"`
 	// changes: for CREATE, every field the document sets; for UPDATE, every
 	// field that differs; empty otherwise.

@@ -273,7 +273,7 @@ vuln: ## Scan for reachable known vulnerabilities with the pinned govulncheck (n
 
 # vuln-js and vuln-images read advisory databases over the network too, so like
 # vuln they are in no lint or proof gate; nightly.yml runs both. vuln-js audits
-# the UI's and the site's lockfiles with bun audit, which installs nothing: it
+# the UI's lockfile with bun audit, which installs nothing: it
 # lists every advisory and fails on one of high or critical severity,
 # development dependencies included, because svelte and SvelteKit compile into
 # the UI's bundle.
@@ -282,8 +282,8 @@ vuln: ## Scan for reachable known vulnerabilities with the pinned govulncheck (n
 # deploy/bun-audit.yaml does not waive: each of its `- vulnerability:` ids is
 # passed to bun audit --ignore.
 VULN_JS_IGNORE = $(foreach id,$(shell sed -n 's/^  - vulnerability: *\(GHSA-[0-9a-z-]*\) *$$/\1/p' deploy/bun-audit.yaml),--ignore=$(id))
-vuln-js: ## Audit the UI's and the site's JavaScript dependencies with bun audit, failing on a high or critical advisory deploy/bun-audit.yaml does not waive (needs the network; in no lint or proof gate)
-	@failed=; for d in ui site; do \
+vuln-js: ## Audit the UI's JavaScript dependencies with bun audit, failing on a high or critical advisory deploy/bun-audit.yaml does not waive (needs the network; in no lint or proof gate)
+	@failed=; for d in ui; do \
 	  echo "bun audit ($$d): every advisory"; \
 	  (cd $$d && bun audit) || true; \
 	  echo "bun audit ($$d): high or critical, which fail the audit, less the waivers of deploy/bun-audit.yaml:$(if $(VULN_JS_IGNORE), $(VULN_JS_IGNORE), none)"; \
@@ -378,14 +378,6 @@ test-integration: ## Run every integration suite as concurrent test processes, P
 .PHONY: api-reference
 api-reference: ## Regenerate docs/API.md from the proto sources' comments
 	go run ./internal/apidocs/cmd/genapidocs
-
-.PHONY: site
-site: ## Check and build the site (site/): drift check, astro check, astro build, link checks -> site/dist
-	cd site && bun install --frozen-lockfile && bun run check && bun run build
-
-.PHONY: site-media
-site-media: ## Regenerate the site's screenshots and recordings from the running dev stack (needs: make infra-up, make -C images push, make up)
-	site/media/run.sh
 
 .PHONY: cli-reference
 cli-reference: ## Regenerate docs/CLI.md from the Cobra tree

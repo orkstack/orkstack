@@ -13,9 +13,9 @@
       ],
       "createdAt": "2025-08-16T00:00:00Z",
       "namespace": "analytics",
-      "orkflowName": "nightly-etl",
+      "orkflowName": "nightly_etl",
       "taskId": "extract",
-      "name": "etl-loader"
+      "name": "etl_loader"
     }
   ]
 }

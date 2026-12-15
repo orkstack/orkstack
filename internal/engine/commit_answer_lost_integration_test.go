@@ -107,7 +107,7 @@ func (p *commitAnswerProxy) commitPuts() (string, int) {
 // object store, reached through a proxy that loses the answer.
 func TestIntegration_ACommitWhoseAnswerWasLostIsTheTasksResult(t *testing.T) {
 	ctx := cordonContext(t, 6*time.Minute)
-	pool := fmt.Sprintf("lost-answer-%d", time.Now().UnixNano()%1_000_000)
+	pool := fmt.Sprintf("lost_answer_%d", time.Now().UnixNano()%1_000_000)
 	d := newCordonDeployment(t, ctx, "lostanswer", pool)
 
 	proxy := newCommitAnswerProxy(t, d.cfg.S3Endpoint, 2) // the S3 client makes three attempts
@@ -131,8 +131,8 @@ func TestIntegration_ACommitWhoseAnswerWasLostIsTheTasksResult(t *testing.T) {
 	})
 	awaitPoolServedBy(t, ctx, engine.NewTemporalPoolProbe(d.temporal), pool, o.queue, 1)
 
-	d.storeOrkflow("echo-"+d.token, pool, cordonEchoYAML, 0)
-	runID := d.submit("echo-" + d.token)
+	d.storeOrkflow("echo_"+d.token, pool, cordonEchoYAML, 0)
+	runID := d.submit("echo_" + d.token)
 	run := d.await(runID)
 
 	path, puts := proxy.commitPuts()

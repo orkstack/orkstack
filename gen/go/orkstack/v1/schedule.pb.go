@@ -264,7 +264,7 @@ type Schedule struct {
 	// origin.kind=SCHEDULE --filter origin.id=<id>` names one schedule's
 	// lifetime.
 	Id string `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
-	// name is the operator's handle: a slug (^[a-z][a-z0-9-]*$, at most 200
+	// name is the operator's handle: a slug (^[a-z][a-z0-9_]*$, at most 200
 	// bytes), unique within the namespace, immutable. Every request addresses
 	// a schedule by (namespace, name).
 	Name      string `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`

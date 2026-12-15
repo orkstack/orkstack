@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	orkstackv1 "github.com/orkstack/orkstack/gen/go/orkstack/v1"
+	"github.com/orkstack/orkstack/pkg/names"
 )
 
 // OrkflowUsesPrefix marks a composed task's `uses:`. A `uses:` that begins
@@ -69,7 +70,7 @@ type UsesRef struct {
 //	orkflow:<name>@<version>
 //	orkflow:<namespace>/<name>@<version>
 //
-// with <namespace> and <name> slugs (checkSlug, rule 2's) and <version> a
+// with <namespace> a dotted namespace and <name> a slug (checkSlug, rule 2's) and <version> a
 // stored-version string: non-empty, at most MaxSlug bytes,
 // ^[A-Za-z0-9][A-Za-z0-9._-]*$ — the rule pkg/artifacts holds a version to.
 // A "/" never appears in a slug, so the first one splits namespace from name.
@@ -100,7 +101,7 @@ func ParseOrkflowUses(uses string) (ref UsesRef, ok bool, err error) {
 		if namespace == "" {
 			return UsesRef{}, true, refuse("it names no namespace before the /")
 		}
-		if err := checkSlug("namespace", namespace); err != nil {
+		if err := ValidNamespace(namespace); err != nil {
 			return UsesRef{}, true, refuse(err.Error())
 		}
 	}
@@ -298,17 +299,16 @@ func validateComposedTask(taskIndex int, task *orkstackv1.Task) error {
 
 // outputNamePattern is rule 29's key rule: a template field name, so
 // .tasks.<task>.output.<name> parses.
-var outputNamePattern = regexp.MustCompile(`^[a-z][a-z0-9_]*$`)
+var outputNamePattern = regexp.MustCompile(names.Pattern)
 
 // maxOutputNameBytes bounds one output name (rule 29).
 const maxOutputNameBytes = 128
 
 // checkOutputName is rule 29's key half.
 func checkOutputName(key string) error {
-	if len(key) > maxOutputNameBytes || !outputNamePattern.MatchString(key) {
+	if err := names.CheckN("output name", key, maxOutputNameBytes); err != nil {
 		return validationError("outputs."+key, fmt.Errorf(
-			"outputs.%s: an output name is a template field name — .tasks.<task>.output.<name> must "+
-				"parse (%s, at most %d bytes)", key, outputNamePattern, maxOutputNameBytes))
+			"outputs.%s: %w — it is a template field name, so .tasks.<task>.output.<name> must parse", key, err))
 	}
 	return nil
 }

@@ -45,7 +45,7 @@ func observedRun() *orkstackv1.Run {
 func TestWriteCheckpoint_ObservesSizeOutcomeAndHold(t *testing.T) {
 	obs := &recordingObserver{}
 	a := NewSnapshotActivities(newMemSnapshotStore()).WithContinuationObserver(obs)
-	in := ContinuationObservationInput{Namespace: "team-a", HoldSeconds: 7}
+	in := ContinuationObservationInput{Namespace: "team_a", HoldSeconds: 7}
 	written, err := a.WriteCheckpoint(context.Background(), observedRun(), 0, 1<<30, in, nil, nil, "")
 	must.OK(t, err)
 	if _, err := a.WriteCheckpoint(context.Background(), observedRun(), 0, 8, in, nil, nil, ""); err != nil {
@@ -59,7 +59,7 @@ func TestWriteCheckpoint_ObservesSizeOutcomeAndHold(t *testing.T) {
 		t.Fatalf("%d observations, want 3", len(obs.writes))
 	}
 	if w := obs.writes[0]; w.Outcome != ContinuationOutcomeWritten || w.Kind != "checkpoint" || w.StateBytes != written.GetSizeBytes() ||
-		w.HoldSeconds != 7 || w.Namespace != "team-a" {
+		w.HoldSeconds != 7 || w.Namespace != "team_a" {
 		t.Fatalf("written = %+v", w)
 	}
 	if w := obs.writes[1]; w.Outcome != ContinuationOutcomeOverCap || w.StateBytes <= 8 {
@@ -73,7 +73,7 @@ func TestWriteCheckpoint_ObservesSizeOutcomeAndHold(t *testing.T) {
 func TestWriteSwitchSnapshot_ObservesItsSize(t *testing.T) {
 	obs := &recordingObserver{}
 	a := NewSnapshotActivities(newMemSnapshotStore()).WithContinuationObserver(obs)
-	obj, err := a.WriteSwitchSnapshot(context.Background(), observedRun(), "team-a", 0, ContinuationObservationInput{Namespace: "team-a"})
+	obj, err := a.WriteSwitchSnapshot(context.Background(), observedRun(), "team_a", 0, ContinuationObservationInput{Namespace: "team_a"})
 	must.OK(t, err)
 	if len(obs.writes) != 1 || obs.writes[0].Kind != "snapshot" || obs.writes[0].StateBytes != obj.GetSizeBytes() || obs.writes[0].Outcome != "" {
 		t.Fatalf("observations = %+v", obs.writes)
@@ -88,7 +88,7 @@ func readChunkInActivity(t *testing.T, a *SnapshotActivities, uri string, size, 
 	env := suite.NewTestActivityEnvironment()
 	env.RegisterActivityWithOptions(a.ReadContinuationChunk, activity.RegisterOptions{Name: ActivityReadContinuationChunk})
 	if _, err := env.ExecuteActivity(ActivityReadContinuationChunk, ContinuationLocator{URI: uri}, size, offset, length,
-		ContinuationObservationInput{Namespace: "team-a", Final: final, RestoreStartedAt: time.Now().Add(-2 * time.Second)}); err != nil {
+		ContinuationObservationInput{Namespace: "team_a", Final: final, RestoreStartedAt: time.Now().Add(-2 * time.Second)}); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -96,7 +96,7 @@ func readChunkInActivity(t *testing.T, a *SnapshotActivities, uri string, size, 
 func TestReadContinuationChunk_ObservesRestoreOnTheFinalChunk(t *testing.T) {
 	store := newMemSnapshotStore()
 	a := NewSnapshotActivities(store)
-	obj, err := a.WriteCheckpoint(context.Background(), observedRun(), 0, 1<<30, ContinuationObservationInput{Namespace: "team-a"}, nil, nil, "")
+	obj, err := a.WriteCheckpoint(context.Background(), observedRun(), 0, 1<<30, ContinuationObservationInput{Namespace: "team_a"}, nil, nil, "")
 	must.OK(t, err)
 	obs := &recordingObserver{}
 	a.WithContinuationObserver(obs)
@@ -117,7 +117,7 @@ func TestReadContinuationChunk_ObservesRestoreOnTheFinalChunk(t *testing.T) {
 func TestReadContinuationChunk_ObservesItsAttempt(t *testing.T) {
 	store := newMemSnapshotStore()
 	a := NewSnapshotActivities(store)
-	obj, err := a.WriteCheckpoint(context.Background(), observedRun(), 0, 1<<30, ContinuationObservationInput{Namespace: "team-a"}, nil, nil, "")
+	obj, err := a.WriteCheckpoint(context.Background(), observedRun(), 0, 1<<30, ContinuationObservationInput{Namespace: "team_a"}, nil, nil, "")
 	must.OK(t, err)
 	obs := &recordingObserver{}
 	a.WithContinuationObserver(obs)
@@ -132,7 +132,7 @@ func TestContinuationObserver_NilRecordsNothing(t *testing.T) {
 	if _, err := a.WriteCheckpoint(context.Background(), observedRun(), 0, 1<<30, ContinuationObservationInput{}, nil, nil, ""); err != nil {
 		t.Fatalf("a write without an observer failed: %v", err)
 	}
-	if _, err := a.WriteSwitchSnapshot(context.Background(), observedRun(), "team-a", 0, ContinuationObservationInput{}); err != nil {
+	if _, err := a.WriteSwitchSnapshot(context.Background(), observedRun(), "team_a", 0, ContinuationObservationInput{}); err != nil {
 		t.Fatalf("a write without an observer failed: %v", err)
 	}
 }
@@ -182,9 +182,9 @@ func TestReadContinuationChunk_AnUnresolvableKeyNamesWhatItWas(t *testing.T) {
 			env := suite.NewTestActivityEnvironment()
 			a := NewSnapshotActivities(newMemSnapshotStore())
 			env.RegisterActivityWithOptions(a.ReadContinuationChunk, activity.RegisterOptions{Name: ActivityReadContinuationChunk})
-			loc := ContinuationLocator{Namespace: "team-a", RunID: "ork-1-2", Generation: 1, Kind: kind, SHA256: "not-a-digest"}
+			loc := ContinuationLocator{Namespace: "team_a", RunID: "ork-1-2", Generation: 1, Kind: kind, SHA256: "not-a-digest"}
 			_, err := env.ExecuteActivity(ActivityReadContinuationChunk, loc, int64(10), int64(0), int64(10),
-				ContinuationObservationInput{Namespace: "team-a"})
+				ContinuationObservationInput{Namespace: "team_a"})
 			var app *temporal.ApplicationError
 			if !errors.As(err, &app) || app.Type() != RunStateCorruptCode || !app.NonRetryable() || !strings.Contains(err.Error(), want) {
 				t.Fatalf("err = %v, want a non-retryable %s naming %q", err, RunStateCorruptCode, want)

@@ -35,7 +35,7 @@ func newOrkflowCreateCommand(g *globalFlags) *cobra.Command {
 			"orkctl automation apply applies those.\n\n" +
 			"--dry-run prints what would be stored and writes nothing. --check is a dry\n" +
 			"run that exits 4 when a version is not stored yet.",
-		Example: "  orkctl orkflow create each-fan-out.ork.yaml\n" +
+		Example: "  orkctl orkflow create each_fan_out.ork.yaml\n" +
 			"  orkctl orkflow create orkflows/ --dry-run",
 		Args: cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {

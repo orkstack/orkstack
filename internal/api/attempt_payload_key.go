@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"unicode/utf8"
 
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/types/known/timestamppb"
@@ -13,6 +14,7 @@ import (
 	"github.com/orkstack/orkstack/internal/authz"
 	"github.com/orkstack/orkstack/internal/identity"
 	"github.com/orkstack/orkstack/pkg/artifacts"
+	"github.com/orkstack/orkstack/pkg/names"
 )
 
 // payloadKeyKeep is how long an Orker may keep a run's key after its last
@@ -38,8 +40,10 @@ func (s *Service) GetPayloadKey(ctx context.Context, req *connect.Request[orksta
 		return nil, s.keyRefused(ctx, msg.GetNamespace(), msg, caller, &identity.MintError{Reason: identity.ReasonEngineRefused, Audit: true,
 			Message: fmt.Sprintf("the credential of %q names no Orker", caller.ID)})
 	}
-	if !slugOrEmpty(msg.GetNamespace()) {
-		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("namespace must be a name"))
+	if msg.GetNamespace() != "" {
+		if err := names.CheckNamespace(msg.GetNamespace()); err != nil {
+			return nil, connect.NewError(connect.CodeInvalidArgument, fmt.Errorf("namespace: %w", err))
+		}
 	}
 	if id := msg.GetRunId(); id == "" || len(id) > maxMintRunID || !printableASCII(id) {
 		return nil, connect.NewError(connect.CodeInvalidArgument, fmt.Errorf("run_id must be 1 to %d printable characters", maxMintRunID))
@@ -67,7 +71,10 @@ func (s *Service) GetPayloadKey(ctx context.Context, req *connect.Request[orksta
 }
 
 // mayUseKey is step 5: the caller holds payload.key.use at one of pools. A
-// document that cannot be read is unavailable, never allowed.
+// document that cannot be read decides from configuration alone, and one
+// never read or unusable refuses every principal but configuration's
+// admins (PolicyCache.Decide); such a refusal is answered unavailable, and
+// an allow stands only for what that policy itself grants.
 func (s *Service) mayUseKey(ctx context.Context, caller *authn.Principal, pools []string) error {
 	policy, unavailable := s.access.policy(ctx)
 	// No pool to ask at is no permission: never an allowance.
@@ -97,9 +104,18 @@ func (s *Service) mayUseKey(ctx context.Context, caller *authn.Principal, pools 
 // credential that names no Orker, write payload.key.refused under
 // namespace, the run's where it is known.
 func (s *Service) keyRefused(ctx context.Context, namespace string, msg *orkstackv1.GetPayloadKeyRequest, caller *authn.Principal, err error) error {
+	// A refusal can precede the request's validation: what the caller sent is
+	// recorded only once it is a namespace, and as the default's until then.
+	// The claimed text is not lost: it is quoted and clipped into the record's
+	// Detail and the log line, never into a field a reader trusts.
+	claimed := ""
+	if !namespaceOrEmpty(namespace) {
+		claimed = fmt.Sprintf(" (claimed namespace %q)", clipClaim(namespace, 200))
+		namespace = ""
+	}
 	var denied *mintDenied
 	if errors.As(err, &denied) {
-		s.auditKey(ctx, namespace, msg, caller, "permission_denied", fmt.Sprintf("%s at pool %q: %v", denied.perm, denied.pool, denied.err))
+		s.auditKey(ctx, namespace, msg, caller, "permission_denied", fmt.Sprintf("%s at pool %q: %v", denied.perm, denied.pool, denied.err)+claimed)
 		return connect.NewError(connect.CodePermissionDenied, errors.New("the caller may not use this run's key"))
 	}
 	var m *identity.MintError
@@ -112,10 +128,21 @@ func (s *Service) keyRefused(ctx context.Context, namespace string, msg *orkstac
 		code = connect.CodeUnavailable
 	}
 	if m.Audit {
-		s.auditKey(ctx, namespace, msg, caller, m.Reason, m.Message)
+		s.auditKey(ctx, namespace, msg, caller, m.Reason, m.Message+claimed)
 	}
-	s.logger.Warn("a run's key was refused", "reason", m.Reason, "namespace", msg.GetNamespace(), "run", msg.GetRunId(), "message", m.Message)
+	s.logger.Warn("a run's key was refused", "reason", m.Reason, "namespace", namespace, "run", msg.GetRunId(), "message", m.Message+claimed)
 	return connect.NewError(code, errors.New(m.Public()))
+}
+
+// clipClaim bounds a caller-claimed value to max bytes, on a rune boundary.
+func clipClaim(s string, max int) string {
+	if len(s) <= max {
+		return s
+	}
+	for max > 0 && !utf8.RuneStart(s[max]) {
+		max--
+	}
+	return s[:max]
 }
 
 // auditKey writes payload.key.refused, at most one a principal, run and

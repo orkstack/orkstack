@@ -6,7 +6,6 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
-	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -34,9 +33,6 @@ type AllowedPayloadKey struct {
 // AllowedPayloadKeys is payload_encryption.allowed_keys. Empty allows none.
 type AllowedPayloadKeys []AllowedPayloadKey
 
-// providerName is a declared provider's name, as an entry names it.
-var providerName = regexp.MustCompile(`^[a-z][a-z0-9-]{0,62}$`)
-
 // ParseAllowedPayloadKeys reads payload_encryption.allowed_keys: each entry
 // is three fields separated by spaces, the provider, the principal pattern
 // and the key pattern (an ARN holds ":" but no space). An entry of another
@@ -45,7 +41,7 @@ func ParseAllowedPayloadKeys(entries []string) (AllowedPayloadKeys, error) {
 	var out AllowedPayloadKeys
 	for _, e := range entries {
 		f := strings.Fields(e)
-		if len(f) != 3 || !providerName.MatchString(f[0]) {
+		if len(f) != 3 || provider.ValidName(f[0]) != nil {
 			return nil, fmt.Errorf("payload_encryption.allowed_keys (ORK_PAYLOAD_ENCRYPTION_ALLOWED_KEYS): %q is not "+
 				"a provider, a principal pattern and a key pattern, separated by spaces", e)
 		}

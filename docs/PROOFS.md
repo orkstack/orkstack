@@ -90,7 +90,7 @@ type-check and unit suites (after one `svelte-kit sync`, which both read; the
 type-check, `ui-check`, is `bun run check`: svelte-check over `ui/src` and
 `ui/test`, then `tsc` over the Playwright specs and their helpers under
 `ui/e2e` against Node's types, `ui/e2e/tsconfig.json`), then
-the site gate, then the alerts gate, then the race gate (§2.3); then the **setup**, as one
+the alerts gate, then the race gate (§2.3); then the **setup**, as one
 concurrent group — the proof's own Temporal, the activity images, the binaries
 and the integration test binaries (`proofrun compile`), each its own row of
 `gates.tsv` (`temporal`, `images`, `binaries`, `integration-compile`) and the
@@ -107,7 +107,7 @@ time; then the observability gate. A full proof runs: lint; build; unit; `go vet
 images, built once from this tree; every integration test whose package's
 integration build differs from its unit build, against real Temporal and the
 S3-compatible store; the activity contract fixture; the UI type-check, unit
-and every Playwright spec; the site's check and build; the alerts gate; the
+and every Playwright spec; the alerts gate; the
 race gate; and the observability gate. A release proof runs the same gates.
 
 The proof's own Temporal is the `temporal` service of
@@ -134,28 +134,13 @@ give within 20 s (`-timeout`) is reported and fails nothing, and the stop
 follows, so a cancel waits on it at most about 22 s (the timeout, and 2 s for
 a child of docker that still holds its pipes).
 
-The **site gate** runs `bun run check && bun run build` in `site/`, logged to
-`site.log`: the docs sync, the design-token drift check and `astro check`, then
-`astro build` with link validation and a post-build link check. The site
-renders the repository's markdown (`docs/`, every `*.md`), the example
-Orkflows, `deploy/orkstack.defaults.yaml` and `docs/API.md` (generated from
-`proto/`), and takes its whole style from `ui/src/tokens.css`, so a change to
-any of them can break it. It needs `bun` and `node` on PATH and
-`site/node_modules` (`cd site && bun install --frozen-lockfile`), as the UI
-gates need `ui/node_modules`; without them the proof exits `77` before it
-writes anything. The full and release tiers always run it, and `proofrun
-merge` requires it, so a full proof without a passing `site` gate is not
-merge-eligible. The nightly tier does not run it. In CI it is part of the
-`fast` job, recorded beside the UI gates; that job installs the pinned Node and
-`site/node_modules` for it.
-
 The **alerts gate** runs `scripts/check-alerts.sh`, logged to `alerts.log`:
 promtool, from the Prometheus image `deploy/docker-compose.yml` pins and with
 no network, checks the observability kit's rule files and its
 `deploy/observability/prometheus.yml` with them mounted, and runs every rule's promtool cases
 (docs/RUNBOOKS.md, "Using the rules"). It needs Docker and the image. The full
 and release tiers always run it and `proofrun merge` requires it; the nightly
-tier does not. In CI it runs in the `fast` job, after the site gate.
+tier does not. In CI it runs in the `fast` job, after the UI gates.
 
 Integration tests run as separate processes, `PROOF_JOBS` at a time (default
 6; the ordinary jobs keep every slot busy, so the phase's wall is their total
@@ -363,7 +348,7 @@ differences:
   `ubuntu-24.04` runners and a developer host have one.
 
 *Where it runs.* A local proof runs it last of the fast gates, alone: after the
-site gate and before the setup, never beside another gate. The detector
+alerts gate and before the setup, never beside another gate. The detector
 multiplies every test's time, so beside the integration phase it would put
 about 1,700 CPU-seconds on top of six load-sensitive integration jobs, and a
 race found there would end the proof only after the long gates had run; alone
@@ -739,7 +724,7 @@ saves is the runner time the shards had left when `fast` ended (§11.5).
 | `proof.yml` › `base` | decides the base: `proofrun base-ref` maps the ref to its base branch or tag (`develop` for `develop`, `validate/full/**` and any other branch; for a release candidate or tag, `develop` when its commit is on `develop`'s first-parent history, otherwise its series' base tag), and a pull request or merge group whose target is not `develop` fails, "a pull request lands on develop"; then a pull request's first parent, which must be an ancestor of its head ("update this branch") unless `MERGE_GATE_MODE` is `queue`; a merge group's base; a validate push's first parent; a dispatch's input | nothing; job outputs |
 | `proof.yml` › `plan` | compiles and lists the packages; writes both plans; decides observability | the plans, the listing, the base lists |
 | `proof.yml` › `build` | builds every activity image once as an OCI layout and records its digests | the layouts and `images.tsv` |
-| `proof.yml` › `fast` | lint, build, unit (no `-short`), vet-integration, UI type-check and unit, the site's check and build, the alerts gate; its last step says whether one of its gates failed (`failed_gate`) | one part |
+| `proof.yml` › `fast` | lint, build, unit (no `-short`), vet-integration, UI type-check and unit, the alerts gate; its last step says whether one of its gates failed (`failed_gate`) | one part |
 | `proof.yml` › `cancel` | only when a `fast` gate failed: cancels the run, from a job that checks out and runs nothing of the repository and alone holds `actions: write` | nothing |
 | `proof.yml` › `race` | the race gate (§2.3), on a runner of its own; the full and release tiers | one part |
 | `proof.yml` › `race-repeat` | the nightly race repeat (§2.3); the nightly tier alone | one part |
@@ -811,20 +796,6 @@ a pull request's title becomes the subject of the squash commit that lands it
 | `ci.yml` › `vuln` | `make vuln` (the pinned `govulncheck`) on every push, except to a Dependabot branch, and every pull request. It reads the vulnerability database over the network, so it is a job of its own and in no proof gate: a network failure cannot fail a proof |
 | `ci.yml` › `proto` | `make proto-breaking` on every push, except to a Dependabot branch, and every pull request: `buf breaking` of the proto contract against the first release, v0.1.0, under `buf.yaml`'s rules, by the buf `deploy/buf-image.txt` pins. It checks out every tag, and is in no proof gate |
 
-`site.yml` is not part of the proof and holds no required check; it builds and
-publishes the site:
-
-| Job | Runs |
-|---|---|
-| `site.yml` › `release` | after a whole `release.yml` run on a release candidate (`validate/release/vX.Y.Z`) or a `v*` tag, `release-main` included, or a dispatch naming a tag: finds the published (not draft) release whose tag points at the run's commit, or the named one, and its commit, and goes on only when that release is the repository's latest. It decides from the release itself, not from the run's conclusion. A run that published nothing, and a backport, which is never the latest, find none, and nothing deploys; a read of a release or commit that fails fails the job, never reads as nothing to deploy |
-| `site.yml` › `build` | `bun run check && bun run build` in `site/` on every pull request that touches a path the site reads, and on a push to `develop`, which deploy nothing;
- a pull request uploads the built site as its preview. For a release `release` found, it builds that release's tag and uploads the Pages artifact |
-| `site.yml` › `deploy` | only for a release `release` found, after `build`: publishes the Pages artifact, so the live site always describes a published release. It holds the workflow's only write permissions (`pages`, `id-token`) and checks out and runs no repository code |
-
-The proof's site gate (§2.1) runs the same command, so a change that breaks the
-build is stopped before it merges; the workflow publishes only a build that
-passed.
-
 `podman.yml` is not part of the proof and holds no required check; it runs the
 runtime-facing suites on Podman, OrkStack's second engine
 ([DEPLOY.md](DEPLOY.md), "Running on Podman"), on `ubuntu-26.04`, whose image
@@ -868,7 +839,7 @@ Temporal server moves to `otel/log` v1 (the Makefile's `vuln` says so).
 `vuln-js` and `vuln-images` are the vulnerability scan's other two lanes, each
 independent of the proof like `vuln`, and each reads an advisory database over
 the network, so neither is in any proof. `vuln-js` runs `bun audit` over
-`ui/bun.lock` and `site/bun.lock`, which installs nothing: it lists every
+`ui/bun.lock`, which installs nothing: it lists every
 advisory and fails the run on one of high or critical severity. It audits the
 development dependencies too, because Svelte and SvelteKit, which the UI lists
 there, compile into the bundle `ork` serves. The fix is the version
@@ -958,7 +929,7 @@ the proof (exit 1). Under the integration gate `ORK_REQUIRE_INFRA=1` makes the
 test fail, not skip, were the variable ever unset.
 `quickstart` is independent of the proof too: it runs the README's Quickstart
 as written on a clone of the commit, where the root `compose.yaml` builds the
-stack from source, and checks that a run of `each-fan-out` succeeds and that
+stack from source, and checks that a run of `each_fan_out` succeeds and that
 the engine serves the UI's build, not the placeholder, on its own port
 (`make quickstart-smoke`). No proof gate runs that path, and
 `release.yml` › `artifacts` runs it only before a release, so this job is what
@@ -1897,7 +1868,7 @@ git rev-parse origin/develop
   version, run `make check`, and merge that change on its own proof. A
   vulnerability the code cannot reach is not reported and fails nothing.
 - Only `nightly.yml` › `vuln-js` failed: a high or critical advisory against a
-  package in `ui/bun.lock` or `site/bun.lock`, or an audit that could not run
+  package in `ui/bun.lock`, or an audit that could not run
   (the registry unreachable), which is a regression on `develop` too. The job's
   log lists every advisory and the package path that pulls the vulnerable one
   in; `bun audit fix --dry-run` in that directory names the versions that fix
@@ -1948,16 +1919,6 @@ gh run view <nid> --json attempt -q .attempt                         # <attempt>
 gh run download <nid> -n proof-<nid>-a<attempt> -D proof/nightly-gh-<nid>
 make merge-check PROOF=proof/ci-<id> NIGHTLY=proof/nightly-gh-<nid>
 ```
-
-**Regenerate the site's media.** A UI change does not regenerate the site's
-screenshots and recordings; they are regenerated once, on the final tree,
-before a release is dispatched: a change landed on `develop` like any
-other runs `make site-media` and commits what it wrote, after a look at every
-asset. It records a stack started as the release, because the sidebar shows
-the engine's version on every frame:
-`make down && VERSION=vX.Y.Z make up` (it needs
-`make infra-up` and `make -C images push` first). It signs in as the
-administrator `make up` sets up, from `.data/identity/admin.token`.
 
 **Write the release notes.** A release's notes on its GitHub release page
 are its CHANGELOG.md section, word for word. Each change that may affect the
@@ -2053,8 +2014,8 @@ included. `develop` keeps landing throughout: the candidate is a commit, not a
 freeze.
 
 1. Land the version's CHANGELOG section on `develop` ("Write the release
-   notes", above), and the site's media where a UI change needs it. Choose the
-   `develop` commit to release, one that holds them.
+   notes", above). Choose the `develop` commit to release, one that holds
+   it.
 2. Build and check the candidate locally. It reads `origin/*` only, needs git
    2.40 or later, runs every check of `release.yml` › `validate` that needs no
    workflow (the candidate's shape, no release in flight, the develop-first and
@@ -2173,7 +2134,7 @@ What `validate` holds a picked release to:
   release: it is marked the latest and `release-main` moves `main` to it, by a
   merge whose tree is exactly the release's when it does not descend from
   `main`. A backport is never the latest, moves no image tag but its own
-  `X.Y`, never moves `main` and never deploys the site. A backport onto a base
+  `X.Y` and never moves `main`. A backport onto a base
   tag older than v0.4.1, the first release made this way, is refused.
 
 Release a security fix in the newest series first, then backport it. The
@@ -2456,7 +2417,7 @@ listing with no bucket at all.
 | `make check` | `make lint` (`go vet ./...`, gofmt, and `go tool staticcheck` with its default checks as built and with `-tags=integration`), `go vet -tags=integration ./...`, and `go test -short ./...` with the test cache kept, except for `GIT_STATE_PACKAGES` (the packages whose unit tests run git, whose reads the cache cannot see), run with `-count=1`; then `bun install --frozen-lockfile`, `bun run check` and `bun test test/` in `ui/`, the `ui-check` and `ui-unit` gates; no Docker |
 | `make vuln` | `go tool govulncheck ./...`: the known vulnerabilities whose vulnerable code the module reaches. It needs the network, so it is in no proof gate; `ci.yml` and `nightly.yml` run it (§5) |
 | `make proto-breaking` | `buf breaking` of `proto/` against the tree of the tag `PROTO_BASE` (default `v0.1.0`, which the clone must hold), under `buf.yaml`'s rules, by the buf image `deploy/buf-image.txt` pins, run with no network; `ci.yml` › `proto` runs it (§5) |
-| `make vuln-js` | `bun audit` over `ui/` and `site/`: every advisory listed, a high or critical one fails unless `deploy/bun-audit.yaml` waives it. It needs the network, so it is in no proof gate; `nightly.yml` runs it (§5) |
+| `make vuln-js` | `bun audit` over `ui/`: every advisory listed, a high or critical one fails unless `deploy/bun-audit.yaml` waives it. It needs the network, so it is in no proof gate; `nightly.yml` runs it (§5) |
 | `make vuln-images` | build the release images for linux/amd64 (`make dist`, `make release-images`; `LAYOUTS=<dir>` scans layouts already built) and scan each with the Grype `deploy/grype-image.txt` pins, by `deploy/grype.yaml`: a fixed high or critical vulnerability fails. It needs the network, so it is in no proof gate; `nightly.yml` runs it (§5) |
 | `make release-notes-check` | every published `vX.Y.Z` release's body, above its image footer, against `dist notes` of its `CHANGELOG.md` section: a release that differs fails, naming the version and its first differing line. It reads the releases with `gh` over the network, so it is in no proof gate; `nightly.yml` runs it (§5) |
 | `make release-notes-publish VERSION=vX.Y.Z` | the one way to change a published release's notes: it rebuilds the body from the `CHANGELOG.md` section above the footer the release already has, shows the diff, and runs `gh release edit` only after a yes typed at a terminal; it refuses a release whose body has no footer (§10) |

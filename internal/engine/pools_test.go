@@ -44,7 +44,7 @@ func (everyPoolLive) ObservePool(context.Context, string) (engine.PoolLiveness, 
 const twoPoolDocument = `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: pool-plan
+name: pool_plan
 tasks:
   - id: crunch
     uses: shell
@@ -376,7 +376,7 @@ func TestPoolResolver_HoldsTheAllowListAgainstThePoolItDispatchesTo(t *testing.T
 const mainPoolDocument = `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: main-pool
+name: main_pool
 tasks:
   - id: settle
     uses: shell
@@ -547,7 +547,7 @@ func (s stalePool) ObservePool(context.Context, string) (engine.PoolLiveness, er
 const onePoolDocument = `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: one-pool
+name: one_pool
 tasks:
   - id: settle
     uses: shell
@@ -666,7 +666,7 @@ func (r refusingFleet) DescribeOrkerByID(_ context.Context, id string) (*orkstac
 const pinnedSubmitDocument = `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: pinned-submit
+name: pinned_submit
 pins:
   build: {}
 tasks:
@@ -872,7 +872,7 @@ func TestPoolResolver_RefusesAPinWhoseTasksRESOLVEOntoTwoPools(t *testing.T) {
 	const document = `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: pin-split-by-default
+name: pin_split_by_default
 pins:
   build: {}
 tasks:
@@ -1066,7 +1066,7 @@ func (p *concurrentProbe) ObservePool(_ context.Context, queue string) (engine.P
 func TestPoolResolver_PoolsProbesItsPoolsTogether(t *testing.T) {
 	var extra []string
 	for i := 0; i < 40; i++ {
-		extra = append(extra, fmt.Sprintf("pool-%02d", i))
+		extra = append(extra, fmt.Sprintf("pool_%02d", i))
 	}
 	probe := &concurrentProbe{second: make(chan struct{})}
 	resolver := &engine.PoolResolver{Probe: probe, Logger: slog.New(slog.NewTextHandler(io.Discard, nil))}

@@ -20,8 +20,8 @@
       "sourceAddress": "10.0.0.7:51234",
       "action": "namespace.update",
       "procedure": "/orkstack.v1.NamespaceService/UpdateNamespace",
-      "namespace": "prod-payments",
-      "target": "prod-payments",
+      "namespace": "prod_payments",
+      "target": "prod_payments",
       "succeeded": true
     },
     {
@@ -32,7 +32,7 @@
       "sourceAddress": "10.0.0.7:51234",
       "action": "trigger.create",
       "procedure": "/orkstack.v1.TriggerService/CreateTrigger",
-      "namespace": "prod-payments",
+      "namespace": "prod_payments",
       "target": "trg-4a91c0e2b7d3f815",
       "detail": "settle@current",
       "succeeded": true

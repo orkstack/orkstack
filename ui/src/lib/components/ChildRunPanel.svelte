@@ -207,8 +207,8 @@
 				testid="task-{taskId}-child-cli"
 				title="Command line: the child run of {taskId}"
 				commands={[
-					{ label: 'The child run', command: runCommand(namespace, ['run', 'get', childRunId]) },
-					{ label: 'This run with its children', command: runCommand(namespace, ['run', 'get', runId, '--tree']) }
+					{ label: 'The child run', command: runCommand(namespace, ['run', 'get'], [childRunId]) },
+					{ label: 'This run with its children', command: runCommand(namespace, ['run', 'get'], [runId], ['--tree']) }
 				]}
 			/>
 		</div>

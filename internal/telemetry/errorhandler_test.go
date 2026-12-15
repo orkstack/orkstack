@@ -130,14 +130,14 @@ func TestErrorHandler_OneSinkDownHidesNoOtherSink(t *testing.T) {
 	var buf bytes.Buffer
 	h.setLogger(slog.New(slog.NewTextHandler(&buf, nil)))
 	h.setLogger(nil)
-	h.Handle(tagSignal("team-a", SignalTraces, errors.New("connection refused")))
-	h.Handle(tagSignal("team-a", SignalTraces, errors.New("connection refused")))
-	h.Handle(tagSignal("team-b", SignalTraces, errors.New("x509: certificate signed by unknown authority")))
+	h.Handle(tagSignal("team_a", SignalTraces, errors.New("connection refused")))
+	h.Handle(tagSignal("team_a", SignalTraces, errors.New("connection refused")))
+	h.Handle(tagSignal("team_b", SignalTraces, errors.New("x509: certificate signed by unknown authority")))
 	got := buf.String()
 	if n := strings.Count(got, "telemetry export failed"); n != 2 {
 		t.Fatalf("lines = %d; want one per sink (2):\n%s", n, got)
 	}
-	for _, want := range []string{"sink=team-a", "sink=team-b", "x509"} {
+	for _, want := range []string{"sink=team_a", "sink=team_b", "x509"} {
 		if !strings.Contains(got, want) {
 			t.Fatalf("log lacks %q:\n%s", want, got)
 		}

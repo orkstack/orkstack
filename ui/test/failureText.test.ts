@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test';
 import { plainFailure } from '../src/lib/failureText';
 
 // The text a run's RUN_FAILED and a task's error carry, as the engine and the
-// Orker recorded them (proof/ui-finish-2-feature, run-sheet and each-fan-out).
+// Orker recorded them (proof/ui-finish-2-feature, run-sheet and each_fan_out).
 const WRAPPED =
 	'activity error (type: ExecuteTask, scheduledEventID: 86, startedEventID: 87, identity: orker-a-50427179): ' +
 	'CONTAINER_EXIT_NONZERO: task "charge": the container exited 3 (type: ActivityFailed, retryable: true)';

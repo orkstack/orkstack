@@ -118,7 +118,7 @@ func TestTriggerInvoke_ValidTokenStartsTheOrkflowTheTriggerNames(t *testing.T) {
 	f := newFixture(t)
 	f.applyHello(t)
 	trigger, secret := f.createTrigger(t, &orkstackv1.CreateTriggerRequest{
-		OrkflowName: "hello-ork",
+		OrkflowName: "hello_ork",
 		Description: "nightly",
 	})
 	if !strings.HasPrefix(trigger.GetId(), "trg-") {
@@ -151,8 +151,8 @@ func TestTriggerInvoke_ValidTokenStartsTheOrkflowTheTriggerNames(t *testing.T) {
 	if response.Run.Status != "PENDING" {
 		t.Errorf("run status = %q, want PENDING without its proto prefix", response.Run.Status)
 	}
-	if response.Run.OrkflowName != "hello-ork" || response.Run.OrkflowVersion != "0.2.0" {
-		t.Errorf("run pins %s@%s, want hello-ork@0.2.0",
+	if response.Run.OrkflowName != "hello_ork" || response.Run.OrkflowVersion != "0.2.0" {
+		t.Errorf("run pins %s@%s, want hello_ork@0.2.0",
 			response.Run.OrkflowName, response.Run.OrkflowVersion)
 	}
 	if response.Run.Namespace != "default" {
@@ -172,8 +172,8 @@ func TestTriggerInvoke_ValidTokenStartsTheOrkflowTheTriggerNames(t *testing.T) {
 func TestTriggerInvoke_RejectsAMissingOrWrongTokenAndStartsNothing(t *testing.T) {
 	f := newFixture(t)
 	f.applyHello(t)
-	trigger, secret := f.createTrigger(t, &orkstackv1.CreateTriggerRequest{OrkflowName: "hello-ork"})
-	_, otherSecret := f.createTrigger(t, &orkstackv1.CreateTriggerRequest{OrkflowName: "hello-ork"})
+	trigger, secret := f.createTrigger(t, &orkstackv1.CreateTriggerRequest{OrkflowName: "hello_ork"})
+	_, otherSecret := f.createTrigger(t, &orkstackv1.CreateTriggerRequest{OrkflowName: "hello_ork"})
 
 	noHeader := ""
 	cases := []struct {
@@ -207,7 +207,7 @@ func TestTriggerInvoke_RejectsAMissingOrWrongTokenAndStartsNothing(t *testing.T)
 func TestTriggerInvoke_UnknownOrDeletedIDIsNotFound(t *testing.T) {
 	f := newFixture(t)
 	f.applyHello(t)
-	trigger, secret := f.createTrigger(t, &orkstackv1.CreateTriggerRequest{OrkflowName: "hello-ork"})
+	trigger, secret := f.createTrigger(t, &orkstackv1.CreateTriggerRequest{OrkflowName: "hello_ork"})
 
 	// An id is not confidential: an unknown id is 404 and a wrong token on a
 	// real id is 401, and the two are deliberately distinguishable.
@@ -237,7 +237,7 @@ func TestTriggerInvoke_UnknownOrDeletedIDIsNotFound(t *testing.T) {
 func TestTriggerInvoke_BodyMustBeAJSONObjectAndMayBeEmpty(t *testing.T) {
 	f := newFixture(t)
 	f.applyHello(t)
-	trigger, secret := f.createTrigger(t, &orkstackv1.CreateTriggerRequest{OrkflowName: "hello-ork"})
+	trigger, secret := f.createTrigger(t, &orkstackv1.CreateTriggerRequest{OrkflowName: "hello_ork"})
 
 	for _, body := range []string{`[1,2]`, `"hello"`, `12`, `true`, `null`, `{`, `{}{}`} {
 		status, payload := f.invoke(t, trigger.GetId(), bearer(secret), body, nil)
@@ -268,7 +268,7 @@ func TestTriggerInvoke_CannotBeRedirectedByTheCaller(t *testing.T) {
 	f := newFixture(t)
 	f.applyHello(t)
 	trigger, secret := f.createTrigger(t, &orkstackv1.CreateTriggerRequest{
-		OrkflowName:    "hello-ork",
+		OrkflowName:    "hello_ork",
 		OrkflowVersion: "0.2.0",
 	})
 
@@ -283,7 +283,7 @@ func TestTriggerInvoke_CannotBeRedirectedByTheCaller(t *testing.T) {
 		t.Fatalf("started %d runs, want 1", len(f.starter.orkflows))
 	}
 	started := f.starter.orkflows[0]
-	if started.GetName() != "hello-ork" || started.GetVersion() != "0.2.0" ||
+	if started.GetName() != "hello_ork" || started.GetVersion() != "0.2.0" ||
 		started.GetNamespace() != "default" {
 		t.Errorf("started %s@%s in %q, want the trigger's own coordinates",
 			started.GetName(), started.GetVersion(), started.GetNamespace())
@@ -293,7 +293,7 @@ func TestTriggerInvoke_CannotBeRedirectedByTheCaller(t *testing.T) {
 func TestTriggerInvoke_IdempotencyKeyPassesStraightThrough(t *testing.T) {
 	f := newFixture(t)
 	f.applyHello(t)
-	trigger, secret := f.createTrigger(t, &orkstackv1.CreateTriggerRequest{OrkflowName: "hello-ork"})
+	trigger, secret := f.createTrigger(t, &orkstackv1.CreateTriggerRequest{OrkflowName: "hello_ork"})
 
 	headers := map[string]string{"Idempotency-Key": "nightly-2026-09-08"}
 	first, body := f.invoke(t, trigger.GetId(), bearer(secret), `{}`, headers)
@@ -315,7 +315,7 @@ func TestTriggerInvoke_IdempotencyKeyPassesStraightThrough(t *testing.T) {
 func TestTriggerInvoke_SubmitFailureIsMappedAndStartsNothing(t *testing.T) {
 	f := newFixture(t)
 	f.applyHello(t)
-	trigger, secret := f.createTrigger(t, &orkstackv1.CreateTriggerRequest{OrkflowName: "hello-ork"})
+	trigger, secret := f.createTrigger(t, &orkstackv1.CreateTriggerRequest{OrkflowName: "hello_ork"})
 	f.starter.err = fmt.Errorf("temporal is unreachable")
 
 	status, body := f.invoke(t, trigger.GetId(), bearer(secret), `{}`, nil)
@@ -367,7 +367,7 @@ func TestTriggerInvoke_AForbiddenSecretIs400InvalidArgument(t *testing.T) {
 func TestTriggerInvoke_OnlyPostIsServed(t *testing.T) {
 	f := newFixture(t)
 	f.applyHello(t)
-	trigger, _ := f.createTrigger(t, &orkstackv1.CreateTriggerRequest{OrkflowName: "hello-ork"})
+	trigger, _ := f.createTrigger(t, &orkstackv1.CreateTriggerRequest{OrkflowName: "hello_ork"})
 
 	path := strings.Replace(api.TriggerInvokePath, "{id}", trigger.GetId(), 1)
 	req, err := http.NewRequestWithContext(context.Background(), http.MethodGet, f.baseURL+path, nil)
@@ -389,7 +389,7 @@ func TestTriggerInvoke_OnlyPostIsServed(t *testing.T) {
 func TestTriggerInvoke_ReadsTheBodyWhateverTypeItDeclares(t *testing.T) {
 	f := newFixture(t)
 	f.applyHello(t)
-	trigger, secret := f.createTrigger(t, &orkstackv1.CreateTriggerRequest{OrkflowName: "hello-ork"})
+	trigger, secret := f.createTrigger(t, &orkstackv1.CreateTriggerRequest{OrkflowName: "hello_ork"})
 	path := strings.Replace(api.TriggerInvokePath, "{id}", trigger.GetId(), 1)
 
 	declared := []string{"", "application/x-www-form-urlencoded", "text/plain"}
@@ -434,16 +434,16 @@ func TestCreateTrigger_RefusesAnOrkflowOrVersionThatDoesNotExist(t *testing.T) {
 		{"an orkflow nobody applied", &orkstackv1.CreateTriggerRequest{
 			OrkflowName: "ghost"}, connect.CodeNotFound},
 		{"a version nobody applied", &orkstackv1.CreateTriggerRequest{
-			OrkflowName: "hello-ork", OrkflowVersion: "9.9.9"}, connect.CodeNotFound},
+			OrkflowName: "hello_ork", OrkflowVersion: "9.9.9"}, connect.CodeNotFound},
 		// The namespace is resolved through the same seam every other request
 		// uses (Service.namespace). This fixture wires no namespace registry,
 		// so any name but the built-in default is refused there — before the
 		// orkflow is read and before anything is written, which is the part
 		// this case pins.
 		{"a namespace this deployment cannot resolve", &orkstackv1.CreateTriggerRequest{
-			OrkflowName: "hello-ork", Namespace: "payments"}, connect.CodeFailedPrecondition},
+			OrkflowName: "hello_ork", Namespace: "payments"}, connect.CodeFailedPrecondition},
 		{"a namespace name the rule forbids", &orkstackv1.CreateTriggerRequest{
-			OrkflowName: "hello-ork", Namespace: "Payments"}, connect.CodeInvalidArgument},
+			OrkflowName: "hello_ork", Namespace: "Payments"}, connect.CodeInvalidArgument},
 	}
 	for _, tc := range cases {
 		_, err := f.triggerClient().CreateTrigger(ctx, connect.NewRequest(tc.req))
@@ -470,9 +470,9 @@ func TestTriggerService_ListNarrowsToOneOrkflowAndCarriesNoSecret(t *testing.T) 
 	ctx := context.Background()
 
 	pinned, secret := f.createTrigger(t, &orkstackv1.CreateTriggerRequest{
-		OrkflowName: "hello-ork", OrkflowVersion: "0.2.0", Description: "pinned",
+		OrkflowName: "hello_ork", OrkflowVersion: "0.2.0", Description: "pinned",
 	})
-	current, _ := f.createTrigger(t, &orkstackv1.CreateTriggerRequest{OrkflowName: "hello-ork"})
+	current, _ := f.createTrigger(t, &orkstackv1.CreateTriggerRequest{OrkflowName: "hello_ork"})
 	if pinned.GetOrkflowVersion() != "0.2.0" {
 		t.Errorf("pinned trigger version = %q, want 0.2.0", pinned.GetOrkflowVersion())
 	}
@@ -485,7 +485,7 @@ func TestTriggerService_ListNarrowsToOneOrkflowAndCarriesNoSecret(t *testing.T) 
 	}
 
 	listed, err := f.triggerClient().ListTriggers(ctx, connect.NewRequest(
-		&orkstackv1.ListTriggersRequest{Filters: filters(t, "orkflow_name=hello-ork")}))
+		&orkstackv1.ListTriggersRequest{Filters: filters(t, "orkflow_name=hello_ork")}))
 	must.OKf(t, err, "ListTriggers")
 	if len(listed.Msg.GetTriggers()) != 2 {
 		t.Fatalf("ListTriggers returned %d triggers, want 2", len(listed.Msg.GetTriggers()))
@@ -497,10 +497,10 @@ func TestTriggerService_ListNarrowsToOneOrkflowAndCarriesNoSecret(t *testing.T) 
 	}
 
 	narrowed, err := f.triggerClient().ListTriggers(ctx, connect.NewRequest(
-		&orkstackv1.ListTriggersRequest{Filters: filters(t, "orkflow_name=other-ork")}))
-	must.OKf(t, err, "ListTriggers(other-ork)")
+		&orkstackv1.ListTriggersRequest{Filters: filters(t, "orkflow_name=other_ork")}))
+	must.OKf(t, err, "ListTriggers(other_ork)")
 	if len(narrowed.Msg.GetTriggers()) != 0 {
-		t.Errorf("ListTriggers(other-ork) = %+v, want nothing", narrowed.Msg.GetTriggers())
+		t.Errorf("ListTriggers(other_ork) = %+v, want nothing", narrowed.Msg.GetTriggers())
 	}
 }
 
@@ -508,7 +508,7 @@ func TestDeleteTrigger_RemovesOnceAndThenReportsNotFound(t *testing.T) {
 	f := newFixture(t)
 	f.applyHello(t)
 	ctx := context.Background()
-	trigger, _ := f.createTrigger(t, &orkstackv1.CreateTriggerRequest{OrkflowName: "hello-ork"})
+	trigger, _ := f.createTrigger(t, &orkstackv1.CreateTriggerRequest{OrkflowName: "hello_ork"})
 
 	if _, err := f.triggerClient().DeleteTrigger(ctx, connect.NewRequest(
 		&orkstackv1.DeleteTriggerRequest{Id: trigger.GetId()})); err != nil {

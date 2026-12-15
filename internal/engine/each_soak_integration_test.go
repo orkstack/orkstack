@@ -99,7 +99,7 @@ const (
 	soakFastOrkers        = 2
 	soakGetRunReads       = 10
 	soakGetRunSpacing     = 500 * time.Millisecond
-	soakListPool          = "soak-list"
+	soakListPool          = "soak_list"
 	soakRunWithin         = 45 * time.Minute
 	soakTestTimeout       = 60 * time.Minute
 	soakArchiveGetRunWait = 2 * time.Minute
@@ -528,7 +528,7 @@ func (e *eachSoak) soakRun(t *testing.T, ctx context.Context, shape string, maxP
 	live func(runID string),
 ) (soakRecord, []*orkstackv1.Event) {
 	t.Helper()
-	name := "soak-" + shape
+	name := "soak_" + strings.ReplaceAll(shape, "-", "_")
 	document := soakDocument(name, e.items, maxParallel)
 	if e.document != nil {
 		document = e.document(name, e.items, maxParallel)

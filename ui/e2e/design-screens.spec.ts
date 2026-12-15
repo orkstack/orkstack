@@ -46,8 +46,8 @@ const UI_ORIGIN = ENGINE;
 const STAMP = Date.now().toString(36);
 const TEMPORAL_NAMESPACE = `ork-ui-design-screens-${STAMP}`;
 const BUCKET = ownBucket('design-screens');
-const SAGA = `screens-saga-${STAMP}`;
-const QUIET = `screens-quiet-${STAMP}`;
+const SAGA = `screens_saga_${STAMP}`;
+const QUIET = `screens_quiet_${STAMP}`;
 
 const PROOF_DIR = process.env.ORK_PROOF_DIR
 	? path.join(process.env.ORK_PROOF_DIR, 'design-screens')
@@ -79,8 +79,8 @@ function saga(version: string): string {
 	return [
 		header(SAGA, version, `Checkout saga, ${version}.`),
 		step('validate', [], ok),
-		step('reserve-stock', ['validate'], ok),
-		step('charge', ['reserve-stock'], ['sh', '-c', 'echo card declined >&2; exit 3']),
+		step('reserve_stock', ['validate'], ok),
+		step('charge', ['reserve_stock'], ['sh', '-c', 'echo card declined >&2; exit 3']),
 		step('ship', ['charge'], ok),
 		step('refund', ['charge'], ok, '    join: any_failed'),
 		step('report', ['ship', 'refund'], ok, '    join: all_done'),

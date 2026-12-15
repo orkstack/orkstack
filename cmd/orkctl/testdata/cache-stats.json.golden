@@ -1,7 +1,7 @@
 {
   "usage": [
     {
-      "orkflowName": "cached-pipeline",
+      "orkflowName": "cached_pipeline",
       "taskId": "featurize",
       "hits": "2",
       "misses": "1",
@@ -10,7 +10,7 @@
       "reused": "960s"
     },
     {
-      "orkflowName": "cached-pipeline",
+      "orkflowName": "cached_pipeline",
       "taskId": "train",
       "misses": "3",
       "hitRateDefined": true,
@@ -26,7 +26,7 @@
   "inventory": [
     {
       "scope": "ORKFLOW",
-      "orkflowName": "cached-pipeline",
+      "orkflowName": "cached_pipeline",
       "taskId": "featurize",
       "memos": "1",
       "oldest": "2026-01-02T02:04:05Z",
@@ -34,7 +34,7 @@
     },
     {
       "scope": "ORKFLOW",
-      "orkflowName": "cached-pipeline",
+      "orkflowName": "cached_pipeline",
       "taskId": "train",
       "memos": "2",
       "oldest": "2026-01-02T02:04:05Z",

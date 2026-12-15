@@ -10,6 +10,9 @@ import (
 	"regexp"
 	"slices"
 	"time"
+
+	"github.com/orkstack/orkstack/internal/provider"
+	"github.com/orkstack/orkstack/pkg/names"
 )
 
 // The admission record and a root's chain record (docs/TASK_IDENTITY.md,
@@ -561,7 +564,7 @@ func checkSet(set IdentitySet) string {
 	}
 	seen := map[string]bool{}
 	for _, id := range set.Identities {
-		if validCommitTaskID(id.Name) != nil || seen[id.Name] {
+		if !names.IsN(id.Name, provider.MaxIdentityNameBytes) || seen[id.Name] {
 			return fmt.Sprintf("identity %q is not a name, or is named twice", id.Name)
 		}
 		seen[id.Name] = true

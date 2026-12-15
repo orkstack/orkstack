@@ -24,12 +24,12 @@ func TestTriggerStore_RoundTripsNameThroughTheLocalRecord(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewLocalTriggerStore: %v", err)
 	}
-	created, _ := mustCreate(t, store, triggers.Registration{Namespace: "payments", OrkflowName: "deploy", Name: "github-deploy"})
+	created, _ := mustCreate(t, store, triggers.Registration{Namespace: "payments", OrkflowName: "deploy", Name: "github_deploy"})
 	raw, err := os.ReadFile(filepath.Join(dir, artifacts.TriggerPrefix, created.ID+".json"))
 	if err != nil {
 		t.Fatalf("read record: %v", err)
 	}
-	if !strings.Contains(string(raw), `"name": "github-deploy"`) {
+	if !strings.Contains(string(raw), `"name": "github_deploy"`) {
 		t.Errorf("record does not carry the name:\n%s", raw)
 	}
 	// A fresh store over the same directory reads it back.
@@ -38,11 +38,11 @@ func TestTriggerStore_RoundTripsNameThroughTheLocalRecord(t *testing.T) {
 		t.Fatalf("reopen: %v", err)
 	}
 	got, ok, err := reopened.Get(ctx, created.ID)
-	if err != nil || !ok || got.Name != "github-deploy" {
+	if err != nil || !ok || got.Name != "github_deploy" {
 		t.Fatalf("Get = %+v, %v, %v; want the name", got, ok, err)
 	}
 	listed, err := reopened.List(ctx, "payments", "")
-	if err != nil || len(listed) != 1 || listed[0].Name != "github-deploy" {
+	if err != nil || len(listed) != 1 || listed[0].Name != "github_deploy" {
 		t.Fatalf("List = %+v, %v", listed, err)
 	}
 }
@@ -95,11 +95,11 @@ func TestLocalTriggerStore_UpdateKeepsTokenAndIDAndNeverResurrects(t *testing.T)
 	}
 	created, secret := mustCreate(t, store, triggers.Registration{Namespace: "payments", OrkflowName: "deploy"})
 	updated, ok, err := store.Update(ctx, created.ID, "payments", func(tr *triggers.Trigger) error {
-		tr.Name = "github-deploy"
+		tr.Name = "github_deploy"
 		tr.OrkflowVersion = "1.4.0"
 		return nil
 	})
-	if err != nil || !ok || updated.ID != created.ID || updated.Name != "github-deploy" {
+	if err != nil || !ok || updated.ID != created.ID || updated.Name != "github_deploy" {
 		t.Fatalf("Update = %+v, %v, %v", updated, ok, err)
 	}
 	stored, _, err := store.Get(ctx, created.ID)
@@ -109,7 +109,7 @@ func TestLocalTriggerStore_UpdateKeepsTokenAndIDAndNeverResurrects(t *testing.T)
 	if !triggers.VerifySecret(stored, secret) {
 		t.Fatal("the original token no longer verifies after an update")
 	}
-	if stored.OrkflowVersion != "1.4.0" || stored.Name != "github-deploy" {
+	if stored.OrkflowVersion != "1.4.0" || stored.Name != "github_deploy" {
 		t.Errorf("stored = %+v", stored)
 	}
 	if _, ok, err := store.Update(ctx, created.ID, "billing", func(*triggers.Trigger) error { return nil }); ok || err != nil {
@@ -150,7 +150,7 @@ func TestWebhookStore_RoundTripsNameThroughTheLocalRecord(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewLocalWebhookStore: %v", err)
 	}
-	created, err := store.Register(ctx, webhooks.Registration{URL: "https://example.test/etl", Namespace: "payments", Name: "etl-loader"})
+	created, err := store.Register(ctx, webhooks.Registration{URL: "https://example.test/etl", Namespace: "payments", Name: "etl_loader"})
 	if err != nil {
 		t.Fatalf("Register: %v", err)
 	}
@@ -159,14 +159,14 @@ func TestWebhookStore_RoundTripsNameThroughTheLocalRecord(t *testing.T) {
 		t.Fatalf("reopen: %v", err)
 	}
 	got, ok, err := reopened.Get(ctx, created.ID)
-	if err != nil || !ok || got.Name != "etl-loader" {
+	if err != nil || !ok || got.Name != "etl_loader" {
 		t.Fatalf("Get = %+v, %v, %v; want the name", got, ok, err)
 	}
 	raw, err := os.ReadFile(filepath.Join(dir, artifacts.WebhookPrefix, created.ID+".json"))
 	if err != nil {
 		t.Fatalf("read record: %v", err)
 	}
-	if !strings.Contains(string(raw), `"name": "etl-loader"`) {
+	if !strings.Contains(string(raw), `"name": "etl_loader"`) {
 		t.Errorf("record does not carry webhook.name:\n%s", raw)
 	}
 }
@@ -199,9 +199,9 @@ func TestLocalWebhookStore_UpdateKeepsSecretAndID(t *testing.T) {
 	}
 	disclosed := created.Secret
 	updated, ok, err := store.Update(ctx, created.ID, func(w *webhooks.Webhook) error {
-		w.Name = "etl-loader"
+		w.Name = "etl_loader"
 		w.URL = "https://example.test/b"
-		w.OrkflowName = "nightly-etl"
+		w.OrkflowName = "nightly_etl"
 		return nil
 	})
 	if err != nil || !ok {
@@ -214,7 +214,7 @@ func TestLocalWebhookStore_UpdateKeepsSecretAndID(t *testing.T) {
 	if err != nil || len(delivery) != 1 {
 		t.Fatalf("ListForDelivery = %v, %v", delivery, err)
 	}
-	if delivery[0].Secret != disclosed || delivery[0].URL != "https://example.test/b" || delivery[0].Name != "etl-loader" {
+	if delivery[0].Secret != disclosed || delivery[0].URL != "https://example.test/b" || delivery[0].Name != "etl_loader" {
 		t.Errorf("delivery read %+v, want the disclosed secret and the new URL", delivery[0])
 	}
 	listed, _ := store.List(ctx)

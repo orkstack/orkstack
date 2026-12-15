@@ -44,7 +44,7 @@ const BUCKET = ownBucket('admin-automation');
 //   3. Apply creates a trigger and shows its token once — and that token
 //      invokes (201) — and the next Plan reads "No changes.";
 //   4. a plan that moved between review and Apply is not applied: the page
-//      re-plans, shows the new plan and automation-stale, and the hand-made
+//      re-plans, shows the new plan and automation-stale, and the hand_made
 //      trigger is still there;
 //   4b. a plan that gained an ERROR since review (an Orkflow it names was
 //      deleted) is not applied either, though its digest did not change;
@@ -62,8 +62,8 @@ const ENGINE = 'http://127.0.0.1:18101';
 const UI_ORIGIN = ENGINE;
 const STAMP = Date.now().toString(36);
 const TEMPORAL_NAMESPACE = `ork-ui-admin-automation-${STAMP}`;
-const NS = `auto-${STAMP}`;
-const ORKFLOW = `deploy-${STAMP}`;
+const NS = `auto_${STAMP}`;
+const ORKFLOW = `deploy_${STAMP}`;
 const PROOF_DIR = process.env.ORK_PROOF_DIR
 	? path.join(process.env.ORK_PROOF_DIR, 'admin-automation')
 	: path.join(uiDir, 'test-results', 'admin-automation');
@@ -233,7 +233,7 @@ test('plan lists every step with its symbol and digest and writes nothing', asyn
 	await planDocument(
 		page,
 		header() +
-			`settings:\n  description: browser proof\ntriggers:\n  github-deploy:\n    orkflow: ${ORKFLOW}\n    description: GitHub Actions deploy hook\n`
+			`settings:\n  description: browser proof\ntriggers:\n  github_deploy:\n    orkflow: ${ORKFLOW}\n    description: GitHub Actions deploy hook\n`
 	);
 	const table = page.getByTestId('automation-plan-table');
 	await expect(table).toBeVisible();
@@ -252,15 +252,15 @@ test('plan lists every step with its symbol and digest and writes nothing', asyn
 test('apply creates a trigger and shows its token once, and the token invokes', async ({ page }) => {
 	const doc =
 		header() +
-		`settings:\n  description: browser proof\ntriggers:\n  github-deploy:\n    orkflow: ${ORKFLOW}\n    description: GitHub Actions deploy hook\n`;
+		`settings:\n  description: browser proof\ntriggers:\n  github_deploy:\n    orkflow: ${ORKFLOW}\n    description: GitHub Actions deploy hook\n`;
 	await planDocument(page, doc);
 	await page.getByTestId('automation-apply').click();
 	await expect(page.getByTestId('automation-apply-confirm')).toBeVisible();
 	await page.getByTestId('automation-apply-accept').click();
 	const secrets = page.getByTestId('automation-secrets-once');
 	await expect(secrets).toContainText('Copy these now. They will not be shown again.');
-	const id = (await page.getByTestId('automation-secret-id-github-deploy').innerText()).trim();
-	const token = (await page.getByTestId('automation-secret-value-github-deploy').innerText()).trim();
+	const id = (await page.getByTestId('automation-secret-id-github_deploy').innerText()).trim();
+	const token = (await page.getByTestId('automation-secret-value-github_deploy').innerText()).trim();
 	await page.getByTestId('page-cli-trigger').click();
 	await expect(pageCli(page, 'Apply this plan')).toContainText('apply');
 	await page.keyboard.press('Escape');
@@ -277,7 +277,7 @@ test('a plan that changed since review is not applied', async ({ page }) => {
 	// there is an Apply to press.
 	await planDocument(
 		page,
-		header() + `triggers:\n  github-deploy:\n    orkflow: ${ORKFLOW}\n    description: changed for review\n`,
+		header() + `triggers:\n  github_deploy:\n    orkflow: ${ORKFLOW}\n    description: changed for review\n`,
 		true
 	);
 	await expect(page.getByTestId('automation-plan-summary')).toHaveText('Plan: 0 to create, 1 to update, 0 to delete.');
@@ -286,25 +286,25 @@ test('a plan that changed since review is not applied', async ({ page }) => {
 	const handMade = await rpc<{ trigger: { id: string } }>('TriggerService/CreateTrigger', {
 		namespace: NS,
 		orkflowName: ORKFLOW,
-		name: 'hand-made'
+		name: 'hand_made'
 	});
 	await page.getByTestId('automation-apply').click();
 	await page.getByTestId('automation-apply-accept').click();
 	await expect(page.getByTestId('automation-stale')).toHaveText(
 		'The namespace changed since this plan was made. Review the new plan; nothing was written.'
 	);
-	await expect(page.getByTestId('automation-plan-table')).toContainText('hand-made');
+	await expect(page.getByTestId('automation-plan-table')).toContainText('hand_made');
 	expect((await listTriggers()).some((t) => t.id === handMade.trigger.id)).toBe(true);
-	note(`stale plan refused; hand-made trigger ${handMade.trigger.id} kept`);
+	note(`stale plan refused; hand_made trigger ${handMade.trigger.id} kept`);
 });
 
 test('a plan that gained an ERROR since review is not applied', async ({ page }) => {
 	// The fresh plan's digest covers only its actionable steps; an Orkflow a
 	// step names that is deleted after review leaves the digest unchanged but
 	// adds an ERROR. Apply must stop exactly as `--expect-plan` does.
-	const doomed = `doomed-${STAMP}`;
+	const doomed = `doomed_${STAMP}`;
 	await rpc('OrkflowService/ApplyOrkflow', { yaml: orkflowYaml().replace(`name: ${ORKFLOW}`, `name: ${doomed}`), namespace: NS });
-	await planDocument(page, header() + `triggers:\n  doomed-hook:\n    orkflow: ${doomed}\n`);
+	await planDocument(page, header() + `triggers:\n  doomed_hook:\n    orkflow: ${doomed}\n`);
 	await expect(page.getByTestId('automation-plan-summary')).toHaveText('Plan: 1 to create, 0 to update, 0 to delete.');
 	const before = await listTriggers();
 	await rpc('OrkflowService/DeleteOrkflow', { name: doomed, namespace: NS });
@@ -314,22 +314,22 @@ test('a plan that gained an ERROR since review is not applied', async ({ page })
 	await expect(page.getByTestId('automation-issues')).toContainText(`orkflow "${doomed}" has no stored version`);
 	await expect(page.getByTestId('automation-apply')).toBeDisabled();
 	const after = await listTriggers();
-	expect(after.some((t) => t.name === 'doomed-hook')).toBe(false);
+	expect(after.some((t) => t.name === 'doomed_hook')).toBe(false);
 	expect(after.length).toBe(before.length);
 	note(`plan with a new ERROR refused; no trigger created for deleted orkflow ${doomed}`);
 });
 
 test('prune deletions are named in the confirmation', async ({ page }) => {
-	const target = (await listTriggers()).find((t) => t.name === 'hand-made');
+	const target = (await listTriggers()).find((t) => t.name === 'hand_made');
 	expect(target).toBeTruthy();
 	await planDocument(
 		page,
-		header() + `triggers:\n  github-deploy:\n    orkflow: ${ORKFLOW}\n    description: GitHub Actions deploy hook\n`,
+		header() + `triggers:\n  github_deploy:\n    orkflow: ${ORKFLOW}\n    description: GitHub Actions deploy hook\n`,
 		true
 	);
 	await page.getByTestId('automation-apply').click();
 	const dialog = page.getByTestId('automation-apply-confirm');
-	await expect(dialog).toContainText(`trigger hand-made ${target!.id}`);
+	await expect(dialog).toContainText(`trigger hand_made ${target!.id}`);
 	await page.getByTestId('automation-apply-accept').click();
 	await expect(page.getByTestId(/automation-step-outcome-/).first()).toContainText('applied');
 	expect((await listTriggers()).some((t) => t.id === target!.id)).toBe(false);
@@ -340,10 +340,10 @@ test('a webhook with secret_env needs its secret before apply', async ({ page })
 	await planDocument(
 		page,
 		header() +
-			`webhooks:\n  etl-loader:\n    url: ${receiverURL}/etl\n    orkflow: ${ORKFLOW}\n    events: [RUN_SUCCEEDED]\n    secret_env: ETL_WEBHOOK_SECRET\n`
+			`webhooks:\n  etl_loader:\n    url: ${receiverURL}/etl\n    orkflow: ${ORKFLOW}\n    events: [RUN_SUCCEEDED]\n    secret_env: ETL_WEBHOOK_SECRET\n`
 	);
 	await expect(page.getByTestId('automation-apply')).toBeDisabled();
-	await page.getByTestId('automation-secret-env-etl-loader').fill(secret);
+	await page.getByTestId('automation-secret-env-etl_loader').fill(secret);
 	await expect(page.getByTestId('automation-apply')).toBeEnabled();
 	await page.getByTestId('automation-apply').click();
 	await page.getByTestId('automation-apply-accept').click();
@@ -371,10 +371,10 @@ test('renaming a trigger in place keeps its token', async ({ page }) => {
 	await page.getByTestId(`edit-trigger-${id}`).click();
 	const dialog = page.getByTestId('trigger-edit-dialog');
 	await expect(dialog).toContainText("Editing keeps this trigger's URL and token. Its Orkflow cannot change.");
-	await page.getByTestId('trigger-edit-name').fill('renamed-in-place');
+	await page.getByTestId('trigger-edit-name').fill('renamed_in_place');
 	await page.getByTestId('trigger-edit-description').fill('named by the browser');
 	await page.getByTestId('trigger-edit-submit').click();
-	await expect(page.getByTestId(`trigger-name-${id}`)).toHaveText('renamed-in-place');
+	await expect(page.getByTestId(`trigger-name-${id}`)).toHaveText('renamed_in_place');
 	await page.screenshot({ path: out('trigger-edit.png'), fullPage: true });
 	expect(await invoke(id, created.secret)).toBe(201);
 });
@@ -391,10 +391,10 @@ test('editing a webhook keeps its secret', async ({ page }) => {
 	await page.getByTestId(`edit-webhook-${id}`).click();
 	const dialog = page.getByTestId('webhook-edit-dialog');
 	await expect(dialog).toContainText("Editing keeps this subscription's id and signing secret.");
-	await page.getByTestId('webhook-edit-name').fill('edited-hook');
+	await page.getByTestId('webhook-edit-name').fill('edited_hook');
 	await page.getByTestId('webhook-edit-url').fill(`${receiverURL}/second`);
 	await page.getByTestId('webhook-edit-submit').click();
-	await expect(page.getByTestId(`webhook-name-${id}`)).toHaveText('edited-hook');
+	await expect(page.getByTestId(`webhook-name-${id}`)).toHaveText('edited_hook');
 	await page.screenshot({ path: out('webhook-edit.png'), fullPage: true });
 
 	const submitted = await rpc<{ run: { id: string } }>('RunService/SubmitRun', { orkflowName: ORKFLOW, namespace: NS });

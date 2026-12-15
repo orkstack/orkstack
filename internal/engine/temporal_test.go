@@ -77,7 +77,7 @@ func (c *recordingClient) startedPlan(t *testing.T) engine.RunPlan {
 // twoTaskOrkflow has one task that names no pool and one that names its own.
 func twoTaskOrkflow() *orkstackv1.Orkflow {
 	return &orkstackv1.Orkflow{
-		Name:    "hello-ork",
+		Name:    "hello_ork",
 		Version: "0.1.0",
 		Tasks: []*orkstackv1.Task{
 			{Id: "fetch", Uses: "http"},
@@ -163,7 +163,7 @@ func TestStartRun_WritesTheOrkflowCoordinatesAsAQualifiedMemo(t *testing.T) {
 	must.OKf(t, starter.StartRun(context.Background(), "ork-1-1", stored, nil, defaultPlan()), "StartRun")
 
 	want := map[string]any{
-		"orkflow_name":      "hello-ork",
+		"orkflow_name":      "hello_ork",
 		"orkflow_version":   "0.1.0",
 		"orkflow_namespace": "payments",
 	}

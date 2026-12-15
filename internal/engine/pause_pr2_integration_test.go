@@ -147,7 +147,7 @@ func (p *pauseOnce) send(ctx context.Context, c client.Client, runID string) err
 	return nil
 }
 
-// deferredPausePlan is the pause-carry stack's plan with a history limit of
+// deferredPausePlan is the pause_carry stack's plan with a history limit of
 // 2,000 events and an apply reserve of 1,700: generation 0, hundreds of
 // events in when q30 asks for the pause, cannot record it, and generation 1,
 // a few dozen in, can.
@@ -257,8 +257,8 @@ func TestIntegration_RecordPauseCascadeHistories(t *testing.T) {
 
 	pausePlan := engine.DefaultPausePlan(7*24*3600, 31*24*3600)
 	pausePlan.PinTimeoutPausable, pausePlan.MaxDeferredRequests = false, 0
-	child := exampleOrkflow(t, "release-block", "0.1.0")
-	parent := exampleOrkflow(t, "composed-release", "0.1.0")
+	child := exampleOrkflow(t, "release_block", "0.1.0")
+	parent := exampleOrkflow(t, "composed_release", "0.1.0")
 	childPlan := rawPlan(orkerQueue)
 	childPlan.CommitRoot = "mem://commits"
 	childPlan.Pause = &pausePlan
@@ -304,7 +304,7 @@ func TestIntegration_RecordPauseCascadeHistories(t *testing.T) {
 const pausedPinDocument = `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: paused-pin
+name: paused_pin
 pins:
   p:
     timeout_seconds: 30

@@ -155,7 +155,7 @@ func bulkIDsOf(results []*orkstackv1.CancelRunsResult, outcome orkstackv1.Cancel
 // than the deployment allows, or confirms anything but a preview's own ids
 // and digest is refused before anything is listed or cancelled, by name.
 func TestCancelRuns_RefusesWhatItCannotAct(t *testing.T) {
-	filter := orkflowIs("hello-ork")
+	filter := orkflowIs("hello_ork")
 	tests := []struct {
 		name string
 		req  *orkstackv1.CancelRunsRequest
@@ -181,7 +181,7 @@ func TestCancelRuns_RefusesWhatItCannotAct(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			f := newBulkFixture(t, api.BulkCancelSettings{})
-			f.seed("a", "hello-ork", orkstackv1.Status_STATUS_RUNNING, 1, false)
+			f.seed("a", "hello_ork", orkstackv1.Status_STATUS_RUNNING, 1, false)
 			_, err := f.client.CancelRuns(context.Background(), connect.NewRequest(tt.req))
 			if connect.CodeOf(err) != tt.code || !strings.Contains(err.Error(), tt.want) {
 				t.Fatalf("CancelRuns = %v (%s), want %s naming %q", err, connect.CodeOf(err), tt.code, tt.want)
@@ -198,13 +198,13 @@ func TestCancelRuns_RefusesWhatItCannotAct(t *testing.T) {
 // same preview asked again answers the same digest.
 func TestCancelRuns_PreviewListsOpenRunsAndCancelsNothing(t *testing.T) {
 	f := newBulkFixture(t, api.BulkCancelSettings{})
-	f.seed("old", "hello-ork", orkstackv1.Status_STATUS_PENDING, 1, false)
-	f.seed("new", "hello-ork", orkstackv1.Status_STATUS_RUNNING, 3, false)
-	f.seed("done", "hello-ork", orkstackv1.Status_STATUS_SUCCEEDED, 2, false)
-	f.seed("kid", "hello-ork", orkstackv1.Status_STATUS_RUNNING, 4, true)
-	f.seed("other", "other-ork", orkstackv1.Status_STATUS_RUNNING, 5, false)
+	f.seed("old", "hello_ork", orkstackv1.Status_STATUS_PENDING, 1, false)
+	f.seed("new", "hello_ork", orkstackv1.Status_STATUS_RUNNING, 3, false)
+	f.seed("done", "hello_ork", orkstackv1.Status_STATUS_SUCCEEDED, 2, false)
+	f.seed("kid", "hello_ork", orkstackv1.Status_STATUS_RUNNING, 4, true)
+	f.seed("other", "other_ork", orkstackv1.Status_STATUS_RUNNING, 5, false)
 
-	got := f.preview(t, orkflowIs("hello-ork"), 0)
+	got := f.preview(t, orkflowIs("hello_ork"), 0)
 	would := bulkIDsOf(got.GetResults(), orkstackv1.CancelRunsOutcome_CANCEL_RUNS_OUTCOME_WOULD_CANCEL)
 	if want := []string{"new", "old"}; !slices.Equal(would, want) {
 		t.Fatalf("would cancel %v, want %v newest first; results %v", would, want, got.GetResults())
@@ -220,7 +220,7 @@ func TestCancelRuns_PreviewListsOpenRunsAndCancelsNothing(t *testing.T) {
 	if ids, _ := f.canceled(); len(ids) != 0 {
 		t.Fatalf("a preview cancelled %v", ids)
 	}
-	if again := f.preview(t, orkflowIs("hello-ork"), 0); again.GetPreviewDigest() != got.GetPreviewDigest() {
+	if again := f.preview(t, orkflowIs("hello_ork"), 0); again.GetPreviewDigest() != got.GetPreviewDigest() {
 		t.Fatalf("the same preview answered digests %q and %q", got.GetPreviewDigest(), again.GetPreviewDigest())
 	}
 	if records := f.records(t); len(records) != 0 {
@@ -250,12 +250,12 @@ func TestCancelRuns_PreviewSaysWhereItStopped(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			f := newBulkFixture(t, api.BulkCancelSettings{})
 			for i := range tt.open {
-				f.seed(fmt.Sprintf("open-%d", i), "hello-ork", orkstackv1.Status_STATUS_RUNNING, i, false)
+				f.seed(fmt.Sprintf("open-%d", i), "hello_ork", orkstackv1.Status_STATUS_RUNNING, i, false)
 			}
 			for i := range tt.children {
-				f.seed(fmt.Sprintf("kid-%d", i), "hello-ork", orkstackv1.Status_STATUS_RUNNING, 100+i, true)
+				f.seed(fmt.Sprintf("kid-%d", i), "hello_ork", orkstackv1.Status_STATUS_RUNNING, 100+i, true)
 			}
-			got := f.preview(t, orkflowIs("hello-ork"), tt.max)
+			got := f.preview(t, orkflowIs("hello_ork"), tt.max)
 			if got.GetMatched() != tt.wantMatched || got.GetScanned() != tt.wantScanned || got.GetTruncated() != tt.wantTruncated {
 				t.Fatalf("matched %d scanned %d truncated %v, want %d, %d, %v",
 					got.GetMatched(), got.GetScanned(), got.GetTruncated(), tt.wantMatched, tt.wantScanned, tt.wantTruncated)
@@ -272,18 +272,18 @@ func TestCancelRuns_PreviewSaysWhereItStopped(t *testing.T) {
 // summary record.
 func TestCancelRuns_ConfirmActsOnlyOnThePreviewedRuns(t *testing.T) {
 	f := newBulkFixture(t, api.BulkCancelSettings{})
-	filter := orkflowIs("hello-ork")
+	filter := orkflowIs("hello_ork")
 	for i, id := range []string{"asked", "ended", "renamed", "failing"} {
-		f.seed(id, "hello-ork", orkstackv1.Status_STATUS_RUNNING, i, false)
+		f.seed(id, "hello_ork", orkstackv1.Status_STATUS_RUNNING, i, false)
 	}
 	preview := f.preview(t, filter, 0)
 	if preview.GetMatched() != 4 {
 		t.Fatalf("preview matched %d, want 4: %v", preview.GetMatched(), preview.GetResults())
 	}
 	// What changed between the preview and its confirm.
-	f.seed("ended", "hello-ork", orkstackv1.Status_STATUS_CANCELED, 1, false)
-	f.seed("renamed", "other-ork", orkstackv1.Status_STATUS_RUNNING, 2, false)
-	f.seed("late", "hello-ork", orkstackv1.Status_STATUS_RUNNING, 9, false)
+	f.seed("ended", "hello_ork", orkstackv1.Status_STATUS_CANCELED, 1, false)
+	f.seed("renamed", "other_ork", orkstackv1.Status_STATUS_RUNNING, 2, false)
+	f.seed("late", "hello_ork", orkstackv1.Status_STATUS_RUNNING, 9, false)
 	// The request's own record is written before any run is asked.
 	var mu sync.Mutex
 	var recordedFirst []bool
@@ -345,7 +345,7 @@ func TestCancelRuns_ConfirmActsOnlyOnThePreviewedRuns(t *testing.T) {
 		t.Fatalf("run.cancel records for %v, want [asked failing]", perRun)
 	}
 	if opened == nil || !strings.Contains(opened.GetDetail(), got.GetRequestId()) || !strings.Contains(opened.GetDetail(), "runs=4") ||
-		!strings.Contains(opened.GetDetail(), "orkflow_name=hello-ork") || opened.GetPrincipal() != "dana@acme" {
+		!strings.Contains(opened.GetDetail(), "orkflow_name=hello_ork") || opened.GetPrincipal() != "dana@acme" {
 		t.Fatalf("run.cancel.bulk record %v, want the request id, the filter, the count and the caller", opened)
 	}
 	if summary == nil || !strings.Contains(summary.GetDetail(), got.GetRequestId()) ||
@@ -365,9 +365,9 @@ func TestCancelRuns_ConfirmActsOnlyOnThePreviewedRuns(t *testing.T) {
 // reached and asks nothing of it.
 func TestCancelRuns_ConfirmPastItsTimeReachesNothing(t *testing.T) {
 	f := newBulkFixture(t, api.BulkCancelSettings{Timeout: time.Nanosecond})
-	f.seed("a", "hello-ork", orkstackv1.Status_STATUS_RUNNING, 1, false)
-	f.seed("b", "hello-ork", orkstackv1.Status_STATUS_RUNNING, 2, false)
-	got := f.confirm(t, orkflowIs("hello-ork"), f.preview(t, orkflowIs("hello-ork"), 0))
+	f.seed("a", "hello_ork", orkstackv1.Status_STATUS_RUNNING, 1, false)
+	f.seed("b", "hello_ork", orkstackv1.Status_STATUS_RUNNING, 2, false)
+	got := f.confirm(t, orkflowIs("hello_ork"), f.preview(t, orkflowIs("hello_ork"), 0))
 	if len(got.GetResults()) != 2 {
 		t.Fatalf("results %v, want one per id", got.GetResults())
 	}
@@ -385,18 +385,18 @@ func TestCancelRuns_ConfirmPastItsTimeReachesNothing(t *testing.T) {
 // of them changed is refused, and so is one with an id more or less.
 func TestCancelRuns_TheDigestBindsWhatWasPreviewed(t *testing.T) {
 	f := newBulkFixture(t, api.BulkCancelSettings{})
-	f.seed("a", "hello-ork", orkstackv1.Status_STATUS_RUNNING, 1, false)
-	f.seed("b", "hello-ork", orkstackv1.Status_STATUS_RUNNING, 2, false)
-	preview := f.preview(t, orkflowIs("hello-ork"), 0)
+	f.seed("a", "hello_ork", orkstackv1.Status_STATUS_RUNNING, 1, false)
+	f.seed("b", "hello_ork", orkstackv1.Status_STATUS_RUNNING, 2, false)
+	preview := f.preview(t, orkflowIs("hello_ork"), 0)
 	tests := []struct {
 		name    string
 		filters []*orkstackv1.FieldFilter
 		ids     []string
 	}{
-		{"an id less", orkflowIs("hello-ork"), []string{"a"}},
-		{"an id more", orkflowIs("hello-ork"), []string{"a", "b", "c"}},
-		{"an id twice", orkflowIs("hello-ork"), []string{"a", "b", "b"}},
-		{"another filter", orkflowIs("other-ork"), []string{"a", "b"}},
+		{"an id less", orkflowIs("hello_ork"), []string{"a"}},
+		{"an id more", orkflowIs("hello_ork"), []string{"a", "b", "c"}},
+		{"an id twice", orkflowIs("hello_ork"), []string{"a", "b", "b"}},
+		{"another filter", orkflowIs("other_ork"), []string{"a", "b"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -410,7 +410,7 @@ func TestCancelRuns_TheDigestBindsWhatWasPreviewed(t *testing.T) {
 	}
 	// The ids in another order are the same preview.
 	_, err := f.client.CancelRuns(context.Background(), connect.NewRequest(&orkstackv1.CancelRunsRequest{
-		Namespace: "default", Filters: orkflowIs("hello-ork"), Reason: "r", Confirm: true, RunIds: []string{"b", "a"}, PreviewDigest: preview.GetPreviewDigest(),
+		Namespace: "default", Filters: orkflowIs("hello_ork"), Reason: "r", Confirm: true, RunIds: []string{"b", "a"}, PreviewDigest: preview.GetPreviewDigest(),
 	}))
 	must.OKf(t, err, "confirm with the ids reordered")
 }
@@ -419,9 +419,9 @@ func TestCancelRuns_TheDigestBindsWhatWasPreviewed(t *testing.T) {
 // "nothing matches": a slow index must not read as an empty namespace.
 func TestCancelRuns_AListThatReadNothingInTimeIsAnError(t *testing.T) {
 	f := newBulkFixture(t, api.BulkCancelSettings{ListTimeout: time.Nanosecond})
-	f.seed("a", "hello-ork", orkstackv1.Status_STATUS_RUNNING, 1, false)
+	f.seed("a", "hello_ork", orkstackv1.Status_STATUS_RUNNING, 1, false)
 	_, err := f.client.CancelRuns(context.Background(), connect.NewRequest(&orkstackv1.CancelRunsRequest{
-		Namespace: "default", Filters: orkflowIs("hello-ork"), Reason: "r",
+		Namespace: "default", Filters: orkflowIs("hello_ork"), Reason: "r",
 	}))
 	if connect.CodeOf(err) != connect.CodeUnavailable || !strings.Contains(err.Error(), "bulk_cancel_list_timeout") {
 		t.Fatalf("CancelRuns = %v, want Unavailable naming the list timeout", err)
@@ -435,21 +435,21 @@ func TestCancelRuns_ParallelOutcomes(t *testing.T) {
 	failing := map[string]error{}
 	for i := range 40 {
 		id := fmt.Sprintf("r-%02d", i)
-		f.seed(id, "hello-ork", orkstackv1.Status_STATUS_RUNNING, i, false)
+		f.seed(id, "hello_ork", orkstackv1.Status_STATUS_RUNNING, i, false)
 		if i%4 == 0 {
 			failing[id] = errors.New("no")
 		}
 	}
-	preview := f.preview(t, orkflowIs("hello-ork"), 0)
+	preview := f.preview(t, orkflowIs("hello_ork"), 0)
 	for i := range 40 {
 		if i%4 == 1 {
-			f.seed(fmt.Sprintf("r-%02d", i), "hello-ork", orkstackv1.Status_STATUS_SUCCEEDED, i, false)
+			f.seed(fmt.Sprintf("r-%02d", i), "hello_ork", orkstackv1.Status_STATUS_SUCCEEDED, i, false)
 		}
 	}
 	f.starter.mu.Lock()
 	f.starter.cancelErrFor = failing
 	f.starter.mu.Unlock()
-	got := bulkOutcomesOf(f.confirm(t, orkflowIs("hello-ork"), preview).GetResults())
+	got := bulkOutcomesOf(f.confirm(t, orkflowIs("hello_ork"), preview).GetResults())
 	for i := range 40 {
 		id := fmt.Sprintf("r-%02d", i)
 		want := orkstackv1.CancelRunsOutcome_CANCEL_RUNS_OUTCOME_CANCEL_REQUESTED

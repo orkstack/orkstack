@@ -19,7 +19,7 @@ import (
 // request arriving at internal/api would carry it.
 func handBuiltAwait() *orkstackv1.Orkflow {
 	return &orkstackv1.Orkflow{
-		Name: "hand-built",
+		Name: "hand_built",
 		Pins: []*orkstackv1.Pin{{Name: "build"}},
 		Tasks: []*orkstackv1.Task{
 			{Id: "first", Uses: "shell", Pin: "build"},

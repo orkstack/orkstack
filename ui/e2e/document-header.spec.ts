@@ -39,7 +39,7 @@ const ENGINE = 'http://127.0.0.1:18102';
 // The engine serves the UI (harness.ts uiEnv), so the page's origin is its own.
 const UI = ENGINE;
 const TEMPORAL_NAMESPACE = temporalNamespace('document-header');
-const NS = `document-header-${Date.now().toString(36)}`;
+const NS = `document_header_${Date.now().toString(36)}`;
 const proof = proofOut(
 	process.env.ORK_PROOF_DIR
 		? path.join(process.env.ORK_PROOF_DIR, 'document-header')
@@ -102,7 +102,7 @@ test('the header is required, shown and offered by every authoring surface', asy
 	await page.getByTestId('apply-submit').click();
 	await waitFor('the placeholder applied', async () => {
 		const answer = await rpc<{ orkflows?: { name: string }[] }>('OrkflowService/ListOrkflows', { namespace: NS });
-		return (answer.orkflows ?? []).some((wf) => wf.name === 'my-orkflow');
+		return (answer.orkflows ?? []).some((wf) => wf.name === 'my_orkflow');
 	});
 
 	// 2. A document without the header is refused on apiVersion, at validate
@@ -119,7 +119,7 @@ test('the header is required, shown and offered by every authoring surface', asy
 	await page.getByTestId('apply-submit').click();
 	await expect(page.getByTestId('apply-error')).toContainText('the document has no apiVersion or kind');
 	const listed = await rpc<{ orkflows?: { name: string }[] }>('OrkflowService/ListOrkflows', { namespace: NS });
-	expect((listed.orkflows ?? []).map((wf) => wf.name)).toEqual(['my-orkflow']);
+	expect((listed.orkflows ?? []).map((wf) => wf.name)).toEqual(['my_orkflow']);
 	await shot(page, 'document-header-missing.png');
 
 	// 3. An automation document is named for what it is, on kind.
@@ -131,7 +131,7 @@ test('the header is required, shown and offered by every authoring surface', asy
 	);
 
 	// 4. The applied version's editor opens on its stored source, header first.
-	await page.goto(`${UI}/orkflows/my-orkflow?ns=${NS}&tab=edit`);
+	await page.goto(`${UI}/orkflows/my_orkflow?ns=${NS}&tab=edit`);
 	await editorReady(page, 'editor-yaml');
 	const source = yamlValue(page, 'editor-yaml');
 	await expect(source).toHaveValue(ORKFLOW_PLACEHOLDER);

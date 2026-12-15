@@ -71,8 +71,8 @@ func TestIntegration_TwoReplicasReportTheSameStatsSeries(t *testing.T) {
 	statsB := statsClientFor(t, replicaB)
 
 	stamp := time.Now().UnixNano()
-	calendar := fmt.Sprintf("calendar-%d-%d", os.Getpid(), stamp)
-	live := fmt.Sprintf("live-%d-%d", os.Getpid(), stamp)
+	calendar := fmt.Sprintf("calendar_%d_%d", os.Getpid(), stamp)
+	live := fmt.Sprintf("live_%d_%d", os.Getpid(), stamp)
 	namespaces := orkstackv1connect.NewNamespaceServiceClient(h2cClient(t), "http://"+replicaA.addr)
 	for _, name := range []string{calendar, live} {
 		if _, err := namespaces.CreateNamespace(ctx, connect.NewRequest(&orkstackv1.CreateNamespaceRequest{

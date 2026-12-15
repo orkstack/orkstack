@@ -39,7 +39,7 @@ const BUCKET = ownBucket('join-policy');
 // Failing banner appear and the structured error show beside a Running pill,
 // and resolving or cancelling the awaited handler ends the run FAILED.
 //
-// internal/dsl/testdata/orkflows/branch-and-recover.ork.yaml is applied AS IT STANDS, and its await
+// internal/dsl/testdata/orkflows/branch_and_recover.ork.yaml is applied AS IT STANDS, and its await
 // variant (rollback an awaited failure handler) beside it, so the failing
 // phase lasts until the test resolves or cancels it. Both are submitted with
 // smoke_seconds=120, so smoke is certainly running when deploy fails.
@@ -48,9 +48,9 @@ const ENGINE = 'http://127.0.0.1:18753';
 const UI = ENGINE;
 const TEMPORAL_NAMESPACE = temporalNamespace('join-policy');
 const STAMP = Date.now().toString(36);
-const NS = `joins-${STAMP}`;
-const NAME = 'branch-and-recover';
-const AWAIT_NAME = 'branch-and-recover-await';
+const NS = `joins_${STAMP}`;
+const NAME = 'branch_and_recover';
+const AWAIT_NAME = 'branch_and_recover_await';
 const PROOF_DIR = process.env.ORK_PROOF_DIR
 	? path.join(process.env.ORK_PROOF_DIR, 'join-policy')
 	: path.join(uiDir, 'test-results', 'join-policy');
@@ -60,7 +60,7 @@ const note = noteTo(out('transcript.txt'));
 const rpc = <T>(method: string, body: unknown): Promise<T> => callEngine<T>(ENGINE, method, body);
 const shot = (page: Page, name: string) => page.screenshot({ path: out(name), fullPage: true });
 
-const shipped = () => readFileSync(path.join(repoRoot, 'internal', 'dsl', 'testdata', 'orkflows', 'branch-and-recover.ork.yaml'), 'utf8');
+const shipped = () => readFileSync(path.join(repoRoot, 'internal', 'dsl', 'testdata', 'orkflows', 'branch_and_recover.ork.yaml'), 'utf8');
 
 /** The await variant: the shipped file with rollback replaced by an awaited failure handler. */
 function awaitVariant(): string {

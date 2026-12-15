@@ -21,12 +21,12 @@ import (
 )
 
 // TestIntegration_RecordCancelBeforeDispatchHistory records the
-// cancel-before-dispatch fixture from a REAL run on a real cluster, by a
+// cancel_before_dispatch fixture from a REAL run on a real cluster, by a
 // versioned worker, as the golden recorders do: the operator's cancel is
 // recorded while a switch's checkpoint write is held (continuation chaos
 // C4), so the server refuses the continue-as-new (UNHANDLED_COMMAND) and the
 // retried workflow task sees the cancel at the run's next dispatch: it
-// records the lazy cancel-before-dispatch marker and ends canceled without
+// records the lazy cancel_before_dispatch marker and ends canceled without
 // dispatching the task. It never skips: by default the recording lands under
 // ORK_PROOF_DIR and the committed fixture is left alone; only
 // ORK_RECORD_GOLDEN_HISTORY=1 also writes run-cancel-before-dispatch-v1.json.
@@ -45,7 +45,7 @@ func TestIntegration_RecordCancelBeforeDispatchHistory(t *testing.T) {
 	plan, _ := s.tcPlan()
 	runID := fmt.Sprintf("ork-cancel-before-dispatch-%d", time.Now().UnixNano())
 	s.transcript.run(runID)
-	s.start(runID, compile(t, "apiVersion: orkstack/v1\nkind: Orkflow\nname: cancel-before-dispatch\nversion: \"1.0.0\"\ntasks:\n"+guardChain("c", 12, "")), nil, plan)
+	s.start(runID, compile(t, "apiVersion: orkstack/v1\nkind: Orkflow\nname: cancel_before_dispatch\nversion: \"1.0.0\"\ntasks:\n"+guardChain("c", 12, "")), nil, plan)
 	entered := hook.waitEntered(t, 2*time.Minute)
 	must.OKf(t, s.starter.CancelRun(ctx, runID, engine.CancelRequest{}), "cancel")
 	hook.open(nil)

@@ -126,7 +126,7 @@ func timeoutPlan(t *testing.T, grace int64) RunPlan {
 const twoStepDocument = `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: two-step
+name: two_step
 tasks:
   - id: build
     uses: shell
@@ -318,7 +318,7 @@ func TestRunTimeout_AbsentBuildsNothing(t *testing.T) {
 const handlerDocument = `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: with-handler
+name: with_handler
 tasks:
   - id: build
     uses: shell

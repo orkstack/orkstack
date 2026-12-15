@@ -11,13 +11,13 @@ import (
 const accessDoc = `apiVersion: orkstack/v1
 kind: Access
 roles:
-  - name: release-manager
+  - name: release_manager
     permissions:
       - orkflow.read
       - orkflow.promote
 bindings:
   - name: releases
-    role: release-manager
+    role: release_manager
     scope: namespace:default
     subjects:
       - group:corp:release
@@ -42,7 +42,7 @@ func TestAccessApplyAndExport(t *testing.T) {
 	doc := writeAccessDoc(t, accessDoc)
 
 	out, errOut, code := orkctl("access", "apply", doc, "--dry-run")
-	if code != exitOK || !strings.Contains(out, "+ create role release-manager") || !strings.Contains(out, "+ create binding releases") ||
+	if code != exitOK || !strings.Contains(out, "+ create role release_manager") || !strings.Contains(out, "+ create binding releases") ||
 		!strings.Contains(out, "+ disable principal user:corp:mallory") {
 		t.Fatalf("dry run: exit %d\n%s%s", code, out, errOut)
 	}
@@ -50,7 +50,7 @@ func TestAccessApplyAndExport(t *testing.T) {
 	if digest == "" {
 		t.Fatalf("the dry run names no digest:\n%s", out)
 	}
-	if exported, _, _ := orkctl("access", "export"); strings.Contains(exported, "release-manager") {
+	if exported, _, _ := orkctl("access", "export"); strings.Contains(exported, "release_manager") {
 		t.Fatal("a dry run wrote the document")
 	}
 
@@ -58,7 +58,7 @@ func TestAccessApplyAndExport(t *testing.T) {
 		t.Fatalf("apply: exit %d\n%s%s", code, out, errOut)
 	}
 	exported, errOut, code := orkctl("access", "export")
-	if code != exitOK || !strings.Contains(exported, "kind: Access") || !strings.Contains(exported, "release-manager") {
+	if code != exitOK || !strings.Contains(exported, "kind: Access") || !strings.Contains(exported, "release_manager") {
 		t.Fatalf("export: exit %d\n%s%s", code, exported, errOut)
 	}
 	if out, errOut, code := orkctl("access", "apply", writeAccessDoc(t, exported), "--check", "--prune"); code != exitOK || !strings.Contains(out, "no changes") {
@@ -73,7 +73,7 @@ func TestAccessApplyAndExport(t *testing.T) {
 	if out, errOut, code := orkctl("--json", "access", "apply", writeAccessDoc(t, changed), "--check"); code != exitApplyCheckChanges || !strings.Contains(out, "planDigest") {
 		t.Fatalf("drift, as JSON: exit %d, want %d\n%s%s", code, exitApplyCheckChanges, out, errOut)
 	}
-	broken := strings.Replace(accessDoc, "role: release-manager", "role: nope", 1)
+	broken := strings.Replace(accessDoc, "role: release_manager", "role: nope", 1)
 	for _, mode := range []string{"--check", "--dry-run"} {
 		if out, errOut, code := orkctl("--json", "access", "apply", writeAccessDoc(t, broken), mode); code == exitOK || code == exitApplyCheckChanges {
 			t.Fatalf("a plan with an error, as JSON %s: exit %d\n%s%s", mode, code, out, errOut)

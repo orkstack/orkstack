@@ -130,7 +130,7 @@ func TestMetricWords(t *testing.T) {
 	})
 	t.Run("a source's image", func(t *testing.T) {
 		for in, want := range map[string]string{
-			"nats-jetstream": "nats-jetstream", "nats": "nats", "sqs": "sqs",
+			"nats_jetstream": "nats_jetstream", "nats": "nats", "sqs": "sqs",
 			"": "other", "NATS": "other", "registry.example/team/source:1": "other", "sqs ": "other",
 		} {
 			if got := ImageLabel(in); got != want {

@@ -1,5 +1,5 @@
-Updated namespace prod-payments
-Name:                  prod-payments
+Updated namespace prod_payments
+Name:                  prod_payments
 Description:           -
 Default pool:          main
 Allowed pools:         (unrestricted)

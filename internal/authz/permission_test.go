@@ -138,15 +138,15 @@ func mustCompile(t testing.TB, d *orkstackv1.AccessDocument, config authz.Config
 }
 
 func TestAuthorize_Permission(t *testing.T) {
-	releaseManager := &orkstackv1.Role{Name: "release-manager", Permissions: []string{"orkflow.read", "orkflow.promote", "namespace.create"}}
+	releaseManager := &orkstackv1.Role{Name: "release_manager", Permissions: []string{"orkflow.read", "orkflow.promote", "namespace.create"}}
 	d := doc([]*orkstackv1.Role{releaseManager},
-		bind("payments-devs", authz.RoleDeveloper, "namespace:payments", "group:corp:payments-eng"),
-		bind("deploy-ci", authz.RoleOperator, "orkflow:payments/deploy", "claims:github:repository=acme/payments,ref=refs/heads/main"),
-		bind("everyone-views", authz.RoleViewer, "deployment", "group:corp:staff"),
-		bind("alice-deploy", authz.RoleOperator, "orkflow:payments/deploy", "user:corp:alice@acme.dev"),
-		bind("releasers", "release-manager", "namespace:payments", "user:corp:rel-*"),
-		bind("gpu-orkers", authz.RoleOrker, "pool:gpu", "cert:spiffe://acme.dev/orker/gpu-*"),
-		bind("by-sub", authz.RoleViewer, "namespace:search", "claims:cluster:sub=system:serviceaccount:search:indexer"),
+		bind("payments_devs", authz.RoleDeveloper, "namespace:payments", "group:corp:payments-eng"),
+		bind("deploy_ci", authz.RoleOperator, "orkflow:payments/deploy", "claims:github:repository=acme/payments,ref=refs/heads/main"),
+		bind("everyone_views", authz.RoleViewer, "deployment", "group:corp:staff"),
+		bind("alice_deploy", authz.RoleOperator, "orkflow:payments/deploy", "user:corp:alice@acme.dev"),
+		bind("releasers", "release_manager", "namespace:payments", "user:corp:rel-*"),
+		bind("gpu_orkers", authz.RoleOrker, "pool:gpu", "cert:spiffe://acme.dev/orker/gpu-*"),
+		bind("by_sub", authz.RoleViewer, "namespace:search", "claims:cluster:sub=system:serviceaccount:search:indexer"),
 	)
 	d.Disabled = []string{"user:corp:mallory@acme.dev"}
 	policy := mustCompile(t, d, authz.Configuration{Admins: []string{"group:corp:sre"}})
@@ -162,28 +162,28 @@ func TestAuthorize_Permission(t *testing.T) {
 		rule     string // "" means refused
 		reason   string
 	}{
-		{"a group binding at a namespace covers its Orkflows", user("corp", "bob", "payments-eng"), authz.PermOrkflowWrite, deploy, "binding:payments-devs", ""},
-		{"and the namespace itself", user("corp", "bob", "payments-eng"), authz.PermRunRead, payments, "binding:payments-devs", ""},
+		{"a group binding at a namespace covers its Orkflows", user("corp", "bob", "payments-eng"), authz.PermOrkflowWrite, deploy, "binding:payments_devs", ""},
+		{"and the namespace itself", user("corp", "bob", "payments-eng"), authz.PermRunRead, payments, "binding:payments_devs", ""},
 		{"but not another namespace", user("corp", "bob", "payments-eng"), authz.PermRunRead, authz.Resource{Namespace: "search"}, "", authz.ReasonPermissionDenied},
 		{"nor the deployment", user("corp", "bob", "payments-eng"), authz.PermNamespaceCreate, authz.Resource{}, "", authz.ReasonPermissionDenied},
 		{"a role grants only what it holds", user("corp", "bob", "payments-eng"), authz.PermOrkflowDelete, deploy, "", authz.ReasonPermissionDenied},
-		{"the narrowest binding is the rule", user("corp", "alice@acme.dev", "payments-eng"), authz.PermRunSubmit, deploy, "binding:alice-deploy", ""},
+		{"the narrowest binding is the rule", user("corp", "alice@acme.dev", "payments-eng"), authz.PermRunSubmit, deploy, "binding:alice_deploy", ""},
 		{"an Orkflow binding does not cover its namespace", user("corp", "alice@acme.dev"), authz.PermRunRead, payments, "", authz.ReasonPermissionDenied},
 		{"nor another Orkflow", user("corp", "alice@acme.dev"), authz.PermRunRead, authz.Resource{Namespace: "payments", Orkflow: "nightly"}, "", authz.ReasonPermissionDenied},
-		{"claims bind a service", ci, authz.PermRunSubmit, deploy, "binding:deploy-ci", ""},
+		{"claims bind a service", ci, authz.PermRunSubmit, deploy, "binding:deploy_ci", ""},
 		{"every claim must hold", service("github", "x", map[string]string{"repository": "acme/payments", "ref": "refs/heads/dev"}), authz.PermRunSubmit, deploy, "", authz.ReasonPermissionDenied},
 		{"claims bind only their issuer", service("gitlab", "x", ci.Claims), authz.PermRunSubmit, deploy, "", authz.ReasonPermissionDenied},
 		{"a claims subject never matches a person", &authz.Subject{ID: "user:github:x", Kind: "user", Issuer: "github", Claims: ci.Claims}, authz.PermRunSubmit, deploy, "", authz.ReasonPermissionDenied},
-		{"sub is selectable", service("cluster", "system:serviceaccount:search:indexer", nil), authz.PermRunRead, authz.Resource{Namespace: "search"}, "binding:by-sub", ""},
-		{"a deployment binding covers everything it holds", user("corp", "carol", "staff"), authz.PermOrkerRead, authz.Resource{}, "binding:everyone-views", ""},
+		{"sub is selectable", service("cluster", "system:serviceaccount:search:indexer", nil), authz.PermRunRead, authz.Resource{Namespace: "search"}, "binding:by_sub", ""},
+		{"a deployment binding covers everything it holds", user("corp", "carol", "staff"), authz.PermOrkerRead, authz.Resource{}, "binding:everyone_views", ""},
 		{"a viewer reads no logs", user("corp", "carol", "staff"), authz.PermRunLogsRead, deploy, "", authz.ReasonPermissionDenied},
 		{"a custom role at a namespace grants no deployment permission", user("corp", "rel-1"), authz.PermNamespaceCreate, authz.Resource{}, "", authz.ReasonPermissionDenied},
 		{"a custom role's own permission", user("corp", "rel-1"), authz.PermOrkflowPromote, deploy, "binding:releasers", ""},
 		{"a wildcard is a prefix", user("corp", "rel"), authz.PermOrkflowPromote, deploy, "", authz.ReasonPermissionDenied},
-		{"a pool binding covers its pool", &authz.Subject{ID: "cert:spiffe://acme.dev/orker/gpu-1", Kind: "service", Issuer: "cert"}, authz.PermIdentityTokenMint, authz.Resource{Pool: "gpu"}, "binding:gpu-orkers", ""},
+		{"a pool binding covers its pool", &authz.Subject{ID: "cert:spiffe://acme.dev/orker/gpu-1", Kind: "service", Issuer: "cert"}, authz.PermIdentityTokenMint, authz.Resource{Pool: "gpu"}, "binding:gpu_orkers", ""},
 		{"and no other pool", &authz.Subject{ID: "cert:spiffe://acme.dev/orker/gpu-1", Kind: "service", Issuer: "cert"}, authz.PermIdentityTokenMint, authz.Resource{Pool: "cpu"}, "", authz.ReasonPermissionDenied},
 		{"configuration's admins hold admin", user("corp", "dana", "sre"), authz.PermNamespaceDelete, authz.Resource{}, authz.ConfigAdminsRule, ""},
-		{"a document binding is narrower than configuration", user("corp", "dana", "sre", "payments-eng"), authz.PermRunRead, payments, "binding:payments-devs", ""},
+		{"a document binding is narrower than configuration", user("corp", "dana", "sre", "payments-eng"), authz.PermRunRead, payments, "binding:payments_devs", ""},
 		{"admin holds no Orker permission", user("corp", "dana", "sre"), authz.PermIdentityTokenMint, authz.Resource{Pool: "gpu"}, "", authz.ReasonPermissionDenied},
 		{"a disabled principal is refused whatever it holds", user("corp", "mallory@acme.dev", "sre"), authz.PermRunRead, payments, "", authz.ReasonPrincipalDisabled},
 		{"nobody authenticated", nil, authz.PermRunRead, payments, "", authz.ReasonUnauthenticated},
@@ -278,7 +278,7 @@ func TestPolicy_PinsWithin(t *testing.T) {
 	ns.ScopeId = "ns_1"
 	of := bind("of", authz.RoleViewer, "orkflow:orders/report", "user:corp:a")
 	of.ScopeId = "of_1"
-	byName := bind("by-name", authz.RoleViewer, "namespace:billing", "user:corp:a")
+	byName := bind("by_name", authz.RoleViewer, "namespace:billing", "user:corp:a")
 	policy := mustCompile(t, doc(nil, ns, of, byName), authz.Configuration{})
 	for namespace, want := range map[string]bool{"payments": true, "orders": true, "billing": false, "other": false} {
 		if got := policy.PinsWithin(namespace); got != want {
@@ -305,7 +305,7 @@ func TestAuthorize_BreakGlassHoldsAdmin(t *testing.T) {
 }
 
 func TestByBinding(t *testing.T) {
-	b := bind("payments-devs", authz.RoleDeveloper, "namespace:payments", "group:corp:payments-eng", "user:corp:x")
+	b := bind("payments_devs", authz.RoleDeveloper, "namespace:payments", "group:corp:payments-eng", "user:corp:x")
 	policy := mustCompile(t, doc(nil, b), authz.Configuration{})
 	deploy := authz.Resource{Namespace: "payments", Orkflow: "deploy"}
 	first, err := authz.Authorize(authz.Request{Action: authz.Action(authz.PermRunSubmit), Subject: user("corp", "bob", "payments-eng"), Resource: deploy, Policy: policy})
@@ -317,12 +317,12 @@ func TestByBinding(t *testing.T) {
 		t.Errorf("ByBinding on a standing binding: %v", err)
 	}
 	// The group removed from the binding: refused.
-	b2 := bind("payments-devs", authz.RoleDeveloper, "namespace:payments", "user:corp:x")
+	b2 := bind("payments_devs", authz.RoleDeveloper, "namespace:payments", "user:corp:x")
 	if _, err := authz.ByBinding(mustCompile(t, doc(nil, b2), authz.Configuration{}), &authz.Subject{ID: "user:corp:bob"}, *first.Granted, authz.PermRunSubmit, deploy); err == nil {
 		t.Error("ByBinding allowed after the selector was removed")
 	}
 	// The binding's role lowered to viewer: refused.
-	b3 := bind("payments-devs", authz.RoleViewer, "namespace:payments", "group:corp:payments-eng")
+	b3 := bind("payments_devs", authz.RoleViewer, "namespace:payments", "group:corp:payments-eng")
 	if _, err := authz.ByBinding(mustCompile(t, doc(nil, b3), authz.Configuration{}), &authz.Subject{ID: "user:corp:bob"}, *first.Granted, authz.PermRunSubmit, deploy); err == nil {
 		t.Error("ByBinding allowed after the role lost the permission")
 	}
@@ -527,13 +527,13 @@ func FuzzAuthorize(f *testing.F) {
 		if _, err := authz.Authorize(authz.Request{Action: authz.Action(perm), Subject: sub, Resource: res}); err == nil {
 			t.Fatal("a permission was allowed with no policy")
 		}
-		base := doc(nil, bind("zqbind-other", authz.RoleViewer, "namespace:payments", "group:corp:eng"))
+		base := doc(nil, bind("zqbind_other", authz.RoleViewer, "namespace:payments", "group:corp:eng"))
 		basePolicy, err := authz.Compile(base, nil, time.Time{})
 		if err != nil {
 			t.Fatal(err)
 		}
 		before, beforeErr := authz.Authorize(authz.Request{Action: authz.Action(perm), Subject: sub, Resource: res, Policy: basePolicy})
-		grown := doc(nil, base.Bindings[0], bind("zqbind-added", role, scope, subject))
+		grown := doc(nil, base.Bindings[0], bind("zqbind_added", role, scope, subject))
 		grownPolicy, err := authz.Compile(grown, nil, time.Time{})
 		if err != nil {
 			return
@@ -554,17 +554,17 @@ func FuzzAuthorize(f *testing.F) {
 // then the first by name (authn-authz.md §7).
 func TestAuthorize_ThePrincipalsOwnBindingIsGrantedFirst(t *testing.T) {
 	policy := mustCompile(t, doc(nil,
-		bind("zz-group", authz.RoleViewer, "namespace:payments", "group:corp:eng"),
-		bind("mm-group", authz.RoleViewer, "namespace:payments", "group:corp:eng"),
-		bind("yy-own", authz.RoleViewer, "namespace:payments", "user:corp:bob"),
+		bind("zz_group", authz.RoleViewer, "namespace:payments", "group:corp:eng"),
+		bind("mm_group", authz.RoleViewer, "namespace:payments", "group:corp:eng"),
+		bind("yy_own", authz.RoleViewer, "namespace:payments", "user:corp:bob"),
 	), authz.Configuration{})
 	res := authz.Resource{Namespace: "payments"}
 	got, err := authz.Authorize(authz.Request{Action: authz.Action(authz.PermRunRead), Subject: user("corp", "bob", "eng"), Resource: res, Policy: policy})
-	if err != nil || got.Granted.Name != "yy-own" {
+	if err != nil || got.Granted.Name != "yy_own" {
 		t.Fatalf("granted = %+v, %v; want the principal's own binding", got.Granted, err)
 	}
 	got, err = authz.Authorize(authz.Request{Action: authz.Action(authz.PermRunRead), Subject: user("corp", "carol", "eng"), Resource: res, Policy: policy})
-	if err != nil || got.Granted.Name != "mm-group" {
+	if err != nil || got.Granted.Name != "mm_group" {
 		t.Fatalf("granted = %+v, %v; want the first by name", got.Granted, err)
 	}
 }

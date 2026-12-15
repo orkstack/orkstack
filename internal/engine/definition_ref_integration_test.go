@@ -51,7 +51,7 @@ const (
 func definitionRefFixtureDocument() string {
 	r := rand.New(rand.NewSource(5))
 	var b strings.Builder
-	b.WriteString("apiVersion: orkstack/v1\nkind: Orkflow\nname: by-reference\nversion: \"1.0.0\"\ntasks:\n")
+	b.WriteString("apiVersion: orkstack/v1\nkind: Orkflow\nname: by_reference\nversion: \"1.0.0\"\ntasks:\n")
 	for i, id := range []string{"a", "b", "c", "d"} {
 		note := make([]byte, 600)
 		r.Read(note)
@@ -243,9 +243,9 @@ func TestIntegration_ThreeThousandTaskDefinitionRuns(t *testing.T) {
 		s.startOrker(fmt.Sprintf("orker-%d", i), instant)
 	}
 	a := s.definitionAPI(t, api.Config{OrkflowMaxTasks: 3000})
-	doc := wideDefinitionDoc("three-thousand", 100, 30, 600)
+	doc := wideDefinitionDoc("three_thousand", 100, 30, 600)
 	a.apply(t, ctx, doc)
-	submitted := a.submit(t, ctx, "three-thousand")
+	submitted := a.submit(t, ctx, "three_thousand")
 	runID := submitted.GetRun().GetId()
 	s.transcript.run(runID)
 	started := time.Now()
@@ -420,7 +420,7 @@ func TestIntegration_ScheduledFireOfALargeDefinitionRuns(t *testing.T) {
 	a := s.definitionAPI(t, api.Config{OrkflowMaxTasks: 1000, Schedules: scheduler})
 	acts = api.NewScheduleActivities(a.svc, nil, hourlyMatcher{})
 	a.apply(t, ctx, wideDefinitionDoc("scheduled", 20, 25, 600))
-	name := fmt.Sprintf("large-%d", time.Now().UnixNano())
+	name := fmt.Sprintf("large_%d", time.Now().UnixNano())
 	rec := &orkstackv1.ScheduleRecord{
 		ScheduleId: fmt.Sprintf("sch-%016x", time.Now().UnixNano()), Name: name, Namespace: "default", OrkflowName: "scheduled",
 		Spec: &orkstackv1.ScheduleSpec{Cron: []string{"0 2 * * *"}, Overlap: orkstackv1.OverlapPolicy_OVERLAP_POLICY_ALLOW_ALL},

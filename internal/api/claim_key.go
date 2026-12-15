@@ -45,7 +45,7 @@ type claimCoords struct {
 // same claim: the second tenant is answered with the first tenant's run id,
 // reported as success, and the run they asked for is never started.
 //
-// A namespace name is a slug (^[a-z][a-z0-9-]*$, pkg/artifacts), so it can
+// A namespace is names joined by "." (pkg/names), so it can
 // never contain "/": the first separator splits the pair back apart, and no
 // two (namespace, key) pairs can compose to one coordinate.
 func sharedClaimKey(namespace, key string) string { return namespace + "/" + key }

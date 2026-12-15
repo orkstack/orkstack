@@ -119,7 +119,7 @@ func (f *runIDFixture) submit(t *testing.T, key string) (*orkstackv1.Run, error)
 	t.Helper()
 	resp, err := f.svc.SubmitRun(context.Background(),
 		connect.NewRequest(&orkstackv1.SubmitRunRequest{
-			OrkflowName:    "hello-ork",
+			OrkflowName:    "hello_ork",
 			IdempotencyKey: key,
 		}))
 	if err != nil {
@@ -343,7 +343,7 @@ func TestListRuns_OrdersRunsByTimeNotByRunID(t *testing.T) {
 	for _, run := range ordered {
 		runs.Save(&orkstackv1.Run{
 			Id:          run.id,
-			OrkflowName: "hello-ork",
+			OrkflowName: "hello_ork",
 			Status:      orkstackv1.Status_STATUS_RUNNING,
 			CreatedAt:   timestamppb.New(base.Add(-run.age)),
 		})
@@ -394,7 +394,7 @@ func TestRunIDs_OldAndNewShapesCoexist(t *testing.T) {
 	for _, run := range ordered {
 		runs.Save(&orkstackv1.Run{
 			Id:          run.id,
-			OrkflowName: "hello-ork",
+			OrkflowName: "hello_ork",
 			Status:      orkstackv1.Status_STATUS_RUNNING,
 			CreatedAt:   timestamppb.New(base.Add(-run.age)),
 		})

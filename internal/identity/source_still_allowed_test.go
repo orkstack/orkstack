@@ -85,7 +85,7 @@ func declaringSpec(t *testing.T, declares bool) ([]byte, string) {
 			MaxBodyBytes: 1, MaxAttributesBytes: 1, AnswerSeconds: 1, SettleSeconds: 1, HoldSeconds: 1},
 	}
 	if declares {
-		spec.Secrets = []eventsources.SpecSecret{{Name: "queue", Source: "vault:kv/queue", Grant: "sqs-read"}}
+		spec.Secrets = []eventsources.SpecSecret{{Name: "queue", Source: "vault:kv/queue", Grant: "sqs_read"}}
 	}
 	raw, digest, err := eventsources.EncodeServiceSpec(spec)
 	if err != nil {
@@ -100,7 +100,7 @@ func stillRecord(digest string) artifacts.SourceAdmission {
 		ServiceSpecSHA256: digest, Save: "sv-01", BuiltBy: artifacts.SourceBuiltBySave,
 		Table: []artifacts.SourceAdmitted{
 			{Name: "broker", Audience: "https://broker.example"},
-			{Name: "queue", Grant: "sqs-read", Provider: "aws", Principal: "arn:aws:iam::1:role/r"},
+			{Name: "queue", Grant: "sqs_read", Provider: "aws", Principal: "arn:aws:iam::1:role/r"},
 		},
 		Writer:        "user:corp:alice",
 		WriterBinding: artifacts.SourceWriterBinding{Name: "writers", Selector: "group:corp:payments", Role: "writer", Scope: "namespace:payments"},
@@ -111,7 +111,7 @@ func stillRecord(digest string) artifacts.SourceAdmission {
 func stillPolicyAllowing() artifacts.NamespacePolicy {
 	return artifacts.NamespacePolicy{
 		Audiences: []string{"https://broker.example"},
-		Grants: map[string]artifacts.Grant{"sqs-read": {Provider: "aws", Principal: "arn:aws:iam::1:role/r",
+		Grants: map[string]artifacts.Grant{"sqs_read": {Provider: "aws", Principal: "arn:aws:iam::1:role/r",
 			EventSources: []artifacts.GrantEventSource{{Source: "orders", Orkflow: "ingest"}}}},
 	}
 }
@@ -187,16 +187,16 @@ func TestSourceStillAllowed_Answers(t *testing.T) {
 		}, want: SourceAnswer{Verdict: SourceRevoked, Kind: RevokedAudience, Name: "https://broker.example"}},
 		{name: "grant gone", change: func(r *stillReads, _ *SourceAsk) {
 			r.policies[0].p.Grants, r.policies[0].at = nil, stillT0.Add(time.Second)
-		}, want: SourceAnswer{Verdict: SourceRevoked, Kind: RevokedGrant, Name: "sqs-read"}},
+		}, want: SourceAnswer{Verdict: SourceRevoked, Kind: RevokedGrant, Name: "sqs_read"}},
 		{name: "grant repointed", change: func(r *stillReads, _ *SourceAsk) {
-			g := r.policies[0].p.Grants["sqs-read"]
+			g := r.policies[0].p.Grants["sqs_read"]
 			g.Principal = "arn:aws:iam::1:role/other"
-			r.policies[0].p.Grants["sqs-read"], r.policies[0].at = g, stillT0.Add(time.Second)
-		}, want: SourceAnswer{Verdict: SourceRevoked, Kind: RevokedGrant, Name: "sqs-read"}},
+			r.policies[0].p.Grants["sqs_read"], r.policies[0].at = g, stillT0.Add(time.Second)
+		}, want: SourceAnswer{Verdict: SourceRevoked, Kind: RevokedGrant, Name: "sqs_read"}},
 		{name: "grant lists the source bound to another Orkflow", change: func(r *stillReads, a *SourceAsk) {
 			a.Orkflow, a.Resource.Orkflow = "other", "other"
 			r.policies[0].at, r.accesses[0].at = stillT0.Add(time.Second), stillT0.Add(time.Second)
-		}, want: SourceAnswer{Verdict: SourceRevoked, Kind: RevokedGrant, Name: "sqs-read"}},
+		}, want: SourceAnswer{Verdict: SourceRevoked, Kind: RevokedGrant, Name: "sqs_read"}},
 		{name: "writer's binding removed", change: func(r *stillReads, _ *SourceAsk) {
 			r.accesses[0] = stillAccess{p: stillAccessDoc(t), at: stillT0.Add(time.Second)}
 		}, want: SourceAnswer{Verdict: SourceRevoked, Kind: RevokedWriter, Name: "writers"}},

@@ -81,7 +81,7 @@ func TestDeliveries_TwoEngines_FilteredListingAndItsNextPage(t *testing.T) {
 		return out
 	}
 
-	orkflowName := fmt.Sprintf("records-%d-%d", os.Getpid(), time.Now().UnixNano()%1_000_000_000)
+	orkflowName := fmt.Sprintf("records_%d_%d", os.Getpid(), time.Now().UnixNano()%1_000_000_000)
 	var transcript strings.Builder
 	fmt.Fprintf(&transcript, "# delivery records across two engine replicas (%s)\nbucket %s, backend s3, temporal namespace %s\n\n",
 		time.Now().UTC().Format(time.RFC3339), artifactCfg.S3Bucket, namespace)

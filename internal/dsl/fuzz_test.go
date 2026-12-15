@@ -123,15 +123,17 @@ func FuzzParseReference(f *testing.F) {
 func FuzzParseOrkflowUses(f *testing.F) {
 	for _, seed := range []string{
 		"orkflow:build@1.2.0", "orkflow:build", "orkflow:build@", "orkflow:@1", "orkflow:", "shell", "orkflow:Build@1", "orkflow:build@-1",
-		"orkflow:build@1@2", "orkflow:{{ .inputs.x }}@1", "orkflow:build@{{ .inputs.v }}", "orkflow:a-b@2026-09-08.1", "orkflow:build@" + strings.Repeat("1", 201),
+		"orkflow:build@1@2", "orkflow:{{ .inputs.x }}@1", "orkflow:build@{{ .inputs.v }}", "orkflow:a_b@2026-09-08.1", "orkflow:build@" + strings.Repeat("1", 201),
 		"orkflow:" + strings.Repeat("a", 201) + "@1", "orkflow:build@1 ", " orkflow:build@1", "orkflow:build@\u00e9", "orkflow:bu\x00ild@1",
-		"orkflow:team-a/deploy@1.2.3", "orkflow:/deploy@1", "orkflow:team-a/@1", "orkflow:a/b/c@1", "orkflow:Team/x@1", "orkflow:team-a/deploy",
-		"orkflow:*/deploy@1", "orkflow:team-a/deploy@1/2",
+		"orkflow:team_a/deploy@1.2.3", "orkflow:/deploy@1", "orkflow:team_a/@1", "orkflow:a/b/c@1", "orkflow:Team/x@1", "orkflow:team_a/deploy",
+		"orkflow:*/deploy@1", "orkflow:team_a/deploy@1/2", "orkflow:team-a/deploy@1", "orkflow:a-b@1",
+		"orkflow:team_a.prod/x@1", "orkflow:a..b/x@1", "orkflow:.a/x@1", "orkflow:a./x@1", "orkflow:a.b-c/x@1", "orkflow:a.b@1",
 	} {
 		f.Add(seed)
 	}
 	version := regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*$`)
-	slug := regexp.MustCompile(`^[a-z][a-z0-9-]*$`)
+	slug := regexp.MustCompile(`^[a-z][a-z0-9_]*$`)
+	namespaceRule := regexp.MustCompile(`^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)*$`) // names joined by '.'
 	f.Fuzz(func(t *testing.T, uses string) {
 		ref, ok, err := dsl.ParseOrkflowUses(uses)
 		if ok != strings.HasPrefix(uses, dsl.OrkflowUsesPrefix) {
@@ -154,7 +156,7 @@ func FuzzParseOrkflowUses(f *testing.F) {
 		}
 		written := dsl.OrkflowUsesPrefix + ref.Name + "@" + ref.Version
 		if ref.Namespace != "" {
-			if len(ref.Namespace) > 200 || !slug.MatchString(ref.Namespace) {
+			if len(ref.Namespace) > 200 || !namespaceRule.MatchString(ref.Namespace) {
 				t.Fatalf("ParseOrkflowUses(%q) accepted namespace %q", uses, ref.Namespace)
 			}
 			written = dsl.OrkflowUsesPrefix + ref.Namespace + "/" + ref.Name + "@" + ref.Version
@@ -169,13 +171,15 @@ func FuzzParseOrkflowUses(f *testing.F) {
 // shapes, and what it accepts renders back to the entry it parsed.
 func FuzzParseShare(f *testing.F) {
 	for _, seed := range []struct{ namespace, orkflow string }{
-		{"*", ""}, {"team-b", ""}, {"", "team-b/release"}, {"", ""}, {"team-b", "team-b/release"}, {"Team", ""},
-		{"", "release"}, {"", "team-b/"}, {"", "/release"}, {"", "team-b/*"}, {"", "*/release"}, {"", "a/b/c"},
-		{"**", ""}, {" team-b", ""}, {"", "team-b/re\x00lease"}, {strings.Repeat("a", 201), ""},
+		{"*", ""}, {"team_b", ""}, {"team-b", ""}, {"", "team_b/release"}, {"", ""}, {"team_b", "team_b/release"}, {"Team", ""},
+		{"", "release"}, {"", "team_b/"}, {"", "/release"}, {"", "team_b/*"}, {"", "*/release"}, {"", "a/b/c"},
+		{"team_a.prod", ""}, {"", "team_a.prod/x"}, {"a..b", ""}, {".a", ""}, {"a.", ""}, {"a.b-c", ""}, {"", "a..b/x"}, {"", "a.b/x.y"},
+		{"**", ""}, {" team_b", ""}, {"", "team_b/re\x00lease"}, {strings.Repeat("a", 201), ""},
 	} {
 		f.Add(seed.namespace, seed.orkflow)
 	}
-	slug := regexp.MustCompile(`^[a-z][a-z0-9-]*$`)
+	slug := regexp.MustCompile(`^[a-z][a-z0-9_]*$`)
+	namespaceRule := regexp.MustCompile(`^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)*$`) // names joined by '.'
 	f.Fuzz(func(t *testing.T, namespace, orkflow string) {
 		share, err := dsl.ParseShare(&orkstackv1.OrkflowShare{Namespace: namespace, Orkflow: orkflow})
 		if err != nil {
@@ -193,12 +197,12 @@ func FuzzParseShare(f *testing.F) {
 				t.Fatalf("ParseShare(%q, %q) = %+v", namespace, orkflow, share)
 			}
 		case dsl.ShareNamespace:
-			if share.Namespace != namespace || len(namespace) > 200 || !slug.MatchString(namespace) ||
+			if share.Namespace != namespace || len(namespace) > 200 || !namespaceRule.MatchString(namespace) ||
 				share.String() != "namespace:"+namespace {
 				t.Fatalf("ParseShare(%q, %q) = %+v", namespace, orkflow, share)
 			}
 		case dsl.ShareOrkflow:
-			if share.Namespace+"/"+share.Name != orkflow || !slug.MatchString(share.Namespace) ||
+			if share.Namespace+"/"+share.Name != orkflow || !namespaceRule.MatchString(share.Namespace) ||
 				!slug.MatchString(share.Name) || len(share.Namespace) > 200 || len(share.Name) > 200 ||
 				share.String() != "orkflow:"+orkflow {
 				t.Fatalf("ParseShare(%q, %q) = %+v", namespace, orkflow, share)
@@ -215,7 +219,7 @@ func FuzzParseShare(f *testing.F) {
 func FuzzParseEachOver(f *testing.F) {
 	for _, seed := range []string{
 		"{{ .inputs.items }}", "{{ .inputs.cfg.list }}", "{{ .tasks.plan.output.items }}", "{{ .tasks.plan.output.a.b }}",
-		`{{ index .inputs "items" }}`, `{{ index .tasks "plan-it" "output" "my-key" }}`, "{{- .inputs.items -}}", "  {{ .inputs.items }}  ",
+		`{{ index .inputs "items" }}`, `{{ index .tasks "plan_it" "output" "my-key" }}`, "{{- .inputs.items -}}", "  {{ .inputs.items }}  ",
 		"", "items", "{{ .inputs }}", "{{ .tasks.plan }}", "{{ .tasks.plan.output }}", "{{ .env.X }}", "{{ .inputs.a | len }}", "{{ range .inputs.a }}x{{ end }}",
 		"{{ .inputs.a }}{{ .inputs.b }}", "x {{ .inputs.a }}", "{{ $x := .inputs.a }}", `{{ index .inputs 1 }}`, `{{ index .inputs "a" 1 }}`,
 		`{{ index "x" "a" }}`, "{{ . }}", "{{ define \"x\" }}{{ end }}{{ .inputs.a }}", "{{ call .inputs.a }}", "{{ .inputs.a.b.c.d.e.f.g.h }}",
@@ -424,7 +428,7 @@ func FuzzCompile_Orkflow(f *testing.F) {
 	if err != nil || len(fixtures) == 0 {
 		f.Fatalf("no fixture Orkflows found: %v", err)
 	}
-	recipe := "../../examples/custom-image/custom-image.ork.yaml"
+	recipe := "../../examples/custom-image/custom_image.ork.yaml"
 	for _, path := range append(append(examples, recipe), fixtures...) {
 		source, err := os.ReadFile(path)
 		must.OK(f, err)
@@ -435,7 +439,7 @@ func FuzzCompile_Orkflow(f *testing.F) {
 	f.Add([]byte(identitySource(twoIdentities)))
 	f.Add([]byte(identitySource("    identities: [{name: A, audience: ''}, {name: a, audience: 'x y', ttl_seconds: -1, refresh: no}]\n")))
 	// Provider secrets, refused in this build, and malformed ones.
-	f.Add([]byte(identitySource("    secrets: [{name: s, source: 'vault:secret/data/db#url', grant: vault-app}, {name: k, source: 'aws:kms:alias/k', grant: r, ciphertext: QUJD}]\n")))
+	f.Add([]byte(identitySource("    secrets: [{name: s, source: 'vault:secret/data/db#url', grant: vault_app}, {name: k, source: 'aws:kms:alias/k', grant: r, ciphertext: QUJD}]\n")))
 	f.Add([]byte(identitySource("    secrets: [{name: s, source: 'env:S', grant: g}, {name: k, source: 'kv:a/../b', grant: G, ciphertext: '!!'}]\n")))
 	// A task's credentials, refused in this build, and malformed ones.
 	f.Add([]byte(identitySource(twoCredentials)))
@@ -567,7 +571,7 @@ func FuzzParseInterfaceLabel(f *testing.F) {
 		f.Add(seed)
 	}
 	labelPattern := regexp.MustCompile(`^[A-Za-z0-9_.:+-]{1,64}$`)
-	profilePattern := regexp.MustCompile(`^[a-z][a-z0-9-]*$`)
+	profilePattern := regexp.MustCompile(`^[a-z][a-z0-9_]*$`)
 	pattern := regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$`)
 	vocabulary := map[string]bool{"string": true, "number": true, "boolean": true, "object": true, "array": true}
 	f.Fuzz(func(t *testing.T, raw string) {

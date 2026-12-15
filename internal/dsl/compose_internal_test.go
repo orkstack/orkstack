@@ -17,14 +17,14 @@ import (
 // request arriving at internal/api would carry it.
 func handBuiltComposed() *orkstackv1.Orkflow {
 	return &orkstackv1.Orkflow{
-		Name: "hand-built",
+		Name: "hand_built",
 		Tasks: []*orkstackv1.Task{
 			{Id: "build", Uses: "shell"},
 			{
 				Id:      "release",
-				Uses:    "orkflow:release-block@2.1.0",
+				Uses:    "orkflow:release_block@2.1.0",
 				Needs:   []string{"build"},
-				Orkflow: &orkstackv1.OrkflowRef{Name: "release-block", Version: "2.1.0"},
+				Orkflow: &orkstackv1.OrkflowRef{Name: "release_block", Version: "2.1.0"},
 			},
 		},
 	}
@@ -62,7 +62,7 @@ func TestValidate_HandBuiltComposedTaskMustAgreeWithUses(t *testing.T) {
 		{"timeout", func(wf *orkstackv1.Orkflow) { wf.Tasks[1].TimeoutSeconds = 300 }, "tasks[1].timeout_seconds", `"timeout_seconds" does not apply`},
 		{"command", func(wf *orkstackv1.Orkflow) { wf.Tasks[1].Command = []string{"x"} }, "tasks[1].command", `"command" does not apply`},
 		{"run_as_orker_user", func(wf *orkstackv1.Orkflow) { wf.Tasks[1].RunAsOrkerUser = true }, "tasks[1].run_as_orker_user", "run_as_orker_user"},
-		{"version missing", func(wf *orkstackv1.Orkflow) { wf.Tasks[1].Uses = "orkflow:release-block" }, "tasks[1].uses", "needs a version"},
+		{"version missing", func(wf *orkstackv1.Orkflow) { wf.Tasks[1].Uses = "orkflow:release_block" }, "tasks[1].uses", "needs a version"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -87,8 +87,8 @@ func composedGolden(t *testing.T) *orkstackv1.Orkflow {
 	wf := proto.Clone(goldenOrkflow(t)).(*orkstackv1.Orkflow)
 	wf.Tasks = append(wf.Tasks, &orkstackv1.Task{
 		Id:      "release",
-		Uses:    "orkflow:release-block@2.1.0",
-		Orkflow: &orkstackv1.OrkflowRef{Name: "release-block", Version: "2.1.0", DefinitionDigest: "sha256:aaa"},
+		Uses:    "orkflow:release_block@2.1.0",
+		Orkflow: &orkstackv1.OrkflowRef{Name: "release_block", Version: "2.1.0", DefinitionDigest: "sha256:aaa"},
 	})
 	return wf
 }
@@ -129,7 +129,7 @@ func TestCanonicalOrkflow_OutputsAndOrkflowEmittedOnlyWhenSet(t *testing.T) {
 	before, err := DefinitionDigest(composed)
 	must.OK(t, err)
 	canonical, _ = CanonicalOrkflow(composed)
-	if !strings.Contains(string(canonical), `"orkflow":{"definitionDigest":"sha256:aaa","name":"release-block","version":"2.1.0"}`) {
+	if !strings.Contains(string(canonical), `"orkflow":{"definitionDigest":"sha256:aaa","name":"release_block","version":"2.1.0"}`) {
 		t.Fatalf("canonical orkflow missing: %s", canonical)
 	}
 	moved := proto.Clone(composed).(*orkstackv1.Orkflow)

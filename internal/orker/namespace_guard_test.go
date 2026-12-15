@@ -78,7 +78,7 @@ func TestExecute_RefusesANamespaceItDoesNotServe(t *testing.T) {
 	}{
 		{
 			name:      "a namespace it does not serve, with a commit already there",
-			in:        func(t *testing.T) *orkstackv1.ExecuteTaskInput { return guardedInput(t, "team-b", "ork-ns-committed") },
+			in:        func(t *testing.T) *orkstackv1.ExecuteTaskInput { return guardedInput(t, "team_b", "ork-ns-committed") },
 			committed: true,
 		},
 		{
@@ -88,16 +88,16 @@ func TestExecute_RefusesANamespaceItDoesNotServe(t *testing.T) {
 		{
 			name: "its own commit uri under another namespace",
 			in: func(t *testing.T) *orkstackv1.ExecuteTaskInput {
-				in := guardedInput(t, "team-a", "ork-ns-own-uri")
-				in.CommitUri = commitURIOf(t, "team-b", "ork-ns-own-uri", "work")
+				in := guardedInput(t, "team_a", "ork-ns-own-uri")
+				in.CommitUri = commitURIOf(t, "team_b", "ork-ns-own-uri", "work")
 				return in
 			},
 		},
 		{
 			name: "its own commit uri under another store root",
 			in: func(t *testing.T) *orkstackv1.ExecuteTaskInput {
-				in := guardedInput(t, "team-a", "ork-ns-root")
-				key, err := artifacts.CommitKey("team-a", "ork-ns-root", "work")
+				in := guardedInput(t, "team_a", "ork-ns-root")
+				key, err := artifacts.CommitKey("team_a", "ork-ns-root", "work")
 				must.OK(t, err)
 				in.CommitUri = "mem://elsewhere/" + key
 				return in
@@ -106,15 +106,15 @@ func TestExecute_RefusesANamespaceItDoesNotServe(t *testing.T) {
 		{
 			name: "an upstream's commit under another namespace",
 			in: func(t *testing.T) *orkstackv1.ExecuteTaskInput {
-				in := guardedInput(t, "team-a", "ork-ns-upstream")
-				in.Upstream = []*orkstackv1.UpstreamRef{{TaskId: "build", CommitUri: commitURIOf(t, "team-b", "ork-ns-upstream", "build")}}
+				in := guardedInput(t, "team_a", "ork-ns-upstream")
+				in.Upstream = []*orkstackv1.UpstreamRef{{TaskId: "build", CommitUri: commitURIOf(t, "team_b", "ork-ns-upstream", "build")}}
 				return in
 			},
 		},
 		{
 			name: "a fan-out upstream whose items lie under another store root",
 			in: func(t *testing.T) *orkstackv1.ExecuteTaskInput {
-				in := guardedInput(t, "team-a", "ork-ns-each")
+				in := guardedInput(t, "team_a", "ork-ns-each")
 				in.Upstream = []*orkstackv1.UpstreamRef{{TaskId: "build", Each: &orkstackv1.EachUpstream{Count: 2, CommitRoot: "mem://elsewhere"}}}
 				return in
 			},
@@ -136,7 +136,7 @@ func TestExecute_RefusesANamespaceItDoesNotServe(t *testing.T) {
 			h.linesMu.Unlock()
 			commits.calls.Store(0)
 
-			h.dispatcher.Namespaces = serving(t, "team-a")
+			h.dispatcher.Namespaces = serving(t, "team_a")
 			h.dispatcher.CommitRoot = cacheRoot
 			_, err := h.dispatcher.Execute(context.Background(), in)
 
@@ -174,9 +174,9 @@ func TestExecute_ServesItsOwnNamespaceAndEveryOneWhenUnset(t *testing.T) {
 		served []string
 		ns     string
 	}{
-		{"a namespace the list names", []string{"team-a"}, "team-a"},
+		{"a namespace the list names", []string{"team_a"}, "team_a"},
 		{"the default namespace when the list names it", []string{"default"}, ""},
-		{"any namespace when the list is unset", nil, "team-z"},
+		{"any namespace when the list is unset", nil, "team_z"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			h := newCacheHarness(t)
@@ -196,9 +196,9 @@ func TestExecute_ServesItsOwnNamespaceAndEveryOneWhenUnset(t *testing.T) {
 // step's read or write the store guard refused, the failure is the guard's,
 // a contract violation, never the step's retryable store failure.
 func TestFailCause_AStoreRefusalForANamespaceIsNamespaceNotServed(t *testing.T) {
-	served := serving(t, "team-a")
+	served := serving(t, "team_a")
 	_, err := artifacts.ScopeCommits(artifacts.NewMemoryCommitStore(), cacheRoot, served).
-		Get(context.Background(), commitURIOf(t, "team-b", "ork-ns-cause", "work"))
+		Get(context.Background(), commitURIOf(t, "team_b", "ork-ns-cause", "work"))
 	failure := FailCause(ReasonCommitReadFailed, err, "read the commit: %v", err)
 	if failure.Reason != ReasonNamespaceNotServed || failure.Category() != CategoryContractViolation {
 		t.Fatalf("failure = %s (%s), want %s, a contract violation", failure.Reason, failure.Category(), ReasonNamespaceNotServed)
@@ -221,7 +221,7 @@ func TestExecute_AMemoWhoseSourceIsOfAnotherNamespaceIsAMiss(t *testing.T) {
 	first := cachedTaskInput(t, "ork-ns-memo-1")
 	produced := h.produce(t, first)
 	memo, _ := h.memoFor(t, produced, first)
-	foreign := commitURIOf(t, "team-b", "ork-ns-memo-1", "featurize")
+	foreign := commitURIOf(t, "team_b", "ork-ns-memo-1", "featurize")
 	memo.Source.CommitUri = foreign
 	must.OKf(t, h.memos.MemoryMemoStore.PutMemo(context.Background(), memo), "point the memo at another namespace's commit")
 	reads.calls.Store(0)
@@ -285,14 +285,14 @@ func TestNewActivities_ScopesItsStoresToItsNamespaces(t *testing.T) {
 		WorkRoot:   t.TempDir(),
 		Commits:    artifacts.NewMemoryCommitStore(),
 		Memos:      artifacts.NewMemoryMemoStore(),
-		Namespaces: serving(t, "team-a"),
+		Namespaces: serving(t, "team_a"),
 		CommitRoot: cacheRoot,
 	})
 	d := activities.Dispatcher()
-	if _, err := d.Commits.Get(context.Background(), commitURIOf(t, "team-b", "ork-ns-wired", "work")); !errors.Is(err, artifacts.ErrNamespaceNotServed) {
+	if _, err := d.Commits.Get(context.Background(), commitURIOf(t, "team_b", "ork-ns-wired", "work")); !errors.Is(err, artifacts.ErrNamespaceNotServed) {
 		t.Fatalf("commit Get of another namespace: %v, want ErrNamespaceNotServed", err)
 	}
-	ref := artifacts.MemoRef{MemoScopeRef: artifacts.MemoScopeRef{Namespace: "team-b", NamespaceScoped: true, TaskID: "work"}, Key: strings.Repeat("ab", 32)}
+	ref := artifacts.MemoRef{MemoScopeRef: artifacts.MemoScopeRef{Namespace: "team_b", NamespaceScoped: true, TaskID: "work"}, Key: strings.Repeat("ab", 32)}
 	if _, err := d.Memos.GetMemo(context.Background(), ref); !errors.Is(err, artifacts.ErrNamespaceNotServed) {
 		t.Fatalf("memo Get of another namespace: %v, want ErrNamespaceNotServed", err)
 	}
@@ -307,7 +307,7 @@ func TestNewActivities_ScopesItsStoresToItsNamespaces(t *testing.T) {
 // there claims the memo's namespace in its body.
 func TestExecute_AMemoWhoseSourceIsAnotherServedNamespacesIsAMiss(t *testing.T) {
 	h := newCacheHarness(t)
-	served := serving(t, "default", "team-b")
+	served := serving(t, "default", "team_b")
 	reads := &countingCommits{CommitStore: h.commits}
 	h.dispatcher.Namespaces = served
 	h.dispatcher.CommitRoot = cacheRoot
@@ -317,11 +317,11 @@ func TestExecute_AMemoWhoseSourceIsAnotherServedNamespacesIsAMiss(t *testing.T) 
 	first := cachedTaskInput(t, "ork-ns-memo-b1")
 	produced := h.produce(t, first)
 	memo, _ := h.memoFor(t, produced, first)
-	// A copy of the real source commit, planted under team-b's key: its body
+	// A copy of the real source commit, planted under team_b's key: its body
 	// still says namespace "default", run ork-ns-memo-b1.
 	original, err := h.commits.Get(context.Background(), memo.GetSource().GetCommitUri())
 	must.OK(t, err)
-	planted := commitURIOf(t, "team-b", "ork-ns-memo-b1", "featurize")
+	planted := commitURIOf(t, "team_b", "ork-ns-memo-b1", "featurize")
 	_, err = h.commits.MemoryCommitStore.Create(context.Background(), planted, original.Commit)
 	must.OK(t, err)
 	memo.Source.CommitUri = planted
@@ -379,7 +379,7 @@ func TestExecute_AGuardMemoMissSaysSoInAFixedSentence(t *testing.T) {
 		{
 			name: "the scoped memo store refuses the memo read",
 			wire: func(h *cacheHarness) {
-				h.dispatcher.Memos = artifacts.ScopeMemos(h.memos, serving(t, "team-b"))
+				h.dispatcher.Memos = artifacts.ScopeMemos(h.memos, serving(t, "team_b"))
 			},
 			wantReason: MemoMissMismatch,
 			wantDetail: memoDetail,
@@ -391,7 +391,7 @@ func TestExecute_AGuardMemoMissSaysSoInAFixedSentence(t *testing.T) {
 			first := cachedTaskInput(t, "ork-ns-detail-1")
 			produced := h.produce(t, first)
 			memo, _ := h.memoFor(t, produced, first)
-			foreign := commitURIOf(t, "team-b", "ork-ns-detail-1", "featurize")
+			foreign := commitURIOf(t, "team_b", "ork-ns-detail-1", "featurize")
 			memo.Source.CommitUri = foreign
 			must.OK(t, h.memos.MemoryMemoStore.PutMemo(context.Background(), memo))
 			tt.wire(h)

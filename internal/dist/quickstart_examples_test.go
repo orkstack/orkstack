@@ -11,9 +11,9 @@ import (
 )
 
 var (
-	smokeExampleCase = regexp.MustCompile(`(?m)^\t\t([a-z][a-z0-9-]*)\)`)
-	smokeExampleTask = regexp.MustCompile(`([a-z][a-z0-9-]*)=(?:\$S|[A-Z]+)`)
-	exampleTaskID    = regexp.MustCompile(`(?m)^  - id: ([a-z][a-z0-9-]*)\s*$`)
+	smokeExampleCase = regexp.MustCompile(`(?m)^\t\t([a-z][a-z0-9_]*)\)`)
+	smokeExampleTask = regexp.MustCompile(`([a-z][a-z0-9_]*)=(?:\$S|[A-Z]+)`)
+	exampleTaskID    = regexp.MustCompile(`(?m)^  - id: ([a-z][a-z0-9_]*)\s*$`)
 )
 
 // TestQuickstartSmoke_StatesEveryExamplesResult: the example run of
@@ -30,6 +30,9 @@ func TestQuickstartSmoke_StatesEveryExamplesResult(t *testing.T) {
 	}
 	stated := map[string]string{} // example -> the text of its case
 	starts := smokeExampleCase.FindAllStringSubmatchIndex(body, -1)
+	if len(starts) == 0 {
+		t.Fatal("scripts/quickstart-smoke.sh: no example case matches the snake_case name rule")
+	}
 	for i, m := range starts {
 		end := len(body)
 		if i+1 < len(starts) {
@@ -58,6 +61,9 @@ func TestQuickstartSmoke_StatesEveryExamplesResult(t *testing.T) {
 		for _, m := range exampleTaskID.FindAllStringSubmatch(string(readRepoFile(t, "examples/"+name+".ork.yaml")), -1) {
 			ids = append(ids, m[1])
 		}
+		if len(ids) == 0 {
+			t.Errorf("examples/%s.ork.yaml: no task id matches the snake_case name rule", name)
+		}
 		tasks := smokeExampleTask.FindAllStringSubmatch(text, -1)
 		// A block with an artifact input runs only through its composer: its
 		// case states the refusal of a submit, and no task.
@@ -82,24 +88,24 @@ func TestQuickstartSmoke_StatesEveryExamplesResult(t *testing.T) {
 
 // TestQuickstartSmoke_RunsTheEncryptedExampleEncrypted: the quickstart has
 // payload encryption in force with one key on Moto (compose.yaml), so the
-// smoke runs examples/encrypted-run.ork.yaml as its header says: in the
+// smoke runs examples/encrypted_run.ork.yaml as its header says: in the
 // namespace examples/automation/encrypted.ork.yaml declares, and holds the run
 // to being encrypted, not only to succeeding.
 func TestQuickstartSmoke_RunsTheEncryptedExampleEncrypted(t *testing.T) {
 	smoke := string(readRepoFile(t, "scripts/quickstart-smoke.sh"))
-	_, rest, found := strings.Cut(smoke, "\t\tencrypted-run)\n")
+	_, rest, found := strings.Cut(smoke, "\t\tencrypted_run)\n")
 	text, _, closed := strings.Cut(rest, "\n\t\t\t;;\n")
 	if !found || !closed {
-		t.Fatal("scripts/quickstart-smoke.sh: no encrypted-run case")
+		t.Fatal("scripts/quickstart-smoke.sh: no encrypted_run case")
 	}
 	for _, want := range []string{
 		"orkctl automation apply examples/automation/encrypted.ork.yaml",
-		"orkctl -n encrypted orkflow create examples/encrypted-run.ork.yaml",
+		"orkctl -n encrypted orkflow create examples/encrypted_run.ork.yaml",
 		"ns=encrypted check_example \"$name\"",
 		"payloadEncrypted",
 	} {
 		if !strings.Contains(text, want) {
-			t.Errorf("the encrypted-run case lacks %q:\n%s", want, text)
+			t.Errorf("the encrypted_run case lacks %q:\n%s", want, text)
 		}
 	}
 	if !strings.Contains(smoke, `orkctl ${ns:+-n "$ns"} run submit`) || !strings.Contains(smoke, `orkctl ${ns:+-n "$ns"} -j run get`) {
@@ -109,7 +115,7 @@ func TestQuickstartSmoke_RunsTheEncryptedExampleEncrypted(t *testing.T) {
 
 // TestQuickstartSmoke_ReadsEachExamplesAttemptsInItsNamespace: the usage step
 // reads the attempts of every example's run in the namespace check_example
-// ran it in, never in default alone: examples/encrypted-run.ork.yaml runs in
+// ran it in, never in default alone: examples/encrypted_run.ork.yaml runs in
 // its own namespace, and an attempt read elsewhere is not found (nightly
 // 48233995269).
 func TestQuickstartSmoke_ReadsEachExamplesAttemptsInItsNamespace(t *testing.T) {

@@ -24,12 +24,12 @@ stands in for AWS, as the provider `aws` and a Vault development server as
 the provider `vault`, and seed what these examples read, each in the namespace
 [examples/automation/providers.ork.yaml](../examples/automation/providers.ork.yaml)
 declares with one grant at each:
-[secrets-from-aws](../examples/secrets-from-aws.ork.yaml) (Parameter Store and
-Secrets Manager), [secrets-from-kms](../examples/secrets-from-kms.ork.yaml) (a
-KMS ciphertext), [aws-credentials](../examples/aws-credentials.ork.yaml) (a
-role's session), [secrets-from-vault](../examples/secrets-from-vault.ork.yaml)
+[secrets_from_aws](../examples/secrets_from_aws.ork.yaml) (Parameter Store and
+Secrets Manager), [secrets_from_kms](../examples/secrets_from_kms.ork.yaml) (a
+KMS ciphertext), [aws_credentials](../examples/aws_credentials.ork.yaml) (a
+role's session), [secrets_from_vault](../examples/secrets_from_vault.ork.yaml)
 (KV version 1 and 2, and the login) and
-[vault-credentials](../examples/vault-credentials.ork.yaml) (a leased credential).
+[vault_credentials](../examples/vault_credentials.ork.yaml) (a leased credential).
 
 ## The rule that makes it safe
 
@@ -450,7 +450,7 @@ providers:
 ```yaml
 credentials:
   - name: tls
-    grant: vault-app
+    grant: vault_app
     path: pki-int/issue/payments-server
     params:
       common_name: payments.internal

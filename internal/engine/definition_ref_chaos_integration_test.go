@@ -101,7 +101,7 @@ func TestIntegration_DefinitionChaosC33_CorruptAtALaterGeneration(t *testing.T) 
 	hook := newBlockingHook(nthFirstRead(2))
 	t.Cleanup(func() { hook.open(nil) })
 	_, budget := s.tcPlan()
-	runID, stream, uri := s.definitionChaosRun(t, "c33-corrupt", budget, replicaOptions{}, hook)
+	runID, stream, uri := s.definitionChaosRun(t, "c33_corrupt", budget, replicaOptions{}, hook)
 	execution, _ := s.current(runID)
 	carry := carryOf(t, s.history(runID, execution))
 	if carry == nil {
@@ -156,7 +156,7 @@ func TestIntegration_DefinitionChaosC34_StoreCutDuringTheLoad(t *testing.T) {
 	hook.onEntry = proxy.Cut
 	t.Cleanup(func() { hook.open(nil) })
 	_, budget := s.tcPlan()
-	runID, stream, _ := s.definitionChaosRun(t, "c34-restored", budget, replicaOptions{store: s.snapshotStoreVia(proxy)}, hook)
+	runID, stream, _ := s.definitionChaosRun(t, "c34_restored", budget, replicaOptions{store: s.snapshotStoreVia(proxy)}, hook)
 	s.transcript.step("object storage cut at generation 0's first definition read")
 	hook.open(nil)
 	time.Sleep(10 * time.Second) // an outage of a known length, inside the window
@@ -191,7 +191,7 @@ func TestIntegration_DefinitionChaosC34_DeletedAtALaterGeneration(t *testing.T) 
 	hook := newBlockingHook(nthFirstRead(2))
 	t.Cleanup(func() { hook.open(nil) })
 	budget := engine.DefaultContinuationBudget(120, 1<<20, time.Minute)
-	runID, stream, uri := s.definitionChaosRun(t, "c34-deleted", budget, replicaOptions{}, hook)
+	runID, stream, uri := s.definitionChaosRun(t, "c34_deleted", budget, replicaOptions{}, hook)
 	raw := newRawS3ClientForCommitE2E(t, s.cfg)
 	bucket, key := s3Key(t, uri)
 	if _, err := raw.DeleteObject(ctx, &s3.DeleteObjectInput{Bucket: aws.String(bucket), Key: aws.String(key)}); err != nil {
@@ -245,7 +245,7 @@ func TestIntegration_DefinitionChaosC35_FrontendCutDuringTheLoad(t *testing.T) {
 			hook.onEntry = proxy.Cut
 			t.Cleanup(func() { hook.open(nil) })
 			_, budget := s.tcPlan()
-			runID, stream, _ := s.definitionChaosRun(t, fmt.Sprintf("c35-g%d", tc.nth-1), budget,
+			runID, stream, _ := s.definitionChaosRun(t, fmt.Sprintf("c35_g%d", tc.nth-1), budget,
 				replicaOptions{client: engineClient}, hook)
 			s.transcript.step("the engine's connection to the Temporal frontend cut at the definition read")
 			hook.open(nil)
@@ -341,7 +341,7 @@ func TestIntegration_DefinitionChaosC36_CancelDuringTheLoad(t *testing.T) {
 	proxy := s.minioProxy()
 	writes := &runCreatedWrites{}
 	var restore sync.Once
-	runID, canceledAt := s.cancelDuringTheLoad(t, "c36-cancel", proxy, func(sequence int64, attempt int32) {
+	runID, canceledAt := s.cancelDuringTheLoad(t, "c36_cancel", proxy, func(sequence int64, attempt int32) {
 		writes.note(sequence, attempt)
 		restore.Do(proxy.Restore)
 	})
@@ -378,7 +378,7 @@ func TestIntegration_DefinitionChaosC36_CancelDuringTheLoad(t *testing.T) {
 
 // TestIntegration_DefinitionChaosC36_StoreStillCutAtTheEnding is C36 with
 // object storage still cut when the canceled run writes RUN_CREATED, and
-// through every attempt of that write (run-created-first,
+// through every attempt of that write (run_created_first,
 // emitRunCreatedFirst):
 //
 //   - back for RUN_CREATED's second write: RUN_CREATED and RUN_CANCELED,
@@ -420,7 +420,7 @@ func TestIntegration_DefinitionChaosC36_StoreStillCutAtTheEnding(t *testing.T) {
 			writes := &runCreatedWrites{}
 			var restore, ending sync.Once
 			var endingAt time.Time
-			runID, canceledAt := s.cancelDuringTheLoad(t, "c36-cut-"+tc.label, proxy,
+			runID, canceledAt := s.cancelDuringTheLoad(t, "c36_cut_"+tc.label, proxy,
 				func(sequence int64, attempt int32) {
 					ending.Do(func() { endingAt = time.Now() })
 					if tc.back(writes.note(sequence, attempt), sequence) {

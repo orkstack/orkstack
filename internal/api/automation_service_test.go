@@ -171,7 +171,7 @@ func (s *countingSchedules) Resume(ctx context.Context, ns, name string) error {
 }
 
 // automationHarness is a Service over counting fakes, with one orkflow
-// (hello-ork) stored in payments.
+// (hello_ork) stored in payments.
 type automationHarness struct {
 	svc       *api.Service
 	counter   *writeCounter
@@ -211,7 +211,7 @@ func newAutomationHarness(t *testing.T, configure func(*api.Config)) *automation
 		configure(&cfg)
 	}
 	h.svc = api.NewService(cfg)
-	source := strings.Replace(helloYAML(t), "name: hello-ork", "name: hello-ork\nnamespace: payments", 1)
+	source := strings.Replace(helloYAML(t), "name: hello_ork", "name: hello_ork\nnamespace: payments", 1)
 	if _, err := h.svc.ApplyOrkflow(context.Background(), connect.NewRequest(&orkstackv1.ApplyOrkflowRequest{Yaml: source})); err != nil {
 		t.Fatalf("ApplyOrkflow: %v", err)
 	}
@@ -236,11 +236,11 @@ settings:
   run_retention: 72h
 schedules:
   nightly:
-    orkflow: hello-ork
+    orkflow: hello_ork
     cron: "0 2 * * *"
 triggers:
-  deploy-hook:
-    orkflow: hello-ork
+  deploy_hook:
+    orkflow: hello_ork
 webhooks:
   etl:
     url: https://hooks.example.test/etl
@@ -261,7 +261,7 @@ func TestPlanAutomation_WritesNothing(t *testing.T) {
 	h := newAutomationHarness(t, nil)
 	ctx := context.Background()
 	// Some state to compare against, created directly on the fakes.
-	if _, _, err := h.triggers.Store.Create(ctx, triggers.Registration{Namespace: "payments", OrkflowName: "hello-ork", Name: "old-hook"}); err != nil {
+	if _, _, err := h.triggers.Store.Create(ctx, triggers.Registration{Namespace: "payments", OrkflowName: "hello_ork", Name: "old_hook"}); err != nil {
 		t.Fatalf("seed trigger: %v", err)
 	}
 	if _, err := h.webhooks.registry.RegisterContext(ctx, webhooks.Registration{URL: "https://x.test/", Namespace: "payments", Name: "old"}); err != nil {
@@ -338,7 +338,7 @@ func TestPlanAutomation_RunsTheTargetRPCsValidators(t *testing.T) {
 		{"settings:\n  allowed_pools: [main, Bad_Pool]\n", "settings.allowed_pools", "Bad_Pool"},
 		{"settings:\n  budget:\n    cpu_seconds: 10\n    period: 59m\n", "settings.budget", "is outside"},
 		{"settings:\n  budget:\n    enforce: true\n    period: 720h\n", "settings.budget", "bounds nothing"},
-		{"schedules:\n  x:\n    orkflow: hello-ork\n    cron: '@daily'\n    end_at: '2020-01-01T00:00:00Z'\n", "schedules.x.end_at", "not in the future"},
+		{"schedules:\n  x:\n    orkflow: hello_ork\n    cron: '@daily'\n    end_at: '2020-01-01T00:00:00Z'\n", "schedules.x.end_at", "not in the future"},
 	}
 	for _, tc := range cases {
 		resp, err := h.plan(t, header+tc.body, false)
@@ -352,7 +352,7 @@ func TestPlanAutomation_OnlyNamespaceScopedWebhooksAreRead(t *testing.T) {
 	ctx := context.Background()
 	for _, reg := range []webhooks.Registration{
 		{URL: "https://everyone.test/"},
-		{URL: "https://billing.test/", Namespace: "billing", Name: "billing-hook"},
+		{URL: "https://billing.test/", Namespace: "billing", Name: "billing_hook"},
 		{URL: "https://payments.test/", Namespace: "payments"},
 	} {
 		if _, err := h.webhooks.registry.RegisterContext(ctx, reg); err != nil {
@@ -405,7 +405,7 @@ func TestExportAutomation_NotFoundUnavailableAndDuplicate(t *testing.T) {
 	if err := export("nowhere"); connect.CodeOf(err) != connect.CodeNotFound {
 		t.Errorf("unregistered namespace = %v, want NotFound", err)
 	}
-	h.schedules.extra = []engine.ScheduleView{{ID: "sch-0000000000000001", Name: "stuck", Namespace: "payments", OrkflowName: "hello-ork", Unavailable: "describe timed out"}}
+	h.schedules.extra = []engine.ScheduleView{{ID: "sch-0000000000000001", Name: "stuck", Namespace: "payments", OrkflowName: "hello_ork", Unavailable: "describe timed out"}}
 	if err := export("payments"); connect.CodeOf(err) != connect.CodeFailedPrecondition ||
 		!strings.Contains(err.Error(), `schedule "stuck" could not be read (describe timed out)`) {
 		t.Errorf("unavailable schedule = %v, want FailedPrecondition naming it", err)
@@ -413,9 +413,9 @@ func TestExportAutomation_NotFoundUnavailableAndDuplicate(t *testing.T) {
 	h.schedules.extra = nil
 	// Two triggers share a name: the cross-replica race, reproduced by
 	// writing the second one around the store's own check.
-	first, _, err := h.triggers.Store.Create(ctx, triggers.Registration{Namespace: "payments", OrkflowName: "hello-ork", Name: "dup"})
+	first, _, err := h.triggers.Store.Create(ctx, triggers.Registration{Namespace: "payments", OrkflowName: "hello_ork", Name: "dup"})
 	must.OKf(t, err, "seed")
-	second, _, err := h.triggers.Store.Create(ctx, triggers.Registration{Namespace: "payments", OrkflowName: "hello-ork"})
+	second, _, err := h.triggers.Store.Create(ctx, triggers.Registration{Namespace: "payments", OrkflowName: "hello_ork"})
 	must.OKf(t, err, "seed")
 	h.triggers.renamed = map[string]string{second.ID: "dup"}
 	err = export("payments")

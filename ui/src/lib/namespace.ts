@@ -12,10 +12,15 @@
 // bookmark and a pasted link all keep it, and the server render and the
 // browser agree without a store to synchronize.
 
+import { cliLine } from './runDetail';
+
 // NAMESPACE_PARAM is `ns` — the fixed spelling, and the one a person types by
 // hand. It is the PAGE's parameter and has
 // nothing to do with the request field, which stays `namespace`: the field is
 // the contract with the engine, this is the address of a page.
+// The one route of a namespace's own page; its name rides in `?name=`.
+export const NAMESPACE_SHOW_PATH = "/admin/namespaces/show";
+
 export const NAMESPACE_PARAM = "ns";
 
 // DEFAULT_NAMESPACE is what the engine resolves an unnamed namespace to. It is
@@ -52,7 +57,7 @@ export function hasNamespaceParam(url: { readonly searchParams: Pick<URLSearchPa
 
 /** The command that releases a namespace's hold (a page's HoldBanner). */
 export function releaseHoldCli(namespace: string): string {
-	return `orkctl namespace update ${namespace} --release-hold`;
+	return cliLine(["orkctl", "namespace", "update"], [namespace], ["--release-hold"]);
 }
 
 // namespaceLabel is the name to show a person. The wire value for the default
@@ -76,6 +81,18 @@ export function withNamespace(path: string, namespace: string): string {
   const params = new URLSearchParams(query ?? "");
   params.set(NAMESPACE_PARAM, namespaceLabel(namespace));
   return `${base}?${params.toString()}`;
+}
+
+// switchHref is where the namespace picker goes from the page it is on. It
+// keeps the page and drops every query parameter but the namespace, because an
+// Orkflow name is unique only WITHIN a namespace and a filter does not travel.
+// The one exception is the namespace page, whose `?name=` is the namespace the
+// page is ABOUT, not the picker's choice: it stays, exactly as the page shows
+// the namespace its URL names whatever the picker says.
+export function switchHref(url: { pathname: string; searchParams: Pick<URLSearchParams, "get"> }, namespace: string): string {
+  const href = withNamespace(url.pathname, namespace);
+  const name = url.pathname === NAMESPACE_SHOW_PATH ? url.searchParams.get("name") : null;
+  return name ? `${href}&name=${encodeURIComponent(name)}` : href;
 }
 
 // rememberNamespace stores a namespace the user CHOSE. A label, not a wire

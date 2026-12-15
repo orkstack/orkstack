@@ -52,16 +52,16 @@ import (
 // work in every window.
 func TestIntegration_EventSourceChaos_DocumentRemovedBehindOrkStack(t *testing.T) {
 	s := newEventSourceStack(t, "document-removed", sourceStackSpec{})
-	s.ApplyEcho("on-message")
+	s.ApplyEcho("on_message")
 	reconcile, err := time.ParseDuration(sourcestack.Reconcile)
 	if err != nil {
 		t.Fatal(err)
 	}
 	ctx := t.Context()
-	steadyC := s.AwaitContainers(s.CreateSource("steady", "on-message", "instances: 1\n"), 1)[0]
-	gone := s.CreateSource("gone", "on-message", "instances: 1\n")
+	steadyC := s.AwaitContainers(s.CreateSource("steady", "on_message", "instances: 1\n"), 1)[0]
+	gone := s.CreateSource("gone", "on_message", "instances: 1\n")
 	goneC := s.AwaitContainers(gone, 1)[0]
-	back := s.CreateSource("back", "on-message", "instances: 1\n")
+	back := s.CreateSource("back", "on_message", "instances: 1\n")
 	backC := s.AwaitContainers(back, 1)[0]
 	accepted := func(name, id, why string) *orkstackv1.Receipt {
 		t.Helper()
@@ -190,7 +190,7 @@ func TestIntegration_EventSourceChaos_DocumentRemovedBehindOrkStack(t *testing.T
 				t.Fatalf("event-source %s of a source with no document: exit %d\n%s", strings.Join(args, " "), code, stderr)
 			}
 		}
-		if stdout, stderr, code := s.SourceCLI("update", name, "on-message", "instances: 1\n"); code == 0 || !strings.Contains(stdout+stderr, "not_found: "+missingIn(name)) {
+		if stdout, stderr, code := s.SourceCLI("update", name, "on_message", "instances: 1\n"); code == 0 || !strings.Contains(stdout+stderr, "not_found: "+missingIn(name)) {
 			t.Fatalf("event-source update of a source with no document: exit %d\n%s%s", code, stdout, stderr)
 		}
 	}

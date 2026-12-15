@@ -67,7 +67,7 @@ func TestRenderConcurrencyKeys(t *testing.T) {
 	slot, err := render(&keysClient{active: 2}, "db:{{ .inputs.env }}-{{ .inputs.n }}:{{ .run.orkflow }}")
 	must.OK(t, err)
 	want := childLimit("x").Slot
-	want.Key, want.Label, want.GateID = "db:prod-3:inner", "db:{{ .inputs.env }}-{{ .inputs.n }}:{{ .run.orkflow }}", GateID("team-a", "", "db:prod-3:inner")
+	want.Key, want.Label, want.GateID = "db:prod-3:inner", "db:{{ .inputs.env }}-{{ .inputs.n }}:{{ .run.orkflow }}", GateID("team_a", "", "db:prod-3:inner")
 	if slot != want {
 		t.Fatalf("slot %+v; want %+v", slot, want)
 	}
@@ -75,7 +75,7 @@ func TestRenderConcurrencyKeys(t *testing.T) {
 	own := DefaultRunConcurrencyKey("default", "inner")
 	slot, err = render(&keysClient{}, own)
 	must.OK(t, err)
-	if slot.Key != own || slot.GateID != GateID("team-a", "", own) {
+	if slot.Key != own || slot.GateID != GateID("team_a", "", own) {
 		t.Fatalf("slot %+v; want the Orkflow's own key", slot)
 	}
 	// A number reads as a submit renders it, from the run's own input.
@@ -94,7 +94,7 @@ func TestRenderConcurrencyKeys(t *testing.T) {
 		"an input it does not have": {f: &keysClient{}, key: "db:{{ .inputs.missing }}", code: TaskConcurrencyKeyInvalidCode},
 		"a key the rule refuses":    {f: &keysClient{}, key: "-{{ .inputs.env }}", code: TaskConcurrencyKeyInvalidCode},
 		"a key past its budget":     {f: &keysClient{}, key: strings.Repeat("{{.inputs.huge}}", 32), code: dsl.TemplateBudgetExceededCode},
-		"an ancestor's":             {f: &keysClient{}, key: "db:{{ .inputs.env }}", code: TaskConcurrencyKeyConflictCode, ancestors: []string{"ork-conc-z", GateID("team-a", "", "db:prod")}},
+		"an ancestor's":             {f: &keysClient{}, key: "db:{{ .inputs.env }}", code: TaskConcurrencyKeyConflictCode, ancestors: []string{"ork-conc-z", GateID("team_a", "", "db:prod")}},
 		"one key too many":          {f: &keysClient{active: 3}, key: "db", code: TaskConcurrencyKeysExhaustedCode},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -136,10 +136,10 @@ func childHarness(t *testing.T, limit *ChildConcurrency, render func(RenderConcu
 	h.env.RegisterActivityWithOptions(compose.StoreComposedValues, activity.RegisterOptions{Name: ActivityStoreComposedValues})
 	child := concOrkflow()
 	child.Name, child.DefinitionDigest = "inner", "sha256:"+strings.Repeat("c", 64)
-	cp, err := NewChildRunPlan(child, RunPlan{Namespace: "team-a", Routes: map[string]string{"main": "ork-tasks"}}, false, false)
+	cp, err := NewChildRunPlan(child, RunPlan{Namespace: "team_a", Routes: map[string]string{"main": "ork-tasks"}}, false, false)
 	must.OK(t, err)
 	cp.RunID, cp.Concurrency = "ork-child", limit
-	parent := &orkstackv1.Orkflow{Name: "outer", Version: "v1", Namespace: "team-a", Tasks: []*orkstackv1.Task{{Id: "inner",
+	parent := &orkstackv1.Orkflow{Name: "outer", Version: "v1", Namespace: "team_a", Tasks: []*orkstackv1.Task{{Id: "inner",
 		Orkflow: &orkstackv1.OrkflowRef{Name: "inner", Version: "v1", DefinitionDigest: child.DefinitionDigest}}}}
 	plan := concPlan()
 	plan.History = &HistoryLimit{MaxEvents: DefaultHistoryMaxEvents, MaxBytes: DefaultHistoryMaxBytes, Reserve: DefaultHistoryReserve}
@@ -176,7 +176,7 @@ func TestComposedChild_TakesItsOwnSlot(t *testing.T) {
 		t.Fatalf("%d acquires, want the parent's and the child's", len(h.acquires))
 	}
 	if a := h.acquires[1]; a.GateID != "ork-conc-child" || a.Request.Run != "ork-child" || a.Request.Strategy != gateStrategyRefuse || a.Request.Limit != 2 ||
-		a.Start.Key != "db:prod" || a.Start.Namespace != "team-a" {
+		a.Start.Key != "db:prod" || a.Start.Namespace != "team_a" {
 		t.Fatalf("the child's acquire = %+v", a)
 	}
 	if !h.last.GetTaskRuns()[0].GetChild().GetConcurrencyLimited() {
@@ -267,8 +267,8 @@ func TestComposedChild_AncestorsReachThroughAChildWithNoLimit(t *testing.T) {
 	h.env.OnSignalExternalWorkflow(mock.Anything, "ork-conc-child", "", GateSignalReleaseAll, mock.Anything).Return(nil)
 	inner := plan.Children["inner"]
 	inner.Concurrency = &limit
-	mid := &orkstackv1.Orkflow{Name: "mid", Version: "v1", Namespace: "team-a", DefinitionDigest: "sha256:" + strings.Repeat("d", 64), Tasks: parent.Tasks}
-	midPlan := RunPlan{Namespace: "team-a", Routes: map[string]string{"main": "ork-tasks"}, Children: map[string]*ChildRunPlan{"inner": inner}}
+	mid := &orkstackv1.Orkflow{Name: "mid", Version: "v1", Namespace: "team_a", DefinitionDigest: "sha256:" + strings.Repeat("d", 64), Tasks: parent.Tasks}
+	midPlan := RunPlan{Namespace: "team_a", Routes: map[string]string{"main": "ork-tasks"}, Children: map[string]*ChildRunPlan{"inner": inner}}
 	mp, err := NewChildRunPlan(mid, midPlan, false, false)
 	must.OK(t, err)
 	mp.RunID = "ork-mid"
@@ -323,7 +323,7 @@ func TestWaitingRuns(t *testing.T) {
 // one that is its own run's, or an ancestor's, is refused.
 func TestRenderConcurrencyTaskKeys(t *testing.T) {
 	limit := childLimit("")
-	limit.Tasks = map[string]ConcurrencySlotPlan{"b": childLimit("push:{{ .inputs.env }}").Slot, "a": childLimit(DefaultTaskConcurrencyKey("team-a", "inner", "a")).Slot}
+	limit.Tasks = map[string]ConcurrencySlotPlan{"b": childLimit("push:{{ .inputs.env }}").Slot, "a": childLimit(DefaultTaskConcurrencyKey("team_a", "inner", "a")).Slot}
 	render := func(runGate string, ancestors ...string) (ChildTaskSlots, error) {
 		return (&GateActivities{client: &keysClient{}}).RenderConcurrencyTaskKeys(context.Background(), RenderConcurrencyKeysInput{
 			Limit: limit, Inputs: stablejson.RawJSON(`{"env":"prod"}`), Orkflow: "inner", Version: "1.0.0",
@@ -331,11 +331,11 @@ func TestRenderConcurrencyTaskKeys(t *testing.T) {
 	}
 	got, err := render("")
 	must.OK(t, err)
-	if got.Tasks["b"].Key != "push:prod" || got.Tasks["b"].GateID != GateID("team-a", "", "push:prod") ||
-		got.Tasks["a"].Key != "ork:task:team-a/inner:a" || len(got.Tasks) != 2 {
+	if got.Tasks["b"].Key != "push:prod" || got.Tasks["b"].GateID != GateID("team_a", "", "push:prod") ||
+		got.Tasks["a"].Key != "ork:task:team_a/inner:a" || len(got.Tasks) != 2 {
 		t.Fatalf("slots %+v", got)
 	}
-	for _, c := range [][]string{{GateID("team-a", "", "push:prod")}, {"", GateID("team-a", "", "push:prod")}} {
+	for _, c := range [][]string{{GateID("team_a", "", "push:prod")}, {"", GateID("team_a", "", "push:prod")}} {
 		_, err := render(c[0], c[1:]...)
 		if code, _, _ := renderFailure("TASK_CONCURRENCY_CHECK", err); code != TaskConcurrencyKeyConflictCode {
 			t.Errorf("run gate %q, ancestors %v = %v; want %s", c[0], c[1:], err, TaskConcurrencyKeyConflictCode)

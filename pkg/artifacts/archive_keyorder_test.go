@@ -23,7 +23,7 @@ func keyOrderCorpus(t *testing.T, seed int64) (*LocalRunArchive, []RunIndexEntry
 	t.Cleanup(func() { _ = store.Close() })
 
 	namespaces := []string{"", "default", "a", "a-b", "a-", "ab", "team-1", "team"}
-	orkflows := []string{"f", "f-g", "f-", "fg", "nightly-build", "nightly", "flow name", "flow/slash", "flöw"}
+	orkflows := []string{"f", "f-g", "f-", "fg", "nightly_build", "nightly", "flow name", "flow/slash", "flöw"}
 	statuses := []string{"succeeded", "failed", "canceled"}
 	base := time.Date(2026, 3, 4, 5, 6, 7, 0, time.UTC)
 

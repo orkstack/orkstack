@@ -24,6 +24,7 @@ import (
 
 	orkstackv1 "github.com/orkstack/orkstack/gen/go/orkstack/v1"
 	"github.com/orkstack/orkstack/internal/provider"
+	"github.com/orkstack/orkstack/pkg/names"
 )
 
 // The bounds of a source's document, applied by every write and by every
@@ -64,15 +65,18 @@ type Limits struct {
 }
 
 var (
-	namePattern    = regexp.MustCompile(`^[a-z][a-z0-9-]*$`)
 	idPattern      = regexp.MustCompile(`^evs-[0-9a-f]{16}$`)
 	secretPattern  = regexp.MustCompile(`^[A-Za-z0-9._-]{1,128}$`)
 	envNamePattern = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 )
 
-// ValidName is the name rule every boundary applies (^[a-z][a-z0-9-]*$, at
+// ValidName is the name rule every boundary applies (^[a-z][a-z0-9_]*$, at
 // most 200 bytes). Validated, never sanitized.
-func ValidName(s string) bool { return len(s) <= MaxNameBytes && namePattern.MatchString(s) }
+func ValidName(s string) bool { return names.IsN(s, MaxNameBytes) }
+
+// ValidNamespace is the rule for a namespace: one or more names joined by '.'
+// (pkg/names). A source's name and its Orkflow keep ValidName; its pool, names.CheckPool.
+func ValidNamespace(s string) bool { return names.IsNamespace(s) }
 
 // IDPrefix begins every source's id.
 const IDPrefix = "evs-"
@@ -129,17 +133,24 @@ func Validate(src *orkstackv1.EventSource, l Limits) error {
 	if src == nil {
 		return refuse("event_source", "a source is required")
 	}
-	if src.GetNamespace() != "" && !ValidName(src.GetNamespace()) {
-		return refuse("namespace", "a namespace is a slug (^[a-z][a-z0-9-]*$, at most %d bytes)", MaxNameBytes)
+	if src.GetNamespace() != "" {
+		if err := names.CheckNamespace(src.GetNamespace()); err != nil {
+			return refuse("namespace", "%s", err.Error())
+		}
 	}
-	if !ValidName(src.GetName()) {
-		return refuse("name", "a source's name is a slug (^[a-z][a-z0-9-]*$, at most %d bytes)", MaxNameBytes)
+	if err := names.CheckN("a source's name", src.GetName(), MaxNameBytes); err != nil {
+		return refuse("name", "%s", err.Error())
 	}
 	if strings.Contains(src.GetOrkflowName(), "/") {
 		return refuse("orkflow", "a source binds an Orkflow of its own namespace; <namespace>/<name> is refused")
 	}
-	if !ValidName(src.GetOrkflowName()) {
-		return refuse("orkflow", "an Orkflow's name is a slug (^[a-z][a-z0-9-]*$, at most %d bytes)", MaxNameBytes)
+	if err := names.CheckN("an Orkflow's name", src.GetOrkflowName(), MaxNameBytes); err != nil {
+		return refuse("orkflow", "%s", err.Error())
+	}
+	if pool := src.GetPool(); pool != "" {
+		if err := names.CheckPool(pool); err != nil {
+			return refuse("pool", "%s", err.Error())
+		}
 	}
 	if len(src.GetDescription()) > MaxDescriptionBytes || !utf8.ValidString(src.GetDescription()) {
 		return refuse("description", "a description is text of at most %d bytes", MaxDescriptionBytes)
@@ -149,6 +160,9 @@ func Validate(src *orkstackv1.EventSource, l Limits) error {
 	}
 	if len(src.GetUses()) > MaxUsesBytes || strings.ContainsAny(src.GetUses(), " \t\n\r") {
 		return refuse("uses", "uses is one reference of at most %d bytes", MaxUsesBytes)
+	}
+	if u := src.GetUses(); !IsFirstPartyName(u) && IsFirstPartyName(strings.ReplaceAll(u, "-", "_")) {
+		return refuse("uses", "first-party names are snake_case: write it %s", strings.ReplaceAll(u, "-", "_"))
 	}
 	if err := validateNumbers(src, l); err != nil {
 		return err
@@ -160,6 +174,9 @@ func Validate(src *orkstackv1.EventSource, l Limits) error {
 		return refuse("map", "%d entries; at most %d", len(src.GetMap()), MaxMapEntries)
 	}
 	for _, name := range sortedKeys(src.GetMap()) {
+		if !ValidName(name) {
+			return refuse("map", "target %q is not an input name (%s, at most %d bytes)", name, names.Pattern, MaxNameBytes)
+		}
 		rule := src.GetMap()[name]
 		if err := checkSelector("map."+name, rule.GetAttribute(), rule.GetPointer(), rule.GetField(), src.GetFormat()); err != nil {
 			return err

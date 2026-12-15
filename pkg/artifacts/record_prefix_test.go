@@ -19,8 +19,8 @@ var leadingStringMemberCases = []struct {
 	want   string
 	ok     bool
 }{
-	{name: "second member", prefix: `{"id":"trg-1","namespace":"team-b","description":"ddd`, want: "team-b", ok: true},
-	{name: "indented", prefix: "{\n  \"id\": \"trg-1\",\n  \"namespace\": \"team-b\",\n  \"desc", want: "team-b", ok: true},
+	{name: "second member", prefix: `{"id":"trg-1","namespace":"team_b","description":"ddd`, want: "team_b", ok: true},
+	{name: "indented", prefix: "{\n  \"id\": \"trg-1\",\n  \"namespace\": \"team_b\",\n  \"desc", want: "team_b", ok: true},
 	{name: "whole object", prefix: `{"namespace":"a"}`, want: "a", ok: true},
 	{name: "escaped value", prefix: `{"namespace":"team","x":"`, want: "team", ok: true},
 	{name: "empty value", prefix: `{"namespace":"","x":`, want: "", ok: true},

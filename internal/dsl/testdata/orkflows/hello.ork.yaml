@@ -6,7 +6,7 @@
 # reads /orkstack/input and writes /orkstack/output.
 apiVersion: orkstack/v1
 kind: Orkflow
-name: hello-ork
+name: hello_ork
 version: "0.2.0"
 description: Fetch JSON, extract a field, and record the result's digest.
 

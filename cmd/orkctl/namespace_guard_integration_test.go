@@ -35,7 +35,8 @@ func TestIntegration_OrkerRefusesANamespaceItDoesNotServe(t *testing.T) {
 	stamp := fmt.Sprintf("%d-%d", os.Getpid(), time.Now().UnixNano()%1_000_000_000)
 	partition := "ork-nsguard-" + stamp
 	temporalClient := dialIsolatedNamespace(ctx, t, address, partition)
-	served, refused := "served-"+stamp, "refused-"+stamp
+	snake := strings.ReplaceAll(stamp, "-", "_")
+	served, refused := "served_"+snake, "refused_"+snake
 
 	s := &secretStack{cfg: cfg, temporal: temporalClient, namespace: served}
 	// No secret is in play, so the transcript is written as it is:

@@ -13,6 +13,7 @@ import (
 	"github.com/orkstack/orkstack/internal/dsl"
 	"github.com/orkstack/orkstack/internal/enumname"
 	"github.com/orkstack/orkstack/internal/task"
+	"github.com/orkstack/orkstack/pkg/names"
 )
 
 // Limits (docs/UI_CLI_PARITY.md "Filtering lists").
@@ -205,10 +206,23 @@ func (s *Spec) canonicalValue(i int, field *Field, op orkstackv1.FilterOperator,
 					return "", refuse(i, "%s", err.Error())
 				}
 			}
+		case orkstackv1.FilterValueRule_FILTER_VALUE_RULE_NAMESPACE:
+			// A namespace may hold dots; every other name may not.
+			if v != "" {
+				if err := names.CheckNamespace(v); err != nil {
+					return "", refuse(i, "%s", err.Error())
+				}
+			}
 		case orkstackv1.FilterValueRule_FILTER_VALUE_RULE_ORKER_ID:
 			if err := task.ValidOrkerID(v); err != nil {
 				return "", refuse(i, "%s: %s", field.Path, err.Error())
 			}
+		case orkstackv1.FilterValueRule_FILTER_VALUE_RULE_UNSPECIFIED:
+			// No rule: any text.
+		default:
+			// A rule this build has no case for is refused, never passed
+			// unchecked.
+			return "", refuse(i, "%s: the value rule %d is not one this release checks", field.Path, field.ValueRule)
 		}
 	}
 	return v, nil

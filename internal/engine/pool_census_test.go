@@ -23,7 +23,7 @@ import (
 const gpuOnlyDocument = `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: gpu-only
+name: gpu_only
 tasks:
   - id: crunch
     uses: shell
@@ -165,7 +165,7 @@ func TestPoolResolver_PlanReadsTheInventoryOnce(t *testing.T) {
 	const document = `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: two-busy-pools
+name: two_busy_pools
 pins:
   build: {}
 tasks:

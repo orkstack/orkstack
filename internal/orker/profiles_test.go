@@ -1,6 +1,7 @@
 package orker
 
 import (
+	"github.com/orkstack/orkstack/internal/dsl"
 	"slices"
 	"strings"
 	"testing"
@@ -339,5 +340,20 @@ func TestProfileIdentity_DeviceOrderIsNotIdentity(t *testing.T) {
 	}
 	if id(doc(a, b)) != id(doc(b, a)) {
 		t.Error("the order devices are listed in changes the identity")
+	}
+}
+
+// A profile named like a setting of the document is refused for what it is,
+// not as a setting with the wrong kind of value.
+func TestParseProfiles_AProfileNamedLikeASettingIsRefusedWithItsReason(t *testing.T) {
+	for _, name := range dsl.ReservedProfileNames {
+		doc := "profiles:\n  probe_image: ghcr.io/orkstack/orker@" + testDigest + "\n  " + name + ":\n    kind: gpu\n    cdi:\n      kind: amd.com/gpu\n      units:\n        - \"0\"\n"
+		if name == "probe_image" {
+			doc = "profiles:\n  " + name + ":\n    kind: gpu\n"
+		}
+		_, err := ParseProfiles([]byte(doc))
+		if err == nil || !strings.Contains(err.Error(), "is a setting of orker.profiles, not a profile name") {
+			t.Errorf("a profile named %s: err = %v, want it said to be a setting", name, err)
+		}
 	}
 }

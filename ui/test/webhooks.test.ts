@@ -10,11 +10,11 @@ test('an unscoped subscription reads Deployment-wide', () => {
 });
 
 test('a scope is positional, with * for each unset component', () => {
-	expect(webhookScope({ namespace: 'analytics', orkflowName: 'nightly-etl', taskId: 'extract' })).toBe(
-		'analytics/nightly-etl/extract'
+	expect(webhookScope({ namespace: 'analytics', orkflowName: 'nightly_etl', taskId: 'extract' })).toBe(
+		'analytics/nightly_etl/extract'
 	);
 	expect(webhookScope({ namespace: 'analytics', orkflowName: '', taskId: '' })).toBe('analytics/*/*');
-	expect(webhookScope({ namespace: '', orkflowName: 'nightly-etl', taskId: '' })).toBe('*/nightly-etl/*');
+	expect(webhookScope({ namespace: '', orkflowName: 'nightly_etl', taskId: '' })).toBe('*/nightly_etl/*');
 	expect(webhookScope({ namespace: 'analytics', orkflowName: '', taskId: 'extract' })).toBe('analytics/*/extract');
 });
 
@@ -48,6 +48,6 @@ test('the offered events are the seventeen subscribable ones in lifecycle order,
 
 test('the client slug pattern is the server rule, anchored as the pattern attribute anchors it', () => {
 	const slug = new RegExp(`^(?:${SCOPE_SLUG_PATTERN})$`);
-	for (const ok of ['analytics', 'nightly-etl', 'a1']) expect(slug.test(ok)).toBe(true);
-	for (const bad of ['Analytics', '-x', 'a b', '..', '1a']) expect(slug.test(bad)).toBe(false);
+	for (const ok of ['analytics', 'nightly_etl', 'a1', 'a__b']) expect(slug.test(ok)).toBe(true);
+	for (const bad of ['Analytics', 'nightly-etl', '_a', '-x', 'a b', '..', '1a']) expect(slug.test(bad)).toBe(false);
 });

@@ -40,7 +40,7 @@ func TestIntegration_PoolBacklogCountsAVersionedPoolsWaitingTask(t *testing.T) {
 	build.worker.Stop()
 	w.step("stopped v1's build Orker")
 	runID := "ork-pool-backlog-" + fmt.Sprint(time.Now().UnixNano())
-	must.OKf(t, w.starter.StartRun(w.ctx, runID, buildTaskOrkflow("pool-backlog"), nil,
+	must.OKf(t, w.starter.StartRun(w.ctx, runID, buildTaskOrkflow("pool_backlog"), nil,
 		rawPlan(w.orkerQueue, "build")), "start run")
 	w.step("submitted " + runID + ": its second task names pool build")
 

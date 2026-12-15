@@ -188,7 +188,7 @@ func newEventSourceCreateCommand(g *globalFlags) *cobra.Command {
 			"secrets, and the deployment's quotas. Its name and its Orkflow are fixed.\n\n" +
 			"Give the source as flags, or as a kind: EventSource document (--file);\n" +
 			"flags given beside a document override it.",
-		Example: "  orkctl event-source create orders --orkflow handle-order --uses ghcr.io/acme/source:1 --with stream=ORDERS\n" +
+		Example: "  orkctl event-source create orders --orkflow handle_order --uses ghcr.io/acme/source:1 --with stream=ORDERS\n" +
 			"  orkctl event-source create orders -n payments --file orders.yaml",
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -841,7 +841,7 @@ func newEventSourceImagesCommand(g *globalFlags) *cobra.Command {
 		Short: "Show what a source image declares",
 		Long: "images reads one source image's labels: the contract and profile versions it\n" +
 			"implements and its declared interface. A reference is a registry reference\n" +
-			"or a first-party name (nats, nats-jetstream, sqs). With no reference it\n" +
+			"or a first-party name (nats, nats_jetstream, sqs). With no reference it\n" +
 			"lists every first-party name and the image it resolves to.",
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {

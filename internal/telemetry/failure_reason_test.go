@@ -40,7 +40,7 @@ func TestObserveEvent_ARunsEndingNamesItsReasonFromAClosedSet(t *testing.T) {
 			reader := sdkmetric.NewManualReader()
 			var buf bytes.Buffer
 			o := newTestEngineObserver(t, reader, &buf, false)
-			run := &orkstackv1.Run{Id: "run-1", Namespace: "team-a", Status: orkstackv1.Status_STATUS_FAILED,
+			run := &orkstackv1.Run{Id: "run-1", Namespace: "team_a", Status: orkstackv1.Status_STATUS_FAILED,
 				StartedAt: timestamppb.New(at), FinishedAt: timestamppb.New(at.Add(time.Second))}
 			if code != "" {
 				run.Error = &orkstackv1.Error{Code: code}
@@ -79,7 +79,7 @@ func TestObserveEvent_ATasksEndingNamesAPinsReason(t *testing.T) {
 			if code != "" {
 				task.Error = &orkstackv1.Error{Code: code}
 			}
-			run := &orkstackv1.Run{Id: "run-1", Namespace: "team-a", Status: orkstackv1.Status_STATUS_RUNNING, TaskRuns: []*orkstackv1.TaskRun{task}}
+			run := &orkstackv1.Run{Id: "run-1", Namespace: "team_a", Status: orkstackv1.Status_STATUS_RUNNING, TaskRuns: []*orkstackv1.TaskRun{task}}
 			o.ObserveEvent(context.Background(), runEvent("run-1", orkstackv1.EventType_EVENT_TYPE_TASK_FAILED, task.GetStatus(), "build"), run)
 			got := metricAttrSets(t, reader)
 			for _, name := range []string{"ork.tasks", DeploymentTasksMetric} {

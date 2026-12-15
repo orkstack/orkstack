@@ -1,4 +1,4 @@
-Interface  release-block  2.1.0 → 3.0.0
+Interface  release_block  2.1.0 → 3.0.0
 
 FIELD           CHANGE     FROM                          TO                             VERDICT
 inputs.image    UNCHANGED  string, required              string, required               compatible

@@ -37,12 +37,12 @@ func TestIntegration_S3WebhookStoreRoundTripsScope(t *testing.T) {
 	}
 	raw := newRawS3Client(t, cfg)
 
-	namespace := "wh-ns-" + uniqueToken(t)
+	namespace := "wh_ns_" + uniqueToken(t)
 	created, err := store.Register(ctx, webhooks.Registration{
 		URL:         "https://example.test/scoped",
 		Events:      []webhooks.Event{webhooks.EventTaskSucceeded, webhooks.EventRunFailed},
 		Namespace:   namespace,
-		OrkflowName: "nightly-etl",
+		OrkflowName: "nightly_etl",
 		TaskID:      "extract",
 	})
 	if err != nil {
@@ -60,7 +60,7 @@ func TestIntegration_S3WebhookStoreRoundTripsScope(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read %s: %v", key, err)
 	}
-	for _, want := range []string{`"namespace": "` + namespace + `"`, `"orkflowName": "nightly-etl"`, `"taskId": "extract"`} {
+	for _, want := range []string{`"namespace": "` + namespace + `"`, `"orkflowName": "nightly_etl"`, `"taskId": "extract"`} {
 		if !strings.Contains(string(body), want) {
 			t.Errorf("object %s does not contain %s:\n%s", key, want, body)
 		}
@@ -70,7 +70,7 @@ func TestIntegration_S3WebhookStoreRoundTripsScope(t *testing.T) {
 	if err != nil || !ok {
 		t.Fatalf("replica Get(%s) = %v, %v", created.ID, ok, err)
 	}
-	if got.Namespace != namespace || got.OrkflowName != "nightly-etl" || got.TaskID != "extract" || got.Secret != "" {
+	if got.Namespace != namespace || got.OrkflowName != "nightly_etl" || got.TaskID != "extract" || got.Secret != "" {
 		t.Errorf("replica Get = %+v, want the scope and no secret", got)
 	}
 	listedScoped := false
@@ -80,7 +80,7 @@ func TestIntegration_S3WebhookStoreRoundTripsScope(t *testing.T) {
 	}
 	for _, hook := range listed {
 		if hook.ID == created.ID {
-			listedScoped = hook.Namespace == namespace && hook.OrkflowName == "nightly-etl" && hook.TaskID == "extract"
+			listedScoped = hook.Namespace == namespace && hook.OrkflowName == "nightly_etl" && hook.TaskID == "extract"
 		}
 	}
 	if !listedScoped {
@@ -230,7 +230,7 @@ func TestIntegration_S3WebhookStoreUpdateKeepsSecretAndID(t *testing.T) {
 		t.Fatalf("NewS3WebhookStore (replica): %v", err)
 	}
 	raw := newRawS3Client(t, cfg)
-	namespace := "wh-ns-" + uniqueToken(t)
+	namespace := "wh_ns_" + uniqueToken(t)
 	created, err := store.Register(ctx, webhooks.Registration{URL: "https://example.test/a", Namespace: namespace})
 	if err != nil {
 		t.Fatalf("Register: %v", err)
@@ -239,15 +239,15 @@ func TestIntegration_S3WebhookStoreUpdateKeepsSecretAndID(t *testing.T) {
 	t.Cleanup(func() { deleteByPrefix(t, context.Background(), raw, cfg.S3Bucket, key) })
 
 	updated, ok, err := replica.Update(ctx, created.ID, func(w *webhooks.Webhook) error {
-		w.Name = "etl-loader"
+		w.Name = "etl_loader"
 		w.URL = "https://example.test/b"
-		w.OrkflowName = "nightly-etl"
+		w.OrkflowName = "nightly_etl"
 		return nil
 	})
 	if err != nil || !ok {
 		t.Fatalf("Update = %v, %v", ok, err)
 	}
-	if updated.ID != created.ID || updated.Secret != "" || updated.Name != "etl-loader" {
+	if updated.ID != created.ID || updated.Secret != "" || updated.Name != "etl_loader" {
 		t.Fatalf("Update returned %+v", updated)
 	}
 	delivery, err := store.ListForDelivery(ctx)
@@ -260,7 +260,7 @@ func TestIntegration_S3WebhookStoreUpdateKeepsSecretAndID(t *testing.T) {
 			found = &delivery[i]
 		}
 	}
-	if found == nil || found.Secret != created.Secret || found.URL != "https://example.test/b" || found.Name != "etl-loader" {
+	if found == nil || found.Secret != created.Secret || found.URL != "https://example.test/b" || found.Name != "etl_loader" {
 		t.Fatalf("delivery read = %+v, want the original secret and the new URL", found)
 	}
 	if public, _, err := store.Get(ctx, created.ID); err != nil || public.Secret != "" {

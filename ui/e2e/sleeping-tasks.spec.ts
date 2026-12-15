@@ -39,8 +39,8 @@ const ENGINE = 'http://127.0.0.1:18429';
 const UI = ENGINE;
 const TEMPORAL_NAMESPACE = temporalNamespace('sleeping-tasks');
 const STAMP = Date.now().toString(36);
-const NS = `sleeps-${STAMP}`;
-const NAME = 'soak-then-promote';
+const NS = `sleeps_${STAMP}`;
+const NAME = 'soak_then_promote';
 const PROOF_DIR = process.env.ORK_PROOF_DIR
 	? path.join(process.env.ORK_PROOF_DIR, 'sleeping-tasks')
 	: path.join(uiDir, 'test-results', 'sleeping-tasks');

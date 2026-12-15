@@ -1,5 +1,5 @@
 import type { JsonObject, JsonValue } from '@bufbuild/protobuf';
-import { shellQuote } from './runDetail';
+import { cliLine, rawWord, shellQuote, type CliWord } from './runDetail';
 
 // The DSL keeps input declarations as a deliberately small JSON-schema
 // fragment. These helpers make the submit page useful without pretending to
@@ -82,19 +82,15 @@ export function submitCli(args: {
 	sourceRunId?: string;
 }): string {
 	const namespace = args.namespace || 'default';
-	const flags = [
-		`-n ${shellQuote(namespace)}`,
-		`--version ${shellQuote(args.version)}`,
-		'--input-json "$(cat input.json)"'
-	];
-	if (args.idempotencyKey) flags.push(`--idempotency-key ${shellQuote(args.idempotencyKey)}`);
+	const flags: CliWord[] = ['-n', namespace, '--version', args.version, '--input-json', rawWord('"$(cat input.json)"')];
+	if (args.idempotencyKey) flags.push('--idempotency-key', args.idempotencyKey);
 	if (args.allowEmptyPool) flags.push('--allow-empty-pool');
 	if (args.noCache) flags.push('--no-cache');
-	if (args.originReference) flags.push(`--origin-ref ${shellQuote(args.originReference)}`);
+	if (args.originReference) flags.push('--origin-ref', args.originReference);
 	const command = args.sourceRunId
-		? `orkctl run again ${shellQuote(args.sourceRunId)}`
-		: `orkctl run submit ${shellQuote(args.name)}`;
-	return `printf '%s\\n' ${shellQuote(JSON.stringify(args.input))} > input.json\n${command} ${flags.join(' ')}`;
+		? cliLine(['orkctl', 'run', 'again'], [args.sourceRunId], flags)
+		: cliLine(['orkctl', 'run', 'submit'], [args.name], flags);
+	return `printf '%s\\n' ${shellQuote(JSON.stringify(args.input))} > input.json\n${command}`;
 }
 
 // planCli is submitCli's sibling for the Plan action: the same input.json
@@ -109,16 +105,16 @@ export function planCli(args: {
 	assumeFailed?: readonly string[];
 }): string {
 	const namespace = args.namespace || 'default';
-	const flags = [`-n ${shellQuote(namespace)}`];
-	if (args.version) flags.push(`--version ${shellQuote(args.version)}`);
-	flags.push('--input-json "$(cat input.json)"');
+	const flags: CliWord[] = ['-n', namespace];
+	if (args.version) flags.push('--version', args.version);
+	flags.push('--input-json', rawWord('"$(cat input.json)"'));
 	const lines = [`printf '%s\\n' ${shellQuote(JSON.stringify(args.input))} > input.json`];
 	if (args.assumedOutputs && Object.keys(args.assumedOutputs).length > 0) {
 		lines.push(`printf '%s\\n' ${shellQuote(JSON.stringify(args.assumedOutputs))} > outputs.json`);
-		flags.push('--outputs-file outputs.json');
+		flags.push('--outputs-file', 'outputs.json');
 	}
 	// One --assume-failed per task, as the CLI takes it.
-	for (const id of args.assumeFailed ?? []) flags.push(`--assume-failed ${shellQuote(id)}`);
-	lines.push(`orkctl run plan ${shellQuote(args.name)} ${flags.join(' ')}`);
+	for (const id of args.assumeFailed ?? []) flags.push('--assume-failed', id);
+	lines.push(cliLine(['orkctl', 'run', 'plan'], [args.name], flags));
 	return lines.join('\n');
 }

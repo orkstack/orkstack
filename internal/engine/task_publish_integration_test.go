@@ -16,7 +16,7 @@ import (
 // tasks that start together, then one that needs them all.
 func taskPublishDocument() string {
 	var b strings.Builder
-	b.WriteString("apiVersion: orkstack/v1\nkind: Orkflow\nname: publish-window\ntasks:\n")
+	b.WriteString("apiVersion: orkstack/v1\nkind: Orkflow\nname: publish_window\ntasks:\n")
 	needs := make([]string, 0, taskPublishTasks)
 	for i := 0; i < taskPublishTasks; i++ {
 		fmt.Fprintf(&b, "  - id: t%02d\n    uses: shell\n    needs: []\n    with: {command: \"echo %d\"}\n", i, i)

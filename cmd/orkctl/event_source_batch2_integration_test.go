@@ -20,7 +20,7 @@ import (
 // the next has the pool's room.
 func TestIntegration_EventSources_CreateUpdateResumeAndRoom(t *testing.T) {
 	s := newEventSourceStack(t, "batch2", sourceStackSpec{})
-	s.ApplyEcho("on-message")
+	s.ApplyEcho("on_message")
 	accepted := func(id string) func(*orkstackv1.Receipt) bool {
 		return func(r *orkstackv1.Receipt) bool {
 			return r.GetOutcome() == orkstackv1.ReceiptOutcome_RECEIPT_OUTCOME_ACCEPTED && r.GetMessageId() == "dir:"+id
@@ -28,7 +28,7 @@ func TestIntegration_EventSources_CreateUpdateResumeAndRoom(t *testing.T) {
 	}
 
 	t.Run("CreateWaitsAndShowsTheFirstCheck", func(t *testing.T) {
-		stdout, stderr, code := s.SourceCLI("create", "steady", "on-message", "instances: 1\n")
+		stdout, stderr, code := s.SourceCLI("create", "steady", "on_message", "instances: 1\n")
 		if code != 0 || !strings.Contains(stdout, "revision 1 runs: 1 instance ready.") {
 			t.Fatalf("create: exit %d\n%s%s; want it to wait and say revision 1 runs", code, stdout, stderr)
 		}
@@ -37,7 +37,7 @@ func TestIntegration_EventSources_CreateUpdateResumeAndRoom(t *testing.T) {
 	t.Run("UpdateToABrokenConfigKeepsTheSourceRunning", func(t *testing.T) {
 		id := s.Source("steady").GetEventSource().GetId()
 		old := s.AwaitContainers(id, 1)[0]
-		stdout, stderr, code := s.SourceCLI("update", "steady", "on-message", sourcestack.BehaviourKeys(1, "fatal"))
+		stdout, stderr, code := s.SourceCLI("update", "steady", "on_message", sourcestack.BehaviourKeys(1, "fatal"))
 		if code == 0 || !strings.Contains(stdout+stderr, "revision 2 could not be applied") || !strings.Contains(stdout+stderr, "revision 1 is still running") {
 			t.Fatalf("update: exit %d\n%s%s; want revision 2 refused and revision 1 running", code, stdout, stderr)
 		}
@@ -55,7 +55,7 @@ func TestIntegration_EventSources_CreateUpdateResumeAndRoom(t *testing.T) {
 	})
 
 	t.Run("ResumeAlwaysStartsInstances", func(t *testing.T) {
-		stdout, stderr, code := s.SourceCLI("create", "broken", "on-message", sourcestack.BehaviourKeys(1, "fatal"))
+		stdout, stderr, code := s.SourceCLI("create", "broken", "on_message", sourcestack.BehaviourKeys(1, "fatal"))
 		if code != 0 {
 			t.Fatalf("create: exit %d\n%s%s", code, stdout, stderr)
 		}
@@ -79,7 +79,7 @@ func TestIntegration_EventSources_CreateUpdateResumeAndRoom(t *testing.T) {
 	})
 
 	t.Run("NoSourceHostIsStartingNotAnError", func(t *testing.T) {
-		stdout, stderr, code := s.SourceCLI("create", "spare", "on-message", sourcestack.PoolKeys(1, sourcestack.SparePool), "--no-wait")
+		stdout, stderr, code := s.SourceCLI("create", "spare", "on_message", sourcestack.PoolKeys(1, sourcestack.SparePool), "--no-wait")
 		if code != 0 {
 			t.Fatalf("a source on a pool with no source host is accepted: exit %d\n%s%s", code, stdout, stderr)
 		}
@@ -98,9 +98,9 @@ func TestIntegration_EventSources_CreateUpdateResumeAndRoom(t *testing.T) {
 	})
 
 	t.Run("HostFullSaysFull", func(t *testing.T) {
-		wide := s.CreateSource("wide", "on-message", "instances: 4\n")
+		wide := s.CreateSource("wide", "on_message", "instances: 4\n")
 		s.AwaitContainers(wide, 4)
-		stdout, stderr, code := s.SourceCLI("create", "extra", "on-message", "instances: 1\n", "--no-wait")
+		stdout, stderr, code := s.SourceCLI("create", "extra", "on_message", "instances: 1\n", "--no-wait")
 		if code != 0 {
 			t.Fatalf("a source on a full pool is accepted: exit %d\n%s%s", code, stdout, stderr)
 		}

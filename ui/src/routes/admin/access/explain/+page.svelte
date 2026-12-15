@@ -11,6 +11,7 @@
 	import { matchWord } from '#lib/accessBindings.ts';
 	import { AccessDecision } from '#lib/gen/orkstack/v1/access_pb.ts';
 	import type { ExplainAccessResponse } from '#lib/gen/orkstack/v1/access_service_pb.ts';
+	import { explainCommand } from '#lib/cliCommands.ts';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -35,9 +36,7 @@
 			busy = false;
 		}
 	}
-	const command = $derived(
-		['orkctl admin access explain', principal || 'PRINCIPAL', permission, namespace && `-n ${namespace}`, orkflow && `--orkflow ${orkflow}`, pool && `--pool ${pool}`].filter(Boolean).join(' ')
-	);
+	const command = $derived(explainCommand({ principal, permission, namespace, orkflow, pool }));
 </script>
 
 <svelte:head><title>Explain · Access · OrkStack</title></svelte:head>

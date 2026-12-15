@@ -189,7 +189,7 @@ func TestPolicy_OrkerRefusals(t *testing.T) {
 // entry of configuration does (e63-design.md §4.2; S3's E63a review note).
 func TestAuthorize_ADocumentBindingBypassesNothing(t *testing.T) {
 	for _, shared := range []bool{false, true} {
-		doc := &orkstackv1.AccessDocument{SchemaVersion: 1, Bindings: []*orkstackv1.Binding{{Name: "gpu-orkers", Role: authz.RoleOrker,
+		doc := &orkstackv1.AccessDocument{SchemaVersion: 1, Bindings: []*orkstackv1.Binding{{Name: "gpu_orkers", Role: authz.RoleOrker,
 			Scope: "pool:gpu", Subjects: []string{"claims:cluster:sub=" + attestedSA}, OrkerIdsAny: shared}}}
 		config := authz.Configuration{OrkerAttestation: authz.AttestationEnforce, Orkers: []authz.OrkerEntry{
 			// gpu is attested, for another account: the pod is bound at gpu by the document alone.

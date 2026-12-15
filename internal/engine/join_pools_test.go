@@ -28,7 +28,7 @@ func joinPoolsResolver(fleet engine.FleetReader) *engine.PoolResolver {
 const joinPoolsDocument = `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: join-pools
+name: join_pools
 tasks:
   - id: deploy
     uses: shell
@@ -109,7 +109,7 @@ func TestPoolResolverPlan_JudgesOnlyPoolsOfContainerFailureHandlers(t *testing.T
 	for _, doc := range []string{`
 apiVersion: orkstack/v1
 kind: Orkflow
-name: no-join
+name: no_join
 tasks:
   - id: a
     uses: shell
@@ -118,7 +118,7 @@ tasks:
 `, `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: await-handler
+name: await_handler
 tasks:
   - id: a
     uses: shell
@@ -137,7 +137,7 @@ tasks:
   - id: compensate
     needs: [a]
     join: any_failed
-    uses: orkflow:release-block@2.1.0
+    uses: orkflow:release_block@2.1.0
 `} {
 		if _, _, err := joinPoolsResolver(refusingFleet{t: t}).Plan(context.Background(),
 			&orkstackv1.Namespace{Name: "ml"}, compile(t, doc), false); err != nil {

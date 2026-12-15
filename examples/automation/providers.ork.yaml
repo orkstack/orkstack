@@ -22,8 +22,8 @@
 # Orkflows that use it, as their headers say:
 #   orkctl automation apply examples/automation/providers.ork.yaml --dry-run
 #   orkctl automation apply examples/automation/providers.ork.yaml
-#   orkctl -n providers orkflow create examples/secrets-from-aws.ork.yaml examples/aws-credentials.ork.yaml
-#   orkctl -n providers orkflow create examples/secrets-from-vault.ork.yaml examples/vault-credentials.ork.yaml
+#   orkctl -n providers orkflow create examples/secrets_from_aws.ork.yaml examples/aws_credentials.ork.yaml
+#   orkctl -n providers orkflow create examples/secrets_from_vault.ork.yaml examples/vault_credentials.ork.yaml
 #
 # Another provider, or another principal at one, is one more grant here and
 # one more Orkflow that names it.
@@ -47,24 +47,24 @@ settings:
   identity:
     # The audiences of the two providers' identity tokens: STS's own, and
     # the one the stack's Vault role binds; and the stack's development
-    # audience, which examples/aws-credentials.ork.yaml holds a token for.
+    # audience, which examples/aws_credentials.ork.yaml holds a token for.
     audiences:
       - sts.amazonaws.com
       - vault.orkstack.invalid
       - dev.orkstack.invalid
     grants:
       # The IAM role a task assumes at Moto's STS, by its ARN.
-      aws-examples:
+      aws_examples:
         provider: aws
         principal: arn:aws:iam::123456789012:role/orkstack-examples
         orkflows:
-          - secrets-from-aws
-          - secrets-from-kms
-          - aws-credentials
+          - secrets_from_aws
+          - secrets_from_kms
+          - aws_credentials
       # The Vault JWT role a task logs in as.
-      vault-examples:
+      vault_examples:
         provider: vault
         principal: orkstack-examples
         orkflows:
-          - secrets-from-vault
-          - vault-credentials
+          - secrets_from_vault
+          - vault_credentials

@@ -37,7 +37,7 @@ func valuesOfExactly(width int) map[string]any {
 func TestRunGet_ShowsATasksValues(t *testing.T) {
 	succeeded := orkstackv1.Status_STATUS_SUCCEEDED
 	run := &orkstackv1.Run{
-		Id: "run-values", Namespace: "team-a", OrkflowName: "values", OrkflowVersion: "1.0.0",
+		Id: "run-values", Namespace: "team_a", OrkflowName: "values", OrkflowVersion: "1.0.0",
 		Status: succeeded,
 		TaskRuns: []*orkstackv1.TaskRun{
 			{TaskId: "short", Status: succeeded, Output: inlineValues(t, map[string]any{"ok": true}), ValuesRef: valuesRef(11)},
@@ -92,11 +92,11 @@ func TestRunGet_ARunWithNoValuesPrintsNoValuesTable(t *testing.T) {
 func TestRunGet_ManyTasksKeepTheValuesTableShort(t *testing.T) {
 	tasks := taskRunsWithValues(t, taskValuesRowsMax+3)
 	var out strings.Builder
-	must.OKf(t, renderRun(&out, &orkstackv1.Run{Id: "r", Namespace: "team-a", TaskRuns: tasks}), "renderRun")
+	must.OKf(t, renderRun(&out, &orkstackv1.Run{Id: "r", Namespace: "team_a", TaskRuns: tasks}), "renderRun")
 	if got := strings.Count(out.String(), `{"n":`); got != taskValuesRowsMax {
 		t.Fatalf("printed %d values, want %d:\n%s", got, taskValuesRowsMax, out.String())
 	}
-	if want := "3 more tasks hold values; orkctl -n team-a run get r --json prints them"; !strings.Contains(out.String(), want) {
+	if want := "3 more tasks hold values; orkctl -n team_a run get r --json prints them"; !strings.Contains(out.String(), want) {
 		t.Fatalf("output lacks %q:\n%s", want, out.String())
 	}
 
@@ -254,13 +254,13 @@ func TestRunGet_ValuesOfOnlyALineEndAreEmpty(t *testing.T) {
 // TestRunGet_TreeShowsEachChildsValues: under each child's table, indented with
 // it, and a command names the child that holds the value.
 func TestRunGet_TreeShowsEachChildsValues(t *testing.T) {
-	parent, child, grand := composedRuns("team-a")
+	parent, child, grand := composedRuns("team_a")
 	child.TaskRuns[0].Output = inlineValues(t, map[string]any{"signed": true})
 	child.TaskRuns[0].ValuesRef = valuesRef(15)
 	child.TaskRuns[1].ValuesRef = valuesRef(8192)
 	grand.TaskRuns[0].Output = inlineValues(t, map[string]any{"stamp": "ok"})
 	grand.TaskRuns[0].ValuesRef = valuesRef(14)
-	f := newComposedCLIFixture(t, "team-a", parent, child, grand)
-	got := f.run("-n", "team-a", "run", "get", composedParentID, "--tree").requireExit(t, exitOK)
+	f := newComposedCLIFixture(t, "team_a", parent, child, grand)
+	got := f.run("-n", "team_a", "run", "get", composedParentID, "--tree").requireExit(t, exitOK)
 	requireGolden(t, "run-get-composed-tree-values.golden", got.stdout)
 }

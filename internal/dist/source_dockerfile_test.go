@@ -413,7 +413,7 @@ func TestSourceDockerignore_AdmitsWhatTheBuildReadsAndNothingElse(t *testing.T) 
 	}
 	for _, file := range []string{
 		"LICENSE", "go.mod", "go.sum", "ui/package.json", "ui/bun.lock", "ui/bunfig.toml", "ui/src/lib/server/examples.ts",
-		"examples/each-fan-out.ork.yaml", "internal/webui/placeholder/index.html",
+		"examples/each_fan_out.ork.yaml", "internal/webui/placeholder/index.html",
 	} {
 		if rules.excluded(file) {
 			t.Errorf("%s leaves out %s, which the Dockerfile copies", sourceDockerignorePath, file)

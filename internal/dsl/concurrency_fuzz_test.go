@@ -15,7 +15,7 @@ func FuzzCompileConcurrency(f *testing.F) {
 	for _, seed := range []string{
 		"concurrency:\n  limit: 1\n",
 		"concurrency:\n  key: \"db-migrate:{{ .inputs.env }}\"\n  limit: 2\n  on_limit: queue\n  queue_timeout: 2h\n  max_queued: 50\n",
-		"concurrency:\n  key: registry-push\n  limit: 3\n",
+		"concurrency:\n  key: registry_push\n  limit: 3\n",
 		"concurrency:\n  key: \"{{ .run.origin.id }}\"\n  limit: 1\n",
 		"concurrency:\n  limit: 0\n",
 		"concurrency:\n  limit: 1\n  on_limit: replace\n",

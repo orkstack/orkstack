@@ -117,13 +117,16 @@ func FuzzValidRegistryPrefix(f *testing.F) {
 // FuzzParseSigner: require_signed_by is empty or exactly cosign:<key-name>
 // with a name from the slug rule, and what it accepts spells itself.
 func FuzzParseSigner(f *testing.F) {
-	for _, seed := range []string{"", "cosign:release", "cosign:", "cosign", "sigstore:release", "cosign:Release", "cosign:a:b", " cosign:a", strings.Repeat("a", 64), "cosign:" + strings.Repeat("a", 65)} {
+	for _, seed := range []string{"", "cosign:release", "cosign:", "cosign", "sigstore:release", "cosign:Release", "cosign:a:b", "cosign:a_b", "cosign:a-b", " cosign:a", strings.Repeat("a", 64), "cosign:" + strings.Repeat("a", 65)} {
 		f.Add(seed)
 	}
-	slug := regexp.MustCompile(`^[a-z][a-z0-9-]*$`)
+	slug := regexp.MustCompile(`^[a-z][a-z0-9_]*$`)
 	f.Fuzz(func(t *testing.T, value string) {
 		scheme, name, err := ParseSigner(value)
 		if err != nil {
+			if rest, ok := strings.CutPrefix(value, "cosign:"); ok && slug.MatchString(rest) && len(rest) <= MaxSigningKeyNameBytes {
+				t.Fatalf("ParseSigner(%q) refused a valid key name: %v", value, err)
+			}
 			if scheme != "" || name != "" || !strings.Contains(err.Error(), "require_signed_by") {
 				t.Fatalf("ParseSigner(%q) = %q, %q, %v", value, scheme, name, err)
 			}

@@ -37,9 +37,9 @@ func TestIntegration_EventSourceInstanceHoldsItsIdentity(t *testing.T) {
 	s := newEventSourceStack(t, "identity", sourceStackSpec{orkers: []sourcestack.OrkerSpec{
 		{Name: "orker-a", Env: scoped}, {Name: "orker-b", Env: scoped}}})
 	s.MustCLI("namespace", "update", "default", "--audience", sourceIdentityAudience)
-	s.ApplyEcho("on-message")
+	s.ApplyEcho("on_message")
 
-	_, stderr, code := s.SourceCLI("create", "elsewhere", "on-message",
+	_, stderr, code := s.SourceCLI("create", "elsewhere", "on_message",
 		"instances: 1\nidentities:\n  - name: bus\n    audience: https://elsewhere.example\n")
 	if code == 0 || !strings.Contains(stderr, "IDENTITY_NOT_PERMITTED") {
 		t.Fatalf("a source asking an audience the namespace does not allow: exit %d, %s; want IDENTITY_NOT_PERMITTED", code, stderr)
@@ -48,7 +48,7 @@ func TestIntegration_EventSourceInstanceHoldsItsIdentity(t *testing.T) {
 		t.Fatal("a refused save created the source")
 	}
 
-	id := s.CreateSource("orders", "on-message",
+	id := s.CreateSource("orders", "on_message",
 		"instances: 1\nidentities:\n  - name: bus\n    audience: "+sourceIdentityAudience+"\n")
 	src := s.Source("orders").GetEventSource()
 	if !strings.HasPrefix(src.GetAdmissionSave(), "sv-") {

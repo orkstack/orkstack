@@ -1,5 +1,5 @@
-PLAN  cached-pipeline@0.1.0  namespace default
-definition  sha256:ff31413ca129eb9d1f542759d4042041cee501bf9b9008545c0d41202e432412
+PLAN  cached_pipeline@0.1.0  namespace default
+definition  sha256:166908e1676440745842cba56ff596c9e9a3ba6d14610cdad822487e35102dae
 input       {"rows":1000}
 
 WAVE  TASK       OUTCOME  DETAIL

@@ -53,7 +53,7 @@ patches:
                   # The check's own pool: its Orkers take only its runs, and
                   # its runs land only on them.
                   - name: ORK_ORKER_POOL
-                    value: k8s-check
+                    value: k8s_check
                   - name: ORK_ORKER_MAX_CPU
                     value: "0.5"
                   - name: ORK_ORKER_MAX_MEMORY

@@ -16,6 +16,7 @@ import (
 
 	orkstackv1 "github.com/orkstack/orkstack/gen/go/orkstack/v1"
 	"github.com/orkstack/orkstack/pkg/eventsources"
+	"github.com/orkstack/orkstack/pkg/names"
 )
 
 // The event-source registry (docs/STORAGE.md): one document a source, keyed
@@ -36,13 +37,12 @@ const (
 )
 
 var (
-	eventSourceSlug   = regexp.MustCompile(`^[a-z][a-z0-9-]{0,199}$`)
 	eventSourceDigest = regexp.MustCompile(`^[0-9a-f]{64}$`)
 )
 
 func eventSourceKey(namespace, name string) (string, error) {
-	if !eventSourceSlug.MatchString(namespace) || !eventSourceSlug.MatchString(name) {
-		return "", fmt.Errorf("artifacts: event source %q/%q: a namespace and a name are slugs", namespace, name)
+	if !names.IsNamespace(namespace) || !names.Is(name) {
+		return "", fmt.Errorf("artifacts: event source %q/%q: a namespace is %s and a name is %s", namespace, name, names.NamespacePattern, names.Pattern)
 	}
 	return EventSourcePrefix + "/" + namespace + "/" + name + ".json", nil
 }
@@ -196,15 +196,15 @@ func (s *BlobEventSourceStore) read(ctx context.Context, key, namespace, name st
 
 // List reads one namespace's documents, by name.
 func (s *BlobEventSourceStore) List(ctx context.Context, namespace string) ([]*orkstackv1.EventSource, []*eventsources.UnreadableError, error) {
-	if !eventSourceSlug.MatchString(namespace) {
-		return nil, nil, fmt.Errorf("artifacts: list event sources: namespace %q is not a slug", namespace)
+	if !names.IsNamespace(namespace) {
+		return nil, nil, fmt.Errorf("artifacts: list event sources: namespace %q is not %s", namespace, names.NamespacePattern)
 	}
 	prefix := EventSourcePrefix + "/" + namespace + "/"
 	var docs []*orkstackv1.EventSource
 	var skipped []*eventsources.UnreadableError
 	err := listObjects(ctx, s.b, blobListInput{Prefix: prefix}, func(object blobObject) (bool, error) {
 		name, ok := strings.CutSuffix(strings.TrimPrefix(object.Key, prefix), ".json")
-		if !ok || !eventSourceSlug.MatchString(name) {
+		if !ok || !names.Is(name) {
 			// An object under the prefix no source could have written is
 			// reported, never left out of a count it is in.
 			skipped = append(skipped, &eventsources.UnreadableError{Namespace: namespace, Name: strings.TrimPrefix(object.Key, prefix),
@@ -237,7 +237,7 @@ func (s *BlobEventSourceStore) Names(ctx context.Context) ([]eventsources.Key, e
 	err := listObjects(ctx, s.b, blobListInput{Prefix: EventSourcePrefix + "/"}, func(object blobObject) (bool, error) {
 		namespace, file, found := strings.Cut(strings.TrimPrefix(object.Key, EventSourcePrefix+"/"), "/")
 		name, json := strings.CutSuffix(file, ".json")
-		if found && json && eventSourceSlug.MatchString(namespace) && eventSourceSlug.MatchString(name) {
+		if found && json && names.IsNamespace(namespace) && names.Is(name) {
 			keys = append(keys, eventsources.Key{Namespace: namespace, Name: name})
 		}
 		return false, nil
@@ -265,8 +265,8 @@ func (s *BlobEventSourceStore) Count(ctx context.Context) (int, error) {
 
 // NamespaceHolds reports whether a namespace holds a document.
 func (s *BlobEventSourceStore) NamespaceHolds(ctx context.Context, namespace string) (bool, error) {
-	if !eventSourceSlug.MatchString(namespace) {
-		return false, fmt.Errorf("artifacts: namespace %q is not a slug", namespace)
+	if !names.IsNamespace(namespace) {
+		return false, fmt.Errorf("artifacts: namespace %q is not %s", namespace, names.NamespacePattern)
 	}
 	page, err := s.b.list(ctx, blobListInput{Prefix: EventSourcePrefix + "/" + namespace + "/", MaxKeys: 1})
 	if err != nil {

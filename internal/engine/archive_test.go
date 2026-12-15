@@ -47,7 +47,7 @@ func sampleRun(t *testing.T, id string, status orkstackv1.Status, created time.T
 	must.OKf(t, err, "output struct")
 	return &orkstackv1.Run{
 		Id:             id,
-		OrkflowName:    "hello-ork",
+		OrkflowName:    "hello_ork",
 		OrkflowVersion: "v1",
 		Status:         status,
 		Input:          &orkstackv1.Payload{Data: input},
@@ -65,7 +65,7 @@ func sampleRun(t *testing.T, id string, status orkstackv1.Status, created time.T
 			SystemArtifacts: []*orkstackv1.ArtifactRef{{Name: "stdout.log", Uri: "s3://bucket/stdout"}, {Name: "stderr.log", Uri: "s3://bucket/stderr"}},
 			Artifacts: []*orkstackv1.ArtifactRef{{
 				Name: "body",
-				Uri:  "s3://orkstack-artifacts/orkflows/hello-ork/fetch/" + id + "/body",
+				Uri:  "s3://orkstack-artifacts/orkflows/hello_ork/fetch/" + id + "/body",
 			}},
 		}},
 	}
@@ -199,7 +199,7 @@ func TestPublishEvent_ArchivesTheRunWhenItEnds(t *testing.T) {
 	created := at(t, "2026-08-14T09:30:15Z")
 	runID := "ork-1-1"
 	pending := &orkstackv1.Run{
-		Id: runID, OrkflowName: "hello-ork", OrkflowVersion: "v1",
+		Id: runID, OrkflowName: "hello_ork", OrkflowVersion: "v1",
 		Status: orkstackv1.Status_STATUS_PENDING, CreatedAt: timestamppb.New(created),
 	}
 	runs.Save(pending)
@@ -260,7 +260,7 @@ func TestPublishEvent_ArchivesTheRunWhenItEnds(t *testing.T) {
 	}
 
 	entries, err := store.ListRuns(context.Background(), artifacts.RunQuery{
-		Orkflow: "hello-ork", Status: "succeeded",
+		Orkflow: "hello_ork", Status: "succeeded",
 	})
 	must.OKf(t, err, "ListRuns")
 	if len(entries) != 1 || entries[0].RunID != runID {
@@ -282,7 +282,7 @@ func TestPublishEvent_RepeatedTerminalEventArchivesOnce(t *testing.T) {
 	created := at(t, "2026-08-14T09:30:15Z")
 	runID := "ork-2-1"
 	runs.Save(&orkstackv1.Run{
-		Id: runID, OrkflowName: "hello-ork", OrkflowVersion: "v1",
+		Id: runID, OrkflowName: "hello_ork", OrkflowVersion: "v1",
 		Status: orkstackv1.Status_STATUS_PENDING, CreatedAt: timestamppb.New(created),
 	})
 	terminal := &orkstackv1.Event{
@@ -330,7 +330,7 @@ func TestRunArchiver_ListRunsReturnsWholeRunsNewestFirst(t *testing.T) {
 	}
 
 	runs, err := archiver.ListRuns(ctx, engine.ArchiveQuery{
-		OrkflowName: "hello-ork",
+		OrkflowName: "hello_ork",
 		Status:      orkstackv1.Status_STATUS_SUCCEEDED,
 	})
 	must.OKf(t, err, "ListRuns")

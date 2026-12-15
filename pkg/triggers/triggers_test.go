@@ -16,7 +16,7 @@ import (
 func TestPrepare_MintsAnOpaqueIDAndAToken(t *testing.T) {
 	reg := triggers.Registration{
 		Namespace:      "payments",
-		OrkflowName:    "hello-ork",
+		OrkflowName:    "hello_ork",
 		OrkflowVersion: "0.2.0",
 		Description:    "nightly",
 	}
@@ -67,7 +67,7 @@ func TestPrepare_MintsAnOpaqueIDAndAToken(t *testing.T) {
 
 func TestVerifySecret_AcceptsOnlyTheIssuedToken(t *testing.T) {
 	record, secret, err := triggers.Prepare(triggers.Registration{
-		Namespace: "default", OrkflowName: "hello-ork",
+		Namespace: "default", OrkflowName: "hello_ork",
 	})
 	must.OKf(t, err, "Prepare")
 	noHash := record
@@ -126,24 +126,24 @@ func TestRegistrationValidate_RefusesCoordinatesNoSubmissionCouldUse(t *testing.
 		ok    bool
 	}{
 		{"a namespace and an orkflow", triggers.Registration{
-			Namespace: "default", OrkflowName: "hello-ork"}, true},
+			Namespace: "default", OrkflowName: "hello_ork"}, true},
 		{"a pinned version", triggers.Registration{
-			Namespace: "team-a", OrkflowName: "hello-ork", OrkflowVersion: "2026-09-08.1"}, true},
-		{"no namespace", triggers.Registration{OrkflowName: "hello-ork"}, false},
+			Namespace: "team_a", OrkflowName: "hello_ork", OrkflowVersion: "2026-09-08.1"}, true},
+		{"no namespace", triggers.Registration{OrkflowName: "hello_ork"}, false},
 		{"no orkflow", triggers.Registration{Namespace: "default"}, false},
 		{"an upper-case namespace", triggers.Registration{
-			Namespace: "Default", OrkflowName: "hello-ork"}, false},
+			Namespace: "Default", OrkflowName: "hello_ork"}, false},
 		{"a namespace with a separator", triggers.Registration{
-			Namespace: "team/a", OrkflowName: "hello-ork"}, false},
+			Namespace: "team/a", OrkflowName: "hello_ork"}, false},
 		{"a namespace that climbs", triggers.Registration{
-			Namespace: "..", OrkflowName: "hello-ork"}, false},
+			Namespace: "..", OrkflowName: "hello_ork"}, false},
 		{"an orkflow starting with a digit", triggers.Registration{
 			Namespace: "default", OrkflowName: "1hello"}, false},
 		{"a version with a separator", triggers.Registration{
-			Namespace: "default", OrkflowName: "hello-ork", OrkflowVersion: "1/0"}, false},
+			Namespace: "default", OrkflowName: "hello_ork", OrkflowVersion: "1/0"}, false},
 		{"an over-long namespace", triggers.Registration{
 			Namespace:   "a" + strings.Repeat("b", triggers.MaxComponent),
-			OrkflowName: "hello-ork"}, false},
+			OrkflowName: "hello_ork"}, false},
 	}
 	for _, tc := range cases {
 		err := tc.reg.Validate()
@@ -164,7 +164,7 @@ func TestRegistrationValidate_RefusesCoordinatesNoSubmissionCouldUse(t *testing.
 
 func TestTriggerPublicAndMatches(t *testing.T) {
 	record, _, err := triggers.Prepare(triggers.Registration{
-		Namespace: "payments", OrkflowName: "hello-ork",
+		Namespace: "payments", OrkflowName: "hello_ork",
 	})
 	must.OKf(t, err, "Prepare")
 	public := record.Public()
@@ -184,10 +184,10 @@ func TestTriggerPublicAndMatches(t *testing.T) {
 		want      bool
 	}{
 		{"payments", "", true},
-		{"payments", "hello-ork", true},
-		{"payments", "other-ork", false},
+		{"payments", "hello_ork", true},
+		{"payments", "other_ork", false},
 		{"default", "", false},
-		{"default", "hello-ork", false},
+		{"default", "hello_ork", false},
 		{"", "", false},
 	}
 	for _, tc := range cases {
@@ -198,16 +198,16 @@ func TestTriggerPublicAndMatches(t *testing.T) {
 }
 
 func TestValidateName(t *testing.T) {
-	for _, name := range []string{"", "github-deploy", "a", "a1-b2"} {
+	for _, name := range []string{"", "github_deploy", "a", "a1_b2"} {
 		if err := triggers.ValidateName(name); err != nil {
 			t.Errorf("ValidateName(%q) = %v, want nil", name, err)
 		}
 	}
 	long := "a" + strings.Repeat("b", 200)
 	for name, want := range map[string]string{
-		"Github": "must match",
-		"-x":     "must match",
-		"a b":    "must match",
+		"Github": "is not a name",
+		"-x":     "is not a name",
+		"a b":    "is not a name",
 		long:     "exceeds 200 bytes",
 	} {
 		err := triggers.ValidateName(name)
@@ -220,7 +220,7 @@ func TestValidateName(t *testing.T) {
 func TestMemoryStore_CreateRefusesATakenNameInTheNamespace(t *testing.T) {
 	ctx := context.Background()
 	store := triggers.NewMemoryStore()
-	reg := triggers.Registration{Namespace: "payments", OrkflowName: "deploy", Name: "github-deploy"}
+	reg := triggers.Registration{Namespace: "payments", OrkflowName: "deploy", Name: "github_deploy"}
 	if _, _, err := store.Create(ctx, reg); err != nil {
 		t.Fatalf("first Create: %v", err)
 	}
@@ -246,7 +246,7 @@ func TestMemoryStore_UpdateChangesOnlyMutableFields(t *testing.T) {
 	created, secret, err := store.Create(ctx, triggers.Registration{Namespace: "payments", OrkflowName: "deploy"})
 	must.OKf(t, err, "Create")
 	updated, ok, err := store.Update(ctx, created.ID, "payments", func(tr *triggers.Trigger) error {
-		tr.Name = "github-deploy"
+		tr.Name = "github_deploy"
 		tr.OrkflowVersion = "1.4.0"
 		tr.Description = "GitHub Actions deploy hook"
 		return nil
@@ -254,7 +254,7 @@ func TestMemoryStore_UpdateChangesOnlyMutableFields(t *testing.T) {
 	if err != nil || !ok {
 		t.Fatalf("Update = %v, %v", ok, err)
 	}
-	if updated.Name != "github-deploy" || updated.OrkflowVersion != "1.4.0" || updated.Description != "GitHub Actions deploy hook" {
+	if updated.Name != "github_deploy" || updated.OrkflowVersion != "1.4.0" || updated.Description != "GitHub Actions deploy hook" {
 		t.Errorf("Update returned %+v, want the new name, version and description", updated)
 	}
 	if updated.SecretHash != nil || updated.SecretSalt != nil {

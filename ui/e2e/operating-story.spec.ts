@@ -79,9 +79,9 @@ const TEMPORAL_NAMESPACE = temporalNamespace('operating-story');
 const IMAGE = process.env.ORK_TEST_CONTAINER_IMAGE ?? activityRef('shell');
 
 const STAMP = Date.now().toString(36);
-const CHATTY_ORKFLOW = `story-chatty-${STAMP}`;
-const VERSIONED_ORKFLOW = `story-versioned-${STAMP}`;
-const OPS_NS = `story-ops-${STAMP}`;
+const CHATTY_ORKFLOW = `story_chatty_${STAMP}`;
+const VERSIONED_ORKFLOW = `story_versioned_${STAMP}`;
+const OPS_NS = `story_ops_${STAMP}`;
 
 // One line per second on each of stdout/stderr — long enough that both the
 // CLI follow and the browser pane are certainly watching before the last

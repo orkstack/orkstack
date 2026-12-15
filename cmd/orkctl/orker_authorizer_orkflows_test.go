@@ -27,7 +27,7 @@ tasks:
       interpreter: sh
       script: |
         printf '{"n": 1}\n{"n": 2}\n{"n": 3}\n' > /orkstack/output/artifacts/rows.jsonl
-  - id: per-row
+  - id: per_row
     uses: shell
     network: none
     needs: [rows]
@@ -89,7 +89,7 @@ tasks:
 // submits compile, so a mistake in them is found here and not under the
 // host lock.
 func TestAuthzOrkflows_Compile(t *testing.T) {
-	for name, doc := range map[string]string{"authz-paths": authzOrkflow, "authz-sleeper": sleeperOrkflow} {
+	for name, doc := range map[string]string{"authz_paths": authzOrkflow, "authz_sleeper": sleeperOrkflow} {
 		if _, err := dsl.Compile([]byte(fmt.Sprintf(doc, name, "pins"))); err != nil {
 			t.Errorf("%s: %v", name, err)
 		}

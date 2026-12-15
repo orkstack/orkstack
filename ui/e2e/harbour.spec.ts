@@ -46,9 +46,9 @@ const ENGINE = `http://127.0.0.1:${ENGINE_PORT}`;
 const STAMP = Date.now().toString(36);
 const TEMPORAL_NAMESPACE = `ork-ui-harbour-${STAMP}`;
 const BUCKET = ownBucket('harbour');
-const FAN = `hb-fan-${STAMP}`;
-const SLEEP = `hb-sleep-${STAMP}`;
-const FOLLOW = `hb-follow-${STAMP}`;
+const FAN = `hb_fan_${STAMP}`;
+const SLEEP = `hb_sleep_${STAMP}`;
+const FOLLOW = `hb_follow_${STAMP}`;
 
 const PROOF_DIR = process.env.ORK_PROOF_DIR ? path.join(process.env.ORK_PROOF_DIR, 'harbour') : path.join(uiDir, 'test-results', 'harbour');
 const out = proofOut(PROOF_DIR);
@@ -80,7 +80,7 @@ test.beforeAll(async () => {
 		const answer = await rpc<{ pools?: { liveOrkerCount?: number }[] }>('NamespaceService/ListPools', {});
 		return (answer.pools ?? []).some((p) => (p.liveOrkerCount ?? 0) > 0);
 	});
-	const fan = readFileSync(path.join(repoRoot, 'examples', 'each-fan-out.ork.yaml'), 'utf8').replace(/^name: each-fan-out$/m, `name: ${FAN}`);
+	const fan = readFileSync(path.join(repoRoot, 'examples', 'each_fan_out.ork.yaml'), 'utf8').replace(/^name: each_fan_out$/m, `name: ${FAN}`);
 	await rpc('OrkflowService/ApplyOrkflow', { yaml: fan });
 	await rpc('OrkflowService/ApplyOrkflow', {
 		yaml: [
@@ -475,7 +475,7 @@ test('an Orkflow tab says its count apart from its name, and the Runs table says
 test('a failure seen before names its other runs, with a word between them', async ({ page }) => {
 	// Regression: the line read "ork-…560643andork-…560642".
 	test.setTimeout(4 * 60_000);
-	const name = `hb-again-${STAMP}`;
+	const name = `hb_again_${STAMP}`;
 	await rpc('OrkflowService/ApplyOrkflow', {
 		yaml: [
 			'apiVersion: orkstack/v1',

@@ -183,7 +183,7 @@ func TestInFlightCap_GateIsLazy(t *testing.T) {
 const pinNeedsUnpinnedDocument = `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: pinned-needs
+name: pinned_needs
 pins:
   build: {}
 tasks:
@@ -266,7 +266,7 @@ func TestInFlightCap_NeverSpins(t *testing.T) {
 		const doc = `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: two-pins
+name: two_pins
 pins:
   one: {}
   two: {}
@@ -333,7 +333,7 @@ func sortedTaskOrder(h *harness) []string {
 const pinnedOverCapDocument = `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: pin-over-cap
+name: pin_over_cap
 pins:
   build: {}
 inputs:

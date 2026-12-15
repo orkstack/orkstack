@@ -19,7 +19,7 @@ import (
 func TestFailReserve_ChargesEverySleep(t *testing.T) {
 	const n = 40
 	var doc strings.Builder
-	doc.WriteString("apiVersion: orkstack/v1\nkind: Orkflow\nname: guard-sleeps\ntasks:\n")
+	doc.WriteString("apiVersion: orkstack/v1\nkind: Orkflow\nname: guard_sleeps\ntasks:\n")
 	for i := range n {
 		fmt.Fprintf(&doc, "  - id: s%d\n    sleep: {seconds: 60}\n", i)
 	}

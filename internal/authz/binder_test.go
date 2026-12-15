@@ -20,19 +20,19 @@ func TestGrantingBinding(t *testing.T) {
 	alice := &authz.Subject{ID: "user:corp:alice", Kind: "user", Issuer: "corp", Groups: []string{"deployers"}}
 	deploy := authz.Resource{Namespace: "payments", Orkflow: "deploy"}
 	p := mustCompile(t, binderDoc(
-		&orkstackv1.Binding{Name: "a-group", Role: "submitter", Scope: "namespace:payments", Subjects: []string{"group:corp:deployers"}},
-		&orkstackv1.Binding{Name: "z-own", Role: "submitter", Scope: "orkflow:payments/deploy", Subjects: []string{"user:corp:alice"}},
+		&orkstackv1.Binding{Name: "a_group", Role: "submitter", Scope: "namespace:payments", Subjects: []string{"group:corp:deployers"}},
+		&orkstackv1.Binding{Name: "z_own", Role: "submitter", Scope: "orkflow:payments/deploy", Subjects: []string{"user:corp:alice"}},
 	), authz.Configuration{})
 	got, ok := p.GrantingBinding(alice, authz.PermRunSubmit, deploy)
-	if !ok || got != (authz.BinderBinding{Name: "z-own", Selector: "user:corp:alice", Role: "submitter", Scope: "orkflow:payments/deploy"}) {
+	if !ok || got != (authz.BinderBinding{Name: "z_own", Selector: "user:corp:alice", Role: "submitter", Scope: "orkflow:payments/deploy"}) {
 		t.Fatalf("own binding: %+v %v", got, ok)
 	}
 	p = mustCompile(t, binderDoc(
-		&orkstackv1.Binding{Name: "b-group", Role: "submitter", Scope: "namespace:payments", Subjects: []string{"group:corp:deployers"}},
-		&orkstackv1.Binding{Name: "a-reader", Role: "reader", Scope: "namespace:payments", Subjects: []string{"user:corp:alice"}},
+		&orkstackv1.Binding{Name: "b_group", Role: "submitter", Scope: "namespace:payments", Subjects: []string{"group:corp:deployers"}},
+		&orkstackv1.Binding{Name: "a_reader", Role: "reader", Scope: "namespace:payments", Subjects: []string{"user:corp:alice"}},
 	), authz.Configuration{})
 	got, ok = p.GrantingBinding(alice, authz.PermRunSubmit, deploy)
-	if !ok || got.Name != "b-group" || got.Selector != "group:corp:deployers" {
+	if !ok || got.Name != "b_group" || got.Selector != "group:corp:deployers" {
 		t.Fatalf("by group: %+v %v", got, ok)
 	}
 	if _, ok := p.GrantingBinding(&authz.Subject{ID: "user:corp:bob", Kind: "user", Issuer: "corp"}, authz.PermRunSubmit, deploy); ok {

@@ -454,7 +454,7 @@ func TestTemporalRunReader_AResetWhosePlanKeyItCannotRead(t *testing.T) {
 	const runID = "ork-r"
 	ctx := context.Background()
 	base, snapshots := helloRun(t, runID)
-	ended := &orkstackv1.Run{Id: runID, OrkflowName: "hello-ork", OrkflowVersion: "0.1.0", Status: orkstackv1.Status_STATUS_SUCCEEDED,
+	ended := &orkstackv1.Run{Id: runID, OrkflowName: "hello_ork", OrkflowVersion: "0.1.0", Status: orkstackv1.Status_STATUS_SUCCEEDED,
 		CreatedAt: timestamppb.New(readerEpoch), FinishedAt: timestamppb.New(readerEpoch.Add(10 * time.Second)),
 		TaskRuns: []*orkstackv1.TaskRun{{TaskId: "build", Status: orkstackv1.Status_STATUS_SUCCEEDED}}}
 	snapshots.objects[snapshotURIFor(runID, 4)] = mustMarshalRun(t, ended)

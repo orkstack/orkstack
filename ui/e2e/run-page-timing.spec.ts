@@ -60,8 +60,8 @@ const UI_ORIGIN = ENGINE;
 
 const TEMPORAL_NAMESPACE = temporalNamespace('run-timing');
 const STAMP = Date.now().toString(36);
-const WAIT_ORKFLOW = `run-page-timing-${STAMP}`;
-const FLAKY_ORKFLOW = `run-page-timing-flaky-${STAMP}`;
+const WAIT_ORKFLOW = `run_page_timing_${STAMP}`;
+const FLAKY_ORKFLOW = `run_page_timing_flaky_${STAMP}`;
 
 /** The stimulus: how long the first run waits with no Orker polling. */
 const STIMULUS_MS = 5_000;

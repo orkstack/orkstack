@@ -58,6 +58,8 @@ func TestCountQueuedRuns(t *testing.T) {
 		"nothing queued": {queued: map[string]int64{}, namespaces: []string{"payments"}, want: map[string]int{"payments": 0}},
 		"a gate whose namespace was unreadable": {queued: map[string]int64{"payments": 1},
 			namespaces: []string{censusUnknownNamespace}, want: map[string]int{censusUnknownNamespace: 1}},
+		"a dotted namespace is counted, not filed unknown": {queued: map[string]int64{"team_a.prod": 2, "team_a": 1},
+			namespaces: []string{"team_a.prod", "team_a"}, want: map[string]int{"team_a.prod": 2, "team_a": 1}},
 		"a namespace that is no name": {queued: map[string]int64{"payments": 1},
 			namespaces: []string{`x" OR WorkflowType = "y`}, want: map[string]int{censusUnknownNamespace: 1}},
 		"the total fails":             {queued: map[string]int64{"payments": 1}, namespaces: []string{"payments"}, fail: `ExecutionStatus = "Running"`, wantErr: true},

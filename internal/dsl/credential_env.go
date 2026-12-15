@@ -91,5 +91,5 @@ func credentialDirUsed(t *orkstackv1.Task, dir string, hints []credentialEnvHint
 
 // isNameByte is a byte a credential's name may continue with.
 func isNameByte(b byte) bool {
-	return b == '-' || b >= 'a' && b <= 'z' || b >= '0' && b <= '9'
+	return b == '_' || b >= 'a' && b <= 'z' || b >= '0' && b <= '9'
 }

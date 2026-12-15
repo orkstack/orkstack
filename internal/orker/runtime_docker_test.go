@@ -629,7 +629,7 @@ func TestSecurityPolicy_TheContainerCLIsOwnSourcesAreTheOrkers(t *testing.T) {
 	t.Setenv("REGISTRY_AUTH_FILE", filepath.Join(dir, "podman-auth.json"))
 	t.Setenv("CONTAINER_SSHKEY", filepath.Join(dir, "id_podman"))
 	t.Setenv("XDG_DATA_HOME", "")
-	t.Setenv("AWS_SHARED_CREDENTIALS_FILE", filepath.Join(dir, "aws-credentials"))
+	t.Setenv("AWS_SHARED_CREDENTIALS_FILE", filepath.Join(dir, "aws_credentials"))
 	t.Setenv("AWS_CONFIG_FILE", filepath.Join(dir, "aws-config"))
 	t.Setenv("AWS_WEB_IDENTITY_TOKEN_FILE", filepath.Join(dir, "irsa-web-identity-token"))
 	t.Setenv("GOOGLE_APPLICATION_CREDENTIALS", filepath.Join(dir, "gcp.json"))
@@ -649,7 +649,7 @@ func TestSecurityPolicy_TheContainerCLIsOwnSourcesAreTheOrkers(t *testing.T) {
 		"env:AWS_ACCESS_KEY_ID", "env:AWS_SECRET_ACCESS_KEY", "env:AWS_SESSION_TOKEN",
 		"env:AZURE_CLIENT_SECRET", "env:GOOGLE_APPLICATION_CREDENTIALS",
 		"env:CLOUDSDK_AUTH_ACCESS_TOKEN_FILE", "env:CLOUDSDK_CONFIG",
-		"file:"+filepath.Join(dir, "aws-credentials"),
+		"file:"+filepath.Join(dir, "aws_credentials"),
 		"file:"+filepath.Join(dir, "aws-config"),
 		"file:"+filepath.Join(dir, "irsa-web-identity-token"),
 		"file:"+filepath.Join(dir, "eks-pod-identity-token"),

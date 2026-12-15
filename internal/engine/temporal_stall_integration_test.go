@@ -294,7 +294,7 @@ func TestIntegration_TemporalStall_AnOutageInsideTheHeartbeatTimeoutLeavesTheTas
 			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 			defer cancel()
 			s := newStallStack(t, ctx)
-			runID := s.submit("temporal-stall-short", stoppableWork(60), nil)
+			runID := s.submit("temporal_stall_short", stoppableWork(60), nil)
 			s.awaitLine("ready", 1)
 
 			begin(s.proxy)
@@ -321,7 +321,7 @@ func TestIntegration_TemporalStall_AStallLeavesAPinAlone(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 	defer cancel()
 	s := newStallStack(t, ctx)
-	runID := s.submitPinned("temporal-stall-pin", 60)
+	runID := s.submitPinned("temporal_stall_pin", 60)
 	s.awaitLine("ready", 1)
 
 	s.proxy.Stall()
@@ -348,7 +348,7 @@ func TestIntegration_TemporalStall_APinPastItsDeadlineFailsAndIsNotReopened(t *t
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 	defer cancel()
 	s := newStallStack(t, ctx)
-	runID := s.submitPinned("temporal-stall-pin-long", 200)
+	runID := s.submitPinned("temporal_stall_pin_long", 200)
 	s.awaitLine("ready", 1)
 
 	s.proxy.Stall()
@@ -399,7 +399,7 @@ func TestIntegration_TemporalStall_AnOperatorCancelDuringAStallReachesTheContain
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 	defer cancel()
 	s := newStallStack(t, ctx)
-	runID := s.submit("temporal-stall-cancel", stoppableWork(200), nil)
+	runID := s.submit("temporal_stall_cancel", stoppableWork(200), nil)
 	s.awaitLine("ready", 1)
 
 	s.proxy.Stall()
@@ -438,7 +438,7 @@ func TestIntegration_TemporalStall_NoAckForTheHeartbeatTimeoutStopsTheContainer(
 			ctx, cancel := context.WithTimeout(context.Background(), 6*time.Minute)
 			defer cancel()
 			s := newStallStack(t, ctx)
-			runID := s.submit("temporal-stall-long", stoppableWork(120), tt.retry)
+			runID := s.submit("temporal_stall_long", stoppableWork(120), tt.retry)
 			s.awaitLine("ready", 1)
 
 			began := time.Now()
@@ -500,7 +500,7 @@ func TestIntegration_TemporalStall_ACommitWrittenInAStallIsNotDoneAgain(t *testi
 			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 			defer cancel()
 			s := newStallStack(t, ctx)
-			runID := s.submit("temporal-stall-commit",
+			runID := s.submit("temporal_stall_commit",
 				`echo ready; printf '{"done":true}' > /orkstack/output/values.json; sleep 3`, tt.retry)
 			s.awaitLine("ready", 1)
 

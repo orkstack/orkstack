@@ -215,7 +215,7 @@ func (f *mergeFixture) writeLocal(integration ledger) {
 // fast gate of the full proof, passing.
 func fastGateRecords() []gateRecord {
 	var g []gateRecord
-	for _, name := range []string{"lint", "build", "unit", "vet-integration", "ui-check", "ui-unit", "site", "alerts"} {
+	for _, name := range []string{"lint", "build", "unit", "vet-integration", "ui-check", "ui-unit", "alerts"} {
 		g = append(g, gateRecord{Gate: name, Result: "pass"})
 	}
 	return g
@@ -325,31 +325,31 @@ func TestMerge_ALocalProofPasses(t *testing.T) {
 	}
 }
 
-// The site gate is one of the merge gate's required gates, wherever the proof
-// ran it: a full or release proof whose gates lack a passing site gate is
-// refused, with a reason that names the gate.
-func TestMerge_AProofWithoutAPassingSiteGateIsRefused(t *testing.T) {
+// The alerts gate is one of the merge gate's required fast gates, wherever the
+// proof ran it: a full or release proof whose gates lack a passing alerts gate
+// is refused, with a reason that names the gate.
+func TestMerge_AProofWithoutAPassingAlertsGateIsRefused(t *testing.T) {
 	for _, c := range []struct {
 		name   string
 		gates  func() []gateRecord
 		reason string
 		result string
 	}{
-		{"missing", func() []gateRecord { return withoutGate(fullGateRecords(), "site") }, "gate site did not run", "fail"},
+		{"missing", func() []gateRecord { return withoutGate(fullGateRecords(), "alerts") }, "gate alerts did not run", "fail"},
 		{"failed", func() []gateRecord {
 			g := fullGateRecords()
-			setGate(g, "site", "fail")
+			setGate(g, "alerts", "fail")
 			return g
-		}, "gate site failed", "fail"},
+		}, "gate alerts failed", "fail"},
 		{"stopped", func() []gateRecord {
 			g := fullGateRecords()
 			for i := range g {
-				if g[i].Gate == "site" {
-					g[i] = gateRecord{Gate: "site", Result: gateNotStarted, Log: "-", Command: "not started: unit failed"}
+				if g[i].Gate == "alerts" {
+					g[i] = gateRecord{Gate: "alerts", Result: gateNotStarted, Log: "-", Command: "not started: unit failed"}
 				}
 			}
 			return g
-		}, "gate site was not started: not started: unit failed", "fail"},
+		}, "gate alerts was not started: not started: unit failed", "fail"},
 	} {
 		t.Run("local "+c.name, func(t *testing.T) {
 			f := newMergeFixture(t, tierFull, false)
@@ -357,21 +357,21 @@ func TestMerge_AProofWithoutAPassingSiteGateIsRefused(t *testing.T) {
 				passingIntegration())
 			r, code := f.merge()
 			if code != 1 || r.Result != c.result || r.MergeEligible {
-				t.Fatalf("code %d, result %s, eligible %v: a proof without a passing site gate must not be merge-eligible", code, r.Result, r.MergeEligible)
+				t.Fatalf("code %d, result %s, eligible %v: a proof without a passing alerts gate must not be merge-eligible", code, r.Result, r.MergeEligible)
 			}
 			if !strings.Contains(joined(r), c.reason) {
 				t.Errorf("ineligible = %v, want a reason containing %q", r.Ineligible, c.reason)
 			}
 		})
 	}
-	// A sharded proof: the fast part carries the site gate.
+	// A sharded proof: the fast part carries the alerts gate.
 	for _, c := range []struct {
 		name   string
 		gates  []gateRecord
 		reason string
 	}{
-		{"CI missing", withoutGate(fastGateRecords(), "site"), "gate site did not run"},
-		{"CI failed", func() []gateRecord { g := fastGateRecords(); setGate(g, "site", "fail"); return g }(), "gate site failed"},
+		{"CI missing", withoutGate(fastGateRecords(), "alerts"), "gate alerts did not run"},
+		{"CI failed", func() []gateRecord { g := fastGateRecords(); setGate(g, "alerts", "fail"); return g }(), "gate alerts failed"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			f := newMergeFixture(t, tierFull, true)
@@ -389,24 +389,24 @@ func TestMerge_AProofWithoutAPassingSiteGateIsRefused(t *testing.T) {
 		f.plan.Nightly.Mode = nightlyInclude
 		f.save()
 		f.writeLocalWith(func(r *partRecord) {
-			r.Gates = append(withoutGate(fullGateRecords(), "site"), gateRecord{Gate: "observability", Result: "pass"})
+			r.Gates = append(withoutGate(fullGateRecords(), "alerts"), gateRecord{Gate: "observability", Result: "pass"})
 		}, passingIntegration())
 		r, code := f.merge()
-		if code != 1 || !strings.Contains(joined(r), "gate site did not run") {
+		if code != 1 || !strings.Contains(joined(r), "gate alerts did not run") {
 			t.Errorf("code %d, result %s: %v", code, r.Result, r.Ineligible)
 		}
 	})
 }
 
 // The nightly tier runs the deferred tests and nothing else: it is not held to
-// the site gate, and a nightly proof that ran only the integration gate passes.
-func TestMerge_ANightlyProofIsNotHeldToTheSiteGate(t *testing.T) {
+// the alerts gate, and a nightly proof that ran only the integration gate passes.
+func TestMerge_ANightlyProofIsNotHeldToTheAlertsGate(t *testing.T) {
 	f := newMergeFixture(t, tierNightly, false)
 	f.writeLocalWith(func(r *partRecord) { r.Gates = []gateRecord{{Gate: "integration", Result: "pass"}} },
 		passingIntegration())
 	r, _ := f.merge()
-	if strings.Contains(joined(r), "gate site") {
-		t.Errorf("a nightly proof is held to the site gate: %v", r.Ineligible)
+	if strings.Contains(joined(r), "gate alerts") {
+		t.Errorf("a nightly proof is held to the alerts gate: %v", r.Ineligible)
 	}
 }
 

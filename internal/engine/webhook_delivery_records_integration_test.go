@@ -166,7 +166,7 @@ func startRecordsHarness(t *testing.T, ctx context.Context, fail bool, subscribe
 	cfg := s3Config()
 	requireObjectStore(t, cfg)
 	temporalClient := scopedCluster(t, ctx)
-	pool := uniquePool("delivery-records")
+	pool := uniquePool("delivery_records")
 	queue, err := task.QueueForPool(pool, "")
 	must.OKf(t, err, "map pool")
 	if fail {
@@ -185,7 +185,7 @@ func startRecordsHarness(t *testing.T, ctx context.Context, fail bool, subscribe
 	h := &recordsHarness{
 		cfg: cfg, raw: newRawS3ClientForCommitE2E(t, cfg), store: store,
 		subscriber: newSwitchableSubscriber(t, subscriberStatus),
-		orkflow:    fmt.Sprintf("records-%d", time.Now().UnixNano()%1_000_000_000),
+		orkflow:    fmt.Sprintf("records_%d", time.Now().UnixNano()%1_000_000_000),
 		events:     events,
 	}
 	h.engine = startScopedEngine(t, scopedEngineConfig{

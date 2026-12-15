@@ -234,18 +234,18 @@ func TestTriggerStore_AnOversizedRecordIsDeletedOnlyFromItsNamespace(t *testing.
 		wantDeleted bool
 		wantErr     error
 	}{
-		{name: "its own namespace", body: func(t *testing.T) []byte { return recordOf(t, "team-b") },
-			namespace: "team-b", wantDeleted: true},
-		{name: "another namespace", body: func(t *testing.T) []byte { return recordOf(t, "team-b") },
-			namespace: "team-a"},
-		{name: "a namespace that prefixes its own", body: func(t *testing.T) []byte { return recordOf(t, "team-b") },
+		{name: "its own namespace", body: func(t *testing.T) []byte { return recordOf(t, "team_b") },
+			namespace: "team_b", wantDeleted: true},
+		{name: "another namespace", body: func(t *testing.T) []byte { return recordOf(t, "team_b") },
+			namespace: "team_a"},
+		{name: "a namespace that prefixes its own", body: func(t *testing.T) []byte { return recordOf(t, "team_b") },
 			namespace: "team"},
 		{name: "no namespace in its first bytes", body: func(*testing.T) []byte {
 			return bytes.Repeat([]byte("t"), MaxTriggerBytes+1)
 		}, namespace: "default", wantErr: ErrObjectTooLarge},
 		{name: "the namespace after a member too long to read", body: func(*testing.T) []byte {
-			return []byte(`{"id":"` + id + `","description":"` + strings.Repeat("d", MaxTriggerBytes) + `","namespace":"team-b"}`)
-		}, namespace: "team-b", wantErr: ErrObjectTooLarge},
+			return []byte(`{"id":"` + id + `","description":"` + strings.Repeat("d", MaxTriggerBytes) + `","namespace":"team_b"}`)
+		}, namespace: "team_b", wantErr: ErrObjectTooLarge},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -261,7 +261,7 @@ func TestTriggerStore_AnOversizedRecordIsDeletedOnlyFromItsNamespace(t *testing.
 			if err := store.b.put(ctx, key, "application/json", tt.body(t)); err != nil {
 				t.Fatal(err)
 			}
-			if _, err := store.List(ctx, "team-b", ""); !errors.Is(err, ErrObjectTooLarge) || !strings.Contains(err.Error(), "trigger "+id+" is larger than") {
+			if _, err := store.List(ctx, "team_b", ""); !errors.Is(err, ErrObjectTooLarge) || !strings.Contains(err.Error(), "trigger "+id+" is larger than") {
 				t.Fatalf("List = %v; want ErrObjectTooLarge naming the trigger %s", err, id)
 			}
 			deleted, err := store.Delete(ctx, id, tt.namespace)

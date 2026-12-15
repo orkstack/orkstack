@@ -100,15 +100,22 @@ func TestSpec_EveryListRequestDeclaresItsFilters(t *testing.T) {
 }
 
 // nameValued is every (resource, path) that holds an OrkStack name and so
-// must carry the NAME value rule — and nothing else may.
+// must carry the NAME value rule — and nothing else may. A namespace is not
+// among them: it may hold dots (AGENTS.md §7) and carries NAMESPACE.
 var nameValued = []string{
-	"Namespace.name", "Namespace.default_pool", "Orkflow.name",
-	"Webhook.name", "Webhook.namespace", "Webhook.orkflow_name", "Webhook.task_id",
+	"Namespace.default_pool", "Orkflow.name",
+	"Webhook.name", "Webhook.orkflow_name", "Webhook.task_id",
 	"Trigger.name", "Trigger.orkflow_name", "Schedule.name", "Schedule.orkflow_name",
 	"Pool.name", "Orker.pool",
-	"Delivery.namespace", "AuditRecord.namespace",
 	"Run.orkflow_name",
 	"EventSource.name", "EventSource.orkflow_name", "EventSource.pool",
+}
+
+// namespaceValued is every (resource, path) whose value is a namespace: the
+// path `namespace`, and ListNamespaces' own `name`. Each carries the NAMESPACE
+// rule and no other field does.
+var namespaceValued = []string{
+	"Namespace.name", "Webhook.namespace", "Delivery.namespace", "AuditRecord.namespace",
 }
 
 // opaqueIDs are matched whole, never by part.
@@ -132,13 +139,15 @@ func declaredSpecs(t *testing.T) map[string]*listfilter.Spec {
 }
 
 func TestSpec_EveryDeclarationResolves(t *testing.T) {
-	var names, orkerIDs []string
+	var names, namespaces, orkerIDs []string
 	for name, spec := range declaredSpecs(t) {
 		for _, f := range spec.Fields {
 			id := string(spec.Resource.Name()) + "." + f.Path
 			switch f.ValueRule {
 			case orkstackv1.FilterValueRule_FILTER_VALUE_RULE_NAME:
 				names = append(names, id)
+			case orkstackv1.FilterValueRule_FILTER_VALUE_RULE_NAMESPACE:
+				namespaces = append(namespaces, id)
 			case orkstackv1.FilterValueRule_FILTER_VALUE_RULE_ORKER_ID:
 				orkerIDs = append(orkerIDs, id)
 			}
@@ -158,6 +167,10 @@ func TestSpec_EveryDeclarationResolves(t *testing.T) {
 	want := slices.Sorted(slices.Values(nameValued))
 	if !slices.Equal(names, want) {
 		t.Errorf("fields declaring the NAME rule:\n got %q\nwant %q", names, want)
+	}
+	sort.Strings(namespaces)
+	if wantNS := slices.Sorted(slices.Values(namespaceValued)); !slices.Equal(namespaces, wantNS) {
+		t.Errorf("fields declaring the NAMESPACE rule:\n got %q\nwant %q", namespaces, wantNS)
 	}
 	if !slices.Equal(orkerIDs, []string{"Orker.orker_id"}) {
 		t.Errorf("fields declaring the ORKER_ID rule = %q; want only Orker.orker_id", orkerIDs)
@@ -199,7 +212,7 @@ func TestSpec_HelpNamesEveryFieldAndItsRule(t *testing.T) {
 	for _, want := range []string{
 		"Filters (--filter FIELD OP VALUE, repeatable; every filter must hold):",
 		"orker_id", "an Orker id",
-		"pool", "a name (a-z, 0-9, -; at most 200 bytes) or empty; an unreachable row is kept",
+		"pool", "a name (a-z, 0-9, _; starts with a letter; no dot; at most 200 bytes) or empty; an unreachable row is kept",
 		"cordoned", "true false; an unreachable row is kept",
 		"= != =a,b ~ ^",
 	} {

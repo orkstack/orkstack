@@ -46,8 +46,8 @@ const ENGINE = 'http://127.0.0.1:18097';
 const UI = ENGINE;
 const TEMPORAL_NAMESPACE = temporalNamespace('run-origin');
 const STAMP = Date.now().toString(36);
-const NS = `origin-${STAMP}`;
-const NAME = 'deploy-service';
+const NS = `origin_${STAMP}`;
+const NAME = 'deploy_service';
 const PROOF_DIR = process.env.ORK_PROOF_DIR
 	? path.join(process.env.ORK_PROOF_DIR, 'run-origin')
 	: path.join(uiDir, 'test-results', 'run-origin');

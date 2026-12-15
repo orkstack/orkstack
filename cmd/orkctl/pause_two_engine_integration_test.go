@@ -93,7 +93,7 @@ func TestIntegration_PauseThroughTheCLI(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Minute)
 	defer cancel()
 	s := newOriginStack(ctx, t, "pause")
-	const orkflow = "pause-probe"
+	const orkflow = "pause_probe"
 	if _, err := s.a.flows.ApplyOrkflow(ctx, connect.NewRequest(&orkstackv1.ApplyOrkflowRequest{
 		Yaml: pauseProbeYAML(orkflow), Namespace: s.namespace,
 	})); err != nil {

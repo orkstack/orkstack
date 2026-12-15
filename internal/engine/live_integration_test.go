@@ -184,7 +184,7 @@ func TestIntegration_InspectRunReadsHistoryOnlyForALiveRunWithPendingWork(t *tes
 	}
 
 	pinned := pinnedAlpineForCommitE2E(t)
-	orkflowName := "live-reads-probe"
+	orkflowName := "live_reads_probe"
 	definition := &orkstackv1.Orkflow{
 		Name:    orkflowName,
 		Version: "1.0." + token,

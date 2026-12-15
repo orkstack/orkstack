@@ -26,7 +26,7 @@ import (
 const slowRetryDocument = `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: slow-retry
+name: slow_retry
 tasks:
   - id: fetch
     uses: shell
@@ -45,7 +45,7 @@ tasks:
 func TestIntegration_ARetryWithALongInitialIntervalIsScheduled(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 	defer cancel()
-	s := startCANStack(t, ctx, "slow-retry", false, canFixtureBehavior)
+	s := startCANStack(t, ctx, "slow_retry", false, canFixtureBehavior)
 	for _, tc := range []struct {
 		name    string
 		seconds int32

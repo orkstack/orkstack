@@ -1,7 +1,7 @@
-ghost-block has no stored version in namespace default
+ghost_block has no stored version in namespace default
 
 KIND     CALLER         VERSION  TASK  PINS     READS  SUPPLIES
-trigger  ghost-trigger  -        -     current  -      -
+trigger  ghost_trigger  -        -     current  -      -
 
 Scanned the current version of 3 orkflows (--all-versions scans every stored version).
 Moved by a promotion (they follow the current version): triggers 1, schedules 0.

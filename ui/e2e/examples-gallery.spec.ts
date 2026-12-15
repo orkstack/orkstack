@@ -52,7 +52,7 @@ const TEMPORAL_NAMESPACE = process.env.ORK_TEMPORAL_NAMESPACE
 	? `${process.env.ORK_TEMPORAL_NAMESPACE}-examples-gallery`
 	: 'ork-ui-examples-gallery';
 const STAMP = Date.now().toString(36);
-const NS = `examples-${STAMP}`;
+const NS = `examples_${STAMP}`;
 const PROOF_DIR = process.env.ORK_PROOF_DIR
 	? path.join(process.env.ORK_PROOF_DIR, 'examples-gallery')
 	: path.join(uiDir, 'test-results', 'examples-gallery');
@@ -196,10 +196,10 @@ test('P1b: the page carries no example YAML; one example is fetched on demand', 
 
 	// One document, as it is in examples/; a document there is not, a 404 and
 	// never the app.
-	const served = await fetch(`${UI}/orkflows/+new/examples/decide-and-route.ork.yaml`);
+	const served = await fetch(`${UI}/orkflows/+new/examples/decide_and_route.ork.yaml`);
 	expect(served.status).toBe(200);
 	expect(served.headers.get('content-type')).toContain('text/yaml');
-	expect(await served.text()).toBe(readFileSync(path.join(repoRoot, 'examples', 'decide-and-route.ork.yaml'), 'utf8'));
+	expect(await served.text()).toBe(readFileSync(path.join(repoRoot, 'examples', 'decide_and_route.ork.yaml'), 'utf8'));
 	const missing = await fetch(`${UI}/orkflows/+new/examples/nope.ork.yaml`);
 	expect(missing.status).toBe(404);
 	expect(await missing.text(), 'a missing example is not answered with the app').not.toContain('/_app/');
@@ -231,17 +231,17 @@ test('P1b: the page carries no example YAML; one example is fetched on demand', 
 		for (const { slug, needle } of needles) expect(load.body, `${slug}'s document is not in ${load.path}`).not.toContain(needle);
 	}
 	expect(fetched).toEqual([]);
-	await page.getByTestId('apply-example-use-decide-and-route').click();
-	await expect(yamlValue(page, 'apply-yaml')).toHaveValue(/name: decide-and-route/);
-	expect(fetched).toEqual(['/orkflows/+new/examples/decide-and-route.ork.yaml']);
+	await page.getByTestId('apply-example-use-decide_and_route').click();
+	await expect(yamlValue(page, 'apply-yaml')).toHaveValue(/name: decide_and_route/);
+	expect(fetched).toEqual(['/orkflows/+new/examples/decide_and_route.ork.yaml']);
 	const bytes = loaded.reduce((n, load) => n + load.body.length, 0);
 	note(`P1b page load: ${loaded.length} responses, ${bytes} bytes, no example document; one fetch on choosing: ${fetched.join(', ')}`);
 });
 
 test('P2: a new example applies, plans and runs from the browser', async ({ page }) => {
 	await page.goto(`${UI}/orkflows/+new?ns=${NS}`);
-	await page.getByTestId('apply-example-use-decide-and-route').click();
-	await expect(yamlValue(page, 'apply-yaml')).toHaveValue(/name: decide-and-route/);
+	await page.getByTestId('apply-example-use-decide_and_route').click();
+	await expect(yamlValue(page, 'apply-yaml')).toHaveValue(/name: decide_and_route/);
 	await page.getByTestId('apply-validate').click();
 	await expect(page.getByTestId('apply-validate')).toHaveText('Validate');
 	await expect(page.getByTestId('apply-validation-issue')).toHaveCount(0);
@@ -249,10 +249,10 @@ test('P2: a new example applies, plans and runs from the browser', async ({ page
 	// An apply with no warning goes straight to the Orkflow's page; the
 	// `apply-success` banner is shown only when warnings remain to be read
 	// (ui/src/routes/orkflows/+new/+page.svelte).
-	await page.waitForURL(/\/orkflows\/decide-and-route/, { timeout: 60_000 });
-	await expect(page.getByTestId('orkflow-name')).toContainText('decide-and-route');
+	await page.waitForURL(/\/orkflows\/decide_and_route/, { timeout: 60_000 });
+	await expect(page.getByTestId('orkflow-name')).toContainText('decide_and_route');
 	await expect(page.getByTestId('orkflow-version')).toContainText('0.1.0');
-	note('P2 applied decide-and-route@0.1.0 from its card with no validation issue');
+	note('P2 applied decide_and_route@0.1.0 from its card with no validation issue');
 
 	// Plan, with the decision supplied: a condition that reads a key under
 	// `result` cannot be evaluated without it.

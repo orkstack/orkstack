@@ -49,7 +49,7 @@ const BUCKET = ownBucket('runs-bulk-cancel');
 const ENGINE = 'http://127.0.0.1:18443';
 const TEMPORAL_NAMESPACE = temporalNamespace('runs-bulk-cancel');
 const STAMP = Date.now().toString(36);
-const SLOW = `bulk-slow-${STAMP}`;
+const SLOW = `bulk_slow_${STAMP}`;
 const RUNS = 3;
 
 const PROOF_DIR = process.env.ORK_PROOF_DIR

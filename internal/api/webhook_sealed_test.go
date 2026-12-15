@@ -30,8 +30,8 @@ func TestWebhookNotifier_WithholdsARunWhoseDataIsEncrypted(t *testing.T) {
 		return &orkstackv1.Event{RunId: run.GetId(), Sequence: 3, Type: orkstackv1.EventType_EVENT_TYPE_RUN_SUCCEEDED,
 			Status: orkstackv1.Status_STATUS_SUCCEEDED, Timestamp: timestamppb.New(at)}
 	}
-	sealed := &orkstackv1.Run{Id: "ork-sealed", OrkflowName: "hello-ork", Status: orkstackv1.Status_STATUS_SUCCEEDED, PayloadEncrypted: true}
-	plain := &orkstackv1.Run{Id: "ork-plain", OrkflowName: "hello-ork", Status: orkstackv1.Status_STATUS_SUCCEEDED}
+	sealed := &orkstackv1.Run{Id: "ork-sealed", OrkflowName: "hello_ork", Status: orkstackv1.Status_STATUS_SUCCEEDED, PayloadEncrypted: true}
+	plain := &orkstackv1.Run{Id: "ork-plain", OrkflowName: "hello_ork", Status: orkstackv1.Status_STATUS_SUCCEEDED}
 
 	f.adapter.NotifyRunEvent(context.Background(), event(sealed), sealed)
 	f.adapter.NotifyRunEvent(context.Background(), event(plain), plain)

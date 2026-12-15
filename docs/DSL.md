@@ -14,7 +14,7 @@ check among them, reads the same keys ([ACCESS.md](ACCESS.md#how-a-request-is-de
 |---------------|----------|--------------------------------------------------------|
 | `apiVersion`  | yes      | The document format's version: exactly `orkstack/v1` (see "The document header"). |
 | `kind`        | yes      | Exactly `Orkflow`; an automation document says `Automation`. |
-| `namespace`   | no       | Slug scope; absent means the built-in `default`.        |
+| `namespace`   | no       | Namespace, names joined by `.` (`team_a.prod`); absent means the built-in `default`. |
 | `name`        | yes      | Slug identifier, unique within its namespace.           |
 | `version`     | no       | Author-pinned version; absent, the first create assigns one. |
 | `description` | no       | Human description.                                     |
@@ -889,7 +889,7 @@ sees only succeeded tasks; one that must tell them apart reads
 can end every await whose deadline passed by then.
 
 **The saga idiom.** A condition — on any task — still sees only succeeded
-ancestors, so `{{ if index .tasks "reserve-flight" }}true{{ end }}` is the
+ancestors, so `{{ if index .tasks "reserve_flight" }}true{{ end }}` is the
 deterministic "did that succeed?" test. Choose the form by whether the step a
 compensation undoes can be running when another forward step fails:
 
@@ -899,18 +899,18 @@ compensation undoes can be running when another forward step fails:
   undoes succeeded:
 
   ```yaml
-  - id: cancel-hotel
+  - id: cancel_hotel
     uses: ghcr.io/acme/booking:3
     needs:
-      - reserve-hotel
-      - reserve-flight
+      - reserve_hotel
+      - reserve_flight
       - charge-card
     join: any_failed
-    condition: '{{ if index .tasks "reserve-hotel" }}true{{ end }}'
+    condition: '{{ if index .tasks "reserve_hotel" }}true{{ end }}'
     retry:
       maximum_attempts: 3
     with:
-      op: cancel-hotel
+      op: cancel_hotel
   ```
 - *Forward steps run in parallel:* fail-fast stops a step still running and
   records it `CANCELED`, so the condition above is false for it and
@@ -926,7 +926,7 @@ compensation undoes can be running when another forward step fails:
   - id: release-capacity
     uses: shell
     needs:
-      - reserve-capacity
+      - reserve_capacity
       - provision-dns
     join: all_done
     retry:
@@ -938,7 +938,7 @@ compensation undoes can be running when another forward step fails:
         set -eu
         j=/orkstack/input/task.json
         failing=$(jq '[.join.needs[] | select(.status == "FAILED" or .status == "CANCELED")] | length' "$j")
-        mine=$(jq -r '.join.needs[] | select(.taskId == "reserve-capacity") | if .status == "SKIPPED" or (.status == "CANCELED" and .error == null) then "no" else "yes" end' "$j")
+        mine=$(jq -r '.join.needs[] | select(.taskId == "reserve_capacity") | if .status == "SKIPPED" or (.status == "CANCELED" and .error == null) then "no" else "yes" end' "$j")
         if [ "$failing" -gt 0 ] && [ "$mine" = yes ]; then echo "releasing capacity"; fi
   ```
 
@@ -947,7 +947,7 @@ failure should undo its step: a handler decides only on its own needs. A third
 form — for a request that may have taken effect although it failed — needs the
 step it undoes and every step after it, with no condition and an idempotent
 undo: see `docs/ORKFLOW_PATTERNS.md`, "Undo what was done: failure handlers and
-sagas", and `examples/order-saga.ork.yaml`.
+sagas", and `examples/order_saga.ork.yaml`.
 
 **Reading an ancestor a join can leave absent.** Without a join, every task of
 a needs closure has succeeded whenever a task runs. A join breaks that, and not
@@ -979,8 +979,8 @@ no loop, no `continue_on_error` and no Orkflow-level `on_failure:` hook: the
 graph stays a DAG that `run plan` sees whole, a handler lists the needs it
 handles (the DAG is the one place edges are declared), and a failure that
 should not fail the run is the workload's to report as data, which a
-`condition:` reads. See `examples/order-saga.ork.yaml` for failure handlers,
-and `examples/http-post.ork.yaml` for a status a `condition:` reads.
+`condition:` reads. See `examples/order_saga.ork.yaml` for failure handlers,
+and `examples/http_post.ork.yaml` for a status a `condition:` reads.
 
 ## Device profiles
 
@@ -991,7 +991,7 @@ adapter. A task holds one by name and never names a host path:
 
 ```yaml
 tasks:
-  - id: read-sensor
+  - id: read_sensor
     uses: ghcr.io/acme/sensor-reader@sha256:...
     pool: lab
     devices:
@@ -1137,7 +1137,7 @@ tasks:
 "`dest` — a working tree for a pin"); `golang` is illustrative — a
 deployment's catalog decides what such a name resolves to. For a pin written
 against the first-party activity images and compiled by the test suite, see
-`examples/pinned-checkout.ork.yaml`, which clones with the `git` activity into
+`examples/pinned_checkout.ork.yaml`, which clones with the `git` activity into
 a pin.
 
 `pins:` is a top-level map from pin name to a (possibly empty) options object;
@@ -1249,11 +1249,11 @@ completion exactly as they read any upstream output.
 
 ```yaml
 tasks:
-  - id: submit-training
+  - id: submit_training
     uses: ghcr.io/acme/databricks-submit:v2
   - id: training
     needs:
-      - submit-training
+      - submit_training
     await:
       timeout_seconds: 21600          # required, 1 s … 30 days
       callback: true                  # optional: mint a one-time callback token at submit
@@ -1353,7 +1353,7 @@ there would mean storing the plaintext or sharing a key with every Orker. Do
 not set `callback: true` on an approval whose approver must differ from
 whoever submits the run: the submitter receives the token.
 
-See `examples/approval-gate.ork.yaml`.
+See `examples/approval_gate.ork.yaml`.
 
 ## Sleeping tasks
 
@@ -1366,11 +1366,11 @@ operator's cancel ends it `CANCELED` with its run.
 
 ```yaml
 tasks:
-  - id: deploy-canary
+  - id: deploy_canary
     uses: ghcr.io/acme/deploy:v3
   - id: soak
     needs:
-      - deploy-canary
+      - deploy_canary
     sleep:
       seconds: 900                    # required, 1 s … 30 days
   - id: promote
@@ -1415,7 +1415,7 @@ operator cancels the run. A sleep is not a way to poll: a task that waits for
 something outside the run is an await, resolved when the thing happens, or a
 container with its own retry policy.
 
-See `examples/bake-then-verify.ork.yaml`.
+See `examples/bake_then_verify.ork.yaml`.
 
 ## Fan-out (`each:`)
 
@@ -1460,11 +1460,12 @@ lines (below):
   | `{{ .tasks.ID.output.KEY… }}` | an array in an upstream task's `values.json` |
   | `{{ index .inputs "NAME" "KEY" … }}` / `{{ index .tasks "ID" "output" "KEY" … }}` | either, for an id or key a Go template field cannot spell |
 
-  The `index` form is needed for a hyphenated task id or key
-  (`{{ index .tasks "list-parts" "output" "parts" }}`): that is
-  `text/template`'s rule. Text around the action, a pipeline, a function
-  other than `index`, a variable and a non-literal `index` argument are
-  refused. A `.tasks` source must be in the task's `needs:` closure.
+  Every name is snake_case, so `.tasks.ID` and `.inputs.NAME` read without
+  `index` for every valid name: `{{ .tasks.list_parts.output.parts }}`. The
+  `index` form stays for an id or key a Go template field cannot spell (a
+  value that is not a name): that is `text/template`'s rule. Text around the
+  action, a pipeline, a function other than `index`, a variable and a
+  non-literal `index` argument are refused. A `.tasks` source must be in the task's `needs:` closure.
 
   The array is **counted once**, when the run reaches the task, and the count
   is recorded in the run's history: a retry, a replay or a later reader never
@@ -1599,7 +1600,7 @@ must be filtered is filtered by the task that writes it.
 `run artifact download`, `run artifact provenance`, `run attempts`,
 `run timing`, `run inspect`, `run evidence export` and `task run` take
 `--item N`. The run page draws
-one card with a cell per item. See `examples/each-fan-out.ork.yaml`.
+one card with a cell per item. See `examples/each_fan_out.ork.yaml`.
 
 ### Fan-out over an artifact's lines (`over_artifact:`)
 
@@ -1696,7 +1697,7 @@ batch's file), the format, the batch, the item's index and the count — not the
 source's digest — so an item whose line and position are unchanged hits.
 `task.json`'s `each.lines` (`line`, `first`, `sizeBytes`, the source digest)
 then describes the run that computed the result: caching a lines fan-out
-asserts the result does not depend on them. See `examples/each-lines.ork.yaml`.
+asserts the result does not depend on them. See `examples/each_lines.ork.yaml`.
 
 ## Composition (`uses: orkflow:`)
 
@@ -1799,7 +1800,7 @@ tasks:
 lists one parent's children; a
 child is read, watched and cancelled on its own id. `orkctl run logs` points a
 composed task at its child's logs, and `orkctl task run` refuses one by name.
-See `examples/notify-block.ork.yaml` and `examples/approval-gate.ork.yaml`.
+See `examples/notify_block.ork.yaml` and `examples/approval_gate.ork.yaml`.
 
 ### Passing artifacts to a child run
 
@@ -1971,7 +1972,7 @@ A task may declare `cache:` to reuse the result of an identical earlier run:
   - id: featurize
     uses: ghcr.io/acme/featurize:3.1
     needs:
-      - fetch-data
+      - fetch_data
     cache:
       enabled: true          # required: the opt-in, and the author's assertion of purity
       ttl_seconds: 86400     # optional: 0/absent = the deployment's cap (ORK_CACHE_MAX_TTL)
@@ -2099,7 +2100,7 @@ whenever that run changes.
 - **No per-trigger or per-schedule bypass.** An Orkflow whose runs must never
   reuse a result declares no `cache:`.
 
-See `examples/config-from-git.ork.yaml`.
+See `examples/config_from_git.ork.yaml`.
 
 ## Templating
 
@@ -2262,7 +2263,7 @@ tasks compute".
 ```yaml
 apiVersion: orkstack/v1
 kind: Orkflow
-name: nightly-etl
+name: nightly_etl
 timeout: 6h
 tasks:
   - id: extract
@@ -2331,12 +2332,12 @@ arrival, and starts when a run holding the key ends:
 ```yaml
 apiVersion: orkstack/v1
 kind: Orkflow
-name: db-migrate
+name: db_migrate
 inputs:
   env:
     type: string
 concurrency:
-  key: "db-migrate:{{ .inputs.env }}"
+  key: "db_migrate:{{ .inputs.env }}"
   limit: 1
   queue_timeout: 2h
   max_queued: 50
@@ -2573,7 +2574,7 @@ tasks:
 
 | Key | Rule |
 |---|---|
-| `name` | `^[a-z][a-z0-9-]{0,62}$`, unique in the task |
+| `name` | `^[a-z][a-z0-9_]{0,62}$`, unique in the task |
 | `audience` | 1 to 255 bytes, with no whitespace or control character |
 | `ttl_seconds` | optional; at least 600, held between the deployment's `identity.token.min_ttl` and `max_ttl`; absent is `identity.token.ttl` |
 | `refresh` | optional: `required` (the default) or `best_effort` |
@@ -2603,15 +2604,15 @@ tasks:
       - name: aws
         grant: deployer
       - name: db
-        grant: vault-app
+        grant: vault_app
         path: database/creds/payments-rw
         refresh: best_effort
 ```
 
 | Key | Rule |
 |---|---|
-| `name` | `^[a-z][a-z0-9-]{0,62}$`, unique in the task: the credential's directory |
-| `grant` | required: a grant of the namespace's identity policy that admits this Orkflow, `^[a-z][a-z0-9-]{0,62}$` |
+| `name` | `^[a-z][a-z0-9_]{0,62}$`, unique in the task: the credential's directory |
+| `grant` | required: a grant of the namespace's identity policy that admits this Orkflow, `^[a-z][a-z0-9_]{0,62}$` |
 | `path` | optional: where the provider issues from, for a provider that issues from a path; a locator, validated and never normalized ([PROVIDERS.md](./PROVIDERS.md#references)), with no `#` field |
 | `params` | optional, with a `path` only: literal strings, never templated; at most 16 keys of `^[a-z][a-z0-9_]{0,62}$`, each value at most 1024 bytes, 4 KiB in all |
 | `refresh` | optional: `required` (the default) or `best_effort` |
@@ -2633,7 +2634,7 @@ the container starts as one of the namespace's grants.
 secrets:
   - name: db-url
     source: vault:secret/data/payments/db#url
-    grant: vault-app
+    grant: vault_app
   - name: signing-key
     source: aws:kms:alias/payments-secrets
     grant: reader
@@ -2652,12 +2653,14 @@ with the deployment and the namespace in hand.
 
 ## Validation rules (enforced by `internal/dsl`)
 
-1. `namespace`, when present, is slug-formatted (`^[a-z][a-z0-9-]*$`); absent
-   means `default`. The engine additionally refuses a namespace nothing
+1. `namespace`, when present, is one or more names joined by `.`
+   (`^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)*$`, as `team_a.prod`); absent
+   means `default`. A dot only names: `team_a.prod` inherits nothing from
+   `team_a`. The engine additionally refuses a namespace nothing
    registered, naming the ones that exist — the compiler has no registry to
    consult.
-2. `name` present and slug-formatted (`^[a-z][a-z0-9-]*$`) within its namespace.
-3. Task ids unique and slug-formatted.
+2. `name` present and name-formatted (`^[a-z][a-z0-9_]*$`) within its namespace.
+3. Task ids unique and name-formatted.
 4. Every `needs` entry references an existing task id.
 5. The `needs` graph is acyclic (DAG).
 6. A task has exactly one of `uses:`, `await:` and `sleep:`. `uses` is a
@@ -2666,7 +2669,7 @@ with the deployment and the namespace in hand.
    skips the catalog check — it would otherwise be taken for a registry
    reference because it contains `:` and `@`. `network:`, when present, is
    `default` or `none` (6b). `devices:`, when present, names 1 to 8 profiles,
-   each a slug, optionally `@` a contract label (`^[A-Za-z0-9_.:+-]{1,64}$`),
+   each a device profile's name, optionally `@` a contract label (`^[A-Za-z0-9_.:+-]{1,64}$`),
    and none twice (6e). Every secret has a `name` matching
    `^[A-Za-z0-9._-]{1,128}$` — validated, never sanitized, so it cannot
    escape the secrets directory — and a non-empty `source:` (6c).
@@ -2681,10 +2684,10 @@ with the deployment and the namespace in hand.
    cap holds the count (`RESOURCES_UNSATISFIABLE` otherwise). Whether a request
    fits one Orker is Orker policy, checked at dispatch against that Orker's
    `orker.resources.max_gpu` (`RESOURCE_REQUEST_REFUSED`).
-7. A task `pool`, when present, is slug-formatted.
+7. A task `pool`, when present, is name-formatted.
 8. Templates parse and only reference declared inputs and upstream tasks,
    `.each` under rule 25, and `.run` and `.task` under rule 67.
-9. Every `pin:` names a key of `pins:`; each pin name is slug-formatted.
+9. Every `pin:` names a key of `pins:`; each pin name is name-formatted.
 10. Every task of one pin names the same pool, treating an absent pool and
     `main` as equal.
 11. Every task of one pin has the same `run_as_orker_user`.
@@ -2739,7 +2742,7 @@ with the deployment and the namespace in hand.
     never in a `condition:`, and no other key of `.each` exists.
 26. A `uses:` beginning with `orkflow:` is a composed task: it parses as
     `orkflow:<name>@<version>` or `orkflow:<namespace>/<name>@<version>`
-    (namespace and name slugs, version `^[A-Za-z0-9][A-Za-z0-9._-]*$` of at
+    (namespace and name names, version `^[A-Za-z0-9][A-Za-z0-9._-]*$` of at
     most 200 bytes, no template), and the compiled `Task.orkflow` agrees with
     it; such a task carries no image. It skips rule 6's catalog check. A
     namespace that is the composing Orkflow's own is refused at create: write
@@ -2876,8 +2879,8 @@ with the deployment and the namespace in hand.
     negative coefficient reads as the default too, a negative initial interval as 1 s and a negative maximum as
     unset, as they always have).
 48. Each `shared_with` entry has exactly one key: `namespace`, which is `"*"`
-    or a slug, or `orkflow`, written `<namespace>/<name>` with both halves
-    slugs (field `shared_with[i].namespace` or `shared_with[i].orkflow`). An
+    or a namespace, or `orkflow`, written `<namespace>/<name>` with a namespace
+    and a name (field `shared_with[i].namespace` or `shared_with[i].orkflow`). An
     entry appears once, a list holds at most 256 entries, and an entry naming
     the Orkflow's own namespace is refused, because a call within one
     namespace needs none (checked by the compiler when the document names its
@@ -2938,7 +2941,7 @@ with the deployment and the namespace in hand.
 58. `each.on_item_failure` is `fail_fast` (the default, compiled as unset) or
     `continue`; `each.max_failed_items` is 1 to `max_items` − 1 and is
     refused without `on_item_failure: continue` (see "When an item fails").
-59. An identity's `name` matches `^[a-z][a-z0-9-]{0,62}$` and is unique in
+59. An identity's `name` matches `^[a-z][a-z0-9_]{0,62}$` and is unique in
     its task; its `audience` is 1 to 255 bytes with no whitespace or control
     character; its `ttl_seconds`, when set, is at least 600; its `refresh` is
     `required` or `best_effort`; a task declares at most 8.
@@ -2946,7 +2949,7 @@ with the deployment and the namespace in hand.
     `credentials` (with rules 15, 27 and 49).
 61. A fan-out's identities are the same for every item: their `name` and
     `audience` are not templates.
-62. A credential's `name` matches `^[a-z][a-z0-9-]{0,62}$` and is unique in
+62. A credential's `name` matches `^[a-z][a-z0-9_]{0,62}$` and is unique in
     its task; its `grant` is set and has the same shape; its `path`, when
     set, is a locator with no `#` field; its `params` come with a `path`,
     hold at most 16 keys of `^[a-z][a-z0-9_]{0,62}$` and values of at most
@@ -2957,7 +2960,7 @@ with the deployment and the namespace in hand.
     `grant` and `path` are not templates.
 65. A secret whose `source` has a scheme other than `env:` or `file:` reads
     a provider and sets `grant`; a secret's `grant`, when set, matches
-    `^[a-z][a-z0-9-]{0,62}$`, and its `source` is a provider's name and a
+    `^[a-z][a-z0-9_]{0,62}$`, and its `source` is a provider's name and a
     locator, never `env:` or `file:`;
     its `ciphertext` comes with a `grant` and is standard base64, padded and
     on one line, of at most 8192 characters; a task's ciphertexts are at most 16 KiB once decoded.
@@ -2991,7 +2994,7 @@ allowed; write the key or value without it, and a merge as <<: *anchor`. `<<`
 for a text key is the text `<<`. A value tagged with the non-specific `!`
 (`apiVersion: ! orkstack/v1`) is a string, as YAML reads it.
 
-A slug is at most **200 bytes**, in every position above. The bound is half the
+A name, and a namespace, is at most **200 bytes**, in every position above. The bound is half the
 rule and not a detail of it: a namespace, an orkflow name and a version are
 path components of a stored object key, a pool becomes an execution channel,
 and a pin name becomes a directory component on the Orker, so a longer name is
@@ -3021,7 +3024,7 @@ only the one that sorts first.
 
 ## Example
 
-See `examples/http-post.ork.yaml` for a post → archive → summarize pipeline that
+See `examples/http_post.ork.yaml` for a post → archive → summarize pipeline that
 uses the first-party `http`, `file`, and `shell` OCI activity images with
 artifact hand-off. Every shipped example carries the document header after its
 comment header. Every shipped example is compiled by

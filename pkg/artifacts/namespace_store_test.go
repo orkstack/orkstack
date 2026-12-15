@@ -35,7 +35,7 @@ func TestNamespaceKey_RejectsUnsafeNames(t *testing.T) {
 
 }
 func TestParseNamespaceKey_RoundTripsAndSkipsForeignKeys(t *testing.T) {
-	for _, want := range []string{"default", "payments", "team-42"} {
+	for _, want := range []string{"default", "payments", "team_42"} {
 		key, err := NamespaceKey(want)
 		if err != nil {
 			t.Fatalf("NamespaceKey(%q): %v", want, err)

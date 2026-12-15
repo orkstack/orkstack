@@ -56,7 +56,7 @@ func TestIntegration_EncryptedRunsAreCountedByThePresenceOfTheEngineKey(t *testi
 	}
 
 	wf := &orkstackv1.Orkflow{
-		Name: "deploy-service", Version: "0.1.0", Namespace: "alpha",
+		Name: "deploy_service", Version: "0.1.0", Namespace: "alpha",
 		Tasks: []*orkstackv1.Task{{Id: "settle", Uses: "shell", Pool: task.DefaultPool}},
 	}
 	stamp := time.Now().UnixNano()

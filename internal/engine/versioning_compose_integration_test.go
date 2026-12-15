@@ -36,7 +36,7 @@ func TestIntegration_ComposedChildRunsOnItsParentsVersion(t *testing.T) {
 
 	namespace := versioningNamespace()
 	c := dialVersioningCluster(t, ctx, namespace)
-	suffix := fmt.Sprintf("%d-%d", os.Getpid(), time.Now().UnixNano())
+	suffix := fmt.Sprintf("%d_%d", os.Getpid(), time.Now().UnixNano())
 	deploymentName := "ork-compose-rollout-" + suffix
 	runQueue := "ork-compose-rollout-run-" + suffix
 	orkerQueue := "ork-compose-rollout-tasks-" + suffix
@@ -64,19 +64,19 @@ func TestIntegration_ComposedChildRunsOnItsParentsVersion(t *testing.T) {
 	transcript.step("v1 workers up; current version = v1")
 
 	child := &orkstackv1.Orkflow{
-		Name: "compose-rollout-child", Version: "1.0.0",
+		Name: "compose_rollout_child", Version: "1.0.0",
 		Tasks: []*orkstackv1.Task{
-			{Id: "child-first", Uses: "shell", TimeoutSeconds: 120, With: mustStruct(map[string]any{"run": "echo one"})},
-			{Id: "child-second", Uses: "shell", Needs: []string{"child-first"}, TimeoutSeconds: 120,
+			{Id: "child_first", Uses: "shell", TimeoutSeconds: 120, With: mustStruct(map[string]any{"run": "echo one"})},
+			{Id: "child_second", Uses: "shell", Needs: []string{"child_first"}, TimeoutSeconds: 120,
 				With: mustStruct(map[string]any{"run": "echo two"})},
 		},
 	}
 	stampDigest(t, child)
 	parent := &orkstackv1.Orkflow{
-		Name: "compose-rollout-parent", Version: "1.0.0",
+		Name: "compose_rollout_parent", Version: "1.0.0",
 		Tasks: []*orkstackv1.Task{
 			{Id: gateTaskID, Uses: "shell", TimeoutSeconds: 200, With: mustStruct(map[string]any{"run": "echo gate"})},
-			{Id: "release", Uses: "orkflow:compose-rollout-child@1.0.0", Needs: []string{gateTaskID},
+			{Id: "release", Uses: "orkflow:compose_rollout_child@1.0.0", Needs: []string{gateTaskID},
 				Orkflow: &orkstackv1.OrkflowRef{Name: child.GetName(), Version: child.GetVersion(),
 					DefinitionDigest: child.GetDefinitionDigest()}},
 		},

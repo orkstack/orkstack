@@ -16,7 +16,7 @@ import (
 )
 
 // branchAndRecoverPath is relative on purpose: goldens stay machine-independent.
-const branchAndRecoverPath = "../../internal/dsl/testdata/orkflows/branch-and-recover.ork.yaml"
+const branchAndRecoverPath = "../../internal/dsl/testdata/orkflows/branch_and_recover.ork.yaml"
 
 func applyBranchAndRecover(t *testing.T, f *fixture) {
 	t.Helper()
@@ -26,7 +26,7 @@ func applyBranchAndRecover(t *testing.T, f *fixture) {
 func TestRunPlan_Golden_RejoinCanary(t *testing.T) {
 	f := newFixture(t)
 	applyBranchAndRecover(t, f)
-	got := f.run("run", "plan", "branch-and-recover", "--input", "route=canary",
+	got := f.run("run", "plan", "branch_and_recover", "--input", "route=canary",
 		"--output", `decide={"value":"canary"}`).requireExit(t, exitOK)
 	requireGolden(t, "run-plan-rejoin-canary.golden", got.stdout)
 	got.requireContains(t,
@@ -38,7 +38,7 @@ func TestRunPlan_Golden_RejoinCanary(t *testing.T) {
 func TestRunPlan_Golden_AssumeFailedDeploy(t *testing.T) {
 	f := newFixture(t)
 	applyBranchAndRecover(t, f)
-	got := f.run("run", "plan", "branch-and-recover", "--input", "route=canary",
+	got := f.run("run", "plan", "branch_and_recover", "--input", "route=canary",
 		"--output", `decide={"value":"canary"}`, "--assume-failed", "deploy").requireExit(t, exitOK)
 	requireGolden(t, "run-plan-assume-failed-deploy.golden", got.stdout)
 	got.requireContains(t,
@@ -48,7 +48,7 @@ func TestRunPlan_Golden_AssumeFailedDeploy(t *testing.T) {
 		"1 assumed failed, ",
 		"The run would FAIL at deploy: assumed to fail.",
 		"Failure handlers that would run: rollback, notify.")
-	machine := f.run("--json", "run", "plan", "branch-and-recover", "--input", "route=canary",
+	machine := f.run("--json", "run", "plan", "branch_and_recover", "--input", "route=canary",
 		"--output", `decide={"value":"canary"}`, "--assume-failed", "deploy").requireExit(t, exitOK)
 	machine.requireContains(t, `"failsAt": "deploy"`, `"assumedFailed": 1`, `"outcome": "ASSUMED_FAILED"`)
 }
@@ -58,7 +58,7 @@ func TestRunPlan_Golden_AssumeFailedDeploy(t *testing.T) {
 // failure path.
 func TestRunPlan_ReportsAnAssumptionAnOlderServerIgnored(t *testing.T) {
 	plan := &orkstackv1.PlanRunResponse{
-		OrkflowName: "branch-and-recover", OrkflowVersion: "0.1.0", Namespace: "default",
+		OrkflowName: "branch_and_recover", OrkflowVersion: "0.1.0", Namespace: "default",
 		Tasks: []*orkstackv1.PlanTask{{TaskId: "deploy", Outcome: orkstackv1.PlanOutcome_PLAN_OUTCOME_RUNS, Wave: 1}},
 		Runs:  1, WaveCount: 1,
 	}
@@ -77,7 +77,7 @@ func TestRunPlan_ReportsAnAssumptionAnOlderServerIgnored(t *testing.T) {
 func TestRunPlan_AssertRunsOfAnAssumedFailedTaskExits4(t *testing.T) {
 	f := newFixture(t)
 	applyBranchAndRecover(t, f)
-	base := []string{"run", "plan", "branch-and-recover", "--input", "route=canary",
+	base := []string{"run", "plan", "branch_and_recover", "--input", "route=canary",
 		"--output", `decide={"value":"canary"}`, "--assume-failed", "deploy"}
 	f.run(append(base, "--assert-runs", "rollback", "--assert-runs", "notify", "--assert-skipped", "escalate")...).
 		requireExit(t, exitOK)
@@ -87,14 +87,14 @@ func TestRunPlan_AssertRunsOfAnAssumedFailedTaskExits4(t *testing.T) {
 	if !strings.Contains(failed.stderr, want+"\n") {
 		t.Fatalf("stderr lacks %q:\n%s", want, failed.stderr)
 	}
-	f.run("run", "plan", "branch-and-recover", "--input", "route=canary", "--output", `decide={"value":"canary"}`,
+	f.run("run", "plan", "branch_and_recover", "--input", "route=canary", "--output", `decide={"value":"canary"}`,
 		"--assume-failed", "deploy", "--assume-failed", "rollback", "--assert-runs", "escalate").requireExit(t, exitOK)
 }
 
 func TestRunPlan_AssertRunsIsOneTaskPerFlag(t *testing.T) {
 	f := newFixture(t)
 	applyBranchAndRecover(t, f)
-	base := []string{"run", "plan", "branch-and-recover", "--input", "route=canary",
+	base := []string{"run", "plan", "branch_and_recover", "--input", "route=canary",
 		"--output", `decide={"value":"canary"}`, "--assume-failed", "deploy"}
 	joined := f.run(append(base, "--assert-runs", "rollback,notify")...).requireExit(t, exitError)
 	if !strings.Contains(joined.stderr, `task "rollback,notify" is not in this orkflow`) {
@@ -106,7 +106,7 @@ func TestRunPlan_AssertRunsIsOneTaskPerFlag(t *testing.T) {
 func TestOrkflowGet_Golden_JoinTable(t *testing.T) {
 	f := newFixture(t)
 	applyBranchAndRecover(t, f)
-	got := f.run("orkflow", "get", "branch-and-recover").requireExit(t, exitOK)
+	got := f.run("orkflow", "get", "branch_and_recover").requireExit(t, exitOK)
 	requireGolden(t, "orkflow-get-join.golden", got.stdout)
 	got.requireContains(t, "JOIN", "verify    none_failed  canary,full", "rollback  any_failed   deploy")
 }
@@ -120,7 +120,7 @@ func TestRunGet_Golden_FailingRunAndJoinTable(t *testing.T) {
 	deployErr := &orkstackv1.Error{Code: "CONTAINER_NONZERO_EXIT", Message: "container exited with status 1",
 		Details: `task "deploy"`, Category: orkstackv1.FailureCategory_FAILURE_CATEGORY_ACTIVITY_FAILED}
 	f.runs.Apply(&orkstackv1.Run{
-		Id: runID, OrkflowName: "branch-and-recover", OrkflowVersion: "0.1.0",
+		Id: runID, OrkflowName: "branch_and_recover", OrkflowVersion: "0.1.0",
 		Status: orkstackv1.Status_STATUS_RUNNING, CreatedAt: at(0), StartedAt: at(0),
 		Error: &orkstackv1.Error{Code: "RUN_FAILED", Message: "container exited with status 1", Details: `task "deploy"`},
 		TaskRuns: []*orkstackv1.TaskRun{

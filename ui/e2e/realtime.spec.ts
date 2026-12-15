@@ -11,7 +11,7 @@ import { bin, catalogEnv, containerHost, ensureActivityImages, ensureBucket, kil
 const BUCKET = ownBucket('realtime');
 
 // Realtime proof: real engine + real Orker + built UI, driven by a browser.
-// The spec submits hello-ork through the UI form and asserts the run page
+// The spec submits hello_ork through the UI form and asserts the run page
 // transitions PENDING -> RUNNING -> SUCCEEDED with all three tasks succeeded,
 // updating in place over the WebSocket bridge (no page refresh).
 
@@ -27,16 +27,16 @@ const UI_ORIGIN = ENGINE_HTTP;
 // (AGENTS.md §11.1).
 const TEMPORAL_NAMESPACE = `ork-ui-realtime-${Date.now().toString(36)}`;
 
-// The namespace this spec applies hello-ork into and runs it in: its own,
+// The namespace this spec applies hello_ork into and runs it in: its own,
 // fresh on every run. The shared development bucket's `default` namespace
 // keeps every orkflow every earlier suite and proof ever applied there (3575
 // on the bucket that timed this spec out), and the orkflow list is
-// alphabetical and paginated, so finding hello-ork in `default` meant paging
+// alphabetical and paginated, so finding hello_ork in `default` meant paging
 // through a list that only grows: 17 pages at ~9s each spent 170 of the 180
 // seconds this test has before the run it is here to watch was submitted. A
 // private namespace holds exactly one orkflow, so what this spec measures is
 // the live run page, never the age of the bucket.
-const NS = `realtime-${Date.now().toString(36)}`;
+const NS = `realtime_${Date.now().toString(36)}`;
 
 const PROOF_DIR = process.env.ORK_PROOF_DIR
 	? path.join(process.env.ORK_PROOF_DIR, 'realtime')
@@ -103,7 +103,7 @@ test.beforeAll(async () => {
 	// unpushed tag has no manifest digest to pin (§4.6).
 	ensureActivityImages();
 
-	// Hermetic target for the hello-ork fetch task (no external network).
+	// Hermetic target for the hello_ork fetch task (no external network).
 	//
 	// It listens on ALL interfaces, and is addressed below through the daemon's
 	// host alias, because the task that calls it is a CONTAINER: `127.0.0.1`
@@ -169,7 +169,7 @@ test.beforeAll(async () => {
 		return answer.pools?.some((p) => p.name === 'main' && (p.liveOrkerCount ?? 0) > 0) ?? false;
 	});
 
-	// Register hello-ork through the page's own origin (the path the browser uses),
+	// Register hello_ork through the page's own origin (the path the browser uses),
 	// into the spec's own namespace, created first. The namespace is new on
 	// every run, so the example applies exactly as written: no version this
 	// namespace already holds can collide with it.
@@ -189,7 +189,7 @@ test.beforeAll(async () => {
 	});
 	if (!apply.ok) throw new Error(`apply failed: ${apply.status} ${await apply.text()}`);
 	const applied = (await apply.json()) as { orkflow?: { name?: string } };
-	if (applied.orkflow?.name !== 'hello-ork') {
+	if (applied.orkflow?.name !== 'hello_ork') {
 		throw new Error(`unexpected apply response: ${JSON.stringify(applied)}`);
 	}
 });
@@ -205,17 +205,17 @@ test('run page updates live from PENDING to SUCCEEDED over the WebSocket bridge'
 }) => {
 	// 1. Orkflow list shows the applied orkflow (screenshot for proof).
 	//
-	// The spec's own namespace holds hello-ork and nothing else, so it is on
+	// The spec's own namespace holds hello_ork and nothing else, so it is on
 	// the FIRST page: no paging, and no dependence on what other suites left
 	// in `default`.
 	await page.goto(`${UI_ORIGIN}/orkflows?ns=${NS}`);
-	const helloRow = page.getByTestId('orkflow-row-hello-ork');
+	const helloRow = page.getByTestId('orkflow-row-hello_ork');
 	await expect(page.getByTestId('orkflows-page-status')).toBeVisible();
 	await expect(helloRow).toBeVisible();
 	await page.screenshot({ path: logPath('screenshot-orkflows.png'), fullPage: true });
 
 	// 2. Orkflow detail renders the DAG with needs edges.
-	await page.goto(`${UI_ORIGIN}/orkflows/hello-ork?ns=${NS}`);
+	await page.goto(`${UI_ORIGIN}/orkflows/hello_ork?ns=${NS}`);
 	await expect(page.getByTestId('orkflow-dag')).toBeVisible();
 	// SVG edges are stroke-only paths (zero-area bbox when horizontal), so
 	// assert DOM attachment rather than visibility.
@@ -223,13 +223,13 @@ test('run page updates live from PENDING to SUCCEEDED over the WebSocket bridge'
 	await expect(page.getByTestId('dag-edge-transform-verify')).toBeAttached();
 	await page.screenshot({ path: logPath('screenshot-orkflow-dag.png'), fullPage: true });
 
-	// 3. Submit hello-ork via the UI form with the hermetic stub URL.
+	// 3. Submit hello_ork via the UI form with the hermetic stub URL.
 	//
 	//    Submitting is a dialog on the orkflow's OWN page — the page step 2
 	//    just rendered — rather than a standalone route that would ask again
 	//    which orkflow this is. There is no orkflow picker any more for the
 	//    same reason: the answer is the page the button was pressed on.
-	await page.goto(`${UI_ORIGIN}/orkflows/hello-ork?ns=${NS}`);
+	await page.goto(`${UI_ORIGIN}/orkflows/hello_ork?ns=${NS}`);
 	await page.getByTestId('orkflow-submit-run').click();
 	await expect(page.getByTestId('orkflow-submit-dialog')).toBeVisible();
 	await expect(page.getByTestId('run-submit-panel')).toBeVisible();
@@ -326,12 +326,12 @@ test('run page updates live from PENDING to SUCCEEDED over the WebSocket bridge'
 
 	// 9. The runs list reflects the finished run (fresh navigation is fine here).
 	//
-	//    The row is found by THIS RUN'S ID, not by `hello-ork@<version>`. The
+	//    The row is found by THIS RUN'S ID, not by `hello_ork@<version>`. The
 	//    version a run pins is the orkflow's CURRENT version, which lives in
 	//    the shared bucket and is moved by any promotion any other proof runs
 	//    — so a hard-coded `@0.1.0` asserts something this spec does not
 	//    control and did not measure: on a bucket where something had promoted
-	//    hello-ork@0.1.1, the row was there, correct, and unmatched. The id is
+	//    hello_ork@0.1.1, the row was there, correct, and unmatched. The id is
 	//    the run this test started, and nothing else can produce it.
 	const runId = new URL(runUrl).pathname.split('/').pop() ?? '';
 	expect(runId).not.toBe('');

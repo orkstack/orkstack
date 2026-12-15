@@ -43,7 +43,7 @@ func refusedRouteFixture(shape string, legacy bool) string {
 func requireRefusedRouteFixture(t *testing.T, path string) {
 	t.Helper()
 	if _, err := os.Stat(path); err != nil {
-		t.Fatalf("the committed refused-route fixture %s is missing (%v); record it with "+
+		t.Fatalf("the committed refused_route fixture %s is missing (%v); record it with "+
 			"ORK_RECORD_GOLDEN_HISTORY=1 go test -tags=integration ./internal/engine/ "+
 			"-run TestIntegration_RecordRefusedRouteHistories", path, err)
 	}

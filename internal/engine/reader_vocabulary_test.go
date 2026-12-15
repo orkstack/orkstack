@@ -158,11 +158,11 @@ func TestContinuationDecoders_NameNoGenerationCheckpointOrCarry(t *testing.T) {
 	withHeader[2].Header = &orkstackv1.Run{Id: "ork-1-2"}
 	repeated := append(append([]*orkstackv1.RunCheckpointPart(nil), parts...), proto.Clone(parts[1]).(*orkstackv1.RunCheckpointPart))
 	short := append([]*orkstackv1.RunCheckpointPart(nil), parts[:len(parts)-1]...)
-	data, obj := checkpointObjectForTest(t, checkpointPartsForTest(run, 2), "team-a", "ork-1-2", 0)
+	data, obj := checkpointObjectForTest(t, checkpointPartsForTest(run, 2), "team_a", "ork-1-2", 0)
 	partDigest := proto.Clone(obj).(*orkstackv1.ContinuationObject)
 	partDigest.Parts[0].Sha256 = strings.Repeat("0", 64)
-	snapData, snapObj := gzipObjectForTest(t, run, "team-a", "ork-1-2", 0, artifacts.ContinuationKindSnapshot)
-	segData, segObj := gzipObjectForTest(t, &orkstackv1.RunEventSegment{RunId: "ork-1-2"}, "team-a", "ork-1-2", 0,
+	snapData, snapObj := gzipObjectForTest(t, run, "team_a", "ork-1-2", 0, artifacts.ContinuationKindSnapshot)
+	segData, segObj := gzipObjectForTest(t, &orkstackv1.RunEventSegment{RunId: "ork-1-2"}, "team_a", "ork-1-2", 0,
 		artifacts.ContinuationKindEvents)
 	plain := []byte("plain")
 	plainObj := &orkstackv1.ContinuationObject{SizeBytes: int64(len(plain)), Sha256: artifacts.ContinuationSHA256(plain)}
@@ -196,12 +196,12 @@ func TestContinuationDecoders_NameNoGenerationCheckpointOrCarry(t *testing.T) {
 // reads as NotFound when it was one, so a missing object keeps every
 // fallback and every mapping it had.
 func TestWithoutObjectName_KeepsTheErrorChain(t *testing.T) {
-	uri := "s3://test/metadata/snapshots/team-a/ork-1-2/continuations/000001-checkpoint-" + strings.Repeat("a", 64) + ".pb.gz"
+	uri := "s3://test/metadata/snapshots/team_a/ork-1-2/continuations/000001-checkpoint-" + strings.Repeat("a", 64) + ".pb.gz"
 	err := withoutObjectName(fmt.Errorf("mem snapshot %q: %w", uri, artifacts.ErrNotFound), uri, subjectSavedState)
 	if !errors.Is(err, artifacts.ErrNotFound) {
 		t.Fatalf("rewritten error %v no longer matches ErrNotFound", err)
 	}
-	if want := `mem snapshot "s3://test/metadata/snapshots/team-a/ork-1-2/continuations/<saved state>": `; !strings.HasPrefix(err.Error(), want) {
+	if want := `mem snapshot "s3://test/metadata/snapshots/team_a/ork-1-2/continuations/<saved state>": `; !strings.HasPrefix(err.Error(), want) {
 		t.Fatalf("rewritten error = %q, want it to start %q", err, want)
 	}
 	plain := errors.New("connection refused")

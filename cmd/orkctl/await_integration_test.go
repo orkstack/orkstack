@@ -79,7 +79,7 @@ func newAwaitCLI(t *testing.T, engines int, withOrker bool) *awaitCLI {
 		waitForEngine(t, exits[i], func(args ...string) (string, string, int) { return c.on(i, args...) })
 	}
 	t.Cleanup(func() { c.session.writeProof(t) })
-	namespace := fmt.Sprintf("awaits-%d-%d", os.Getpid(), time.Now().UnixNano())
+	namespace := fmt.Sprintf("awaits_%d_%d", os.Getpid(), time.Now().UnixNano())
 	if _, stderr, code := c.on(0, "namespace", "create", namespace); code != 0 {
 		t.Fatalf("namespace create: %d %s", code, stderr)
 	}
@@ -221,10 +221,10 @@ func (c *awaitCLI) post(i int, path, token, body string) (int, string) {
 // run finish, read the values back byte for byte, and repeat.
 func TestIntegration_CLISubmitCallbackAndWatchAnAwaitedRun(t *testing.T) {
 	c := newAwaitCLI(t, 1, true)
-	example := filepath.Join(c.repoRoot, orkflowFixtures, "awaited-approval.ork.yaml")
+	example := filepath.Join(c.repoRoot, orkflowFixtures, "awaited_approval.ork.yaml")
 	c.must(0, "orkflow", "create", example)
 	var submitted submitJSON
-	if err := json.Unmarshal([]byte(c.must(0, "run", "submit", "awaited-approval", "--json")), &submitted); err != nil {
+	if err := json.Unmarshal([]byte(c.must(0, "run", "submit", "awaited_approval", "--json")), &submitted); err != nil {
 		t.Fatalf("decode submit: %v", err)
 	}
 	runID := submitted.Run.ID
@@ -266,12 +266,12 @@ func TestIntegration_CLISubmitCallbackAndWatchAnAwaitedRun(t *testing.T) {
 
 const twoAwaitsYAML = `apiVersion: orkstack/v1
 kind: Orkflow
-name: two-awaits
+name: two_awaits
 version: "1.0.0"
 tasks:
-  - id: callback-gate
+  - id: callback_gate
     await: {timeout_seconds: 600, callback: true}
-  - id: operator-gate
+  - id: operator_gate
     await: {timeout_seconds: 600}
 `
 
@@ -279,23 +279,23 @@ tasks:
 // which started nothing.
 func TestIntegration_AwaitResolvedOnASecondEngineReplica(t *testing.T) {
 	c := newAwaitCLI(t, 2, false)
-	path := filepath.Join(t.TempDir(), "two-awaits.ork.yaml")
+	path := filepath.Join(t.TempDir(), "two_awaits.ork.yaml")
 	if err := os.WriteFile(path, []byte(twoAwaitsYAML), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	c.must(0, "orkflow", "create", path)
 	var submitted submitJSON
-	if err := json.Unmarshal([]byte(c.must(0, "run", "submit", "two-awaits", "--json")), &submitted); err != nil {
+	if err := json.Unmarshal([]byte(c.must(0, "run", "submit", "two_awaits", "--json")), &submitted); err != nil {
 		t.Fatalf("decode submit: %v", err)
 	}
 	runID := submitted.Run.ID
-	c.waitAwaiting(1, runID, "callback-gate")
-	c.waitAwaiting(1, runID, "operator-gate")
+	c.waitAwaiting(1, runID, "callback_gate")
+	c.waitAwaiting(1, runID, "operator_gate")
 	callback := submitted.AwaitCallbacks[0]
 	if status, out := c.post(1, callback.Path, callback.Token, `{"from":"replica-b"}`); status != http.StatusAccepted {
 		t.Fatalf("callback on B answered %d: %s", status, out)
 	}
-	c.must(1, "run", "resolve", runID, "--task", "operator-gate", "--values", `{"ok":true}`)
+	c.must(1, "run", "resolve", runID, "--task", "operator_gate", "--values", `{"ok":true}`)
 	if _, stderr, code := c.on(1, "run", "watch", runID); code != 0 {
 		t.Fatalf("run watch exit %d: %s", code, stderr)
 	}
@@ -303,11 +303,11 @@ func TestIntegration_AwaitResolvedOnASecondEngineReplica(t *testing.T) {
 	if doc.Run.Status != "SUCCEEDED" {
 		t.Fatalf("run = %s", doc.Run.Status)
 	}
-	if _, via := doc.task("callback-gate"); via != "CALLBACK" {
-		t.Fatalf("callback-gate via %s", via)
+	if _, via := doc.task("callback_gate"); via != "CALLBACK" {
+		t.Fatalf("callback_gate via %s", via)
 	}
-	if _, via := doc.task("operator-gate"); via != "API" {
-		t.Fatalf("operator-gate via %s", via)
+	if _, via := doc.task("operator_gate"); via != "API" {
+		t.Fatalf("operator_gate via %s", via)
 	}
 }
 

@@ -46,7 +46,7 @@ const ENGINE = 'http://127.0.0.1:18631';
 const UI = ENGINE;
 const TEMPORAL_NAMESPACE = temporalNamespace('composed-orkflows');
 const STAMP = Date.now().toString(36);
-const NS = `compose-${STAMP}`;
+const NS = `compose_${STAMP}`;
 const PROOF_DIR = process.env.ORK_PROOF_DIR
 	? path.join(process.env.ORK_PROOF_DIR, 'composed-orkflows')
 	: path.join(uiDir, 'test-results', 'composed-orkflows');
@@ -58,20 +58,20 @@ const shot = (page: Page, name: string) => page.screenshot({ path: out(name), fu
 
 const example = (file: string) => readFileSync(path.join(repoRoot, 'internal', 'dsl', 'testdata', 'orkflows', file), 'utf8');
 
-// The top of a three-level chain: chain-top composes composed-release, which
-// composes release-block.
+// The top of a three-level chain: chain_top composes composed_release, which
+// composes release_block.
 const chainTop = `apiVersion: orkstack/v1
 kind: Orkflow
-name: chain-top
+name: chain_top
 version: "0.1.0"
 tasks:
   - id: release
-    uses: orkflow:composed-release@0.1.0
+    uses: orkflow:composed_release@0.1.0
 `;
 // A child whose one task fails, and a parent composing it.
 const failingBlock = `apiVersion: orkstack/v1
 kind: Orkflow
-name: failing-block
+name: failing_block
 version: "0.1.0"
 outputs:
   digest: '{{ .tasks.attest.output.value }}'
@@ -85,16 +85,16 @@ tasks:
 `;
 const failingParent = `apiVersion: orkstack/v1
 kind: Orkflow
-name: composed-failing
+name: composed_failing
 version: "0.1.0"
 tasks:
   - id: release
-    uses: orkflow:failing-block@0.1.0
+    uses: orkflow:failing_block@0.1.0
 `;
 // A child that sleeps until it is cancelled, and a parent composing it.
 const slowBlock = `apiVersion: orkstack/v1
 kind: Orkflow
-name: slow-block
+name: slow_block
 version: "0.1.0"
 tasks:
   - id: wait
@@ -106,11 +106,11 @@ tasks:
 `;
 const slowParent = `apiVersion: orkstack/v1
 kind: Orkflow
-name: composed-slow
+name: composed_slow
 version: "0.1.0"
 tasks:
   - id: release
-    uses: orkflow:slow-block@0.1.0
+    uses: orkflow:slow_block@0.1.0
 `;
 
 // A child that takes a file and gives one back, and a parent that passes it
@@ -118,7 +118,7 @@ tasks:
 // run").
 const trainBlock = `apiVersion: orkstack/v1
 kind: Orkflow
-name: train-block
+name: train_block
 version: "0.1.0"
 inputs:
   dataset:
@@ -137,7 +137,7 @@ tasks:
 `;
 const artifactParent = `apiVersion: orkstack/v1
 kind: Orkflow
-name: composed-train
+name: composed_train
 version: "0.1.0"
 tasks:
   - id: build
@@ -147,7 +147,7 @@ tasks:
       op: exec
       command: ["sh", "-c", "printf dataset > /orkstack/output/artifacts/dataset.tar"]
   - id: train
-    uses: orkflow:train-block@0.1.0
+    uses: orkflow:train_block@0.1.0
     needs: [build]
     artifacts:
       dataset: build/dataset.tar
@@ -182,10 +182,10 @@ test.beforeAll(async () => {
 	});
 	await rpc('NamespaceService/CreateNamespace', { namespace: { name: NS, description: 'composed orkflows' } });
 	// The child first: a composed task resolves its child at apply.
-	for (const yaml of [example('release-block.ork.yaml'), example('composed-release.ork.yaml'), chainTop, failingBlock, failingParent, slowBlock, slowParent, trainBlock, artifactParent]) {
+	for (const yaml of [example('release_block.ork.yaml'), example('composed_release.ork.yaml'), chainTop, failingBlock, failingParent, slowBlock, slowParent, trainBlock, artifactParent]) {
 		await rpc('OrkflowService/ApplyOrkflow', { yaml, namespace: NS });
 	}
-	note(`namespace ${NS}, orkflows release-block@0.1.0 and composed-release@0.1.0, engine ${ENGINE}, ui ${UI}`);
+	note(`namespace ${NS}, orkflows release_block@0.1.0 and composed_release@0.1.0, engine ${ENGINE}, ui ${UI}`);
 });
 
 // Cleanup stops exactly the processes this spec started, by handle
@@ -201,7 +201,7 @@ async function submit(name: string): Promise<string> {
 }
 
 // A composed task's panel, and the child link in it, stays open while the task
-// is live or selected. When the run goes on past it (composed-release's
+// is live or selected. When the run goes on past it (composed_release's
 // announce), the page's own choice follows the next live task and the
 // finished task's panel closes, so the task is chosen first: its link then
 // stays put whatever the run does next.
@@ -225,13 +225,13 @@ test('a composed task links to its child run and rolls up its tasks live', async
 		}
 	});
 	page.on('websocket', (socket) => childSockets.push(socket.url()));
-	const runId = await submit('composed-release');
+	const runId = await submit('composed_release');
 	// A short window keeps the child panel below the fold whatever the page
 	// above the task list grows to: the graph, the facts and the cards.
 	await page.setViewportSize({ width: 1280, height: 400 });
 	await page.goto(`${UI}/runs/${runId}?ns=${NS}`);
 	await expect(page.getByTestId('task-release-child')).toBeAttached();
-	await expect(page.getByTestId('task-release-child-orkflow')).toHaveText('release-block@0.1.0');
+	await expect(page.getByTestId('task-release-child-orkflow')).toHaveText('release_block@0.1.0');
 	const link = page.getByTestId('task-release-child-link');
 	await expect(link).toBeAttached({ timeout: 120_000 });
 	const childId = ((await link.textContent()) ?? '').trim();
@@ -262,7 +262,7 @@ test('a composed task links to its child run and rolls up its tasks live', async
 });
 
 test('the child run names its parent and the parent lists its children', async ({ page }) => {
-	const runId = await submit('composed-release');
+	const runId = await submit('composed_release');
 	await page.goto(`${UI}/runs/${runId}?ns=${NS}`);
 	const childId = await childRunId(page, 'release');
 	await page.getByTestId('task-release-child-link').click();
@@ -293,7 +293,7 @@ test('the child run names its parent and the parent lists its children', async (
 
 test('a grandchild links its root run beside its parent, and a child of the root only its parent', async ({ page }) => {
 	const short = (id: string) => `${id.slice(0, 4)}…${id.slice(-6)}`;
-	const rootId = await submit('chain-top');
+	const rootId = await submit('chain_top');
 	await page.goto(`${UI}/runs/${rootId}?ns=${NS}`);
 	await expect(page.getByTestId('run-origin-kind')).toHaveText('Submit');
 	await expect(page.getByTestId('run-origin-root-link')).toHaveCount(0);
@@ -307,7 +307,7 @@ test('a grandchild links its root run beside its parent, and a child of the root
 	await expect(page.getByTestId('run-origin-root-link')).toHaveCount(0);
 	// The composed task, its Orkflow, and what started the root, whose Orkflow
 	// is the parent's and is not named twice.
-	await expect(page.getByTestId('run-origin-parent-task')).toHaveText('task release of chain-top@0.1.0');
+	await expect(page.getByTestId('run-origin-parent-task')).toHaveText('task release of chain_top@0.1.0');
 	await expect(page.getByTestId('run-origin-root-orkflow')).toHaveCount(0);
 	await expect(page.getByTestId('run-origin-root-started')).toHaveText('started by submit');
 
@@ -326,8 +326,8 @@ test('a grandchild links its root run beside its parent, and a child of the root
 	await expect(page.getByTestId('run-origin-root-kind')).toHaveText('Root run');
 	await expect(page.getByTestId('run-origin-root-link')).toHaveText(short(rootId));
 	await expect(page.getByTestId('run-origin-root-link')).toHaveAttribute('href', `/runs/${rootId}?ns=${NS}`);
-	await expect(page.getByTestId('run-origin-parent-task')).toHaveText('task release of composed-release@0.1.0');
-	await expect(page.getByTestId('run-origin-root-orkflow')).toHaveText('of chain-top@0.1.0');
+	await expect(page.getByTestId('run-origin-parent-task')).toHaveText('task release of composed_release@0.1.0');
+	await expect(page.getByTestId('run-origin-root-orkflow')).toHaveText('of chain_top@0.1.0');
 	await expect(page.getByTestId('run-origin-root-started')).toHaveText('started by submit');
 	await shot(page, 'screenshot-root-run.png');
 	await page.setViewportSize({ width: 360, height: 800 });
@@ -357,7 +357,7 @@ test('a grandchild links its root run beside its parent, and a child of the root
 });
 
 test('declared outputs are the run output and a downstream task read them', async ({ page }) => {
-	const runId = await submit('composed-release');
+	const runId = await submit('composed_release');
 	await page.goto(`${UI}/runs/${runId}?ns=${NS}`);
 	await expect(page.getByTestId('run-status')).toHaveText('Succeeded', { timeout: 120_000 });
 	await expect(page.getByTestId('run-output-kind')).toHaveText('Outputs');
@@ -384,20 +384,20 @@ test('declared outputs are the run output and a downstream task read them', asyn
 });
 
 test('a failed child fails the parent task with its reason and a link', async ({ page }) => {
-	const runId = await submit('composed-failing');
+	const runId = await submit('composed_failing');
 	await page.goto(`${UI}/runs/${runId}?ns=${NS}`);
 	await expect(page.getByTestId('run-status')).toHaveText('Failed', { timeout: 120_000 });
 	await expect(page.getByTestId('task-release-error')).toContainText('CHILD_RUN_FAILED');
-	await expect(page.getByTestId('task-release-error')).toContainText('(failing-block@0.1.0) failed');
+	await expect(page.getByTestId('task-release-error')).toContainText('(failing_block@0.1.0) failed');
 	await expect(page.getByTestId('task-release-child-link')).toBeVisible();
 	await page.getByTestId('task-release-child').scrollIntoViewIfNeeded();
 	await expect(page.getByTestId('task-release-child-task-attest-status')).toHaveText('Failed', { timeout: 60_000 });
-	note(`run ${runId}: release FAILED CHILD_RUN_FAILED naming failing-block@0.1.0`);
+	note(`run ${runId}: release FAILED CHILD_RUN_FAILED naming failing_block@0.1.0`);
 	await shot(page, 'screenshot-child-failed.png');
 });
 
 test('cancelling the parent cancels the child', async ({ page }) => {
-	const runId = await submit('composed-slow');
+	const runId = await submit('composed_slow');
 	await page.goto(`${UI}/runs/${runId}?ns=${NS}`);
 	const childId = await childRunId(page, 'release');
 	await page.getByTestId('task-release-child').scrollIntoViewIfNeeded();
@@ -434,22 +434,22 @@ test('cancelling the parent cancels the child', async ({ page }) => {
 });
 
 test('the Orkflow page shows the child reference, its digest and the outputs', async ({ page }) => {
-	await page.goto(`${UI}/orkflows/composed-release?ns=${NS}`);
-	await expect(page.getByTestId('task-child-link-release')).toHaveText('orkflow release-block@0.1.0');
+	await page.goto(`${UI}/orkflows/composed_release?ns=${NS}`);
+	await expect(page.getByTestId('task-child-link-release')).toHaveText('orkflow release_block@0.1.0');
 	await expect(page.getByTestId('task-child-digest-release')).toHaveText(/^sha256:[0-9a-f]{12}…[0-9a-f]{6}$/);
 	// The node's line fits its box: the name gives way, the pinned version
 	// stays whole, and the full reference is the line's title.
 	const ref = page.getByTestId('dag-node-release-orkflow');
-	await expect(ref.locator('title')).toHaveText('orkflow release-block@0.1.0');
+	await expect(ref.locator('title')).toHaveText('orkflow release_block@0.1.0');
 	expect(await ref.evaluate((el) => el.lastChild?.textContent)).toBe('orkflow relea…@0.1.0');
 	await expect(page.getByTestId('orkflow-output-digest')).toContainText('{{ .tasks.release.output.digest }}');
 	await shot(page, 'screenshot-orkflow-page.png');
 	await page.getByTestId('task-child-link-release').click();
-	await page.waitForURL(/\/orkflows\/release-block/);
+	await page.waitForURL(/\/orkflows\/release_block/);
 	await expect(page.getByTestId('orkflow-output-url')).toBeVisible();
-	await page.goto(`${UI}/orkflows/failing-block?ns=${NS}`);
+	await page.goto(`${UI}/orkflows/failing_block?ns=${NS}`);
 	await expect(page.getByTestId('orkflow-output-digest')).toBeVisible();
-	await page.goto(`${UI}/orkflows/slow-block?ns=${NS}`);
+	await page.goto(`${UI}/orkflows/slow_block?ns=${NS}`);
 	await expect(page.getByTestId('orkflow-outputs-none')).toBeVisible();
 });
 
@@ -457,11 +457,11 @@ test('apply shows composition issues on the uses line', async ({ page }) => {
 	await page.goto(`${UI}/orkflows/+new?ns=${NS}`);
 	await fillYaml(page, 'apply-yaml', `apiVersion: orkstack/v1
 kind: Orkflow
-name: composed-issues
+name: composed_issues
 version: "1.0.0"
 tasks:
   - id: release
-    uses: orkflow:release-block@9.9.9
+    uses: orkflow:release_block@9.9.9
 `);
 	await page.getByTestId('apply-validate').click();
 	const unknown = page.locator('[data-testid="apply-validation-issue"][data-field="tasks[0].uses"]');
@@ -471,11 +471,11 @@ tasks:
 
 	await fillYaml(page, 'apply-yaml', `apiVersion: orkstack/v1
 kind: Orkflow
-name: composed-issues
+name: composed_issues
 version: "1.0.0"
 tasks:
   - id: release
-    uses: orkflow:release-block@0.1.0
+    uses: orkflow:release_block@0.1.0
     with:
       image: x
       extra: why
@@ -489,7 +489,7 @@ tasks:
 	await page.getByTestId('apply-validate').click();
 	const undeclared = page.locator('[data-testid="apply-validation-issue"][data-field="tasks[0].with.extra"]');
 	await expect(undeclared).toHaveAttribute('data-severity', 'warning');
-	await expect(undeclared).toContainText('is not an input of release-block@0.1.0');
+	await expect(undeclared).toContainText('is not an input of release_block@0.1.0');
 	const output = page.locator('[data-testid="apply-validation-issue"][data-field="tasks[1].with.command[1]"]');
 	await expect(output).toHaveAttribute('data-severity', 'error');
 	await expect(output).toContainText('declares no output "digets" (outputs: digest, url)');
@@ -497,7 +497,7 @@ tasks:
 });
 
 test('a composed task passes its child a file and gets one back, each a download', async ({ page }) => {
-	const runId = await submit('composed-train');
+	const runId = await submit('composed_train');
 	await page.goto(`${UI}/runs/${runId}?ns=${NS}`);
 	await expect(page.getByTestId('run-status')).toHaveText('Succeeded', { timeout: 180_000 });
 	const childId = await childRunId(page, 'train');

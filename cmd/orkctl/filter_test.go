@@ -130,9 +130,9 @@ func TestFilterFlag_SyntaxErrorBeforeAnyRequest(t *testing.T) {
 func TestNamespaceList_FilteredGolden(t *testing.T) {
 	f := newFixture(t)
 	f.run("namespace", "create", "payments", "--label", "team=money", "--description", "the payments tenant").requireExit(t, exitOK)
-	f.run("namespace", "create", "pay-later", "--label", "team=money").requireExit(t, exitOK)
+	f.run("namespace", "create", "pay_later", "--label", "team=money").requireExit(t, exitOK)
 	f.run("namespace", "create", "billing", "--label", "team=finance").requireExit(t, exitOK)
-	out := f.run("namespace", "list", "--filter", "labels.team=money", "--filter", "name!=pay-later").requireExit(t, exitOK)
+	out := f.run("namespace", "list", "--filter", "labels.team=money", "--filter", "name!=pay_later").requireExit(t, exitOK)
 	requireGolden(t, "namespace-list-filtered.golden", out.stdout)
 }
 
@@ -168,9 +168,9 @@ func TestOrkflowList_FilteredGolden(t *testing.T) {
 // token; running that command continues the same listing.
 func TestOrkflowList_PrintsANextPageLineWithItsFilters(t *testing.T) {
 	f := newFixture(t)
-	applyOrkflows(t, f, map[string]string{"a-deploy": "payments", "b-index": "search", "c-settle": "payments", "d-refund": "payments"})
+	applyOrkflows(t, f, map[string]string{"a_deploy": "payments", "b_index": "search", "c_settle": "payments", "d_refund": "payments"})
 	first := f.run("orkflow", "list", "--filter", "labels.team=payments", "--limit", "2").requireExit(t, exitOK)
-	first.requireContains(t, "a-deploy", "c-settle")
+	first.requireContains(t, "a_deploy", "c_settle")
 	idx := strings.Index(first.stdout, "Next page: ")
 	if idx < 0 {
 		t.Fatalf("no next-page line:\n%s", first.stdout)
@@ -181,8 +181,8 @@ func TestOrkflowList_PrintsANextPageLineWithItsFilters(t *testing.T) {
 	}
 	token := line[strings.LastIndex(line, " ")+1:]
 	second := f.run("orkflow", "list", "--filter", "labels.team=payments", "--limit", "2", "--page-token", token).requireExit(t, exitOK)
-	second.requireContains(t, "d-refund")
-	if strings.Contains(second.stdout, "Next page") || strings.Contains(second.stdout, "a-deploy") {
+	second.requireContains(t, "d_refund")
+	if strings.Contains(second.stdout, "Next page") || strings.Contains(second.stdout, "a_deploy") {
 		t.Fatalf("second page:\n%s", second.stdout)
 	}
 	scoped := newFixture(t)
@@ -201,8 +201,8 @@ func TestWebhookList_FilteredGolden(t *testing.T) {
 	f, _ := newWebhookFixture(t)
 	f.run("webhook", "create", "https://example.test/audit").requireExit(t, exitOK)
 	f.run("webhook", "create", "https://example.test/etl",
-		"-n", "analytics", "--orkflow", "nightly-etl", "--task", "extract",
-		"--event", "TASK_SUCCEEDED", "--name", "etl-loader").requireExit(t, exitOK)
+		"-n", "analytics", "--orkflow", "nightly_etl", "--task", "extract",
+		"--event", "TASK_SUCCEEDED", "--name", "etl_loader").requireExit(t, exitOK)
 	requireGolden(t, "webhook-list-filtered.golden",
 		f.run("webhook", "list", "--filter", "namespace=").requireExit(t, exitOK).stdout)
 	if out := f.run("webhook", "list", "--filter", "url~nothing").requireExit(t, exitOK).stdout; out != "No webhooks match --filter 'url~nothing'.\n" {
@@ -215,7 +215,7 @@ func TestWebhookList_FilteredGolden(t *testing.T) {
 func TestWebhookListJSON_KeepsItsEnvelope(t *testing.T) {
 	f, _ := newWebhookFixture(t)
 	f.run("webhook", "create", "https://example.test/audit").requireExit(t, exitOK)
-	f.run("webhook", "create", "https://example.test/etl", "-n", "analytics", "--name", "etl-loader").requireExit(t, exitOK)
+	f.run("webhook", "create", "https://example.test/etl", "-n", "analytics", "--name", "etl_loader").requireExit(t, exitOK)
 	for _, tc := range []struct {
 		args []string
 		urls string
@@ -248,13 +248,13 @@ func TestWebhookListJSON_KeepsItsEnvelope(t *testing.T) {
 func TestTriggerList_Filters(t *testing.T) {
 	f := newFixture(t)
 	f.applyExample().requireExit(t, exitOK)
-	applyOrkflows(t, f, map[string]string{"other-ork": "x"})
-	f.run("trigger", "create", "--orkflow", "hello-ork", "--name", "hello-hook").requireExit(t, exitOK)
-	f.run("trigger", "create", "--orkflow", "other-ork", "--name", "other-hook").requireExit(t, exitOK)
-	out := f.run("trigger", "list", "--filter", "orkflow_name=hello-ork").requireExit(t, exitOK)
-	out.requireContains(t, "hello-hook")
-	if strings.Contains(out.stdout, "other-hook") {
-		t.Fatalf("orkflow_name=hello-ork listed other-ork's trigger:\n%s", out.stdout)
+	applyOrkflows(t, f, map[string]string{"other_ork": "x"})
+	f.run("trigger", "create", "--orkflow", "hello_ork", "--name", "hello_hook").requireExit(t, exitOK)
+	f.run("trigger", "create", "--orkflow", "other_ork", "--name", "other_hook").requireExit(t, exitOK)
+	out := f.run("trigger", "list", "--filter", "orkflow_name=hello_ork").requireExit(t, exitOK)
+	out.requireContains(t, "hello_hook")
+	if strings.Contains(out.stdout, "other_hook") {
+		t.Fatalf("orkflow_name=hello_ork listed other_ork's trigger:\n%s", out.stdout)
 	}
 	if got := f.run("trigger", "list", "--filter", "name=nope").requireExit(t, exitOK).stdout; got != "No triggers match --filter 'name=nope'.\n" {
 		t.Fatalf("no match = %q", got)
@@ -264,7 +264,7 @@ func TestTriggerList_Filters(t *testing.T) {
 func TestScheduleList_Filters(t *testing.T) {
 	f, _ := newScheduleFixture(t)
 	for _, name := range []string{"nightly", "hourly"} {
-		f.run("schedule", "create", name, "--orkflow", "hello-ork", "--cron", "@daily").requireExit(t, exitOK)
+		f.run("schedule", "create", name, "--orkflow", "hello_ork", "--cron", "@daily").requireExit(t, exitOK)
 	}
 	out := f.run("schedule", "list", "--filter", "name=nightly").requireExit(t, exitOK)
 	out.requireContains(t, "nightly")

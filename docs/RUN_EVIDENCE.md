@@ -108,7 +108,7 @@ digest, keeps the `sha256:` prefix the run recorded.
   "schema_version": 3,
   "run_id": "ork-…",
   "namespace": "payments",
-  "orkflow_name": "payments-reconcile",
+  "orkflow_name": "payments_reconcile",
   "orkflow_version": "1.4.0",
   "definition_digest": "sha256:9f2c…",   // Run.orkflow_definition_digest, verbatim
   "run_status": "SUCCEEDED",
@@ -433,7 +433,7 @@ Any failure exits 1 and is named, one line per member:
 ```text
 verified 41 present members against MANIFEST.json
   run             ork-…                   namespace payments
-  definition      sha256:9f2c…            payments-reconcile@1.4.0 (source.yaml present)
+  definition      sha256:9f2c…            payments_reconcile@1.4.0 (source.yaml present)
   status          SUCCEEDED               exported 2026-09-22T10:51:49Z by engine v0.9.3 (build 2026.09.22-1)
   tasks           6: 5 succeeded, 1 succeeded after 2 failed attempts
   reclaimed       2 members, recorded sha256 preserved where one was recorded:

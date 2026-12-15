@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { allowedSecretsLabel, attributeCountLabel, budgetCommand, budgetPeriodHours, holdRequest, maxRunningLabel, maxRunningRequest, runRetentionLabel, taskLogsSelectValue } from '../src/lib/namespaceForm';
+import { allowedSecretsLabel, attributeCountLabel, budgetCommand, budgetPeriodHours, namespaceGetCommand, holdRequest, maxRunningLabel, maxRunningRequest, runRetentionLabel, taskLogsSelectValue } from '../src/lib/namespaceForm';
 import { createdNamespaceHref, namespacePageHref, namespaceReturnHref } from '../src/lib/namespaceList';
 import { TaskLogExport } from '../src/lib/gen/orkstack/v1/telemetry_pb';
 
@@ -27,10 +27,16 @@ test("what a form's text sends", () => {
 test("a namespace's page returns to the page of the list it came from, and nowhere an address could point it", () => {
 	const href = namespacePageHref('ops', '?ns=default&cursor=abc&page=2', 'default');
 	const url = new URL(`https://x.invalid${href}`);
-	expect(url.pathname).toBe('/admin/namespaces/ops');
+	expect(url.pathname).toBe('/admin/namespaces/show');
+	expect(url.searchParams.get('name')).toBe('ops');
 	expect(namespaceReturnHref(url, 'ops', 'default')).toBe('/admin/namespaces?ns=default&cursor=abc&page=2');
-	const direct = new URL('https://x.invalid/admin/namespaces/ops?ns=default');
+	const direct = new URL('https://x.invalid/admin/namespaces/show?name=ops&ns=default');
 	expect(namespaceReturnHref(direct, 'ops', 'default')).toBe(createdNamespaceHref({ ns: 'default' }, 'ops'));
-	const away = new URL('https://x.invalid/admin/namespaces/ops?from=//evil.invalid/');
+	const away = new URL('https://x.invalid/admin/namespaces/show?name=ops&from=//evil.invalid/');
 	expect(namespaceReturnHref(away, 'ops', 'default')).toBe(createdNamespaceHref({ ns: 'default' }, 'ops'));
+});
+
+test('the page offers its own namespace to the shell quoted, whatever the ?name= says', () => {
+	expect(namespaceGetCommand('team_a.prod')).toBe('orkctl namespace get team_a.prod');
+	expect(namespaceGetCommand('x; rm -rf ~')).toBe("orkctl namespace get 'x; rm -rf ~'");
 });

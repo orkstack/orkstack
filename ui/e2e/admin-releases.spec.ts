@@ -63,7 +63,7 @@ const V1 = 'e2e-v1';
 const V2 = 'e2e-v2';
 const ORKER_V1 = `orker-rel-v1-${STAMP}`;
 const ORKER_V2 = `orker-rel-v2-${STAMP}`;
-const GATED = `rel-gated-${STAMP}`;
+const GATED = `rel_gated_${STAMP}`;
 
 const PROOF_DIR = process.env.ORK_PROOF_DIR
 	? path.join(process.env.ORK_PROOF_DIR, 'admin-releases')

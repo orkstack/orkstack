@@ -97,13 +97,13 @@ test('followers excludes pinned and unavailable rows and every composer', () => 
 
 test('callerHref keeps the namespace for all three kinds', () => {
 	expect(
-		callerHref(caller({ kind: OrkflowCallerKind.ORKFLOW, name: 'checkout', callerVersion: '4.2.0' }), 'release-block', 'payments')
+		callerHref(caller({ kind: OrkflowCallerKind.ORKFLOW, name: 'checkout', callerVersion: '4.2.0' }), 'release_block', 'payments')
 	).toBe('/orkflows/checkout?version=4.2.0&ns=payments');
-	expect(callerHref(caller({ kind: OrkflowCallerKind.TRIGGER, id: 'trg-1' }), 'release-block', 'payments')).toBe(
-		'/orkflows/release-block?tab=triggers&ns=payments'
+	expect(callerHref(caller({ kind: OrkflowCallerKind.TRIGGER, id: 'trg-1' }), 'release_block', 'payments')).toBe(
+		'/orkflows/release_block?tab=triggers&ns=payments'
 	);
-	expect(callerHref(caller({ kind: OrkflowCallerKind.SCHEDULE, name: 'n' }), 'release-block', '')).toBe(
-		'/orkflows/release-block?tab=schedules&ns=default'
+	expect(callerHref(caller({ kind: OrkflowCallerKind.SCHEDULE, name: 'n' }), 'release_block', '')).toBe(
+		'/orkflows/release_block?tab=schedules&ns=default'
 	);
 });
 
@@ -111,16 +111,16 @@ test('the three commands state the namespace and quote every argument', () => {
 	expect(compatCommand('', "it's", '2.1.0', '3.0.0')).toBe(
 		`orkctl -n default orkflow compat 'it'"'"'s' 2.1.0 3.0.0`
 	);
-	expect(callersCommand('payments', 'release-block', true)).toBe(
-		`orkctl -n payments orkflow callers release-block --all-versions`
+	expect(callersCommand('payments', 'release_block', true)).toBe(
+		`orkctl -n payments orkflow callers release_block --all-versions`
 	);
-	expect(callersCommand('payments', 'release-block', false)).toBe(
-		`orkctl -n payments orkflow callers release-block`
+	expect(callersCommand('payments', 'release_block', false)).toBe(
+		`orkctl -n payments orkflow callers release_block`
 	);
 	expect(promoteCommand('payments', "o'k", '3.0.0', true)).toBe(
 		`orkctl -n payments orkflow promote 'o'"'"'k' 3.0.0 --acknowledge-breaking`
 	);
-	expect(promoteCommand('payments', 'release-block', '3.0.0', false)).not.toContain('acknowledge');
+	expect(promoteCommand('payments', 'release_block', '3.0.0', false)).not.toContain('acknowledge');
 });
 
 test('notCompatible and verdictLine read the engine findings verbatim', () => {

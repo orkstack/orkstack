@@ -63,7 +63,7 @@ func newRefusalHarness(t *testing.T) *refusalHarness {
 func refusalPlan() RunPlan {
 	budget := DefaultContinuationBudget(DefaultContinuationEvents, DefaultContinuationBytes, DefaultContinuationRestoreTimeout)
 	return RunPlan{
-		Namespace:    "team-a",
+		Namespace:    "team_a",
 		History:      &HistoryLimit{MaxEvents: DefaultHistoryMaxEvents, MaxBytes: DefaultHistoryMaxBytes, Reserve: DefaultHistoryReserve},
 		Continuation: &budget,
 	}
@@ -74,7 +74,7 @@ const unknownCarryVersion = ContinuationCarryVersion + 1
 
 // refusalOrkflow is a definition a newer release would have planned.
 func refusalOrkflow() *orkstackv1.Orkflow {
-	return &orkstackv1.Orkflow{Name: "pipeline", Version: "v1", Namespace: "team-a", Tasks: []*orkstackv1.Task{
+	return &orkstackv1.Orkflow{Name: "pipeline", Version: "v1", Namespace: "team_a", Tasks: []*orkstackv1.Task{
 		{Id: "build", Image: &orkstackv1.ImageRef{Reference: "alpine"}}, {Id: "fan", Image: &orkstackv1.ImageRef{Reference: "alpine"}}, {Id: "publish", Image: &orkstackv1.ImageRef{Reference: "alpine"}},
 	}}
 }
@@ -85,7 +85,7 @@ func refusalOrkflow() *orkstackv1.Orkflow {
 func switchSnapshotRun() *orkstackv1.Run {
 	run := checkpointRunForTest()
 	run.Id = refusalWorkflowID
-	run.Namespace = "team-a"
+	run.Namespace = "team_a"
 	return run
 }
 
@@ -152,7 +152,7 @@ func requireRunStateError(t *testing.T, err error, code string) {
 
 func TestRunWorkflow_RefusesACarryItCannotContinue(t *testing.T) {
 	h := newRefusalHarness(t)
-	carry := h.carryFor(t, unknownCarryVersion, switchSnapshotRun(), "team-a", refusalWorkflowID)
+	carry := h.carryFor(t, unknownCarryVersion, switchSnapshotRun(), "team_a", refusalWorkflowID)
 	h.env.ExecuteWorkflow(RunWorkflowType, "", refusalOrkflow(), (*orkstackv1.Payload)(nil), refusalPlan(), carry)
 	requireRunStateError(t, h.env.GetWorkflowError(), RunStateUnsupportedCode)
 
@@ -202,7 +202,7 @@ func TestRunWorkflow_RefusesACarryItCannotContinue(t *testing.T) {
 func TestEndUnrestorable_KeepsRowsThatWereTerminalAtTheSwitch(t *testing.T) {
 	h := newRefusalHarness(t)
 	h.env.ExecuteWorkflow(RunWorkflowType, "", refusalOrkflow(), (*orkstackv1.Payload)(nil), refusalPlan(),
-		h.carryFor(t, unknownCarryVersion, switchSnapshotRun(), "team-a", refusalWorkflowID))
+		h.carryFor(t, unknownCarryVersion, switchSnapshotRun(), "team_a", refusalWorkflowID))
 	requireRunStateError(t, h.env.GetWorkflowError(), RunStateUnsupportedCode)
 	_, run := h.terminal(t)
 	var items []*orkstackv1.TaskRun
@@ -259,7 +259,7 @@ func TestRunWorkflow_CarriedGenerationTakesItsRunIDFromTheWorkflowID(t *testing.
 
 func TestRunWorkflow_EmptyRunIDWithoutACarryIsStillInvalidRun(t *testing.T) {
 	h := newRefusalHarness(t)
-	h.env.ExecuteWorkflow(RunWorkflowType, "", refusalOrkflow(), (*orkstackv1.Payload)(nil), RunPlan{Namespace: "team-a"})
+	h.env.ExecuteWorkflow(RunWorkflowType, "", refusalOrkflow(), (*orkstackv1.Payload)(nil), RunPlan{Namespace: "team_a"})
 	requireRunStateError(t, h.env.GetWorkflowError(), "INVALID_RUN")
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -271,10 +271,10 @@ func TestRunWorkflow_EmptyRunIDWithoutACarryIsStillInvalidRun(t *testing.T) {
 func TestEndUnrestorable_IgnoresASwitchSnapshotOfAnotherRun(t *testing.T) {
 	for name, carry := range map[string]func(h *refusalHarness) *orkstackv1.RunContinuation{
 		"another run": func(h *refusalHarness) *orkstackv1.RunContinuation {
-			return h.carryFor(t, unknownCarryVersion, switchSnapshotRun(), "team-a", "ork-1700000000-43")
+			return h.carryFor(t, unknownCarryVersion, switchSnapshotRun(), "team_a", "ork-1700000000-43")
 		},
 		"another namespace": func(h *refusalHarness) *orkstackv1.RunContinuation {
-			return h.carryFor(t, unknownCarryVersion, switchSnapshotRun(), "team-b", refusalWorkflowID)
+			return h.carryFor(t, unknownCarryVersion, switchSnapshotRun(), "team_b", refusalWorkflowID)
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -297,7 +297,7 @@ func TestEndUnrestorable_IgnoresASwitchSnapshotOfAnotherRun(t *testing.T) {
 
 func TestEndUnrestorable_IgnoresASwitchSnapshotThatFailsVerification(t *testing.T) {
 	h := newRefusalHarness(t)
-	carry := h.carryFor(t, unknownCarryVersion, switchSnapshotRun(), "team-a", refusalWorkflowID)
+	carry := h.carryFor(t, unknownCarryVersion, switchSnapshotRun(), "team_a", refusalWorkflowID)
 	// The object at the key was altered after it was written.
 	data, _ := h.store.get(carry.GetSnapshot().GetUri())
 	altered := append([]byte(nil), data...)

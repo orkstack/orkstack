@@ -140,11 +140,15 @@ func (h accessHandler) ListPrincipals(ctx context.Context, req *connect.Request[
 	if a == nil || a.Policies == nil {
 		return nil, connect.NewError(connect.CodeFailedPrecondition, errors.New("access control is not configured: who is disabled cannot be told"))
 	}
-	policy, err := a.Policies.Policy(ctx)
-	if err != nil {
+	if _, err := a.Policies.DisabledID(ctx, ""); err != nil && !errors.Is(err, ErrAccessClosed) {
 		return nil, readError("read the access document", err)
 	}
-	disabled := policy.Disabled
+	// A principal only a closed policy refuses is shown disabled: it is
+	// refused, and nothing can be said of it until the document is read.
+	disabled := func(id string) bool {
+		d, err := a.Policies.DisabledID(ctx, id)
+		return d || err != nil
+	}
 
 	var rows []*orkstackv1.SeenPrincipal
 	for _, p := range agg.rows(disabled) {

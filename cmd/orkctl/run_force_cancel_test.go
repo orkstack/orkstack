@@ -70,7 +70,7 @@ func forceCancelCLI(t *testing.T, s *stubForceCancels) *fixture {
 	forceCancelPoll = time.Millisecond
 	t.Cleanup(func() { forceCancelPoll = poll })
 	f := newFixtureWith(t, func(cfg *api.Config) { cfg.ForceCancels = s })
-	f.runs.Save(&orkstackv1.Run{Id: "ork-r", Status: orkstackv1.Status_STATUS_RUNNING, OrkflowName: "hello-ork"})
+	f.runs.Save(&orkstackv1.Run{Id: "ork-r", Status: orkstackv1.Status_STATUS_RUNNING, OrkflowName: "hello_ork"})
 	return f
 }
 
@@ -239,7 +239,7 @@ func TestRunGet_ForceCancel(t *testing.T) {
 	} {
 		s := &stubForceCancels{statuses: []engine.ForceCancelStatus{tt.status}, failing: tt.err}
 		f := forceCancelCLI(t, s)
-		f.runs.Save(&orkstackv1.Run{Id: "ork-r", Status: orkstackv1.Status_STATUS_CANCELED, OrkflowName: "hello-ork", Error: &orkstackv1.Error{Code: "RUN_FORCE_CANCELED"}})
+		f.runs.Save(&orkstackv1.Run{Id: "ork-r", Status: orkstackv1.Status_STATUS_CANCELED, OrkflowName: "hello_ork", Error: &orkstackv1.Error{Code: "RUN_FORCE_CANCELED"}})
 		got := f.run("run", "get", "ork-r").requireExit(t, 0)
 		if tt.want == "" && strings.Contains(got.stdout, "Force cancel:") || !strings.Contains(got.stdout, tt.want) {
 			t.Errorf("%+v: %s", tt.status, got.stdout)

@@ -129,8 +129,8 @@ func TestParseIssuers_Refusals(t *testing.T) {
 	}
 	for _, tc := range []struct{ name, from, to, want string }{
 		{"unknown key", "    kind: service\n", "    kind: service\n    kindd: x\n", "kindd"},
-		{"name not a slug", "  ci:\n", "  CI:\n", "slug"},
-		{"name too long", "  ci:\n", "  " + strings.Repeat("a", 33) + ":\n", "slug"},
+		{"name not a slug", "  ci:\n", "  CI:\n", "issuer name"},
+		{"name too long", "  ci:\n", "  " + strings.Repeat("a", 33) + ":\n", "issuer name"},
 		{"no issuer", "    issuer: https://ci.example\n", "", "issuer is required"},
 		{"http issuer", "https://ci.example", "http://ci.example", "https URL"},
 		{"issuer with a query", "https://ci.example", "https://ci.example?x=1", "https URL"},
@@ -305,4 +305,13 @@ func FuzzParseIssuers(f *testing.F) {
 			}
 		}
 	})
+}
+
+// A refused issuer name is named once in the refusal, not once by the setting's
+// prefix and again by the name rule's own words.
+func TestParseIssuers_ARefusedNameIsNamedOnce(t *testing.T) {
+	_, err := ParseIssuers([]byte(strings.Replace(one, "  ci:\n", "  CI:\n", 1)))
+	if err == nil || strings.Count(err.Error(), `"CI"`) != 1 {
+		t.Fatalf("ParseIssuers = %v, want the issuer named exactly once", err)
+	}
 }

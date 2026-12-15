@@ -74,7 +74,7 @@ tasks:
 
 func TestIntegration_ACapacityAdmitsAFanOutWithinItAndSubmitRefusesARequestNoOrkerHolds(t *testing.T) {
 	ctx := cordonContext(t, 10*time.Minute)
-	pool := fmt.Sprintf("sized-%d", time.Now().UnixNano()%1_000_000)
+	pool := fmt.Sprintf("sized_%d", time.Now().UnixNano()%1_000_000)
 	d := newCordonDeployment(t, ctx, "capacity", pool)
 	policy := orker.DefaultSecurityPolicy()
 	policy.MaxCPU, policy.MaxMemory = "2", "1Gi"
@@ -87,12 +87,12 @@ func TestIntegration_ACapacityAdmitsAFanOutWithinItAndSubmitRefusesARequestNoOrk
 
 	// 1. A request above the pool's cap is refused at submit, by name, and
 	// leaves no run behind.
-	d.storeOrkflow("big-"+d.token, pool, capacityTooLargeYAML, 0)
+	d.storeOrkflow("big_"+d.token, pool, capacityTooLargeYAML, 0)
 	reader := engine.NewTemporalRunReader(d.temporal)
 	before, err := reader.ListRuns(ctx, engine.RunQuery{})
 	must.OKf(t, err, "ListRuns")
 	_, refused := d.runs.SubmitRun(ctx, connect.NewRequest(&orkstackv1.SubmitRunRequest{
-		OrkflowName: "big-" + d.token, Namespace: d.orkNS}))
+		OrkflowName: "big_" + d.token, Namespace: d.orkNS}))
 	d.transcript.line("a 3-cpu task: %v", refused)
 	if connect.CodeOf(refused) != connect.CodeFailedPrecondition ||
 		!strings.Contains(refused.Error(), "RESOURCES_UNSATISFIABLE") || !strings.Contains(refused.Error(), `task "train"`) {
@@ -105,7 +105,7 @@ func TestIntegration_ACapacityAdmitsAFanOutWithinItAndSubmitRefusesARequestNoOrk
 	}
 
 	// 2. Forty items of 1.5 cpu run two at a time, never three.
-	d.storeOrkflow("fan-"+d.token, pool, capacityFanOutYAML, 0)
+	d.storeOrkflow("fan_"+d.token, pool, capacityFanOutYAML, 0)
 	items := make([]any, 40)
 	for i := range items {
 		items[i] = i
@@ -113,7 +113,7 @@ func TestIntegration_ACapacityAdmitsAFanOutWithinItAndSubmitRefusesARequestNoOrk
 	data, err := structpb.NewStruct(map[string]any{"items": items})
 	must.OK(t, err)
 	resp, err := d.runs.SubmitRun(ctx, connect.NewRequest(&orkstackv1.SubmitRunRequest{
-		OrkflowName: "fan-" + d.token, Namespace: d.orkNS, Input: &orkstackv1.Payload{Data: data}}))
+		OrkflowName: "fan_" + d.token, Namespace: d.orkNS, Input: &orkstackv1.Payload{Data: data}}))
 	must.OKf(t, err, "SubmitRun(fan-out)")
 	runID := resp.Msg.GetRun().GetId()
 	run := d.await(runID)

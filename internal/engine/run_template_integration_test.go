@@ -18,7 +18,7 @@ import (
 // TestIntegration_TemplateRunRootsRender runs a scheduled run tree on a real
 // Orker and Temporal, with its run-context object in the real store:
 //   - a task's with: renders .run.origin.kind, the data interval and .task;
-//   - a condition on .run.origin.schedule runs the task meant for an on-time
+//   - a condition on .run.origin.schedule runs the task meant for an on_time
 //     fire and skips the one meant for a fire by hand;
 //   - a composed child inside a shared Orkflow reads its parent and the
 //     root's schedule fire, and neither its with: (the Orker) nor its
@@ -41,7 +41,7 @@ func TestIntegration_TemplateRunRootsRender(t *testing.T) {
 	}
 
 	child := &orkstackv1.Orkflow{
-		Name: "shared-leaf", Version: "0.1.0",
+		Name: "shared_leaf", Version: "0.1.0",
 		Outputs: map[string]string{
 			"who": "{{ with .run.root.origin.principal }}{{ . }}{{ else }}none{{ end }}",
 		},
@@ -55,7 +55,7 @@ func TestIntegration_TemplateRunRootsRender(t *testing.T) {
 	}
 	stampDigest(t, child)
 	parent := &orkstackv1.Orkflow{
-		Name: "nightly-roots", Version: "0.1.0",
+		Name: "nightly_roots", Version: "0.1.0",
 		Outputs: map[string]string{"kind": "{{ .run.origin.kind }} {{ .run.origin.schedule.dataInterval.endDate }}"},
 		Tasks: []*orkstackv1.Task{
 			plainTask("probe", "", map[string]any{
@@ -64,8 +64,8 @@ func TestIntegration_TemplateRunRootsRender(t *testing.T) {
 				"attempts": "{{ .task.ownAttempt }}/{{ .task.maxAttempts }}",
 				"who":      "{{ .run.origin.principal | sh }}",
 			}),
-			plainTask("on-time", `{{ with .run.origin.schedule }}{{ eq .kind "SCHEDULED" }}{{ end }}`, map[string]any{"v": "x"}),
-			plainTask("by-hand", `{{ with .run.origin.schedule }}{{ eq .kind "BY_HAND" }}{{ end }}`, map[string]any{"v": "x"}),
+			plainTask("on_time", `{{ with .run.origin.schedule }}{{ eq .kind "SCHEDULED" }}{{ end }}`, map[string]any{"v": "x"}),
+			plainTask("by_hand", `{{ with .run.origin.schedule }}{{ eq .kind "BY_HAND" }}{{ end }}`, map[string]any{"v": "x"}),
 			{Id: "release", Uses: "orkflow:" + child.GetName() + "@" + child.GetVersion(), Needs: []string{"probe"},
 				Orkflow: &orkstackv1.OrkflowRef{Name: child.GetName(), Version: child.GetVersion(),
 					DefinitionDigest: child.GetDefinitionDigest()}},
@@ -130,11 +130,11 @@ func TestIntegration_TemplateRunRootsRender(t *testing.T) {
 			t.Errorf("probe's config.json = %s, want %s", probe, want)
 		}
 	}
-	if got := taskRunNamed(run, "on-time").GetStatus(); got != orkstackv1.Status_STATUS_SUCCEEDED {
-		t.Errorf("on-time = %v, want SUCCEEDED (its condition reads the fire's kind)", got)
+	if got := taskRunNamed(run, "on_time").GetStatus(); got != orkstackv1.Status_STATUS_SUCCEEDED {
+		t.Errorf("on_time = %v, want SUCCEEDED (its condition reads the fire's kind)", got)
 	}
-	if got := taskRunNamed(run, "by-hand").GetStatus(); got != orkstackv1.Status_STATUS_SKIPPED {
-		t.Errorf("by-hand = %v, want SKIPPED", got)
+	if got := taskRunNamed(run, "by_hand").GetStatus(); got != orkstackv1.Status_STATUS_SKIPPED {
+		t.Errorf("by_hand = %v, want SKIPPED", got)
 	}
 	leaf := readValues(t, e, taskRunNamed(childRun, "leaf").GetValuesRef())
 	for _, want := range []string{`"who": "none"`, `"ref": "none"`, `"via": "release PARENT_RUN"`, `"day": "2026-11-10"`,
@@ -154,7 +154,7 @@ func TestIntegration_TemplateRunRootsRender(t *testing.T) {
 		t.Errorf("the parent's outputs = %v, want kind=SCHEDULE 2026-11-11", out)
 	}
 	proof.Write(t, "engine", "template-run-roots.txt", []byte(fmt.Sprintf(
-		"run=%s child=%s\nprobe=%s\nleaf=%s\nchild.outputs=%v\nparent.outputs=%v\non-time=%v by-hand=%v\n",
+		"run=%s child=%s\nprobe=%s\nleaf=%s\nchild.outputs=%v\nparent.outputs=%v\non-time=%v by_hand=%v\n",
 		runID, cp.RunID, probe, leaf, childOut, run.GetOutput().GetData().AsMap(),
-		taskRunNamed(run, "on-time").GetStatus(), taskRunNamed(run, "by-hand").GetStatus())))
+		taskRunNamed(run, "on_time").GetStatus(), taskRunNamed(run, "by_hand").GetStatus())))
 }

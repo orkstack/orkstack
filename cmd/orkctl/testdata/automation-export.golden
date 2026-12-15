@@ -17,7 +17,7 @@ settings:
   identity: {}
 
 schedules:
-  nightly-reconcile:
+  nightly_reconcile:
     orkflow: reconcile
     cron: ["0 2 * * *"]
     timezone: Europe/Lisbon
@@ -26,15 +26,15 @@ schedules:
       mode: full
 
 triggers:
-  github-deploy:
+  github_deploy:
     orkflow: deploy
     description: GitHub Actions deploy hook
 
 webhooks:
-  etl-loader:
+  etl_loader:
     url: https://hooks.acme.dev/etl
     events: [TASK_SUCCEEDED, RUN_FAILED]
-    orkflow: nightly-etl
+    orkflow: nightly_etl
 
 # Not managed by this document: these objects have no name, and an unnamed object is
 # outside every automation document — no apply touches it, --prune included. Name one

@@ -1,4 +1,4 @@
-Name:         branch-and-recover
+Name:         branch_and_recover
 Version:      0.1.0
 Description:  Branch on a decision, re-join after the branch that ran, and recover when deploy fails.
 Created:      2026-01-02T03:04:05Z

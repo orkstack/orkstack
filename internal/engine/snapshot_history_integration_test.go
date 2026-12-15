@@ -77,7 +77,7 @@ func TestIntegration_SnapshotExternalizationHistoryGrowth(t *testing.T) {
 		infraAbsent(t, "open snapshot store: %v", err)
 	}
 
-	suffix := fmt.Sprintf("%d-%d", os.Getpid(), time.Now().UnixNano())
+	suffix := fmt.Sprintf("%d_%d", os.Getpid(), time.Now().UnixNano())
 	runQueue := "ork-snapshot-history-runs-" + suffix
 	taskQueue := "ork-snapshot-history-tasks-" + suffix
 
@@ -214,10 +214,10 @@ func measureRunHistory(
 }
 
 func measuredOrkflow(tasks int) *orkstackv1.Orkflow {
-	wf := &orkstackv1.Orkflow{Name: "snapshot-history", Version: "1.0.0"}
+	wf := &orkstackv1.Orkflow{Name: "snapshot_history", Version: "1.0.0"}
 	for i := 0; i < tasks; i++ {
 		wf.Tasks = append(wf.Tasks, &orkstackv1.Task{
-			Id:   fmt.Sprintf("task-%03d", i+1),
+			Id:   fmt.Sprintf("task_%03d", i+1),
 			Uses: "fixture",
 		})
 	}

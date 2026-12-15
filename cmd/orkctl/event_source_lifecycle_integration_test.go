@@ -25,14 +25,14 @@ func TestIntegration_EventSources_OnTheBashFixture(t *testing.T) {
 	// The engines export their metrics on their admin listeners, so the
 	// state gauges are read as an operator's scraper reads them.
 	s := newEventSourceStack(t, "lifecycle", sourceStackSpec{engineEnv: []string{"OTEL_METRICS_EXPORTER=prometheus"}})
-	s.ApplyEcho("on-message")
-	s.Apply("on-order", sourcestack.OrderOrkflowYAML)
+	s.ApplyEcho("on_message")
+	s.Apply("on_order", sourcestack.OrderOrkflowYAML)
 	accepted := func(r *orkstackv1.Receipt) bool {
 		return r.GetOutcome() == orkstackv1.ReceiptOutcome_RECEIPT_OUTCOME_ACCEPTED
 	}
 
 	// ReceiptsAndStatus, then DuplicateIsCheap on the same source.
-	id := s.CreateSource("orders", "on-message", "instances: 1\n")
+	id := s.CreateSource("orders", "on_message", "instances: 1\n")
 	t.Run("ReceiptsAndStatus", func(t *testing.T) {
 		st := s.AwaitState("orders", orkstackv1.EventSourceState_EVENT_SOURCE_STATE_ACTIVE).GetStatus()
 		if st.GetInstancesReady() != 1 || st.GetDelivery() != orkstackv1.DeliveryClass_DELIVERY_CLASS_AT_LEAST_ONCE {
@@ -69,7 +69,7 @@ func TestIntegration_EventSources_OnTheBashFixture(t *testing.T) {
 	})
 
 	t.Run("MappedInputsAndMatch", func(t *testing.T) {
-		mid := s.CreateSource("mapped", "on-order", sourcestack.MappedSourceKeys)
+		mid := s.CreateSource("mapped", "on_order", sourcestack.MappedSourceKeys)
 		c := s.AwaitContainers(mid, 1)[0]
 		s.Publish(c, "skip", `{"kind":"deleted","id":"o-0"}`)
 		s.AwaitReceipt("mapped", "a deletion is filtered", func(r *orkstackv1.Receipt) bool {

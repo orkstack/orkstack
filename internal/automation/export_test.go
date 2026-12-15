@@ -53,7 +53,7 @@ func fullLive() Live {
 	}
 	live.Namespace.Hold = &orkstackv1.NamespaceHold{Reason: "Q3 close"}
 	live.Schedules = append(live.Schedules, &orkstackv1.Schedule{
-		Id: "sch-0000000000000002", Name: "hourly-sync", Namespace: "payments", OrkflowName: "sync", OrkflowVersion: "2",
+		Id: "sch-0000000000000002", Name: "hourly_sync", Namespace: "payments", OrkflowName: "sync", OrkflowVersion: "2",
 		Description: "hourly ledger sync", Paused: true, Note: "investigating INC-42",
 		Spec: &orkstackv1.ScheduleSpec{
 			Interval: durationpb.New(time.Hour), Jitter: durationpb.New(30 * time.Second),
@@ -64,7 +64,7 @@ func fullLive() Live {
 		},
 	})
 	live.Triggers = append(live.Triggers,
-		&orkstackv1.Trigger{Id: "trg-77aa000000000000", Name: "ci-hook", Namespace: "payments", OrkflowName: "deploy", OrkflowVersion: "3"},
+		&orkstackv1.Trigger{Id: "trg-77aa000000000000", Name: "ci_hook", Namespace: "payments", OrkflowName: "deploy", OrkflowVersion: "3"},
 		&orkstackv1.Trigger{Id: "trg-4a1c0e2b7d3f8156", Namespace: "payments", OrkflowName: "deploy"})
 	live.Webhooks = append(live.Webhooks,
 		&orkstackv1.Webhook{Id: "wh-1111111111111111", Url: "https://audit.test/", Namespace: "payments"},
@@ -160,18 +160,18 @@ func TestExport_RefusesUnavailableOrDuplicate(t *testing.T) {
 	live := fullLive()
 	live.Schedules[0].UnavailableReason = "describe timed out"
 	_, _, err := Export("payments", live)
-	if err == nil || !strings.Contains(err.Error(), `schedule "nightly-reconcile" could not be read (describe timed out)`) ||
+	if err == nil || !strings.Contains(err.Error(), `schedule "nightly_reconcile" could not be read (describe timed out)`) ||
 		!strings.Contains(err.Error(), "would delete it when applied with --prune") {
 		t.Errorf("unavailable = %v", err)
 	}
 	live = fullLive()
-	live.Triggers = append(live.Triggers, &orkstackv1.Trigger{Id: "trg-0000000000000009", Name: "ci-hook", Namespace: "payments", OrkflowName: "deploy"})
-	if _, _, err := Export("payments", live); err == nil || !strings.Contains(err.Error(), `trigger name "ci-hook" is held by two triggers`) {
+	live.Triggers = append(live.Triggers, &orkstackv1.Trigger{Id: "trg-0000000000000009", Name: "ci_hook", Namespace: "payments", OrkflowName: "deploy"})
+	if _, _, err := Export("payments", live); err == nil || !strings.Contains(err.Error(), `trigger name "ci_hook" is held by two triggers`) {
 		t.Errorf("duplicate trigger = %v", err)
 	}
 	live = fullLive()
-	live.Webhooks = append(live.Webhooks, &orkstackv1.Webhook{Id: "wh-0000000000000009", Name: "etl-loader", Url: "https://x.test/", Namespace: "payments"})
-	if _, _, err := Export("payments", live); err == nil || !strings.Contains(err.Error(), `webhook name "etl-loader" is held by two webhooks`) {
+	live.Webhooks = append(live.Webhooks, &orkstackv1.Webhook{Id: "wh-0000000000000009", Name: "etl_loader", Url: "https://x.test/", Namespace: "payments"})
+	if _, _, err := Export("payments", live); err == nil || !strings.Contains(err.Error(), `webhook name "etl_loader" is held by two webhooks`) {
 		t.Errorf("duplicate webhook = %v", err)
 	}
 	if _, _, err := Export("payments", Live{}); err == nil || !strings.Contains(err.Error(), "does not exist") {
@@ -315,7 +315,7 @@ func TestRender_Golden(t *testing.T) {
 		"schedule summary: " + scheduleSummary("reconcile", "", &orkstackv1.ScheduleSpec{Cron: []string{"0 2 * * *"}, Timezone: "Europe/Lisbon"}),
 		"schedule summary interval: " + scheduleSummary("sync", "2", &orkstackv1.ScheduleSpec{Cron: []string{"@daily"}, Interval: durationpb.New(time.Hour)}),
 		"trigger summary: " + triggerSummary("deploy", ""),
-		"webhook summary: " + webhookSummary("https://hooks.acme.dev/etl", "payments", "nightly-etl", ""),
+		"webhook summary: " + webhookSummary("https://hooks.acme.dev/etl", "payments", "nightly_etl", ""),
 	}
 	requireGolden(t, "render.golden", strings.Join(lines, "\n")+"\n")
 }
@@ -351,7 +351,7 @@ func TestExport_InputRoundTripsThroughTheStrictMapping(t *testing.T) {
 	if HasErrors(issues) {
 		t.Fatalf("Parse(Export) = %v\n%s", issues, exported)
 	}
-	if got := doc.Schedules["nightly-reconcile"].Input; !proto.Equal(got.GetData(), data) {
+	if got := doc.Schedules["nightly_reconcile"].Input; !proto.Equal(got.GetData(), data) {
 		t.Fatalf("input changed across export and parse:\n got %v\nwant %v\n%s", got.GetData(), data, exported)
 	}
 }

@@ -15,7 +15,7 @@ import (
 const telemetryDocument = `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: telemetry-plan
+name: telemetry_plan
 tasks:
   - id: work
     uses: shell
@@ -83,7 +83,7 @@ func TestPoolResolver_PlanTelemetry_LabelsOnly(t *testing.T) {
 	document := `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: telemetry-plan
+name: telemetry_plan
 labels:
   x: "1"
 tasks:
@@ -119,7 +119,7 @@ func TestPoolResolver_PlanTelemetry_BothSurviveWithNoCollision(t *testing.T) {
 	document := `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: telemetry-plan
+name: telemetry_plan
 labels:
   x: "orkflow-value"
 tasks:
@@ -153,7 +153,7 @@ func TestPoolResolver_PlanTelemetry_LabelsCapAt32(t *testing.T) {
 	document := fmt.Sprintf(`
 apiVersion: orkstack/v1
 kind: Orkflow
-name: telemetry-plan
+name: telemetry_plan
 labels:
 %s
 tasks:
@@ -190,7 +190,7 @@ func TestPoolResolver_PlanTelemetry_SanitizesLabelKeysAndValues(t *testing.T) {
 	document := `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: telemetry-plan
+name: telemetry_plan
 labels:
   Team: payments
   app.kubernetes.io/name: checkout
@@ -217,7 +217,7 @@ func TestPoolResolver_PlanTelemetry_LabelSanitizedKeyCollisionKeepsFirstSorted(t
 	document := `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: telemetry-plan
+name: telemetry_plan
 labels:
   Team: from-Team
   team: from-team
@@ -240,7 +240,7 @@ func TestPoolResolver_PlanTelemetry_LabelValueSanitized(t *testing.T) {
 	document := `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: telemetry-plan
+name: telemetry_plan
 labels:
   note: "payments\ndrop table"
 tasks:

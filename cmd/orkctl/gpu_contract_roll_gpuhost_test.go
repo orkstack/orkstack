@@ -165,7 +165,7 @@ func TestIntegration_GPUContractRoll(t *testing.T) {
 	// 1. The old Orker holds the lock and serves contract 1.
 	old, oldProc, oldDone := start("gpu-roll-old", gpuContract(probeImage, cdiKind, "1"))
 	awaitUncordoned(t, s, old)
-	plain := fmt.Sprintf("gpu-roll-%d", time.Now().UnixNano()%1_000_000_000)
+	plain := fmt.Sprintf("gpu_roll_%d", time.Now().UnixNano()%1_000_000_000)
 	s.apply(gpuOrkflow(plain, "shell"))
 	runID := s.submit(plain)
 	requireRunStatus(t, awaitTerminalOnB(ctx, t, s.replicas[0], runID), orkstackv1.Status_STATUS_SUCCEEDED)
@@ -177,7 +177,7 @@ func TestIntegration_GPUContractRoll(t *testing.T) {
 
 	// 2. An image that needs contract 2 is refused while the old Orker is the
 	// pool.
-	declared := plain + "-declares"
+	declared := plain + "_declares"
 	s.apply(gpuOrkflow(declared, declaringImageFor(ctx, t, gpuRollProfile, "2")))
 	stdout, stderr, code := s.cli(0, "run", "submit", declared)
 	if code == 0 {

@@ -194,7 +194,7 @@ func (r *replica) submit(t *testing.T, key string) (*orkstackv1.Run, error) {
 	t.Helper()
 	resp, err := r.svc.SubmitRun(context.Background(),
 		connect.NewRequest(&orkstackv1.SubmitRunRequest{
-			OrkflowName:    "hello-ork",
+			OrkflowName:    "hello_ork",
 			IdempotencyKey: key,
 		}))
 	if err != nil {
@@ -241,7 +241,7 @@ func TestSubmitRun_LosingReplicaReportsTheWinnersRunNotItsOwnRequest(t *testing.
 	claimer := newSharedClaimer()
 	winner := &orkstackv1.Run{
 		Id:             "ork-1-1",
-		OrkflowName:    "hello-ork",
+		OrkflowName:    "hello_ork",
 		OrkflowVersion: "9.9.9-claimed-elsewhere",
 		Status:         orkstackv1.Status_STATUS_PENDING,
 	}
@@ -337,7 +337,7 @@ func TestSubmitRun_AClaimWhoseWinnerDiedHoldsTheKeyUntilItsTTL(t *testing.T) {
 	// and in no archive, because it never reached Temporal.
 	stranded := &orkstackv1.Run{
 		Id:          "ork-20260817000000-0001",
-		OrkflowName: "hello-ork",
+		OrkflowName: "hello_ork",
 		Status:      orkstackv1.Status_STATUS_PENDING,
 	}
 	claimer.bind(claimKeyIn(artifacts.DefaultNamespace, "order-42"), stranded)
@@ -415,7 +415,7 @@ func TestSubmitRun_ReissueMovesTheClaimToTheRunThatStarted(t *testing.T) {
 	submit := func() (*orkstackv1.Run, error) {
 		resp, err := svc.SubmitRun(context.Background(),
 			connect.NewRequest(&orkstackv1.SubmitRunRequest{
-				OrkflowName:    "hello-ork",
+				OrkflowName:    "hello_ork",
 				IdempotencyKey: "order-42",
 			}))
 		if err != nil {

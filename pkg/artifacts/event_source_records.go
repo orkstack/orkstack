@@ -16,6 +16,7 @@ import (
 
 	orkstackv1 "github.com/orkstack/orkstack/gen/go/orkstack/v1"
 	"github.com/orkstack/orkstack/pkg/eventsources"
+	"github.com/orkstack/orkstack/pkg/names"
 )
 
 // What an Orker that hosts an event source writes to object storage
@@ -87,8 +88,8 @@ type ReceiptKeyParts struct {
 // deliveries of one message are two.
 func ReceiptKey(p ReceiptKeyParts) (string, error) {
 	switch {
-	case !eventSourceSlug.MatchString(p.Namespace):
-		return "", fmt.Errorf("artifacts: receipt: namespace %q is not a slug", p.Namespace)
+	case !names.IsNamespace(p.Namespace):
+		return "", fmt.Errorf("artifacts: receipt: namespace %q is not %s", p.Namespace, names.NamespacePattern)
 	case !eventsources.ValidID(p.SourceID):
 		return "", fmt.Errorf("artifacts: receipt: %q is not an event source id", p.SourceID)
 	case p.Taken.IsZero():
@@ -112,8 +113,8 @@ func ReceiptID(taken time.Time) string { return "rcp-" + taken.UTC().Format(rece
 
 // ReceiptSourcePrefix is the prefix every receipt of one source is under.
 func ReceiptSourcePrefix(namespace, sourceID string) (string, error) {
-	if !eventSourceSlug.MatchString(namespace) || !eventsources.ValidID(sourceID) {
-		return "", fmt.Errorf("artifacts: receipts of %q/%q: a namespace is a slug and an id evs- and 16 hex digits", namespace, sourceID)
+	if !names.IsNamespace(namespace) || !eventsources.ValidID(sourceID) {
+		return "", fmt.Errorf("artifacts: receipts of %q/%q: a namespace is %s and an id evs- and 16 hex digits", namespace, sourceID, names.NamespacePattern)
 	}
 	return ReceiptPrefix + "/" + namespace + "/" + sourceID + "/", nil
 }
@@ -123,8 +124,8 @@ func ReceiptSourcePrefix(namespace, sourceID string) (string, error) {
 // It names no run: the engine copies it to the run's own key at the start.
 func StagingKey(namespace, sourceID, identity, contentDigest string) (string, error) {
 	switch {
-	case !eventSourceSlug.MatchString(namespace):
-		return "", fmt.Errorf("artifacts: staging: namespace %q is not a slug", namespace)
+	case !names.IsNamespace(namespace):
+		return "", fmt.Errorf("artifacts: staging: namespace %q is not %s", namespace, names.NamespacePattern)
 	case !eventsources.ValidID(sourceID):
 		return "", fmt.Errorf("artifacts: staging: %q is not an event source id", sourceID)
 	case identity == "" || len(identity) > eventsources.MaxIdentityBytes:
@@ -329,7 +330,7 @@ func checkReceipt(r *orkstackv1.Receipt) error {
 		return errors.New("artifacts: no receipt")
 	case r.GetOutcome() == orkstackv1.ReceiptOutcome_RECEIPT_OUTCOME_UNSPECIFIED || orkstackv1.ReceiptOutcome_name[int32(r.GetOutcome())] == "":
 		return errors.New("artifacts: a receipt has an outcome")
-	case !eventsources.ValidID(r.GetEventSourceId()) || !eventSourceSlug.MatchString(r.GetNamespace()):
+	case !eventsources.ValidID(r.GetEventSourceId()) || !names.IsNamespace(r.GetNamespace()):
 		return errors.New("artifacts: a receipt names its source by namespace and id")
 	case r.GetMessageId() == "" || len(r.GetMessageId()) > eventsources.MaxIdentityBytes:
 		return fmt.Errorf("artifacts: a receipt's message identity is 1 to %d bytes", eventsources.MaxIdentityBytes)

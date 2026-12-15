@@ -70,7 +70,7 @@ func busEvents(h *harness, runID string) []*orkstackv1.Event { return h.bus.Even
 const guardFlatDocument = `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: guard-flat
+name: guard_flat
 tasks:
   - id: slow
     uses: shell
@@ -176,7 +176,7 @@ func TestHistoryGuard_PlanWithoutLimitNeverChecks(t *testing.T) {
 const guardBatchDocument = `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: guard-batch
+name: guard_batch
 inputs:
   regions: {type: array}
 tasks:
@@ -286,7 +286,7 @@ func TestHistoryGuard_StopsFanOutDispatchMidBatch(t *testing.T) {
 const guardHandlersDocument = `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: guard-handlers
+name: guard_handlers
 tasks:
   - id: a
     uses: shell
@@ -369,7 +369,7 @@ func TestHistoryGuard_RunLevelFailureTextsNameNoTask(t *testing.T) {
 const guardFailingPhaseDocument = `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: guard-failing
+name: guard_failing
 tasks:
   - id: a
     uses: shell
@@ -443,7 +443,7 @@ func (h *harness) taskCalls(taskID string) []*orkstackv1.ExecuteTaskInput {
 const guardWideChildDocument = `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: release-block
+name: release_block
 version: "2.1.0"
 inputs:
   image: { type: string, required: true }
@@ -501,7 +501,7 @@ func TestComposedTask_ChildHistoryLimitReachesTheParentWithItsCategory(t *testin
 const guardMiddleChildDocument = `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: release-block
+name: release_block
 version: "2.1.0"
 inputs:
   image: { type: string, required: true }

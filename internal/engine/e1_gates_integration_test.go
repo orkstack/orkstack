@@ -109,7 +109,7 @@ func TestIntegration_RecordFairnessPinCreationHistories(t *testing.T) {
 const retryFixtureDocument = `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: retry-spacing
+name: retry_spacing
 tasks:
   - id: prepare
     uses: shell
@@ -155,7 +155,7 @@ func TestIntegration_RecordRetryMaxIntervalHistories(t *testing.T) {
 const retryLongInitialDocument = `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: retry-long-initial
+name: retry_long_initial
 tasks:
   - id: prepare
     uses: shell
@@ -172,12 +172,12 @@ tasks:
 `
 
 // TestIntegration_RecordRetryLongInitialHistories records the
-// retry-long-initial fixtures: retryLongInitialDocument under a plan that
+// retry_long_initial fixtures: retryLongInitialDocument under a plan that
 // carries 60 seconds, so the gated run and the legacy one both schedule the
 // retrying task with its maximum raised to its 120 second initial interval,
 // the lowest maximum the cluster accepts.
 func TestIntegration_RecordRetryLongInitialHistories(t *testing.T) {
-	recordE1Pair(t, "retry-long-initial", engine.RetryMaxIntervalChange, retryLongInitialDocument,
+	recordE1Pair(t, "retry_long_initial", engine.RetryMaxIntervalChange, retryLongInitialDocument,
 		func(orkerQueue string) engine.RunPlan {
 			plan := rawPlan(orkerQueue)
 			plan.CommitRoot = "mem://commits"

@@ -155,7 +155,7 @@ sent.
 
 ### `run-cached-v1.json` — caching
 
-The second run of `internal/dsl/testdata/orkflows/cached-pipeline.ork.yaml`: `featurize` a hit on
+The second run of `internal/dsl/testdata/orkflows/cached_pipeline.ork.yaml`: `featurize` a hit on
 the first run's memo, `stamp` uncached, `train` a miss. Pins
 `ExecuteTaskInput.cache`, `ExecuteTaskResult.cache` and the
 `task succeeded (cached from run …)` event. A run with no cached task sends no
@@ -170,7 +170,7 @@ cache context, so `run-succeeded-v1.json` is unaffected.
 
 ### `run-cross-namespace-v1.json` — a shared child's owner
 
-One run of `internal/dsl/testdata/orkflows/cached-pipeline.ork.yaml` whose
+One run of `internal/dsl/testdata/orkflows/cached_pipeline.ork.yaml` whose
 planned definition another namespace shared: it runs in `search` and names
 `platform` in `definition_namespace`, as submit plans a child composed with
 `uses: orkflow:platform/…` (docs/DSL.md "Sharing across namespaces"). Pins the
@@ -188,7 +188,7 @@ asks the gate, so every other fixture replays without meeting it.
 
 ### `run-join-v1.json` — joins and failure handlers
 
-`internal/dsl/testdata/orkflows/branch-and-recover.ork.yaml` with `route=full`, `fail_deploy=true`,
+`internal/dsl/testdata/orkflows/branch_and_recover.ork.yaml` with `route=full`, `fail_deploy=true`,
 `smoke_seconds=120`: `full` and `verify` run, `canary` skipped, `deploy` fails
 after two attempts, `smoke` stopped, `announce` never started, `rollback` and
 `notify` run, `escalate` skipped. Pins a `none_failed` decision, a failure

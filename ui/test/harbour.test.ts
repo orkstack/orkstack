@@ -117,7 +117,7 @@ test("the UI's own drawings: composed and awaited tasks; any image is the defaul
 	// Regression: a first-party name must not earn a drawing the image did not declare.
 	expect(activityKind('http')).toBe('default');
 	expect(activityKind('json@sha256:abc')).toBe('default');
-	expect(activityKind('orkflow:release-block@0.1.0')).toBe('orkflow');
+	expect(activityKind('orkflow:release_block@0.1.0')).toBe('orkflow');
 	expect(activityKind('shell', { awaited: true })).toBe('await');
 	expect(activityKind('ghcr.io/acme/migrate:1.2')).toBe('default');
 	expect(activityKind(undefined)).toBe('default');
@@ -172,7 +172,7 @@ test('a task that runs no activity says what it is, and a half-typed one that it
 		'    sleep:',
 		'      seconds: 5',
 		'  - id: notify',
-		'    uses: orkflow:notify-block@0.2.1',
+		'    uses: orkflow:notify_block@0.2.1',
 		'  - id: draft',
 		'    with:',
 		'      url: x',
@@ -181,7 +181,7 @@ test('a task that runs no activity says what it is, and a half-typed one that it
 	const at = (text: string) => taskAt(doc, doc.indexOf(text));
 	expect(at('timeout_seconds')).toEqual({ id: 'approve', kind: 'await', uses: '', op: '', set: [], line: 2 });
 	expect(at('seconds: 5')).toEqual({ id: 'pause', kind: 'sleep', uses: '', op: '', set: [], line: 5 });
-	expect(at('orkflow:')).toEqual({ id: 'notify', kind: 'orkflow', uses: 'orkflow:notify-block@0.2.1', op: '', set: [], line: 8 });
+	expect(at('orkflow:')).toEqual({ id: 'notify', kind: 'orkflow', uses: 'orkflow:notify_block@0.2.1', op: '', set: [], line: 8 });
 	expect(at('url: x')).toEqual({ id: 'draft', kind: 'activity', uses: '', op: '', set: ['url'], line: 10 });
 });
 

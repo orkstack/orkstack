@@ -64,7 +64,7 @@ func itemsArray(n int) []any {
 const guardFanOutDocument = `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: guard-fan
+name: guard_fan
 inputs:
   regions: {type: array}
 tasks:
@@ -245,7 +245,7 @@ func TestNoteCommand_ChargesThePlansBytes(t *testing.T) {
 const guardStateDocument = `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: guard-state
+name: guard_state
 inputs:
   regions: {type: array}
 pins:

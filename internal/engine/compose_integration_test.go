@@ -34,13 +34,13 @@ import (
 // The composed-orkflows integration suite (docs/DSL.md "Composition"): real
 // Temporal, real MinIO and the real Orker running real containers through
 // Docker, on the shape of the shipped composition examples:
-// build → release (a child run of release-block: sign → publish, declaring
+// build → release (a child run of release_block: sign → publish, declaring
 // digest and url) → announce, the parent declaring its own digest. The
 // definitions run the pinned alpine image the commit suite uses, so the
 // containers write their values.json themselves. Every scenario runs in a
 // private Temporal namespace on private channels (AGENTS.md §11.1).
 
-// composedChild is release-block over alpine: sign hashes its rendered
+// composedChild is release_block over alpine: sign hashes its rendered
 // config, publish turns the digest into a record URL, and the outputs project
 // both. signScript, when set, replaces sign's command (a failing or a
 // sleeping child).
@@ -74,7 +74,7 @@ func (e *eachE2E) composedChild(name, signScript string) *orkstackv1.Orkflow {
 	return child
 }
 
-// composedParent is composed-release over alpine, composing child.
+// composedParent is composed_release over alpine, composing child.
 func (e *eachE2E) composedParent(name string, child *orkstackv1.Orkflow) *orkstackv1.Orkflow {
 	image := &orkstackv1.ImageRef{Reference: e.alpine, Pinned: e.alpine}
 	build := `printf '{"value":"ghcr.io/acme/app:1.4"}' > /orkstack/output/values.json`
@@ -196,8 +196,8 @@ func (e *eachE2E) taskLog(runID, taskID string) string {
 func TestIntegration_ComposedRunEndToEnd(t *testing.T) {
 	e := startEachE2E(t, true)
 	e.startOrker("compose-i1")
-	child := e.composedChild("release-block-i1", "")
-	parent := e.composedParent("composed-release-i1", child)
+	child := e.composedChild("release_block_i1", "")
+	parent := e.composedParent("composed_release_i1", child)
 	runID := fmt.Sprintf("ork-compose-i1-%d", time.Now().UnixNano())
 	childID := e.startComposed(runID, parent, child)
 	run := e.wait(runID)
@@ -238,8 +238,8 @@ func TestIntegration_ComposedRunEndToEnd(t *testing.T) {
 func TestIntegration_ComposedChildFailureFailsTheParent(t *testing.T) {
 	e := startEachE2E(t, true)
 	e.startOrker("compose-i2")
-	child := e.composedChild("release-block-i2", `echo sign failed >&2; exit 1`)
-	parent := e.composedParent("composed-release-i2", child)
+	child := e.composedChild("release_block_i2", `echo sign failed >&2; exit 1`)
+	parent := e.composedParent("composed_release_i2", child)
 	runID := fmt.Sprintf("ork-compose-i2-%d", time.Now().UnixNano())
 	childID := e.startComposed(runID, parent, child)
 	run := e.wait(runID)
@@ -262,8 +262,8 @@ const sleepUntilTerm = `trap 'echo got SIGTERM; exit 143' TERM; echo sleeping; s
 func TestIntegration_CancelParentCancelsTheChildsContainer(t *testing.T) {
 	e := startEachE2E(t, true)
 	e.startOrker("compose-i3")
-	child := e.composedChild("release-block-i3", sleepUntilTerm)
-	parent := e.composedParent("composed-release-i3", child)
+	child := e.composedChild("release_block_i3", sleepUntilTerm)
+	parent := e.composedParent("composed_release_i3", child)
 	runID := fmt.Sprintf("ork-compose-i3-%d", time.Now().UnixNano())
 	childID := e.startComposed(runID, parent, child)
 	e.awaitTaskStatus(childID, "sign", orkstackv1.Status_STATUS_RUNNING, 3*time.Minute)
@@ -288,8 +288,8 @@ func TestIntegration_CancelParentCancelsTheChildsContainer(t *testing.T) {
 func TestIntegration_CancelChildCancelsItsParent(t *testing.T) {
 	e := startEachE2E(t, true)
 	e.startOrker("compose-i4")
-	child := e.composedChild("release-block-i4", sleepUntilTerm)
-	parent := e.composedParent("composed-release-i4", child)
+	child := e.composedChild("release_block_i4", sleepUntilTerm)
+	parent := e.composedParent("composed_release_i4", child)
 	runID := fmt.Sprintf("ork-compose-i4-%d", time.Now().UnixNano())
 	childID := e.startComposed(runID, parent, child)
 	e.awaitTaskStatus(childID, "sign", orkstackv1.Status_STATUS_RUNNING, 3*time.Minute)
@@ -307,8 +307,8 @@ func TestIntegration_CancelChildCancelsItsParent(t *testing.T) {
 func TestIntegration_TerminatedParentCancelsItsChild(t *testing.T) {
 	e := startEachE2E(t, true)
 	e.startOrker("compose-i5")
-	child := e.composedChild("release-block-i5", sleepUntilTerm)
-	parent := e.composedParent("composed-release-i5", child)
+	child := e.composedChild("release_block_i5", sleepUntilTerm)
+	parent := e.composedParent("composed_release_i5", child)
 	runID := fmt.Sprintf("ork-compose-i5-%d", time.Now().UnixNano())
 	childID := e.startComposed(runID, parent, child)
 	e.awaitTaskStatus(childID, "sign", orkstackv1.Status_STATUS_RUNNING, 3*time.Minute)
@@ -335,9 +335,9 @@ func TestIntegration_TerminatedParentCancelsItsChild(t *testing.T) {
 func TestIntegration_EngineRestartMidChildStartsOneChild(t *testing.T) {
 	e := startEachE2E(t, true)
 	e.startOrker("compose-i6")
-	child := e.composedChild("release-block-i6", `sleep 5; d=$(sha256sum /orkstack/input/config.json | cut -d' ' -f1) && `+
+	child := e.composedChild("release_block_i6", `sleep 5; d=$(sha256sum /orkstack/input/config.json | cut -d' ' -f1) && `+
 		`printf '{"value":"sha256:%s"}' "$d" > /orkstack/output/values.json`)
-	parent := e.composedParent("composed-release-i6", child)
+	parent := e.composedParent("composed_release_i6", child)
 	runID := fmt.Sprintf("ork-compose-i6-%d", time.Now().UnixNano())
 	childID := e.startComposed(runID, parent, child)
 	e.awaitTaskStatus(childID, "sign", orkstackv1.Status_STATUS_RUNNING, 3*time.Minute)
@@ -359,8 +359,8 @@ func TestIntegration_EngineRestartMidChildStartsOneChild(t *testing.T) {
 func TestIntegration_ChildArchivedWithItsOwnIndexAndOrigin(t *testing.T) {
 	e := startEachE2E(t, true)
 	e.startOrker("compose-i7")
-	child := e.composedChild("release-block-i7", "")
-	parent := e.composedParent("composed-release-i7", child)
+	child := e.composedChild("release_block_i7", "")
+	parent := e.composedParent("composed_release_i7", child)
 	runID := fmt.Sprintf("ork-compose-i7-%d", time.Now().UnixNano())
 	childID := e.startComposed(runID, parent, child)
 	run := e.wait(runID)
@@ -446,12 +446,12 @@ func TestIntegration_ComposedSubmitRefusalsMintNothing(t *testing.T) {
 			t.Fatalf("apply: %v", err)
 		}
 	}
-	apply("apiVersion: orkstack/v1\nkind: Orkflow\nname: i9-leaf\nversion: \"1\"\ntasks:\n  - id: x\n    uses: shell\n    with: {op: exec, command: [\"true\"]}\n")
-	apply("apiVersion: orkstack/v1\nkind: Orkflow\nname: i9-gpu\nversion: \"1\"\ntasks:\n  - id: x\n    uses: shell\n    pool: gpu\n    with: {op: exec, command: [\"true\"]}\n")
-	apply("apiVersion: orkstack/v1\nkind: Orkflow\nname: i9-mid\nversion: \"1\"\ntasks:\n  - id: leaf\n    uses: orkflow:i9-leaf@1\n")
-	apply("apiVersion: orkstack/v1\nkind: Orkflow\nname: i9-deep\nversion: \"1\"\ntasks:\n  - id: mid\n    uses: orkflow:i9-mid@1\n")
-	apply("apiVersion: orkstack/v1\nkind: Orkflow\nname: i9-pool\nversion: \"1\"\ntasks:\n  - id: g\n    uses: orkflow:i9-gpu@1\n")
-	apply("apiVersion: orkstack/v1\nkind: Orkflow\nname: i9-gone\nversion: \"1\"\ntasks:\n  - id: leaf\n    uses: orkflow:i9-leaf@1\n")
+	apply("apiVersion: orkstack/v1\nkind: Orkflow\nname: i9_leaf\nversion: \"1\"\ntasks:\n  - id: x\n    uses: shell\n    with: {op: exec, command: [\"true\"]}\n")
+	apply("apiVersion: orkstack/v1\nkind: Orkflow\nname: i9_gpu\nversion: \"1\"\ntasks:\n  - id: x\n    uses: shell\n    pool: gpu\n    with: {op: exec, command: [\"true\"]}\n")
+	apply("apiVersion: orkstack/v1\nkind: Orkflow\nname: i9_mid\nversion: \"1\"\ntasks:\n  - id: leaf\n    uses: orkflow:i9_leaf@1\n")
+	apply("apiVersion: orkstack/v1\nkind: Orkflow\nname: i9_deep\nversion: \"1\"\ntasks:\n  - id: mid\n    uses: orkflow:i9_mid@1\n")
+	apply("apiVersion: orkstack/v1\nkind: Orkflow\nname: i9_pool\nversion: \"1\"\ntasks:\n  - id: g\n    uses: orkflow:i9_gpu@1\n")
+	apply("apiVersion: orkstack/v1\nkind: Orkflow\nname: i9_gone\nversion: \"1\"\ntasks:\n  - id: leaf\n    uses: orkflow:i9_leaf@1\n")
 
 	before, err := reader.ListRuns(ctx, engine.RunQuery{})
 	must.OKf(t, err, "list runs")
@@ -465,12 +465,12 @@ func TestIntegration_ComposedSubmitRefusalsMintNothing(t *testing.T) {
 		lines = append(lines, fmt.Sprintf("%s: %v", name, err))
 	}
 	// A lowered cap.
-	submit(service(1, nil), "i9-deep", connect.CodeFailedPrecondition, "ORK_COMPOSE_MAX_DEPTH was lowered")
+	submit(service(1, nil), "i9_deep", connect.CodeFailedPrecondition, "ORK_COMPOSE_MAX_DEPTH was lowered")
 	// A child pool with no Orkers.
-	submit(service(0, emptyGPU{}), "i9-pool", connect.CodeFailedPrecondition, "child orkflow i9-gpu@1")
+	submit(service(0, emptyGPU{}), "i9_pool", connect.CodeFailedPrecondition, "child orkflow i9_gpu@1")
 	// A deleted child.
-	must.OK(t, store.Delete(ctx, "", "i9-leaf"))
-	submit(full, "i9-gone", connect.CodeFailedPrecondition, "no longer exists")
+	must.OK(t, store.Delete(ctx, "", "i9_leaf"))
+	submit(full, "i9_gone", connect.CodeFailedPrecondition, "no longer exists")
 	after, err := reader.ListRuns(ctx, engine.RunQuery{})
 	must.OKf(t, err, "list runs")
 	if len(after) != len(before) {
@@ -505,7 +505,7 @@ func TestIntegration_RecordComposedRunHistory(t *testing.T) {
 	defer cancel()
 	namespace := versioningNamespace()
 	temporalClient := dialVersioningCluster(t, ctx, namespace)
-	suffix := fmt.Sprintf("%d-%d", os.Getpid(), time.Now().UnixNano())
+	suffix := fmt.Sprintf("%d_%d", os.Getpid(), time.Now().UnixNano())
 	runQueue := "ork-compose-rec-run-" + suffix
 	orkerQueue := "ork-compose-rec-tasks-" + suffix
 	deployment := task.Deployment{Name: "ork-compose-rec-" + suffix, BuildID: "v1"}
@@ -553,8 +553,8 @@ func TestIntegration_RecordComposedRunHistory(t *testing.T) {
 
 	// The shipped composition examples, as apply would store them: the child's digest
 	// stamped into the parent's composed task.
-	child := exampleOrkflow(t, "release-block", "0.1.0")
-	parent := exampleOrkflow(t, "composed-release", "0.1.0")
+	child := exampleOrkflow(t, "release_block", "0.1.0")
+	parent := exampleOrkflow(t, "composed_release", "0.1.0")
 	runID := fmt.Sprintf("ork-compose-fixture-%d", time.Now().UnixNano())
 	childPlan := rawPlan(orkerQueue)
 	childPlan.CommitRoot = "mem://commits"

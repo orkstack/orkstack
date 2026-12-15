@@ -162,22 +162,22 @@ export function callerHref(c: OrkflowCaller, target: string, ns: string): string
 
 /** `orkctl --namespace NS orkflow diff NAME FROM TO`. */
 export function diffCommand(ns: string, name: string, from: string, to: string): string {
-	return runCommand(ns, ['orkflow', 'diff', name, from, to]);
+	return runCommand(ns, ['orkflow', 'diff'], [name, from, to]);
 }
 
 /** `orkctl --namespace NS orkflow compat NAME FROM TO`. */
 export function compatCommand(ns: string, name: string, from: string, to: string): string {
-	return runCommand(ns, ['orkflow', 'compat', name, from, to]);
+	return runCommand(ns, ['orkflow', 'compat'], [name, from, to]);
 }
 
 /** `orkctl --namespace NS orkflow callers NAME [--all-versions]`. */
 export function callersCommand(ns: string, name: string, all: boolean): string {
-	return runCommand(ns, ['orkflow', 'callers', name, ...(all ? ['--all-versions'] : [])]);
+	return runCommand(ns, ['orkflow', 'callers'], [name], all ? ['--all-versions'] : []);
 }
 
 /** `orkctl --namespace NS orkflow promote NAME VERSION [--acknowledge-breaking]`. */
 export function promoteCommand(ns: string, name: string, version: string, ack: boolean): string {
-	return runCommand(ns, ['orkflow', 'promote', name, version, ...(ack ? ['--acknowledge-breaking'] : [])]);
+	return runCommand(ns, ['orkflow', 'promote'], [name, version], ack ? ['--acknowledge-breaking'] : []);
 }
 
 /** The callers footer, the CLI's sentences: scanned, moved, not moved. */

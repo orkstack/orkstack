@@ -138,8 +138,9 @@ type ProfileDevice struct {
 	Permissions string
 }
 
-// The settings that share orker.profiles with the profiles themselves. None
-// is a slug, so none can collide with a profile's name.
+// The settings that share orker.profiles with the profiles themselves
+// (dsl.ReservedProfileNames). Each matches the name rule, so a profile may not
+// be called one: the parser refuses it, and so does a task's `devices:`.
 const (
 	profilesKeyProbeImage       = "probe_image"
 	profilesKeyAuditInterval    = "audit_interval"
@@ -240,6 +241,9 @@ func ParseProfiles(raw []byte) (Profiles, error) {
 			return Profiles{}, fmt.Errorf("profiles.%s: declared twice", name)
 		}
 		seen[name] = true
+		if slices.Contains(dsl.ReservedProfileNames, name) && value.Kind == yaml.MappingNode {
+			return Profiles{}, fmt.Errorf("profiles.%s is a setting of orker.profiles, not a profile name", name)
+		}
 		switch name {
 		case profilesKeyProbeImage:
 			image, err := scalar(value, "profiles."+name)

@@ -56,7 +56,7 @@ const ENGINE = 'http://127.0.0.1:18093';
 const UI_ORIGIN = ENGINE;
 const STAMP = Date.now().toString(36);
 const TEMPORAL_NAMESPACE = `ork-ui-admin-webhooks-${STAMP}`;
-const ORKFLOW = `webhook-scope-${STAMP}`;
+const ORKFLOW = `webhook_scope_${STAMP}`;
 const PROOF_DIR = process.env.ORK_PROOF_DIR
 	? path.join(process.env.ORK_PROOF_DIR, 'admin-webhooks')
 	: path.join(uiDir, 'test-results', 'admin-webhooks');
@@ -335,7 +335,7 @@ test('an invalid scope is refused with the server\'s message', async ({ page }) 
 	await page.getByTestId('register-webhook').click();
 	const error = page.getByTestId('webhook-register-error');
 	await expect(error).toBeVisible();
-	await expect(error).toContainText('invalid namespace scope "Bad Name"');
+	await expect(error).toContainText('invalid namespace scope: namespace "Bad Name" is not a namespace');
 	await page.screenshot({ path: out('webhooks-invalid-scope.png'), fullPage: true });
 	expect((await listWebhooks()).length, 'nothing was stored').toBe(before);
 	expect((await listWebhooks()).some((hook) => hook.url === `${receiverURL}/invalid`)).toBe(false);

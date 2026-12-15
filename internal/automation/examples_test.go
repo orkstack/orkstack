@@ -30,28 +30,28 @@ func TestParse_TheShippedAutomationExample(t *testing.T) {
 	if bytes.Contains(source, []byte("example.com")) {
 		t.Error("the document names an example.com URL, which a reader would have to replace")
 	}
-	schedule, ok := doc.Schedules["poll-exports"]
+	schedule, ok := doc.Schedules["poll_exports"]
 	if !ok {
-		t.Fatalf("schedules = %v, want poll-exports", doc.Schedules)
+		t.Fatalf("schedules = %v, want poll_exports", doc.Schedules)
 	}
-	if schedule.Orkflow != "poll-until-ready" {
-		t.Errorf("poll-exports orkflow = %q, want poll-until-ready", schedule.Orkflow)
+	if schedule.Orkflow != "poll_until_ready" {
+		t.Errorf("poll_exports orkflow = %q, want poll_until_ready", schedule.Orkflow)
 	}
 	if got := schedule.Spec.GetCron(); !reflect.DeepEqual(got, []string{"0 6 * * *"}) {
-		t.Errorf("poll-exports cron = %v, want 0 6 * * *", got)
+		t.Errorf("poll_exports cron = %v, want 0 6 * * *", got)
 	}
 	if !schedule.Spec.GetPauseOnFailure() {
-		t.Error("poll-exports does not pause on failure, so it would keep firing at a service that is down")
+		t.Error("poll_exports does not pause on failure, so it would keep firing at a service that is down")
 	}
 	if got := schedule.Spec.GetOverlap(); got != orkstackv1.OverlapPolicy_OVERLAP_POLICY_SKIP {
-		t.Errorf("poll-exports overlap = %v, want skip", got)
+		t.Errorf("poll_exports overlap = %v, want skip", got)
 	}
-	trigger, ok := doc.Triggers["change-from-ci"]
+	trigger, ok := doc.Triggers["change_from_ci"]
 	if !ok {
-		t.Fatalf("triggers = %v, want change-from-ci", doc.Triggers)
+		t.Fatalf("triggers = %v, want change_from_ci", doc.Triggers)
 	}
-	if trigger.Orkflow != "approval-gate" {
-		t.Errorf("change-from-ci orkflow = %q, want approval-gate", trigger.Orkflow)
+	if trigger.Orkflow != "approval_gate" {
+		t.Errorf("change_from_ci orkflow = %q, want approval_gate", trigger.Orkflow)
 	}
 
 	shipped := map[string]bool{}
@@ -108,7 +108,7 @@ func TestParse_TheShippedWebhooksSeeOnlyPlaintextRuns(t *testing.T) {
 		}
 	}
 	if len(encrypted) == 0 {
-		t.Fatal("no shipped automation document selects a payload key; the encrypted-run example needs one")
+		t.Fatal("no shipped automation document selects a payload key; the encrypted_run example needs one")
 	}
 	webhooks := 0
 	for path, doc := range docs {

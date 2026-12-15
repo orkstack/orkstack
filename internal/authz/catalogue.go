@@ -254,7 +254,7 @@ const (
 	RoleViewer         = "viewer"
 	RoleOperator       = "operator"
 	RoleDeveloper      = "developer"
-	RoleNamespaceAdmin = "namespace-admin"
+	RoleNamespaceAdmin = "namespace_admin"
 	RoleAuditor        = "auditor"
 	RoleAdmin          = "admin"
 	RoleOrker          = "orker"

@@ -20,7 +20,7 @@ services:
       ORK_SOURCE_CATALOG: |
         sources:
           nats: ${SMOKE_SOURCE_NATS_IMAGE:?}
-          nats-jetstream: ${SMOKE_SOURCE_NATS_IMAGE:?}
+          nats_jetstream: ${SMOKE_SOURCE_NATS_IMAGE:?}
           sqs: ${SMOKE_SOURCE_SQS_IMAGE:?}
   orker:
     build: !reset null

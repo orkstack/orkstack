@@ -52,7 +52,7 @@
 	import { ValidationSeverity } from '#lib/gen/orkstack/v1/orkflow_service_pb.ts';
 	import { namespaceLabel } from '#lib/namespace.ts';
 	import { automationPlaceholder } from '#lib/placeholders.ts';
-	import { shellQuote } from '#lib/runDetail.ts';
+	import { cliLine, shellQuote } from '#lib/runDetail.ts';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -357,8 +357,8 @@
 								testid="automation-unmanaged-cli-{step.id}"
 								label="Name {step.id} from the CLI"
 								command={step.kind === AutomationObjectKind.TRIGGER
-									? `orkctl trigger update ${step.id} -n ${namespaceLabel(namespace)} --name NAME`
-									: `orkctl webhook update ${step.id} --name NAME`}
+									? cliLine(['orkctl', 'trigger', 'update'], [step.id], ['-n', namespaceLabel(namespace), '--name', 'NAME'])
+									: cliLine(['orkctl', 'webhook', 'update'], [step.id], ['--name', 'NAME'])}
 							/>
 						</li>
 					{/each}

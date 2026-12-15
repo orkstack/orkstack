@@ -377,7 +377,7 @@ func TestAPIListener_LongLivedStreamsOutliveItsBounds(t *testing.T) {
 	const runID = "run-long"
 	bus := engine.NewEventBus()
 	runs := engine.NewRunStore()
-	runs.Save(&orkstackv1.Run{Id: runID, OrkflowName: "hello-ork", Status: orkstackv1.Status_STATUS_RUNNING})
+	runs.Save(&orkstackv1.Run{Id: runID, OrkflowName: "hello_ork", Status: orkstackv1.Status_STATUS_RUNNING})
 	publish := func(eventType orkstackv1.EventType, taskID string) {
 		bus.Publish(&orkstackv1.Event{
 			RunId: runID, Type: eventType, TaskId: taskID,

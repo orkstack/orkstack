@@ -43,18 +43,18 @@ func TestMemoryOrkflowStore_ReadsBackWhatWasApplied(t *testing.T) {
 	ctx := context.Background()
 	applied := time.Date(2026, 8, 16, 12, 0, 0, 0, time.UTC)
 
-	if _, _, err := store.Put(ctx, orkflowFixture("hello-ork", "0.1.0", applied), artifacts.NoHeadExpectation()); err != nil {
+	if _, _, err := store.Put(ctx, orkflowFixture("hello_ork", "0.1.0", applied), artifacts.NoHeadExpectation()); err != nil {
 		t.Fatalf("Put: %v", err)
 	}
-	got, err := store.Get(ctx, "", "hello-ork", "0.1.0")
+	got, err := store.Get(ctx, "", "hello_ork", "0.1.0")
 	must.OKf(t, err, "Get")
-	if got.GetName() != "hello-ork" || got.GetVersion() != "0.1.0" {
-		t.Fatalf("Get = %s@%s, want hello-ork@0.1.0", got.GetName(), got.GetVersion())
+	if got.GetName() != "hello_ork" || got.GetVersion() != "0.1.0" {
+		t.Fatalf("Get = %s@%s, want hello_ork@0.1.0", got.GetName(), got.GetVersion())
 	}
 
 	// The store hands out copies: a caller mutating a result cannot corrupt it.
 	got.Tasks[0].Id = "mutated"
-	again, err := store.Get(ctx, "", "hello-ork", "0.1.0")
+	again, err := store.Get(ctx, "", "hello_ork", "0.1.0")
 	must.OKf(t, err, "Get")
 	if again.GetTasks()[0].GetId() != "fetch" {
 		t.Error("a mutation of a returned orkflow reached the store")
@@ -66,21 +66,21 @@ func TestMemoryOrkflowStore_EmptyVersionIsTheMostRecentlyApplied(t *testing.T) {
 	ctx := context.Background()
 	base := time.Date(2026, 8, 16, 12, 0, 0, 0, time.UTC)
 
-	if _, _, err := store.Put(ctx, orkflowFixture("hello-ork", "0.2.0", base), artifacts.NoHeadExpectation()); err != nil {
+	if _, _, err := store.Put(ctx, orkflowFixture("hello_ork", "0.2.0", base), artifacts.NoHeadExpectation()); err != nil {
 		t.Fatalf("Put(0.2.0): %v", err)
 	}
-	if _, _, err := store.Put(ctx, orkflowFixture("hello-ork", "0.1.0", base.Add(time.Second)), artifacts.NoHeadExpectation()); err != nil {
+	if _, _, err := store.Put(ctx, orkflowFixture("hello_ork", "0.1.0", base.Add(time.Second)), artifacts.NoHeadExpectation()); err != nil {
 		t.Fatalf("Put(0.1.0): %v", err)
 	}
 
-	latest, err := store.Get(ctx, "", "hello-ork", "")
+	latest, err := store.Get(ctx, "", "hello_ork", "")
 	must.OKf(t, err, "Get(latest)")
 	if latest.GetVersion() != "0.1.0" {
 		t.Errorf("latest = %q, want 0.1.0 (applied last)", latest.GetVersion())
 	}
 
 	// The earlier version is still addressable: versions are independent.
-	pinned, err := store.Get(ctx, "", "hello-ork", "0.2.0")
+	pinned, err := store.Get(ctx, "", "hello_ork", "0.2.0")
 	must.OKf(t, err, "Get(0.2.0)")
 	if pinned.GetVersion() != "0.2.0" {
 		t.Errorf("pinned = %q, want 0.2.0", pinned.GetVersion())
@@ -122,10 +122,10 @@ func TestMemoryOrkflowStore_MissingOrkflowIsNotFound(t *testing.T) {
 	if _, err := store.Get(ctx, "", "ghost", ""); !errors.Is(err, artifacts.ErrNotFound) {
 		t.Errorf("Get(ghost) = %v, want artifacts.ErrNotFound", err)
 	}
-	if _, _, err := store.Put(ctx, orkflowFixture("hello-ork", "0.1.0", time.Now()), artifacts.NoHeadExpectation()); err != nil {
+	if _, _, err := store.Put(ctx, orkflowFixture("hello_ork", "0.1.0", time.Now()), artifacts.NoHeadExpectation()); err != nil {
 		t.Fatalf("Put: %v", err)
 	}
-	if _, err := store.Get(ctx, "", "hello-ork", "9.9.9"); !errors.Is(err, artifacts.ErrNotFound) {
+	if _, err := store.Get(ctx, "", "hello_ork", "9.9.9"); !errors.Is(err, artifacts.ErrNotFound) {
 		t.Errorf("Get(unknown version) = %v, want artifacts.ErrNotFound", err)
 	}
 	empty, err := engine.NewMemoryOrkflowStore().List(ctx, "")
@@ -140,7 +140,7 @@ func TestMemoryOrkflowStore_RejectsAnOrkflowItCannotAddress(t *testing.T) {
 
 	for _, wf := range []*orkstackv1.Orkflow{
 		{Version: "0.1.0"},
-		{Name: "hello-ork"},
+		{Name: "hello_ork"},
 	} {
 		if _, _, err := store.Put(ctx, wf, artifacts.NoHeadExpectation()); !errors.Is(err, artifacts.ErrInvalidOrkflow) {
 			t.Errorf("Put(%q@%q) = %v, want artifacts.ErrInvalidOrkflow", wf.GetName(), wf.GetVersion(), err)
@@ -201,11 +201,11 @@ func TestMemoryOrkflowStore_AnUnnamedNamespaceIsTheDefaultOne(t *testing.T) {
 	store := engine.NewMemoryOrkflowStore()
 	ctx := context.Background()
 
-	if _, _, err := store.Put(ctx, orkflowFixture("hello-ork", "0.1.0", time.Now()), artifacts.NoHeadExpectation()); err != nil {
+	if _, _, err := store.Put(ctx, orkflowFixture("hello_ork", "0.1.0", time.Now()), artifacts.NoHeadExpectation()); err != nil {
 		t.Fatalf("Put: %v", err)
 	}
-	got, err := store.Get(ctx, artifacts.DefaultNamespace, "hello-ork", "0.1.0")
-	must.OKf(t, err, "Get(default/hello-ork)")
+	got, err := store.Get(ctx, artifacts.DefaultNamespace, "hello_ork", "0.1.0")
+	must.OKf(t, err, "Get(default/hello_ork)")
 	// The stored document names the namespace it lives in, so a reader never
 	// has to reconstruct it from the key it read.
 	if got.GetNamespace() != artifacts.DefaultNamespace {
@@ -227,16 +227,16 @@ func TestMemoryOrkflowStore_AnApplyCommitsAgainstTheHeadItNamed(t *testing.T) {
 	ctx := context.Background()
 	base := time.Date(2026, 8, 16, 12, 0, 0, 0, time.UTC)
 
-	if _, _, err := store.Put(ctx, orkflowFixture("hello-ork", "0.1.0", base),
+	if _, _, err := store.Put(ctx, orkflowFixture("hello_ork", "0.1.0", base),
 		artifacts.NoHeadExpectation()); err != nil {
 		t.Fatalf("Put(0.1.0): %v", err)
 	}
-	if _, _, err := store.Put(ctx, orkflowFixture("hello-ork", "0.2.0", base.Add(time.Second)),
+	if _, _, err := store.Put(ctx, orkflowFixture("hello_ork", "0.2.0", base.Add(time.Second)),
 		artifacts.NoHeadExpectation()); err != nil {
 		t.Fatalf("Put(0.2.0): %v", err)
 	}
 
-	stale := orkflowFixture("hello-ork", "0.9.0", base.Add(time.Minute))
+	stale := orkflowFixture("hello_ork", "0.9.0", base.Add(time.Minute))
 	_, _, err := store.Put(ctx, stale, artifacts.ExpectHead("0.1.0"))
 	if !errors.Is(err, artifacts.ErrHeadMoved) {
 		t.Fatalf("Put naming a head that moved = %v, want artifacts.ErrHeadMoved", err)
@@ -245,14 +245,14 @@ func TestMemoryOrkflowStore_AnApplyCommitsAgainstTheHeadItNamed(t *testing.T) {
 	if !errors.As(err, &moved) || moved.Expected != "0.1.0" || moved.Head != "0.2.0" {
 		t.Fatalf("the refusal = %v, want one naming expected 0.1.0 and head 0.2.0", err)
 	}
-	if _, err := store.Get(ctx, "", "hello-ork", "0.9.0"); !errors.Is(err, artifacts.ErrNotFound) {
+	if _, err := store.Get(ctx, "", "hello_ork", "0.9.0"); !errors.Is(err, artifacts.ErrNotFound) {
 		t.Errorf("a refused apply stored its version anyway: %v", err)
 	}
 
 	if _, created, err := store.Put(ctx, stale, artifacts.ExpectHead("0.2.0")); err != nil || !created {
 		t.Fatalf("Put naming the head that is there = created %v, %v; want created", created, err)
 	}
-	versions, err := store.Versions(ctx, "", "hello-ork")
+	versions, err := store.Versions(ctx, "", "hello_ork")
 	must.OKf(t, err, "Versions")
 	if versions.Head != "0.9.0" || len(versions.All) != 3 {
 		t.Errorf("after the retargeted apply the store holds %d versions with head %q, "+
@@ -371,9 +371,9 @@ func TestMemoryOrkflowStore_ConditionalPromotionRefusesAMovedPointer(t *testing.
 func TestMemoryOrkflowStore_AnySourceChangeIsRefused(t *testing.T) {
 	store := engine.NewMemoryOrkflowStore()
 	ctx := context.Background()
-	const body = "name: hello-ork\nversion: \"0.1.0\"\ntasks: []\n"
+	const body = "name: hello_ork\nversion: \"0.1.0\"\ntasks: []\n"
 	put := func(source string) (*orkstackv1.Orkflow, bool, error) {
-		wf := orkflowFixture("hello-ork", "0.1.0", time.Date(2026, 8, 16, 12, 0, 0, 0, time.UTC))
+		wf := orkflowFixture("hello_ork", "0.1.0", time.Date(2026, 8, 16, 12, 0, 0, 0, time.UTC))
 		wf.SourceYaml = source
 		return store.Put(ctx, wf, artifacts.NoHeadExpectation())
 	}
@@ -399,28 +399,28 @@ func TestMemoryOrkflowStore_AnySourceChangeIsRefused(t *testing.T) {
 func TestMemoryOrkflowStore_IncarnationBeginsAtTheFirstVersion(t *testing.T) {
 	store := engine.NewMemoryOrkflowStore()
 	ctx := context.Background()
-	if _, ok, err := store.Incarnation(ctx, "", "hello-ork"); err != nil || ok {
+	if _, ok, err := store.Incarnation(ctx, "", "hello_ork"); err != nil || ok {
 		t.Fatalf("before any version ok=%v err=%v", ok, err)
 	}
 	first := time.Date(2026, 11, 15, 12, 0, 0, 0, time.UTC)
-	stored, _, err := store.Put(ctx, orkflowFixture("hello-ork", "0.1.0", first), artifacts.NoHeadExpectation())
+	stored, _, err := store.Put(ctx, orkflowFixture("hello_ork", "0.1.0", first), artifacts.NoHeadExpectation())
 	must.OKf(t, err, "Put")
-	since, ok, err := store.Incarnation(ctx, "default", "hello-ork")
+	since, ok, err := store.Incarnation(ctx, "default", "hello_ork")
 	if err != nil || !ok || !since.Equal(stored.GetCreatedAt().AsTime()) {
 		t.Fatalf("after the first version = %v, %v, %v; want %v", since, ok, err, stored.GetCreatedAt().AsTime())
 	}
-	_, _, err = store.Put(ctx, orkflowFixture("hello-ork", "0.2.0", first.Add(time.Hour)), artifacts.NoHeadExpectation())
+	_, _, err = store.Put(ctx, orkflowFixture("hello_ork", "0.2.0", first.Add(time.Hour)), artifacts.NoHeadExpectation())
 	must.OKf(t, err, "Put")
-	if again, _, _ := store.Incarnation(ctx, "", "hello-ork"); !again.Equal(since) {
+	if again, _, _ := store.Incarnation(ctx, "", "hello_ork"); !again.Equal(since) {
 		t.Fatalf("a later version moved the incarnation to %v", again)
 	}
-	must.OK(t, store.Delete(ctx, "", "hello-ork"))
-	if _, ok, _ := store.Incarnation(ctx, "", "hello-ork"); ok {
+	must.OK(t, store.Delete(ctx, "", "hello_ork"))
+	if _, ok, _ := store.Incarnation(ctx, "", "hello_ork"); ok {
 		t.Fatal("a deleted orkflow still has an incarnation")
 	}
-	remade, _, err := store.Put(ctx, orkflowFixture("hello-ork", "0.1.0", first.Add(2*time.Hour)), artifacts.NoHeadExpectation())
+	remade, _, err := store.Put(ctx, orkflowFixture("hello_ork", "0.1.0", first.Add(2*time.Hour)), artifacts.NoHeadExpectation())
 	must.OKf(t, err, "Put")
-	if next, ok, _ := store.Incarnation(ctx, "", "hello-ork"); !ok || next.Equal(since) || !next.Equal(remade.GetCreatedAt().AsTime()) {
+	if next, ok, _ := store.Incarnation(ctx, "", "hello_ork"); !ok || next.Equal(since) || !next.Equal(remade.GetCreatedAt().AsTime()) {
 		t.Fatalf("the re-created orkflow's incarnation = %v, %v (old %v)", next, ok, since)
 	}
 }

@@ -19,17 +19,17 @@ import (
 
 // The task-caching CLI scenarios (docs/DSL.md "Caching"): real
 // engines, a real Orker, real Temporal and MinIO, and the BUILT orkctl, over
-// internal/dsl/testdata/orkflows/cached-pipeline.ork.yaml applied under a stamped name.
+// internal/dsl/testdata/orkflows/cached_pipeline.ork.yaml applied under a stamped name.
 
 func cachedCLIDoc(t *testing.T, name string) string {
 	t.Helper()
-	raw, err := os.ReadFile(filepath.Join(repoRoot(t), orkflowFixtures, "cached-pipeline.ork.yaml"))
+	raw, err := os.ReadFile(filepath.Join(repoRoot(t), orkflowFixtures, "cached_pipeline.ork.yaml"))
 	must.OK(t, err)
-	return strings.Replace(string(raw), "name: cached-pipeline", "name: "+name, 1)
+	return strings.Replace(string(raw), "name: cached_pipeline", "name: "+name, 1)
 }
 
 func cachedCLIName() string {
-	return fmt.Sprintf("cached-cli-%d-%d", os.Getpid(), time.Now().UnixNano())
+	return fmt.Sprintf("cached_cli_%d_%d", os.Getpid(), time.Now().UnixNano())
 }
 
 // cachedRun submits name through the CLI and waits for it to succeed.

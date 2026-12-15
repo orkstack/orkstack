@@ -24,7 +24,7 @@ import (
 func pauseFixture(t *testing.T, caps *fakeCapabilities) *fixture {
 	t.Helper()
 	f := newFixtureWith(t, func(cfg *api.Config) { cfg.Capabilities = caps })
-	f.runs.Save(&orkstackv1.Run{Id: "ork-r", Status: orkstackv1.Status_STATUS_RUNNING, Pausable: true, OrkflowName: "hello-ork"})
+	f.runs.Save(&orkstackv1.Run{Id: "ork-r", Status: orkstackv1.Status_STATUS_RUNNING, Pausable: true, OrkflowName: "hello_ork"})
 	for seq := int64(1); seq <= 3; seq++ {
 		f.bus.Publish(&orkstackv1.Event{RunId: "ork-r", Sequence: seq, Type: orkstackv1.EventType_EVENT_TYPE_TASK_STARTED, TaskId: "a"}, "")
 	}
@@ -185,7 +185,7 @@ func TestPauseRun_WarnsOfAChildRunWhoseTimeoutEndsFirst(t *testing.T) {
 	child := func(task, id string, status orkstackv1.Status) *orkstackv1.TaskRun {
 		return &orkstackv1.TaskRun{TaskId: task, Status: status, Child: &orkstackv1.TaskChild{RunId: id}}
 	}
-	f.runs.Save(&orkstackv1.Run{Id: "ork-r", Status: orkstackv1.Status_STATUS_RUNNING, Pausable: true, OrkflowName: "hello-ork",
+	f.runs.Save(&orkstackv1.Run{Id: "ork-r", Status: orkstackv1.Status_STATUS_RUNNING, Pausable: true, OrkflowName: "hello_ork",
 		TaskRuns: []*orkstackv1.TaskRun{
 			child("build", "ork-c", orkstackv1.Status_STATUS_RUNNING),
 			child("slow", "ork-s", orkstackv1.Status_STATUS_RUNNING),

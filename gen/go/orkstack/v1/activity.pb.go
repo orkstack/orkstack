@@ -6357,7 +6357,7 @@ func (x *IdentityRef) GetRefresh() RefreshPolicy {
 type CredentialRef struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// name names the credential within its task: the directory it is written
-	// to, /orkstack/credentials/<name>/. ^[a-z][a-z0-9-]{0,62}$, unique in the
+	// to, /orkstack/credentials/<name>/. ^[a-z][a-z0-9_]{0,62}$, unique in the
 	// task.
 	Name string `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
 	// grant is a grant of the namespace's identity policy that admits this

@@ -126,8 +126,8 @@
 <SheetHeader
 	title="Create Orkflow"
 	commands={[
-		{ label: 'Check a file without storing it', command: `orkctl -n ${shellQuote(namespaceLabel(data.namespace))} orkflow validate my-orkflow.ork.yaml` },
-		{ label: 'Create it', command: `orkctl -n ${shellQuote(namespaceLabel(data.namespace))} orkflow create my-orkflow.ork.yaml` }
+		{ label: 'Check a file without storing it', command: `orkctl -n ${shellQuote(namespaceLabel(data.namespace))} orkflow validate my_orkflow.ork.yaml` },
+		{ label: 'Create it', command: `orkctl -n ${shellQuote(namespaceLabel(data.namespace))} orkflow create my_orkflow.ork.yaml` }
 	]}
 >
 	{#snippet meta()}

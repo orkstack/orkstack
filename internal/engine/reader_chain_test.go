@@ -35,7 +35,7 @@ import (
 
 const (
 	chainRunID     = "ork-1700000000-7"
-	chainNamespace = "team-a"
+	chainNamespace = "team_a"
 )
 
 var chainCreatedAt = time.Date(2026, 9, 30, 8, 0, 0, 0, time.UTC)

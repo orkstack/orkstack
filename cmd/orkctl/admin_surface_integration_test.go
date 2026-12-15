@@ -91,7 +91,7 @@ func TestIntegration_AReplicaThatStartedNothingAnswersTheAdminSurface(t *testing
 	// have to cover: an inventory that fails, or a pool list that refuses,
 	// because one pool is not the default route would be useless in every
 	// deployment that has more than one pool.
-	auxPool := pool + "-aux"
+	auxPool := pool + "_aux"
 	auxChannel, err := task.QueueForPool(auxPool, "")
 	must.OKf(t, err, "map aux test pool")
 	root := repoRoot(t)
@@ -168,9 +168,9 @@ func TestIntegration_AReplicaThatStartedNothingAnswersTheAdminSurface(t *testing
 	waitForEngine(t, exitedA, probe(addrA))
 	waitForEngine(t, exitedB, probe(addrB))
 
-	token := fmt.Sprintf("%d-%d", os.Getpid(), time.Now().UnixNano()%1_000_000)
-	namespace := "admin-" + token
-	orkflowName := "admin-probe-" + token
+	token := fmt.Sprintf("%d_%d", os.Getpid(), time.Now().UnixNano()%1_000_000)
+	namespace := "admin_" + token
+	orkflowName := "admin_probe_" + token
 	t.Cleanup(func() {
 		cleanupCtx, cleanupCancel := context.WithTimeout(context.Background(), 60*time.Second)
 		defer cleanupCancel()

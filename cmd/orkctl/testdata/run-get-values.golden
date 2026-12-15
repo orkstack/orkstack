@@ -31,9 +31,9 @@ TASK           VALUES
 short          {"ok":true}
 url            {"u":"a?b=1&c=<2>"}
 at-limit       {"v":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}
-past-limit     {"v":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"… (65 bytes; orkctl -n team-a run artifact download run-values --task past-limit --kind values --name values.json --output past-limit-values.json saves them whole)
-no-ref         {"v":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx… (100 bytes; orkctl -n team-a run get run-values --json prints them whole)
-by-ref         not shown (8192 bytes; orkctl -n team-a run artifact download run-values --task by-ref --kind values --name values.json --output by-ref-values.json saves them)
+past-limit     {"v":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"… (65 bytes; orkctl -n team_a run artifact download run-values --task past-limit --kind values --name values.json --output past-limit-values.json saves them whole)
+no-ref         {"v":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx… (100 bytes; orkctl -n team_a run get run-values --json prints them whole)
+by-ref         not shown (8192 bytes; orkctl -n team_a run artifact download run-values --task by-ref --kind values --name values.json --output by-ref-values.json saves them)
 hostile        {"bi":"a\u202eb","c1":"\u009b31m","esc":"\u001b]0;owned\u0007"}
-cut-at-escape  {"v":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx… (90 bytes; orkctl -n team-a run artifact download run-values --task cut-at-escape --kind values --name values.json --output cut-at-escape-values.json saves them whole)
+cut-at-escape  {"v":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx… (90 bytes; orkctl -n team_a run artifact download run-values --task cut-at-escape --kind values --name values.json --output cut-at-escape-values.json saves them whole)
 approval       {"approved":true}

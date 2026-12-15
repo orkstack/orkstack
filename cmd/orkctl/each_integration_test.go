@@ -23,7 +23,7 @@ import (
 // (two for the cross-replica read), a real Orker and real Temporal and MinIO;
 // the BUILT orkctl reads every item through the --item commands.
 
-// eachCLIDoc is examples/each-fan-out.ork.yaml's list → convert → merge
+// eachCLIDoc is examples/each_fan_out.ork.yaml's list → convert → merge
 // shape, stamped with its own name, on the local first-party images only.
 // The parts come from the run's input, so this suite exercises an
 // input-sourced expansion; the shipped example computes its list in a json
@@ -87,7 +87,7 @@ const eachCLIParts = `{"parts":[{"name":"a"},{"name":"b"},{"name":"c"},{"name":"
 
 func eachRun(ctx context.Context, t *testing.T, s *timingStack) *orkstackv1.Run {
 	t.Helper()
-	name := fmt.Sprintf("each-cli-%d-%d", os.Getpid(), time.Now().UnixNano())
+	name := fmt.Sprintf("each_cli_%d_%d", os.Getpid(), time.Now().UnixNano())
 	s.apply(eachCLIDoc(name))
 	runID := s.submit(name, "--input-json", eachCLIParts)
 	run := awaitTerminalOnB(ctx, t, s.replicas[0], runID)

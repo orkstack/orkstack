@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	orkstackv1 "github.com/orkstack/orkstack/gen/go/orkstack/v1"
+	"github.com/orkstack/orkstack/pkg/names"
 )
 
 // Device contracts (E91, rollout-revision §2.2–2.3). An image may declare, in
@@ -24,7 +25,7 @@ const MaxContractLabelBytes = 64
 
 // deviceEntryPattern is a devices: entry's shape, for the document's JSON
 // Schema: a profile name, optionally @ a contract label.
-var deviceEntryPattern = regexp.MustCompile(fmt.Sprintf(`^[a-z][a-z0-9-]*(@[A-Za-z0-9_.:+-]{1,%d})?$`, MaxContractLabelBytes))
+var deviceEntryPattern = regexp.MustCompile(fmt.Sprintf(`^[a-z][a-z0-9_]*(@[A-Za-z0-9_.:+-]{1,%d})?$`, MaxContractLabelBytes))
 
 // splitDeviceEntries reads a task's devices: entries, each a profile name or
 // name@label, into the bare names and the contracts the author pinned. The
@@ -58,8 +59,8 @@ func checkInterfaceDevices(devices map[string]string) error {
 		return fmt.Errorf("devices names %d profiles, limit is %d", n, MaxTaskDevices)
 	}
 	for _, name := range mapKeys(devices) {
-		if len(name) > MaxSlug || !slugPattern.MatchString(name) {
-			return fmt.Errorf("devices: %q is not a profile name (%s)", name, slugPattern)
+		if err := names.Check("devices: profile name", name); err != nil {
+			return err
 		}
 		if label := devices[name]; !contractLabelPattern.MatchString(label) {
 			return fmt.Errorf("devices.%s: contract %q is not a contract label (%s)", name, label, contractLabelPattern)

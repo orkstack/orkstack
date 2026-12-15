@@ -42,7 +42,7 @@ import (
 const localParityDiamond = `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: local-parity
+name: local_parity
 version: "3"
 inputs:
   greeting:
@@ -102,7 +102,7 @@ tasks:
 const localParityPinned = `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: local-parity-pin
+name: local_parity_pin
 pins:
   build:
     timeout_seconds: 600
@@ -168,7 +168,7 @@ func parityPlan(wf *orkstackv1.Orkflow) engine.RunPlan {
 	}
 	// Submit records every run's origin in its plan (internal/api/service.go),
 	// and a condition that reads .run.origin fails a run that has none
-	// (examples/run-context.ork.yaml): it is a submitted run here.
+	// (examples/run_context.ork.yaml): it is a submitted run here.
 	plan.Origin = engine.OriginFromProto(&orkstackv1.RunOrigin{Kind: orkstackv1.RunOriginKind_RUN_ORIGIN_KIND_SUBMIT})
 	// Submit pins the line policy for a definition with a fan-out over an
 	// artifact's lines (internal/api/each.go); without it the run fails before
@@ -230,7 +230,7 @@ type parityCase struct {
 var localParityWideFanOut = `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: parity-wide-fan-out
+name: parity_wide_fan_out
 inputs:
   parts: {type: array}
 tasks:
@@ -247,7 +247,7 @@ tasks:
 const localParityHandler = `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: local-parity-handler
+name: local_parity_handler
 tasks:
   - id: build
     uses: shell
@@ -296,7 +296,7 @@ func parityCorpus(t *testing.T) []parityCase {
 		wf, err := dsl.Compile(source)
 		must.OKf(t, err, "compile %s", path)
 		// A composing example pins its children's digests, as apply stamps
-		// them (composed-release composes release-block).
+		// them (composed_release composes release_block).
 		stampExampleChildren(t, wf)
 		corpus = append(corpus, parityCase{
 			name:   filepath.Base(path),
@@ -317,7 +317,7 @@ func runParity(t *testing.T, c parityCase, runID string) ([]*orkstackv1.ExecuteT
 	objects, err := artifacts.NewLocalStore(t.TempDir())
 	must.OK(t, err)
 	// Every task's values are stored where CountEachItems reads them, so a
-	// fan-out over an upstream output (examples/each-fan-out.ork.yaml) really
+	// fan-out over an upstream output (examples/each_fan_out.ork.yaml) really
 	// expands and its items are compared too. parityExampleValues gives the
 	// tasks a fan-out or a condition reads the values they really produce.
 	behavior := func(in *orkstackv1.ExecuteTaskInput) (*orkstackv1.ExecuteTaskResult, error) {
@@ -371,7 +371,7 @@ func runParity(t *testing.T, c parityCase, runID string) ([]*orkstackv1.ExecuteT
 		return parityIndexLines(ctx, objects, in)
 	}, activity.RegisterOptions{Name: task.ActivityIndexEachLines})
 	// A composed task that passes artifacts stats and claims them first
-	// (examples/hand-off-artifacts.ork.yaml); the store here accepts all.
+	// (examples/hand_off_artifacts.ork.yaml); the store here accepts all.
 	rec := &artifactClaimLog{}
 	activities := engine.NewArtifactClaimActivities(rec, rec)
 	h.env.RegisterActivityWithOptions(activities.StatAndClaimChildInputs,
@@ -429,7 +429,7 @@ func parityDocuments(t *testing.T) []string {
 		t.Fatalf("glob fixtures: %v (%d found)", err, len(fixtures))
 	}
 	paths := append(examples, fixtures...)
-	paths = append(paths, filepath.Join("..", "..", "examples", "custom-image", "custom-image.ork.yaml"))
+	paths = append(paths, filepath.Join("..", "..", "examples", "custom-image", "custom_image.ork.yaml"))
 	sort.Strings(paths)
 	return paths
 }
@@ -806,7 +806,7 @@ func TestLocalTaskInput_RefusesAnAwaitedTask(t *testing.T) {
 	wf := compile(t, `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: local-await
+name: local_await
 version: "1"
 tasks:
   - id: approve
@@ -943,7 +943,7 @@ func TestTaskClosure_MatchesTheInterpreterClosure(t *testing.T) {
 }
 
 func TestLocalTaskInput_FanOutItemRules(t *testing.T) {
-	wf := compileExample(t, "each-fan-out.ork.yaml")
+	wf := compileExample(t, "each_fan_out.ork.yaml")
 	count := int32(4)
 	if _, err := engine.LocalTaskInput(engine.LocalTask{Orkflow: wf, TaskID: "convert", RunID: "local-1", ItemCount: &count}); err == nil ||
 		!strings.Contains(err.Error(), "--item N") {
@@ -977,7 +977,7 @@ func TestLocalTaskInput_FanOutItemRules(t *testing.T) {
 
 // needsAComposedTask reports whether some task of wf names a composed task in
 // its needs:. Only then is anything downstream of a composed task to compare:
-// order-saga and approval-gate compose notify-block from end tasks.
+// order_saga and approval_gate compose notify_block from end tasks.
 func needsAComposedTask(wf *orkstackv1.Orkflow) bool {
 	for _, t := range wf.GetTasks() {
 		for _, need := range t.GetNeeds() {
@@ -998,24 +998,24 @@ func needsAComposedTask(wf *orkstackv1.Orkflow) bool {
 // other corpus run must not: a failed run stops what it has not scheduled.
 var parityMayFail = map[string]string{
 	"failure-handler":           "its deploy fails by design, so its failure handlers run",
-	"awaited-approval.ork.yaml": "nothing resolves its await, which times out on the test clock",
+	"awaited_approval.ork.yaml": "nothing resolves its await, which times out on the test clock",
 }
 
 // parityStartedByAParent names each example that only a composed task
 // starts (an artifact input has no default and is refused at submit), with
 // the example whose run compares its tasks.
 var parityStartedByAParent = map[string]string{
-	"checksum-block.ork.yaml": "hand-off-artifacts.ork.yaml",
+	"checksum_block.ork.yaml": "hand_off_artifacts.ork.yaml",
 }
 
 // parityExampleArtifacts names the artifacts a corpus document's tasks really
 // write, beyond the stub every task writes, where a later binding or a
 // child's outputs name them. Keyed like parityExampleValues.
 var parityExampleArtifacts = map[string]map[string][]string{
-	"each-lines.ork.yaml": {
+	"each_lines.ork.yaml": {
 		"rows": {"rows.jsonl"},
 	},
-	"hand-off-artifacts.ork.yaml": {
+	"hand_off_artifacts.ork.yaml": {
 		"build": {"data.csv"},
 		"sum":   {"report.txt"},
 	},
@@ -1024,7 +1024,7 @@ var parityExampleArtifacts = map[string]map[string][]string{
 // parityArtifactBytes is the content of each named artifact that a fan-out
 // reads the lines of; any other artifact holds its own name.
 var parityArtifactBytes = map[string]string{
-	// examples/each-lines.ork.yaml's rows: seven JSON lines.
+	// examples/each_lines.ork.yaml's rows: seven JSON lines.
 	"rows.jsonl": `{"id": 1, "name": "row-1"}
 {"id": 2, "name": "row-2"}
 {"id": 3, "name": "row-3"}
@@ -1070,30 +1070,30 @@ func parityIndexLines(ctx context.Context, objects *artifacts.LocalStore, in *or
 }
 
 var parityExampleValues = map[string]map[string]map[string]any{
-	"each-fan-out.ork.yaml": {
+	"each_fan_out.ork.yaml": {
 		"list": {"result": []any{map[string]any{"name": "a"}, map[string]any{"name": "b"},
 			map[string]any{"name": "c"}, map[string]any{"name": "d"}}},
 	},
-	"decide-and-route.ork.yaml": {
+	"decide_and_route.ork.yaml": {
 		"decide": {"result": map[string]any{"route": "canary", "notify": true}},
 	},
-	"approval-gate.ork.yaml": {
+	"approval_gate.ork.yaml": {
 		"assess": {"result": map[string]any{"risky": false, "summary": "web: replicas = 3"}},
-		"post":   {"status": 200}, // notify-block's, composed by announce
+		"post":   {"status": 200}, // notify_block's, composed by announce
 	},
-	"notify-block.ork.yaml": {
+	"notify_block.ork.yaml": {
 		"post": {"status": 200}, // its declared output reads it
 	},
-	"order-saga.ork.yaml": {
+	"order_saga.ork.yaml": {
 		"report": {"result": "x"},
-		"post":   {"status": 200}, // notify-block's, composed by notify
+		"post":   {"status": 200}, // notify_block's, composed by notify
 	},
-	"config-from-git.ork.yaml": {
+	"config_from_git.ork.yaml": {
 		"resolve": {"commit": "0123456789abcdef0123456789abcdef01234567", "ref": "refs/heads/main"},
 		"prepare": {"result": []any{map[string]any{"name": "api", "file": "api.conf", "port": "8080",
 			"replicas": "2", "environment": "staging", "commit": "0123456789ab"}}},
 	},
-	"custom-image.ork.yaml": {
+	"custom_image.ork.yaml": {
 		"labels": {"result": []any{"alpha", "beta"}},
 	},
 }
@@ -1110,7 +1110,7 @@ func taskByIDOf(wf *orkstackv1.Orkflow, id string) *orkstackv1.Task {
 func TestLocalTaskInput_RefusesAComposedTask(t *testing.T) {
 	wf := compile(t, composedParentDocument)
 	_, err := engine.LocalTaskInput(engine.LocalTask{Orkflow: wf, TaskID: "release", RunID: "ork-local"})
-	want := `task "release" runs orkflow release-block@2.1.0 as a child run, not a container: run one of its tasks with orkctl task run --from-run <child-run-id> --task <task>`
+	want := `task "release" runs orkflow release_block@2.1.0 as a child run, not a container: run one of its tasks with orkctl task run --from-run <child-run-id> --task <task>`
 	if err == nil || err.Error() != want {
 		t.Fatalf("LocalTaskInput = %v\nwant %s", err, want)
 	}
@@ -1203,7 +1203,7 @@ func TestLocalTaskInput_RefusesASleepingTaskAndHandsItsDependantsNothing(t *test
 	wf := compile(t, `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: local-sleep
+name: local_sleep
 version: "1"
 tasks:
   - id: soak

@@ -48,7 +48,7 @@ import (
 // So the nonce that makes the document new also has to make the version new.
 // Each run leaves one small JSON behind instead of rewriting one object; that
 // is the cost of a version meaning one document forever.
-const probeOrkflowName = "engine-restart-probe"
+const probeOrkflowName = "engine_restart_probe"
 
 // probeOrkflowVersion is unique to this process and this instant, so two runs
 // — or two agents sharing the dev bucket — never contend for one version.

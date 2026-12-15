@@ -103,7 +103,7 @@ func TestSubmitRun_StarterFailureReachesTheObserver(t *testing.T) {
 	f.starter.mu.Unlock()
 
 	_, err := f.runClient().SubmitRun(ctx,
-		connect.NewRequest(&orkstackv1.SubmitRunRequest{OrkflowName: "hello-ork"}))
+		connect.NewRequest(&orkstackv1.SubmitRunRequest{OrkflowName: "hello_ork"}))
 	if connect.CodeOf(err) != connect.CodeInternal {
 		t.Fatalf("SubmitRun code = %v, want Internal", connect.CodeOf(err))
 	}
@@ -135,7 +135,7 @@ func TestSubmitRun_StarterFailureWithoutAnObserver(t *testing.T) {
 	f.starter.mu.Unlock()
 
 	_, err := f.runClient().SubmitRun(ctx,
-		connect.NewRequest(&orkstackv1.SubmitRunRequest{OrkflowName: "hello-ork"}))
+		connect.NewRequest(&orkstackv1.SubmitRunRequest{OrkflowName: "hello_ork"}))
 	if connect.CodeOf(err) != connect.CodeInternal {
 		t.Fatalf("SubmitRun code = %v, want Internal", connect.CodeOf(err))
 	}

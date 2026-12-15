@@ -24,9 +24,9 @@
 		isLowering,
 		lowerConsequence,
 		parseRetentionHours,
+		retentionSetCli,
 		retentionHours
 	} from '#lib/retentionForm.ts';
-	import { shellQuote } from '#lib/runDetail.ts';
 	import { fmtDuration } from '#lib/stats.ts';
 	import { durationFromMs } from '@bufbuild/protobuf/wkt';
 	import type { PageProps } from './$types';
@@ -112,10 +112,9 @@
 	}
 
 	const cli = $derived.by(() => {
-		const typed = String(hours).trim();
 		return [
 			{ label: 'The maximum', command: 'orkctl admin retention get' },
-			{ label: 'Change it', command: `orkctl admin retention set ${typed ? `${shellQuote(typed)}h` : 'DURATION'}` }
+			{ label: 'Change it', command: retentionSetCli(String(hours)) }
 		];
 	});
 </script>

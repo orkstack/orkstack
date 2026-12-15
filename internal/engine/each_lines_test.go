@@ -268,7 +268,7 @@ func TestEachLines_ProducerSkippedUnderNoneFailed(t *testing.T) {
 	doc := `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: lines-skip
+name: lines_skip
 tasks:
   - id: list
     uses: shell

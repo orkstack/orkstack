@@ -84,8 +84,8 @@ func FuzzSignAndVerify(f *testing.F) {
 // the first attempt's), and a run that is not JSON is an error, not a body.
 func FuzzDeliveryBody(f *testing.F) {
 	run := `{"id":"ork-1755302400123456789-1","status":"SUCCEEDED","note":"<a & b>"}`
-	f.Add("ork-1-1", "hello-ork", "SUCCEEDED", "", int32(0), int64(1755302400), int32(0), int64(4), run)
-	f.Add("ork-1-1", "hello-ork", "FAILED", "extract", int32(2), int64(1755302400), int32(123456789), int64(12), `{}`)
+	f.Add("ork-1-1", "hello_ork", "SUCCEEDED", "", int32(0), int64(1755302400), int32(0), int64(4), run)
+	f.Add("ork-1-1", "hello_ork", "FAILED", "extract", int32(2), int64(1755302400), int32(123456789), int64(12), `{}`)
 	f.Add("", "", "", "", int32(0), int64(0), int32(0), int64(0), `null`)
 	f.Add("r", "o", "s", "t", int32(-1), int64(-1), int32(5), int64(-1), `[1,2,{"a":[]}]`)
 	f.Add("r\xff", "o\u2028", "s", "t\x00", int32(0), int64(253402300799), int32(999999999), int64(9223372036854775807), `1e400`)
@@ -222,7 +222,7 @@ func FuzzDispatcher_WhatTheReceiverReadsVerifiesAndIsWhatTheResultRecords(f *tes
 	f.Cleanup(server.Close)
 	dispatcher := webhooks.NewDispatcher(webhooks.DispatcherOptions{Policy: webhooktest.LoopbackPolicy()})
 
-	f.Add("s3cr3t", "wh-0123456789abcdef", "dlv-1", "ork-1-1", "", "redeliver-1", "hello-ork", "FAILED", int32(0), int64(9), `{"id":"x"}`)
+	f.Add("s3cr3t", "wh-0123456789abcdef", "dlv-1", "ork-1-1", "", "redeliver-1", "hello_ork", "FAILED", int32(0), int64(9), `{"id":"x"}`)
 	f.Add("", "wh-1", "dlv-2", "ork-2-2", "extract", "", "o", "s", int32(3), int64(0), `{"a":[1,2]}`)
 	f.Add("k", "w", "d", "r", "t", "x", "\u00e9", "\u00fc", int32(-1), int64(-3), `"text"`)
 	f.Fuzz(func(t *testing.T, secret, hookID, deliveryID, runID, task, redelivery, orkflow, status string, attempt int32, seq int64, runJSON string) {
@@ -386,7 +386,20 @@ func slugRule(s string) bool {
 	}
 	for i := 1; i < len(s); i++ {
 		c := s[i]
-		if !(c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || c == '-') {
+		if !(c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || c == '_') {
+			return false
+		}
+	}
+	return true
+}
+
+// namespaceRule is the namespace rule as a byte loop: names joined by '.'.
+func namespaceRule(s string) bool {
+	if s == "" || len(s) > 200 {
+		return false
+	}
+	for _, seg := range strings.Split(s, ".") {
+		if !slugRule(seg) {
 			return false
 		}
 	}
@@ -394,17 +407,30 @@ func slugRule(s string) bool {
 }
 
 // FuzzScopeAndName: a scope field or a name is accepted exactly when it is
-// empty (where empty means every) or a slug, a name additionally needs its
+// empty (where empty means every) or a name (a namespace: names joined by '.'), a name additionally needs its
 // namespace, and a task scope needs a task event to be consulted at all.
 func FuzzScopeAndName(f *testing.F) {
-	f.Add("analytics", "nightly-etl", "extract", "ci", uint8(1))
+	f.Add("analytics", "nightly_etl", "extract", "ci", uint8(1))
+	// A name decides these: kind 0 has no task event, kind 3 has one, so a
+	// task is refused only for its spelling.
+	f.Add("a_b", "a_b", "a_b", "a_b", uint8(3))
+	f.Add("a-b", "a_b", "a_b", "a_b", uint8(3))
+	f.Add("a_b", "a-b", "a_b", "a_b", uint8(3))
+	f.Add("a_b", "a_b", "a-b", "a_b", uint8(3))
+	f.Add("a_b", "a_b", "", "a-b", uint8(0))
+	f.Add("a_b", "a_b", "", "a_b", uint8(0))
+	f.Add("team_a.prod", "x", "", "n", uint8(0))
+	f.Add("a..b", "x", "", "n", uint8(0))
+	f.Add(".a", "", "", "", uint8(0))
+	f.Add("a.", "", "", "", uint8(0))
+	f.Add("a.b-c", "", "", "", uint8(0))
 	f.Add("", "", "", "", uint8(0))
 	f.Add("Analytics", "-x", "a b", "N", uint8(2))
 	f.Add("a", "b", "c", "d", uint8(3))
 	f.Add(strings.Repeat("a", 201), "", "", strings.Repeat("a", 201), uint8(1))
 	f.Fuzz(func(t *testing.T, namespace, orkflow, task, name string, kind uint8) {
 		events := [][]webhooks.Event{nil, {webhooks.EventRunFailed}, {webhooks.EventTaskSucceeded}, {webhooks.EventRunFailed, webhooks.EventTaskFailed}}[kind%4]
-		fieldsOK := (namespace == "" || slugRule(namespace)) && (orkflow == "" || slugRule(orkflow)) && (task == "" || slugRule(task))
+		fieldsOK := (namespace == "" || namespaceRule(namespace)) && (orkflow == "" || slugRule(orkflow)) && (task == "" || slugRule(task))
 		hasTaskEvent := false
 		for _, event := range events {
 			hasTaskEvent = hasTaskEvent || event == webhooks.EventTaskSucceeded || event == webhooks.EventTaskFailed

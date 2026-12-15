@@ -162,14 +162,14 @@ func TestIntegration_EngineWritesSnapshotOverlaysWhenConfigured(t *testing.T) {
 		return string(h.GetEvents()[0].GetWorkflowExecutionStartedEventAttributes().GetInput().GetPayloads()[3].GetData())
 	}
 
-	wideID, wide := submit("overlay-wide", 300)
+	wideID, wide := submit("overlay_wide", 300)
 	if plan := planOf(wide); !strings.Contains(plan, `"snapshot_overlay":{"min_rows":256,"max_chain":64,"max_rows":256}`) {
 		t.Fatalf("the 301-row run's plan carries no default overlay policy: %s", plan)
 	}
 	if m := markersOf(t, wide); m[engine.SnapshotOverlayChange] != 1 || m[engine.ActivityWriteSnapshotOrOverlay] == 0 {
 		t.Fatalf("the 301-row run's history markers %v: want the gate and WriteSnapshotOrOverlay", m)
 	}
-	smallID, small := submit("overlay-small", 2)
+	smallID, small := submit("overlay_small", 2)
 	if plan := planOf(small); strings.Contains(plan, "snapshot_overlay") {
 		t.Fatalf("the 3-row run's plan carries an overlay policy: %s", plan)
 	}

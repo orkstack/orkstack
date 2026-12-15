@@ -66,8 +66,8 @@ func destructiveCases() []destructiveCase {
 			fixture: func(t *testing.T) *fixture { f, _ := deleteFixture(t); return f },
 			args:    []string{"orkflow", "delete", deleteTestName, deleteNamespaceFlag, deleteTestNamespace},
 			rpc:     "/orkstack.v1.OrkflowService/DeleteOrkflow",
-			action:  `delete orkflow "hello-ork"`,
-			prompt:  []string{"cannot be reversed", `Delete orkflow "hello-ork" in namespace "payments"?`},
+			action:  `delete orkflow "hello_ork"`,
+			prompt:  []string{"cannot be reversed", `Delete orkflow "hello_ork" in namespace "payments"?`},
 		},
 		{
 			name: "namespace delete",
@@ -84,10 +84,10 @@ func destructiveCases() []destructiveCase {
 		{
 			name:    "cache purge",
 			fixture: func(t *testing.T) *fixture { return cacheStatsFixture(t, true) },
-			args:    []string{"cache", "purge", "--orkflow", "cached-pipeline", "--task", "train", "--older-than", "48h"},
+			args:    []string{"cache", "purge", "--orkflow", "cached_pipeline", "--task", "train", "--older-than", "48h"},
 			rpc:     "/orkstack.v1.CacheService/PurgeCache",
 			action:  "purge cache memos",
-			prompt: []string{`the orkflow-scoped memos of orkflow "cached-pipeline", task "train", in namespace "default"`,
+			prompt: []string{`the orkflow-scoped memos of orkflow "cached_pipeline", task "train", in namespace "default"`,
 				"except those written in the last 48h", "the next run of each of those cached tasks runs its container"},
 		},
 		{

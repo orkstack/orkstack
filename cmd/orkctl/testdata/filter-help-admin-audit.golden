@@ -1,7 +1,7 @@
 Filters (--filter FIELD OP VALUE, repeatable; every filter must hold):
   FIELD                OPERATORS       VALUES
   at                   >= <            RFC 3339 instant with a zone (2026-10-09T00:00:00Z)
-  namespace            = != =a,b ~ ^   a name (a-z, 0-9, -; at most 200 bytes) or empty
+  namespace            = != =a,b ~ ^   a namespace (names joined by '.', as team_a.prod; each a-z, 0-9, _ and starting with a letter; at most 200 bytes) or empty
   action               = != =a,b ~ ^   text
   principal            = != =a,b ~ ^   text
   target               = != =a,b ~ ^   text

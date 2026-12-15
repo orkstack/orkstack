@@ -89,7 +89,7 @@ profile's limits:
   "profile": { "name": "event-source", "version": 1 },
   "instance": { "index": 0, "of": 2, "key": "prod-eu/payments/order-created/0", "run": "12-1" },
   "lanes": 4,
-  "eventSource": { "id": "evs-4a1c9e0b7d2f6a35", "name": "order-created", "key": "prod-eu/payments/order-created", "delivery": "at-least-once" },
+  "eventSource": { "id": "evs-4a1c9e0b7d2f6a35", "name": "order_created", "key": "prod-eu/payments/order-created", "delivery": "at-least-once" },
   "limits": {
     "statusSeconds": 30, "startupSeconds": 60, "stopSeconds": 20,
     "aliveSeconds": 10, "orphanSeconds": 60,
@@ -102,7 +102,8 @@ profile's limits:
 `eventSource.key` is the same for every instance of one source and for no
 other source of any deployment: use it to name a shared membership at the
 broker (a NATS queue group). `instance.key` adds the instance's index.
-Neither is unique among running containers; `instance.run` is.
+Neither is unique among running containers; `instance.run` is. A key may
+contain `/`, `.` and `_`, so derive any broker-side name from a hash of it.
 
 ## A lane's exchange
 

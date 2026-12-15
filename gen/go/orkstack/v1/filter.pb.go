@@ -99,15 +99,22 @@ type FilterValueRule int32
 
 const (
 	FilterValueRule_FILTER_VALUE_RULE_UNSPECIFIED FilterValueRule = 0 // any text
-	// An OrkStack name — a namespace, Orkflow, task id or pool, or a trigger,
-	// schedule or webhook name, all of which the API already holds to it —
-	// by dsl.ValidSlug (^[a-z][a-z0-9-]*$, at most 200 bytes). The empty value
-	// is also accepted: it is what an unset name reads as, e.g. the namespace
-	// of a deployment-wide webhook.
+	// An OrkStack name — an Orkflow, task id or pool, or a trigger, schedule or
+	// webhook name, all of which the API already holds to it — by pkg/names
+	// (^[a-z][a-z0-9_]*$, at most 200 bytes): no dot. The empty value is also
+	// accepted: it is what an unset name reads as. A field whose value is a
+	// namespace declares FILTER_VALUE_RULE_NAMESPACE instead.
 	FilterValueRule_FILTER_VALUE_RULE_NAME FilterValueRule = 1
 	// An Orker id, by task.ValidOrkerID (1 to 200 bytes, no whitespace or
 	// control character). Empty is refused: every Orker has an id.
 	FilterValueRule_FILTER_VALUE_RULE_ORKER_ID FilterValueRule = 2
+	// An OrkStack namespace, by pkg/names (names joined by ".":
+	// ^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)*$, at most 200 bytes), as in
+	// team_a.prod. The empty value is also accepted: it is what an unset
+	// namespace reads as, e.g. the namespace of a deployment-wide webhook. It is
+	// declared on the fields whose value is a namespace and on no other: the
+	// audit list's and the webhook lists' namespace and ListNamespaces' name.
+	FilterValueRule_FILTER_VALUE_RULE_NAMESPACE FilterValueRule = 3
 )
 
 // Enum value maps for FilterValueRule.
@@ -116,11 +123,13 @@ var (
 		0: "FILTER_VALUE_RULE_UNSPECIFIED",
 		1: "FILTER_VALUE_RULE_NAME",
 		2: "FILTER_VALUE_RULE_ORKER_ID",
+		3: "FILTER_VALUE_RULE_NAMESPACE",
 	}
 	FilterValueRule_value = map[string]int32{
 		"FILTER_VALUE_RULE_UNSPECIFIED": 0,
 		"FILTER_VALUE_RULE_NAME":        1,
 		"FILTER_VALUE_RULE_ORKER_ID":    2,
+		"FILTER_VALUE_RULE_NAMESPACE":   3,
 	}
 )
 
@@ -480,11 +489,12 @@ const file_orkstack_v1_filter_proto_rawDesc = "" +
 	"\x18FILTER_OPERATOR_CONTAINS\x10\x04\x12\x1a\n" +
 	"\x16FILTER_OPERATOR_PREFIX\x10\x05\x12\x1f\n" +
 	"\x1bFILTER_OPERATOR_AT_OR_AFTER\x10\x06\x12\x1a\n" +
-	"\x16FILTER_OPERATOR_BEFORE\x10\a*p\n" +
+	"\x16FILTER_OPERATOR_BEFORE\x10\a*\x91\x01\n" +
 	"\x0fFilterValueRule\x12!\n" +
 	"\x1dFILTER_VALUE_RULE_UNSPECIFIED\x10\x00\x12\x1a\n" +
 	"\x16FILTER_VALUE_RULE_NAME\x10\x01\x12\x1e\n" +
-	"\x1aFILTER_VALUE_RULE_ORKER_ID\x10\x02:^\n" +
+	"\x1aFILTER_VALUE_RULE_ORKER_ID\x10\x02\x12\x1f\n" +
+	"\x1bFILTER_VALUE_RULE_NAMESPACE\x10\x03:^\n" +
 	"\n" +
 	"filterable\x12\x1f.google.protobuf.MessageOptions\x18\xb4\x87\x03 \x01(\v2\x1b.orkstack.v1.ListFilterSpecR\n" +
 	"filterableB\xa7\x01\n" +

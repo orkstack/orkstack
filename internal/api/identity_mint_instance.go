@@ -296,7 +296,7 @@ func checkInstanceMintRequest(msg *orkstackv1.MintAttemptTokensRequest) error {
 		msg.GetTaskSpecSha256() != "" || msg.GetAdmissionSha256() != "" || len(msg.GetSpecMembers()) > 0 ||
 		msg.GetResumeScope() != 0 || msg.GetRootScope() != 0:
 		return errors.New("an instance's mint names no run: every field from namespace to root_scope is unset")
-	case !eventsources.ValidName(inst.GetNamespace()) || !eventsources.ValidName(inst.GetName()) || !eventsources.ValidID(inst.GetEventSourceId()):
+	case !eventsources.ValidNamespace(inst.GetNamespace()) || !eventsources.ValidName(inst.GetName()) || !eventsources.ValidID(inst.GetEventSourceId()):
 		return errors.New("instance names no event source")
 	case inst.GetIndex() < 0 || inst.GetEpoch() < 0 || inst.GetAttempt() < 1:
 		return errors.New("instance names no attempt")

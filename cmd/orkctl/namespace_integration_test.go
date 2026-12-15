@@ -97,9 +97,9 @@ func TestIntegration_TwoNamespacesStayDisjointThroughTheCLI(t *testing.T) {
 
 	// The two namespaces are named for this run: another agent's registry
 	// entries must not decide whether this test passes.
-	token := fmt.Sprintf("%d-%d", os.Getpid(), time.Now().UnixNano()%1_000_000)
-	alpha := "alpha-" + token
-	bravo := "bravo-" + token
+	token := fmt.Sprintf("%d_%d", os.Getpid(), time.Now().UnixNano()%1_000_000)
+	alpha := "alpha_" + token
+	bravo := "bravo_" + token
 	// The bucket is shared, so this run takes its own two namespaces away with
 	// it. It cannot do that through the CLI: `namespace delete` refuses one
 	// that still holds an orkflow, and nothing deletes an orkflow yet — so the
@@ -177,7 +177,7 @@ func TestIntegration_TwoNamespacesStayDisjointThroughTheCLI(t *testing.T) {
 	}
 	// By NAME column, not substring: the default namespace holds whatever
 	// this process's other suites applied, and a description may say
-	// "deploy" (internal/dsl/testdata/orkflows/branch-and-recover.ork.yaml's does).
+	// "deploy" (internal/dsl/testdata/orkflows/branch_and_recover.ork.yaml's does).
 	if listed, _, _ := cli("orkflow", "list"); listsName(listed, orkflowName) {
 		t.Fatalf("the default namespace lists another namespace's orkflow:\n%s", listed)
 	}
@@ -277,11 +277,11 @@ func TestIntegration_TwoNamespacesStayDisjointThroughTheCLI(t *testing.T) {
 	}
 
 	// ── 7. a missing namespace names itself and its alternatives ───────────
-	_, stderr, code = cli("run", "submit", orkflowName, "-n", alpha+"-typo")
+	_, stderr, code = cli("run", "submit", orkflowName, "-n", alpha+"_typo")
 	if code == 0 {
 		t.Fatal("submitting into a namespace nobody registered succeeded")
 	}
-	for _, want := range []string{alpha + "-typo", alpha, bravo} {
+	for _, want := range []string{alpha + "_typo", alpha, bravo} {
 		if !strings.Contains(stderr, want) {
 			t.Errorf("the missing-namespace error does not name %q:\n%s", want, stderr)
 		}

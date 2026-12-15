@@ -115,7 +115,7 @@ type evidenceCLI struct {
 	refs     map[string]*orkstackv1.ArtifactRef
 }
 
-const evidenceCLISource = "name: payments-reconcile\nversion: 1.4.0\ntasks:\n  - id: extract\n    uses: shell\n  - id: reconcile\n    uses: shell\n"
+const evidenceCLISource = "name: payments_reconcile\nversion: 1.4.0\ntasks:\n  - id: extract\n    uses: shell\n  - id: reconcile\n    uses: shell\n"
 
 func newEvidenceCLI(t *testing.T) *evidenceCLI {
 	t.Helper()
@@ -130,7 +130,7 @@ func newEvidenceCLI(t *testing.T) *evidenceCLI {
 	must.OK(t, err)
 	t.Cleanup(func() { _ = archive.Close() })
 	e.archiver = engine.NewRunArchiver(archive)
-	e.putDefinition(t, "payments-reconcile", "1.4.0", evidenceCLISource)
+	e.putDefinition(t, "payments_reconcile", "1.4.0", evidenceCLISource)
 	e.fixture = newFixtureWith(t, func(cfg *api.Config) {
 		cfg.Orkflows = e.orkflows
 		cfg.Archive = e.archiver
@@ -201,7 +201,7 @@ func (e *evidenceCLI) seed(t *testing.T, runID, digest string) {
 		must.OK(t, e.store.Delete(ctx, ref.GetUri()))
 	}
 	run := &orkstackv1.Run{
-		Id: runID, OrkflowName: "payments-reconcile", OrkflowVersion: "1.4.0", OrkflowDefinitionDigest: digest,
+		Id: runID, OrkflowName: "payments_reconcile", OrkflowVersion: "1.4.0", OrkflowDefinitionDigest: digest,
 		Status:    orkstackv1.Status_STATUS_SUCCEEDED,
 		CreatedAt: timestamppb.New(fixedNow), StartedAt: timestamppb.New(fixedNow), FinishedAt: timestamppb.New(fixedNow.Add(8 * time.Minute)),
 		TaskRuns: []*orkstackv1.TaskRun{
@@ -222,7 +222,7 @@ func (e *evidenceCLI) commit(t *testing.T, runID, taskID, digest string, values 
 	uri := "mem://bucket/metadata/commits/default/" + runID + "/" + taskID + "/commit.json"
 	rec, err := e.commits.Create(context.Background(), uri, &orkstackv1.ActivityCommit{
 		SchemaVersion: artifacts.CommitSchemaVersion, Namespace: "default", RunId: runID, TaskId: taskID,
-		OrkflowName: "payments-reconcile", OrkflowVersion: "1.4.0", OrkflowDefinitionDigest: digest,
+		OrkflowName: "payments_reconcile", OrkflowVersion: "1.4.0", OrkflowDefinitionDigest: digest,
 		Values: values, Artifacts: outputs,
 	})
 	must.OK(t, err)
@@ -511,7 +511,7 @@ func TestRunEvidenceVerify_AgainstStore(t *testing.T) {
 func TestRunEvidence_ErrorsAreActionable(t *testing.T) {
 	e := newEvidenceCLI(t)
 	e.seed(t, "ork-evidence-1", e.digest)
-	e.runs.Apply(&orkstackv1.Run{Id: "ork-live", OrkflowName: "payments-reconcile", Status: orkstackv1.Status_STATUS_RUNNING})
+	e.runs.Apply(&orkstackv1.Run{Id: "ork-live", OrkflowName: "payments_reconcile", Status: orkstackv1.Status_STATUS_RUNNING})
 	dir := inTempDir(t)
 
 	live := e.run("run", "evidence", "export", "ork-live", "--output", filepath.Join(dir, "live.tar.gz"))

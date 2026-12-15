@@ -10,7 +10,7 @@ import (
 
 const runRootConditionDocument = `apiVersion: orkstack/v1
 kind: Orkflow
-name: by-origin
+name: by_origin
 version: "1"
 tasks:
   - id: scheduled

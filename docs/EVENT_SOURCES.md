@@ -59,14 +59,14 @@ plain Docker Engine on Linux resolves only after a one-time host step
 
 Each runs on the local stack as its header says:
 
-- [orders-nats](../examples/orders-nats.ork.yaml): one run per created order
+- [orders_nats](../examples/orders_nats.ork.yaml): one run per created order
   on the stack's NATS JetStream stream `ORDERS`, started by
-  [its event source](../examples/orders-nats.source.yaml).
-- [orders-sqs](../examples/orders-sqs.ork.yaml): one run per created order
+  [its event source](../examples/orders_nats.source.yaml).
+- [orders_sqs](../examples/orders_sqs.ork.yaml): one run per created order
   on the stack's Moto SQS queue `orders`, started by
-  [its event source](../examples/orders-sqs.source.yaml).
-- [orders-identity](../examples/orders-identity.ork.yaml): the same, from
-  [a source whose instance holds an identity](../examples/orders-identity.source.yaml),
+  [its event source](../examples/orders_sqs.source.yaml).
+- [orders_identity](../examples/orders_identity.ork.yaml): the same, from
+  [a source whose instance holds an identity](../examples/orders_identity.source.yaml),
   its token listed by `orkctl event-source tokens`.
 
 ## The object
@@ -81,8 +81,8 @@ apiVersion: orkstack/v1
 kind: Automation
 namespace: payments
 event_sources:
-  order-created:
-    orkflow: handle-order
+  order_created:
+    orkflow: handle_order
     version: "1.4.0"
     uses: ghcr.io/acme/source-orders:2
     with:
@@ -150,7 +150,7 @@ Three names stand for the first-party source images, and every other
 
 | `uses:` | Resolves to |
 |---|---|
-| `nats`, `nats-jetstream` | `ghcr.io/orkstack/source-nats:0.4` ([its README](../images/source-nats/README.md)) |
+| `nats`, `nats_jetstream` | `ghcr.io/orkstack/source-nats:0.4` ([its README](../images/source-nats/README.md)) |
 | `sqs` | `ghcr.io/orkstack/source-sqs:0.4` ([its README](../images/source-sqs/README.md)) |
 
 A name is resolved to a digest when the source is saved, as a registry
@@ -253,7 +253,7 @@ distributed lock OrkStack does not keep (AGENTS.md §2.1).
 ## Evaluate a message
 
 ```bash
-orkctl event-source evaluate order-created --body-file order.json \
+orkctl event-source evaluate order_created --body-file order.json \
   --attribute Ce-Type=com.acme.order.created --subject orders.eu
 orkctl event-source evaluate -f candidate.yaml --body-file order.json
 ```
@@ -300,7 +300,7 @@ apiVersion: orkstack/v1
 kind: EventSource
 namespace: payments
 name: orders
-orkflow: handle-order
+orkflow: handle_order
 uses: ghcr.io/acme/source:1
 with:
   stream: ORDERS

@@ -9,7 +9,7 @@ import (
 
 // runProvenance is a realistic set of run coordinates: orkflow names and task
 // ids are slugs (internal/dsl), run ids are ork-{timestamp}-{sequence}.
-var runProvenance = Provenance{Orkflow: "hello-ork", TaskID: "fetch", RunID: "ork-1755302400123456789-1"}
+var runProvenance = Provenance{Orkflow: "hello_ork", TaskID: "fetch", RunID: "ork-1755302400123456789-1"}
 
 func TestS3ObjectKey_NamesTheOrkflowTaskAndRunThatProducedTheArtifact(t *testing.T) {
 	cases := []struct {
@@ -22,13 +22,13 @@ func TestS3ObjectKey_NamesTheOrkflowTaskAndRunThatProducedTheArtifact(t *testing
 			label: "example run",
 			prov:  runProvenance,
 			name:  "body",
-			want:  "orkflows/hello-ork/ork-1755302400123456789-1/fetch/body/" + strings.Repeat("0", 64),
+			want:  "orkflows/hello_ork/ork-1755302400123456789-1/fetch/body/" + strings.Repeat("0", 64),
 		},
 		{
 			label: "file name with extension",
-			prov:  Provenance{Orkflow: "nightly-etl", TaskID: "save", RunID: "ork-42-7"},
+			prov:  Provenance{Orkflow: "nightly_etl", TaskID: "save", RunID: "ork-42-7"},
 			name:  "result.txt",
-			want:  "orkflows/nightly-etl/ork-42-7/save/result.txt/" + strings.Repeat("0", 64),
+			want:  "orkflows/nightly_etl/ork-42-7/save/result.txt/" + strings.Repeat("0", 64),
 		},
 	}
 
@@ -48,17 +48,17 @@ func TestS3ObjectKey_NamesTheOrkflowTaskAndRunThatProducedTheArtifact(t *testing
 // An S3 lifecycle rule selects objects by key prefix, so every artifact of one
 // orkflow must sit under that orkflow's prefix and nothing else may.
 func TestS3ObjectKey_PutsOneOrkflowUnderOneLifecyclePrefix(t *testing.T) {
-	const deprecated = "orkflows/deprecated-flow/"
+	const deprecated = "orkflows/deprecated_flow/"
 
 	doomed := []string{
-		s3ObjectKey(Provenance{Orkflow: "deprecated-flow", TaskID: "fetch", RunID: "ork-1-1"}, "body", strings.Repeat("0", 64)),
-		s3ObjectKey(Provenance{Orkflow: "deprecated-flow", TaskID: "save", RunID: "ork-1-1"}, "result.txt", strings.Repeat("0", 64)),
-		s3ObjectKey(Provenance{Orkflow: "deprecated-flow", TaskID: "save", RunID: "ork-2-1"}, "result.txt", strings.Repeat("0", 64)),
-		s3ObjectKey(Provenance{Orkflow: "deprecated-flow", TaskID: "save", RunID: "ork-3-1"}, strings.Repeat("x", 5000), strings.Repeat("0", 64)),
+		s3ObjectKey(Provenance{Orkflow: "deprecated_flow", TaskID: "fetch", RunID: "ork-1-1"}, "body", strings.Repeat("0", 64)),
+		s3ObjectKey(Provenance{Orkflow: "deprecated_flow", TaskID: "save", RunID: "ork-1-1"}, "result.txt", strings.Repeat("0", 64)),
+		s3ObjectKey(Provenance{Orkflow: "deprecated_flow", TaskID: "save", RunID: "ork-2-1"}, "result.txt", strings.Repeat("0", 64)),
+		s3ObjectKey(Provenance{Orkflow: "deprecated_flow", TaskID: "save", RunID: "ork-3-1"}, strings.Repeat("x", 5000), strings.Repeat("0", 64)),
 	}
 	kept := []string{
-		s3ObjectKey(Provenance{Orkflow: "kept-flow", TaskID: "save", RunID: "ork-1-1"}, "result.txt", strings.Repeat("0", 64)),
-		s3ObjectKey(Provenance{Orkflow: "deprecated-flow-2", TaskID: "save", RunID: "ork-1-1"}, "result.txt", strings.Repeat("0", 64)),
+		s3ObjectKey(Provenance{Orkflow: "kept_flow", TaskID: "save", RunID: "ork-1-1"}, "result.txt", strings.Repeat("0", 64)),
+		s3ObjectKey(Provenance{Orkflow: "deprecated_flow-2", TaskID: "save", RunID: "ork-1-1"}, "result.txt", strings.Repeat("0", 64)),
 		s3ObjectKey(Provenance{}, "result.txt", strings.Repeat("0", 64)),
 	}
 
@@ -80,9 +80,9 @@ func TestS3ObjectKey_NestsRunsInsideTasksInsideOrkflows(t *testing.T) {
 	key := s3ObjectKey(runProvenance, "body", strings.Repeat("0", 64))
 	for _, prefix := range []string{
 		"orkflows/",
-		"orkflows/hello-ork/",
-		"orkflows/hello-ork/ork-1755302400123456789-1/",
-		"orkflows/hello-ork/ork-1755302400123456789-1/fetch/",
+		"orkflows/hello_ork/",
+		"orkflows/hello_ork/ork-1755302400123456789-1/",
+		"orkflows/hello_ork/ork-1755302400123456789-1/fetch/",
 	} {
 		if !strings.HasPrefix(key, prefix) {
 			t.Errorf("key %q does not nest under %q", key, prefix)
@@ -157,8 +157,8 @@ func TestS3ObjectKey_FilesPutsWithoutProvenanceUnderTheReservedPrefix(t *testing
 		t.Errorf("a caller could reach the reserved segment %q verbatim", s3UnattributedComponent)
 	}
 	// A partially attributed put keeps the coordinates it does have.
-	partial := s3ObjectKey(Provenance{Orkflow: "hello-ork", TaskID: "fetch"}, "body", strings.Repeat("0", 64))
-	if partial != "orkflows/hello-ork/_unattributed/fetch/body/"+strings.Repeat("0", 64) {
+	partial := s3ObjectKey(Provenance{Orkflow: "hello_ork", TaskID: "fetch"}, "body", strings.Repeat("0", 64))
+	if partial != "orkflows/hello_ork/_unattributed/fetch/body/"+strings.Repeat("0", 64) {
 		t.Errorf("partial provenance key = %q, want the known coordinates kept", partial)
 	}
 }
@@ -171,11 +171,11 @@ func TestSplitS3ObjectKey_RejectsKeysThisStoreNeverWrote(t *testing.T) {
 	}{
 		{label: "content-hash layout this store never writes", key: "objects/" + digest + "/" + digest},
 		{label: "manifest namespace", key: "manifests/" + digest},
-		{label: "too few segments", key: "orkflows/hello-ork/fetch/body"},
-		{label: "too many segments", key: "orkflows/hello-ork/fetch/ork-1-1/dir/body"},
-		{label: "empty segment", key: "orkflows/hello-ork//ork-1-1/body"},
-		{label: "dot segment", key: "orkflows/hello-ork/./ork-1-1/body"},
-		{label: "parent segment", key: "orkflows/hello-ork/../ork-1-1/body"},
+		{label: "too few segments", key: "orkflows/hello_ork/fetch/body"},
+		{label: "too many segments", key: "orkflows/hello_ork/fetch/ork-1-1/dir/body"},
+		{label: "empty segment", key: "orkflows/hello_ork//ork-1-1/body"},
+		{label: "dot segment", key: "orkflows/hello_ork/./ork-1-1/body"},
+		{label: "parent segment", key: "orkflows/hello_ork/../ork-1-1/body"},
 		{label: "empty", key: ""},
 	}
 	for _, tc := range cases {
@@ -277,7 +277,7 @@ func TestS3NameManifest_RejectsCorruption(t *testing.T) {
 func TestProvenanceMetadata_CarriesCoordinatesAndOutranksCallerMetadata(t *testing.T) {
 	meta := runProvenance.Metadata(map[string]string{
 		"origin":    "caller",
-		MetaOrkflow: "spoofed-flow",
+		MetaOrkflow: "spoofed_flow",
 		MetaTaskID:  "spoofed-task",
 		MetaRunID:   "spoofed-run",
 	})
@@ -293,8 +293,8 @@ func TestProvenanceMetadata_CarriesCoordinatesAndOutranksCallerMetadata(t *testi
 
 	// S3 servers normalize user-metadata header names, so reading back is
 	// case-insensitive.
-	upper := map[string]string{"Orkflow": "hello-ork", "Task_Id": "fetch", "Run_Id": "ork-1-1"}
-	if got := ProvenanceFromMetadata(upper); got != (Provenance{Orkflow: "hello-ork", TaskID: "fetch", RunID: "ork-1-1"}) {
+	upper := map[string]string{"Orkflow": "hello_ork", "Task_Id": "fetch", "Run_Id": "ork-1-1"}
+	if got := ProvenanceFromMetadata(upper); got != (Provenance{Orkflow: "hello_ork", TaskID: "fetch", RunID: "ork-1-1"}) {
 		t.Errorf("ProvenanceFromMetadata(%v) = %+v, want the same coordinates", upper, got)
 	}
 

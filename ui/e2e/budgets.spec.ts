@@ -58,8 +58,8 @@ const STAMP = Date.now().toString(36);
 const TEMPORAL_NAMESPACE = process.env.ORK_TEMPORAL_NAMESPACE
 	? `${process.env.ORK_TEMPORAL_NAMESPACE}-budgets-${STAMP}`
 	: `ork-ui-budgets-${STAMP}`;
-const NS = `budgets-${STAMP}`;
-const FREE = `budgets-free-${STAMP}`;
+const NS = `budgets_${STAMP}`;
+const FREE = `budgets_free_${STAMP}`;
 const ORKFLOW = 'sleeper';
 const PROOF_DIR = process.env.ORK_PROOF_DIR
 	? path.join(process.env.ORK_PROOF_DIR, 'budgets')
@@ -223,7 +223,7 @@ test('5: Admin → Usage lists every namespace; the budget’s share only in its
 // F-ui-perf-8: Admin → Usage asks the usage of the rows on its page only,
 // and page 2 loads its own rows.
 test('5b: Admin → Usage pages its namespaces and measures only the page shown', async ({ page }) => {
-	const prefix = `budgets-pg-${STAMP}-`;
+	const prefix = `budgets_pg_${STAMP}_`;
 	const names = Array.from({ length: 12 }, (_, i) => `${prefix}${String(i).padStart(2, '0')}`);
 	for (const name of names) await rpc('NamespaceService/CreateNamespace', { namespace: { name } });
 	try {

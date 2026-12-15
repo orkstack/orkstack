@@ -1,0 +1,57 @@
+# OrkStack orkflow DSL
+#
+# Memoize a deterministic task across runs. `featurize` is a pure function of
+# its input, so a second run with the same input reuses the first run's
+# commit and starts no container. `stamp` changes every run, so `train`,
+# although cached, always finds a new key and runs.
+apiVersion: orkstack/v1
+kind: Orkflow
+name: cached_pipeline
+version: "0.1.0"
+description: "A cached, deterministic prefix; a cached task whose upstream changes every run."
+
+inputs:
+  rows:
+    type: number
+    default: 1000
+
+tasks:
+  - id: featurize
+    uses: shell
+    cache:
+      enabled: true
+      ttl_seconds: 86400
+    with:
+      op: script
+      interpreter: sh
+      script: |
+        set -eu
+        seq 1 {{ .inputs.rows }} > /orkstack/output/artifacts/features.txt
+        echo featurized {{ .inputs.rows }} rows
+
+  - id: stamp
+    uses: shell
+    with:
+      op: eval
+      command:
+        - sh
+        - -c
+        # The run's own id: a value no two runs share, so train's memo key
+        # moves on every run. (The image's date has no nanoseconds, so two
+        # runs within one second once printed the same stamp.)
+        - "grep -o 'ork-[0-9a-z-]*' /orkstack/input/task.json | head -n 1"
+
+  - id: train
+    uses: shell
+    needs:
+      - featurize
+      - stamp
+    cache:
+      enabled: true
+    with:
+      op: script
+      interpreter: sh
+      script: |
+        set -eu
+        wc -l < /orkstack/input/artifacts/featurize/features.txt
+        echo trained at {{ sh .tasks.stamp.output.value }}

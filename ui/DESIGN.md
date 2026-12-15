@@ -172,7 +172,7 @@ components:
 
 # Design System: OrkStack
 
-This file records the design system the UI ships: Harbour. Every value is defined in `ui/src/tokens.css`; if this file and `tokens.css` ever differ, **`tokens.css` wins** and this file is stale. `ui/src/tailwind-tokens.css` registers the token names with Tailwind and removes Tailwind's own palette, scale, radii and shadows, so no class can reach a value outside `tokens.css`. `ui/src/app.css` holds the primitives and writes no value of its own. The site (`site/`) imports `tokens.css` as it is.
+This file records the design system the UI ships: Harbour. Every value is defined in `ui/src/tokens.css`; if this file and `tokens.css` ever differ, **`tokens.css` wins** and this file is stale. `ui/src/tailwind-tokens.css` registers the token names with Tailwind and removes Tailwind's own palette, scale, radii and shadows, so no class can reach a value outside `tokens.css`. `ui/src/app.css` holds the primitives and writes no value of its own. The website (a repository of its own) imports `tokens.css` as it is.
 
 ## Overview
 
@@ -220,7 +220,7 @@ Each status has a word colour, a mark colour and a tint (pill ground). Light / d
 - **Canceled** `--cancel` #4D5F70 / #8C9DAA; mark: slashed square.
 - **Pending / Skipped** `--pend-mark` #788797 / #64798B; outlined pill, outlined or dotted square.
 
-The `--color-*` names Tailwind and the site read (`--color-running-bg`, `--color-failed-solid`, and so on) are aliases of these roles. Pins have six fixed accents (`--color-pin-a…f-line/-fill`); the editor and JSON views use `--syn-*`.
+The `--color-*` names Tailwind and the website read (`--color-running-bg`, `--color-failed-solid`, and so on) are aliases of these roles. Pins have six fixed accents (`--color-pin-a…f-line/-fill`); the editor and JSON views use `--syn-*`.
 
 ### Named Rules
 **The One Action Colour Rule.** Orange appears on at most one button per screen: the action that creates work or commits a change on the screen's own object (Submit a run, Run again, Create version, Create Orkflow). The object decides, never the state. Nothing on Pools or Activities is orange.

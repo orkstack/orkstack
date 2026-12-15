@@ -23,8 +23,8 @@ func TestIntegration_EventSourceUpgradedEngineBootsAndRuns(t *testing.T) {
 	// 30 m plus the hold-down check's 93 s is above two thirds of the
 	// default identity.token.min_ttl (10 m).
 	s := newEventSourceStack(t, "default-on", sourceStackSpec{engineEnv: []string{eventsources.EnvReadmit + "=30m"}})
-	s.ApplyEcho("on-message")
-	id := s.CreateSource("orders", "on-message", "instances: 1\n")
+	s.ApplyEcho("on_message")
+	id := s.CreateSource("orders", "on_message", "instances: 1\n")
 
 	var list orkstackv1.ListEventSourcesResponse
 	if err := protojson.Unmarshal([]byte(s.MustCLI("-j", "event-source", "list")), &list); err != nil {

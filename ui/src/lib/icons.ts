@@ -71,7 +71,7 @@ export const ICONS = {
 } as const;
 
 // Every entry is a list of elements (checked here, not by `satisfies`, so the
-// object stays the plain `as const` literal site/scripts/sync-docs.mjs reads).
+// object stays the plain `as const` literal the website's docs sync reads).
 const checked: Readonly<Record<string, readonly IconElement[]>> = ICONS;
 void checked;
 

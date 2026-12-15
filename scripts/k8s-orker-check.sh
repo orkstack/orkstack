@@ -63,14 +63,14 @@
 # it, deleted at the end (KEEP=1 leaves it); nothing cluster-wide. In
 # OrkStack: the seven check Orkflows in --ork-namespace,
 # created once and left (an identical create changes nothing), their runs,
-# kept as that namespace's retention says, and Orkers of the pool k8s-check
+# kept as that namespace's retention says, and Orkers of the pool k8s_check
 # while the check runs, which that namespace must allow. Exit 0: every check
 # held; 1: a check failed, with the namespace's state in the evidence; 2: a
 # bad invocation; 77: a missing prerequisite.
 set -euo pipefail
 
 PROBE_IMAGE=docker.io/library/alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
-POOL=k8s-check
+POOL=k8s_check
 
 root=$(cd "$(dirname "$0")/.." && pwd)
 cd "$root"
@@ -449,13 +449,13 @@ remove_orkers() {
 
 check_usage() { # check_usage SHAPE DIR NAME: one busy task's attempt, measured (privileged) or DISABLED (userns)
 	local shape=$1 dir=$2 name=$3 run
-	run=$(orkctl run submit k8s-orker-usage -j | jq -r .run.id)
+	run=$(orkctl run submit k8s_orker_usage -j | jq -r .run.id)
 	wait_terminal "$run"
-	[ "$(run_status "$run")" = SUCCEEDED ] || fail "$shape: k8s-orker-usage $run ended $(run_status "$run")"
+	[ "$(run_status "$run")" = SUCCEEDED ] || fail "$shape: k8s_orker_usage $run ended $(run_status "$run")"
 	orkctl run attempts "$run" --task busy -j >"$dir/$name-attempts.json"
 	# One attempt, judged on one line: what it measured, or why it did not.
 	[ "$(jq '.attempts | length' "$dir/$name-attempts.json")" = 1 ] ||
-		fail "$shape: k8s-orker-usage $run's task has $(jq '.attempts | length' "$dir/$name-attempts.json") attempts, want one"
+		fail "$shape: k8s_orker_usage $run's task has $(jq '.attempts | length' "$dir/$name-attempts.json") attempts, want one"
 	jq -r '.attempts[0].measured // {} | "method=\(.method // "-") reason=\(.unmeasuredReason // "-") cpu=\(.cpuSeconds // 0) peak=\(.memoryPeakBytes // 0) samples=\(.samples // 0)"' \
 		"$dir/$name-attempts.json" | tee "$dir/$name.txt"
 	if [ "$shape" = privileged ]; then
@@ -492,7 +492,7 @@ check_shape() { # check_shape SHAPE
 	fi
 
 	log "$shape: artifacts, network none and default, limits and the task profile"
-	run=$(orkctl run submit k8s-orker-proof -j | jq -r .run.id)
+	run=$(orkctl run submit k8s_orker_proof -j | jq -r .run.id)
 	wait_terminal "$run"
 	orkctl run get "$run" >"$dir/proof-run.txt"
 	orkctl run logs "$run" >"$dir/proof-logs.txt"
@@ -503,9 +503,9 @@ check_shape() { # check_shape SHAPE
 		if grep -q ' IMAGE_PULL_FAILED: ' "$dir/proof-errors.txt"; then
 			fail "$shape: the engine could not pull a task's image ($(grep -m1 ' IMAGE_PULL_FAILED: ' "$dir/proof-errors.txt" | cut -c1-300)); a registry with a private certificate authority needs --registry-host and --registry-ca"
 		fi
-		fail "$shape: k8s-orker-proof $run ended $(run_status "$run"): $(head -n 1 "$dir/proof-errors.txt" | cut -c1-300)"
+		fail "$shape: k8s_orker_proof $run ended $(run_status "$run"): $(head -n 1 "$dir/proof-errors.txt" | cut -c1-300)"
 	fi
-	log "ok: $shape: k8s-orker-proof $run SUCCEEDED"
+	log "ok: $shape: k8s_orker_proof $run SUCCEEDED"
 	expect "$dir/proof-logs.txt" '^\[produce\] interfaces: lo $' "$shape: network none: only the loopback interface"
 	expect "$dir/proof-logs.txt" '^\[reach\] default network reached the Kubernetes API Service: *HTTP/' "$shape: network default: a cluster Service answered"
 	expect "$dir/proof-logs.txt" '^\[produce\] memory.max: 134217728$' "$shape: the task's memory limit is its 128Mi"
@@ -523,7 +523,7 @@ check_shape() { # check_shape SHAPE
 	expect "$dir/proof-artifacts.txt" '^compress +1 +OUTPUT +report.txt.gz ' "$shape: compress's artifact was committed"
 
 	log "$shape: a task's secrets: the floor admits what it lists and refuses what it does not"
-	run=$(orkctl run submit k8s-orker-secrets -j | jq -r .run.id)
+	run=$(orkctl run submit k8s_orker_secrets -j | jq -r .run.id)
 	wait_terminal "$run"
 	orkctl run get "$run" -j >"$dir/secrets-run.json"
 	orkctl run logs "$run" >"$dir/secrets-logs.txt"
@@ -542,7 +542,7 @@ check_shape() { # check_shape SHAPE
 
 	log "$shape: a cancel, and where each task's cgroup is"
 	since=$(k -n "$ns" exec "$pod" -c engine -- date +%s)
-	run=$(orkctl run submit k8s-orker-cancel -j | jq -r .run.id)
+	run=$(orkctl run submit k8s_orker_cancel -j | jq -r .run.id)
 	wait_started "$run" 2
 	# Read from inside the engine: its PID 1 lives in <its container's
 	# cgroup>/engine, and each task's process is in its PID namespace.
@@ -568,7 +568,7 @@ check_shape() { # check_shape SHAPE
 	orkctl run cancel "$run" --reason "k8s-orker-check: a cancel reaches the container" >/dev/null
 	wait_terminal "$run"
 	[ "$(run_status "$run")" = CANCELED ] || fail "$shape: cancelled run $run ended $(run_status "$run")"
-	log "ok: $shape: k8s-orker-cancel $run CANCELED"
+	log "ok: $shape: k8s_orker_cancel $run CANCELED"
 	sleep 2
 	until=$(k -n "$ns" exec "$pod" -c engine -- date +%s)
 	signals "$pod" "$since" "$until" >"$dir/cancel-signals.txt"
@@ -578,22 +578,22 @@ check_shape() { # check_shape SHAPE
 	expect "$dir/cancel-logs.txt" '^\[stubborn\] stubborn: SIGTERM at .*ignoring it' "$shape: stubborn's trap ran"
 
 	log "$shape: the per-task cap and a task's own limit"
-	if orkctl run submit k8s-orker-too-big -j >"$dir/too-big-submit.json" 2>"$dir/too-big-submit.err"; then
+	if orkctl run submit k8s_orker_too_big -j >"$dir/too-big-submit.json" 2>"$dir/too-big-submit.err"; then
 		fail "$shape: a task asking for more than the per-task cap was accepted as run $(jq -r .run.id "$dir/too-big-submit.json"), so the submit did not ask the pool's Orkers for their caps"
 	fi
 	cat "$dir/too-big-submit.err"
 	# The refusal's reason, task and pool, then each cap the Orker reported on
 	# its own: the sentence around the numbers is the engine's to word.
-	expect "$dir/too-big-submit.err" 'failed_precondition: RESOURCES_UNSATISFIABLE: task "too-big" requests memory 512Mi, .*pool "k8s-check"' \
+	expect "$dir/too-big-submit.err" 'failed_precondition: RESOURCES_UNSATISFIABLE: task "too_big" requests memory 512Mi, .*pool "k8s_check"' \
 		"$shape: a task asking for more than the 384Mi cap is refused at submit"
 	expect "$dir/too-big-submit.err" 'RESOURCES_UNSATISFIABLE: .*[^0-9.]0\.5 cpu\b' \
 		"$shape: naming the 0.5 cpu cap its Orker reported"
 	expect "$dir/too-big-submit.err" 'RESOURCES_UNSATISFIABLE: .*[^0-9]402653184 bytes\b' \
 		"$shape: and the 384Mi memory cap"
-	orkctl run list -F orkflow_name=k8s-orker-too-big -j >"$dir/too-big-runs.json"
-	[ "$(jq '.runs // [] | length' "$dir/too-big-runs.json")" = 0 ] || fail "$shape: the refused submit left a run of k8s-orker-too-big"
+	orkctl run list -F orkflow_name=k8s_orker_too_big -j >"$dir/too-big-runs.json"
+	[ "$(jq '.runs // [] | length' "$dir/too-big-runs.json")" = 0 ] || fail "$shape: the refused submit left a run of k8s_orker_too_big"
 	log "ok: $shape: and left no run behind"
-	run=$(orkctl run submit k8s-orker-limits -j | jq -r .run.id)
+	run=$(orkctl run submit k8s_orker_limits -j | jq -r .run.id)
 	wait_terminal "$run"
 	orkctl run get "$run" -j >"$dir/limits-run.json"
 	orkctl run logs "$run" >"$dir/limits-logs.txt"
@@ -623,7 +623,7 @@ check_shape() { # check_shape SHAPE
 	fi
 
 	log "$shape: deleting the pod while two tasks run"
-	run=$(orkctl run submit k8s-orker-cancel -j | jq -r .run.id)
+	run=$(orkctl run submit k8s_orker_cancel -j | jq -r .run.id)
 	wait_started "$run" 2
 	k -n "$ns" exec "$pod" -c engine -- docker events \
 		--filter type=container --filter event=kill --filter event=die --format "$events_format" \
@@ -695,7 +695,7 @@ check_stop_grace() { # check_stop_grace SHAPE DIR
 	pod=$(graced_pod "$timeout")
 	[ -n "$pod" ] || fail "$shape: no running Orker pod has the ${timeout} s stop timeout"
 	only_orker "$pod"
-	run=$(orkctl run submit k8s-orker-drain -j | jq -r .run.id)
+	run=$(orkctl run submit k8s_orker_drain -j | jq -r .run.id)
 	wait_started "$run" 1
 	# The stream replays the log from its start; wait for its first line so the
 	# stopping line, written at the signal, cannot be missed.
@@ -729,7 +729,7 @@ check_stop_grace() { # check_stop_grace SHAPE DIR
 	pod=$(graced_pod "$timeout")
 	[ -n "$pod" ] || fail "$shape: no running Orker pod has the ${timeout} s stop timeout"
 	only_orker "$pod"
-	run=$(orkctl run submit k8s-orker-drain -j | jq -r .run.id)
+	run=$(orkctl run submit k8s_orker_drain -j | jq -r .run.id)
 	wait_started "$run" 1
 	started=$SECONDS
 	k -n "$ns" delete pod "$pod" --grace-period=0 --force --wait=true >/dev/null 2>"$dir/force-delete.err" ||

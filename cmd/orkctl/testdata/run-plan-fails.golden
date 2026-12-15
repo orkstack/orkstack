@@ -1,5 +1,5 @@
-PLAN  plan-fails@1.0.0  namespace default
-definition  sha256:6df9c27060208e95ea3560d8a4175ca290da6839a5316da36d483dee3627baa6
+PLAN  plan_fails@1.0.0  namespace default
+definition  sha256:90d3270dce12e79b49e0c8552f5e423fb87e5d386294c8ba76657330b5871fd5
 input       {"a":"x","b":1}
 
 WAVE  TASK    OUTCOME    DETAIL

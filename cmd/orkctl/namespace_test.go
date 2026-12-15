@@ -288,14 +288,14 @@ func TestSubmitIntoAMissingNamespace_NamesItAndListsTheOnesThatExist(t *testing.
 func TestNamespaceDelete_RefusesWhileItHoldsOrkflowsAndNamesThem(t *testing.T) {
 	f := newFixture(t)
 	f.run("namespace", "create", "payments").requireExit(t, exitOK)
-	f.run("orkflow", "create", writeOrkflow(t, "nightly-close", "settle"), "-n", "payments").
+	f.run("orkflow", "create", writeOrkflow(t, "nightly_close", "settle"), "-n", "payments").
 		requireExit(t, exitOK)
 
 	outcome := f.run("namespace", "delete", "payments", "--yes")
 	if outcome.code == exitOK {
 		t.Fatalf("deleting a namespace holding an orkflow succeeded:\n%s", outcome.stdout)
 	}
-	for _, want := range []string{"payments", "nightly-close"} {
+	for _, want := range []string{"payments", "nightly_close"} {
 		if !strings.Contains(outcome.stderr, want) {
 			t.Errorf("stderr does not name %q:\n%s", want, outcome.stderr)
 		}
@@ -526,7 +526,7 @@ func TestNamespaceList_Filters(t *testing.T) {
 	f := newFixture(t)
 	for _, args := range [][]string{
 		{"payments", "--label", "team=money"},
-		{"pay-later", "--label", "team=money"},
+		{"pay_later", "--label", "team=money"},
 		{"billing", "--label", "team=finance"},
 	} {
 		f.run(append([]string{"namespace", "create"}, args...)...).requireExit(t, exitOK)
@@ -537,13 +537,13 @@ func TestNamespaceList_Filters(t *testing.T) {
 		listed  []string
 		omitted []string
 	}{
-		{[]string{"namespace", "list"}, []string{"default", "payments", "pay-later", "billing"}, nil},
-		{[]string{"namespace", "list", "--filter", "name~pay"}, []string{"payments", "pay-later"}, []string{"default", "billing"}},
-		{[]string{"namespace", "list", "--filter", "name~fault"}, []string{"default"}, []string{"payments", "pay-later", "billing"}},
-		{[]string{"namespace", "list", "--filter", "labels.team=money"}, []string{"payments", "pay-later"}, []string{"default", "billing"}},
+		{[]string{"namespace", "list"}, []string{"default", "payments", "pay_later", "billing"}, nil},
+		{[]string{"namespace", "list", "--filter", "name~pay"}, []string{"payments", "pay_later"}, []string{"default", "billing"}},
+		{[]string{"namespace", "list", "--filter", "name~fault"}, []string{"default"}, []string{"payments", "pay_later", "billing"}},
+		{[]string{"namespace", "list", "--filter", "labels.team=money"}, []string{"payments", "pay_later"}, []string{"default", "billing"}},
 		{[]string{"namespace", "list", "--filter", "labels.team=money", "--filter", "name^payments"}, []string{"payments"},
-			[]string{"default", "pay-later", "billing"}},
-		{[]string{"namespace", "list", "--filter", "labels.team=money,finance"}, []string{"payments", "pay-later", "billing"},
+			[]string{"default", "pay_later", "billing"}},
+		{[]string{"namespace", "list", "--filter", "labels.team=money,finance"}, []string{"payments", "pay_later", "billing"},
 			[]string{"default"}},
 	}
 	for _, tc := range cases {
@@ -576,9 +576,9 @@ func TestNamespaceList_Filters(t *testing.T) {
 	if err := json.Unmarshal([]byte(machine.stdout), &decoded); err != nil {
 		t.Fatalf("decode: %v\n%s", err, machine.stdout)
 	}
-	if len(decoded.Namespaces) != 2 || decoded.Namespaces[0].Name != "pay-later" ||
+	if len(decoded.Namespaces) != 2 || decoded.Namespaces[0].Name != "pay_later" ||
 		decoded.Namespaces[1].Name != "payments" || decoded.NextPageToken != "" {
-		t.Fatalf("--json --filter name~pay = %+v, want [pay-later payments] and no page token", decoded)
+		t.Fatalf("--json --filter name~pay = %+v, want [pay_later payments] and no page token", decoded)
 	}
 
 	none := f.run("namespace", "list", "--filter", "name~zz").requireExit(t, exitOK)
@@ -590,7 +590,7 @@ func TestNamespaceList_Filters(t *testing.T) {
 		t.Fatalf("nope=x stderr = %q", refused.stderr)
 	}
 	named := f.run("namespace", "list", "--filter", "name=Payments").requireExit(t, exitError)
-	if !strings.Contains(named.stderr, `filters[0]: name "Payments" is not a slug`) {
+	if !strings.Contains(named.stderr, `filters[0]: namespace "Payments" is not a namespace (^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)*$, at most 200 bytes)`) {
 		t.Fatalf("name=Payments stderr = %q", named.stderr)
 	}
 }

@@ -273,7 +273,7 @@ func TestIntegration_TheDocumentedOrkerPolicyIsEnough(t *testing.T) {
 		t.Fatal("the scope check made no request through the proxy")
 	}
 
-	name := "scope-every-kind-" + fmt.Sprint(time.Now().UnixNano()%1_000_000_000)
+	name := "scope_every_kind_" + fmt.Sprint(time.Now().UnixNano()%1_000_000_000)
 	s.create(name, fmt.Sprintf(everyKindOfTask, name))
 	for i := 1; i <= 2; i++ {
 		run := s.submit(name)
@@ -331,7 +331,7 @@ func TestIntegration_ASharedCredentialIsReportedUnscoped(t *testing.T) {
 	if !strings.Contains(scope.GetStoreScopeDetail(), artifacts.IdentityPrefix+"/") {
 		t.Fatalf("detail = %q, want it to name %s/", scope.GetStoreScopeDetail(), artifacts.IdentityPrefix)
 	}
-	name := "scope-shared-" + fmt.Sprint(time.Now().UnixNano()%1_000_000_000)
+	name := "scope_shared_" + fmt.Sprint(time.Now().UnixNano()%1_000_000_000)
 	s.create(name, fmt.Sprintf(`apiVersion: orkstack/v1
 kind: Orkflow
 name: %s
@@ -359,7 +359,7 @@ tasks:
 func TestIntegration_ACommitPrefixThatCannotBeListedFailsTheTask(t *testing.T) {
 	s := newScopeStack(t, s3scope.OrkerPolicy().Without("metadata/commits/", s3scope.List))
 	s.awaitScope(orkstackv1.StoreScope_STORE_SCOPE_SCOPED)
-	name := "scope-no-list-" + fmt.Sprint(time.Now().UnixNano()%1_000_000_000)
+	name := "scope_no_list_" + fmt.Sprint(time.Now().UnixNano()%1_000_000_000)
 	s.create(name, fmt.Sprintf(`apiVersion: orkstack/v1
 kind: Orkflow
 name: %s

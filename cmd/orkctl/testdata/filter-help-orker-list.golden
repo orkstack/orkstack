@@ -1,7 +1,7 @@
 Filters (--filter FIELD OP VALUE, repeatable; every filter must hold):
   FIELD      OPERATORS       VALUES
   orker_id   = != =a,b ~ ^   an Orker id
-  pool       = != =a,b ~ ^   a name (a-z, 0-9, -; at most 200 bytes) or empty; an unreachable row is kept
+  pool       = != =a,b ~ ^   a name (a-z, 0-9, _; starts with a letter; no dot; at most 200 bytes) or empty; an unreachable row is kept
   build_id   = != =a,b ~ ^   text; an unreachable row is kept
   cordoned   =               true false; an unreachable row is kept
   attestor   = != =a,b       text; an unreachable row is kept

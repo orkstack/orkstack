@@ -336,7 +336,7 @@ tasks:
 }
 
 func uniqueNamespace(prefix string) string {
-	return fmt.Sprintf("%s-%d-%d", prefix, os.Getpid(), time.Now().UnixNano()%1_000_000_000)
+	return fmt.Sprintf("%s_%d_%d", prefix, os.Getpid(), time.Now().UnixNano()%1_000_000_000)
 }
 
 func TestIntegration_AnEmptyPolicyReproducesTodayByteForByte(t *testing.T) {
@@ -683,8 +683,8 @@ func TestIntegration_ASignatureProducedByTheCosignCLIVerifies(t *testing.T) {
 	run("sign", "--key", "cosign.key", "--tlog-upload=false", "--yes", "--allow-insecure-registry", pinned)
 
 	prod := uniqueNamespace("prod")
-	s.cli(t, s.a, exitOK, "admin", "image-policy", "set", "--signing-key", "cosign-cli="+filepath.Join(dir, "cosign.pub"))
-	s.cli(t, s.a, exitOK, "namespace", "create", prod, "--require-signed-by", "cosign:cosign-cli")
+	s.cli(t, s.a, exitOK, "admin", "image-policy", "set", "--signing-key", "cosign_cli="+filepath.Join(dir, "cosign.pub"))
+	s.cli(t, s.a, exitOK, "namespace", "create", prod, "--require-signed-by", "cosign:cosign_cli")
 	s.cli(t, s.a, exitOK, "orkflow", "create", "-n", prod, s.document(t, policyOrkflowYAML("deploy", "shell", "echo cosign")))
 	runID := s.submitID(t, s.b, "deploy", prod)
 	s.awaitStatus(ctx, t, s.a, runID, prod, orkstackv1.Status_STATUS_SUCCEEDED)

@@ -7,27 +7,27 @@
 # Pattern: docs/ORKFLOW_PATTERNS.md, "Repeat without loops"
 #
 # A schedule or trigger must name an Orkflow version that is already created,
-# and approval-gate composes notify-block, which must be created before this
+# and approval_gate composes notify_block, which must be created before this
 # document is planned, in a command of its own. Create the Orkflows first, then
 # plan and apply the document:
-#   orkctl orkflow create examples/notify-block.ork.yaml
-#   orkctl orkflow create examples/poll-until-ready.ork.yaml examples/approval-gate.ork.yaml
+#   orkctl orkflow create examples/notify_block.ork.yaml
+#   orkctl orkflow create examples/poll_until_ready.ork.yaml examples/approval_gate.ork.yaml
 #   orkctl automation apply examples/automation/examples.ork.yaml --dry-run
 #   orkctl automation apply examples/automation/examples.ork.yaml
 #   orkctl automation apply examples/automation/examples.ork.yaml --check     # exits 0: nothing drifted
-#   orkctl schedule fire poll-exports                              # one fire now, as if its time had come
+#   orkctl schedule fire poll_exports                              # one fire now, as if its time had come
 #
 # It declares `default`, the namespace that always exists, and sets only its
 # description there: an example should not change the run retention or the
 # allowed secrets of a namespace you use. docs/AUTOMATION.md lists those
 # settings. The schedule fires once a day and pauses itself after a failure;
 # when you are done with it:
-#   orkctl schedule delete poll-exports
+#   orkctl schedule delete poll_exports
 #
 # The trigger's token is printed once, with a runnable curl, and never stored
 # in this file.
 #
-# The webhook posts each poll-until-ready run that succeeds to the
+# The webhook posts each poll_until_ready run that succeeds to the
 # quickstart's receiver, which prints it: `docker compose logs
 # webhook-receiver` shows the fired schedule's run arrive. Its signing secret
 # is generated and printed once. Elsewhere, point `url` at a receiver of your
@@ -42,8 +42,8 @@ settings:
   description: "The shipped example Orkflows (examples/README.md)"
 
 schedules:
-  poll-exports:
-    orkflow: poll-until-ready
+  poll_exports:
+    orkflow: poll_until_ready
     description: "Fetch and summarize the export once a day, once it is ready"
     cron: "0 6 * * *"
     timezone: UTC
@@ -51,13 +51,13 @@ schedules:
     pause_on_failure: true
 
 triggers:
-  change-from-ci:
-    orkflow: approval-gate
+  change_from_ci:
+    orkflow: approval_gate
     description: "CI submits a change for assessment and, when risky, approval"
 
 webhooks:
-  run-succeeded:
+  run_succeeded:
     url: http://webhook-receiver:8080/orkstack
-    orkflow: poll-until-ready
+    orkflow: poll_until_ready
     events:
       - RUN_SUCCEEDED

@@ -80,7 +80,7 @@ func TestRunListPlan_PushesOnlySingleEqualities(t *testing.T) {
 func TestMatchesRunQuery_AppliesTheResidualFilters(t *testing.T) {
 	at := time.Date(2026, 10, 1, 9, 0, 0, 0, time.UTC)
 	run := &orkstackv1.Run{
-		Id: "ork-1", Namespace: "default", OrkflowName: "deploy-api", Status: orkstackv1.Status_STATUS_RUNNING,
+		Id: "ork-1", Namespace: "default", OrkflowName: "deploy_api", Status: orkstackv1.Status_STATUS_RUNNING,
 		CreatedAt: timestamppb.New(at),
 		Origin:    &orkstackv1.RunOrigin{Kind: orkstackv1.RunOriginKind_RUN_ORIGIN_KIND_TRIGGER, Id: "trg-1"},
 	}
@@ -92,10 +92,10 @@ func TestMatchesRunQuery_AppliesTheResidualFilters(t *testing.T) {
 		{[]string{"status!=RUNNING"}, false},
 		{[]string{"status=FAILED,RUNNING"}, true},
 		{[]string{"status=FAILED,CANCELED"}, false},
-		{[]string{"orkflow_name^deploy-"}, true},
+		{[]string{"orkflow_name^deploy_"}, true},
 		{[]string{"orkflow_name~api"}, true},
 		{[]string{"orkflow_name~web"}, false},
-		{[]string{"orkflow_name!=deploy-api"}, false},
+		{[]string{"orkflow_name!=deploy_api"}, false},
 		{[]string{"orkflow_name="}, false},
 		{[]string{"status=FAILED", "status=RUNNING"}, false},
 		{[]string{"created_at>=2026-10-01T09:00:00Z"}, true},

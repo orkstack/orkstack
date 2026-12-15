@@ -290,7 +290,7 @@ func TestIntegration_AnOrkerKilledAfterItsContainerExitsRetriesElsewhere(t *test
 	release := make(chan struct{})
 	entered := make(chan string, 4)
 	var once sync.Once
-	f := newOrkerKillFixture(t, ctx, "orker-kill/after-exit", "orker-killed-after-exit",
+	f := newOrkerKillFixture(t, ctx, "orker-kill/after-exit", "orker_killed_after_exit",
 		pinnedAlpineForCommitE2E(t),
 		`printf 'payload' > /orkstack/output/artifacts/report.txt; printf '{"ok":true}' > /orkstack/output/values.json`,
 		"maximum_attempts: 3", entered,
@@ -340,7 +340,7 @@ func TestIntegration_AnOrkerKilledDuringArtifactUploadRetriesElsewhere(t *testin
 	calls := 0
 	uploaded := []string{}
 	firstDone := make(chan struct{})
-	f := newOrkerKillFixture(t, ctx, "orker-kill/during-upload", "orker-killed-during-upload",
+	f := newOrkerKillFixture(t, ctx, "orker-kill/during-upload", "orker_killed_during_upload",
 		pinnedAlpineForCommitE2E(t),
 		`printf 'first' > /orkstack/output/artifacts/a.txt; printf 'second' > /orkstack/output/artifacts/b.txt; printf '{"ok":true}' > /orkstack/output/values.json`,
 		"maximum_attempts: 3", entered,
@@ -463,7 +463,7 @@ func TestIntegration_AnOrkerCommitDuringAStorageOutageNeverSucceedsSilently(t *t
 			}
 			s.startRealOrker("orker-a", "real", realQueue, tc.hook(stores, refuse), nil, nil)
 
-			wf := realTaskDocument(t, "orker-store-outage", pinnedAlpineForCommitE2E(t),
+			wf := realTaskDocument(t, "orker_store_outage", pinnedAlpineForCommitE2E(t),
 				`printf 'payload' > /orkstack/output/artifacts/report.txt; printf '{"ok":true}' > /orkstack/output/values.json`,
 				"maximum_attempts: 3")
 			plan := realTaskPlan(t, s, realQueue)

@@ -61,7 +61,7 @@ func TestObserveEvent_TerminalRunIncrementsCounterAndRecordsDuration(t *testing.
 	run := &orkstackv1.Run{
 		Id:          "run-1",
 		Namespace:   "default",
-		OrkflowName: "hello-ork",
+		OrkflowName: "hello_ork",
 		Status:      orkstackv1.Status_STATUS_SUCCEEDED,
 		StartedAt:   timestamppb.New(started),
 		FinishedAt:  timestamppb.New(finished),
@@ -265,7 +265,7 @@ func TestObserveEvent_TaskLogLogsAtDebugWithNoMetric(t *testing.T) {
 	var buf bytes.Buffer
 	observer := newTestEngineObserver(t, reader, &buf, false)
 
-	run := &orkstackv1.Run{Id: "run-6", Namespace: "default", OrkflowName: "hello-ork"}
+	run := &orkstackv1.Run{Id: "run-6", Namespace: "default", OrkflowName: "hello_ork"}
 	observer.ObserveEvent(context.Background(),
 		runEvent("run-6", orkstackv1.EventType_EVENT_TYPE_TASK_LOG, orkstackv1.Status_STATUS_RUNNING, "build"),
 		run)
@@ -299,7 +299,7 @@ func TestObserveEvent_LogLineCarriesEventTypeAndRunID(t *testing.T) {
 	observer, err := NewEngineObserver(providers, logger)
 	must.OKf(t, err, "NewEngineObserver")
 
-	run := &orkstackv1.Run{Id: "run-7", Namespace: "default", OrkflowName: "hello-ork"}
+	run := &orkstackv1.Run{Id: "run-7", Namespace: "default", OrkflowName: "hello_ork"}
 	observer.ObserveEvent(context.Background(),
 		runEvent("run-7", orkstackv1.EventType_EVENT_TYPE_RUN_STARTED, orkstackv1.Status_STATUS_RUNNING, ""),
 		run)
@@ -325,7 +325,7 @@ func TestObserveEvent_LogLineCarriesTheEventSequence(t *testing.T) {
 	}
 	event := runEvent("run-8", orkstackv1.EventType_EVENT_TYPE_TASK_STARTED, orkstackv1.Status_STATUS_RUNNING, "build")
 	event.Sequence = 42
-	observer.ObserveEvent(context.Background(), event, &orkstackv1.Run{Id: "run-8", Namespace: "default", OrkflowName: "hello-ork"})
+	observer.ObserveEvent(context.Background(), event, &orkstackv1.Run{Id: "run-8", Namespace: "default", OrkflowName: "hello_ork"})
 	if logged := buf.String(); !containsAll(logged, "run_id=run-8", "sequence=42", "event_type=task_started") {
 		t.Errorf("log line = %q, want sequence=42 beside run_id and event_type", logged)
 	}
@@ -342,7 +342,7 @@ func TestObserveEvent_RunEventLogsAtDebugWhenSinkLogsOff(t *testing.T) {
 	// LogsEnabled() is false for the resolved (default) sink.
 	observer := newTestEngineObserver(t, reader, &buf, false)
 
-	run := &orkstackv1.Run{Id: "run-8", Namespace: "default", OrkflowName: "hello-ork"}
+	run := &orkstackv1.Run{Id: "run-8", Namespace: "default", OrkflowName: "hello_ork"}
 	observer.ObserveEvent(context.Background(),
 		runEvent("run-8", orkstackv1.EventType_EVENT_TYPE_RUN_STARTED, orkstackv1.Status_STATUS_RUNNING, ""),
 		run)

@@ -51,7 +51,7 @@ func newDurableOrkflowStore(t *testing.T) *artifacts.S3OrkflowStore {
 // orkflow every run.
 func probeOrkflowName(t *testing.T, kind string) string {
 	t.Helper()
-	return "m75-" + kind + "-probe"
+	return "m75_" + kind + "_probe"
 }
 
 // helloYAMLNamed renders the repo's example orkflow under another name, so a
@@ -60,9 +60,9 @@ func helloYAMLNamed(t *testing.T, name string) string {
 	t.Helper()
 	source, err := os.ReadFile("../../internal/dsl/testdata/orkflows/hello.ork.yaml")
 	must.OKf(t, err, "read example")
-	renamed := strings.Replace(string(source), "name: hello-ork\n", "name: "+name+"\n", 1)
+	renamed := strings.Replace(string(source), "name: hello_ork\n", "name: "+name+"\n", 1)
 	if renamed == string(source) {
-		t.Fatal("example orkflow no longer declares `name: hello-ork`")
+		t.Fatal("example orkflow no longer declares `name: hello_ork`")
 	}
 	return renamed
 }

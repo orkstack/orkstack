@@ -85,11 +85,11 @@ func TestIntegration_SourceStackTool_StartPublishStop(t *testing.T) {
 		}
 		return out
 	}
-	flow := filepath.Join(t.TempDir(), "on-message.ork.yaml")
-	must.OK(t, os.WriteFile(flow, []byte(sourcestack.EchoOrkflowYAML("on-message")), 0o644))
+	flow := filepath.Join(t.TempDir(), "on_message.ork.yaml")
+	must.OK(t, os.WriteFile(flow, []byte(sourcestack.EchoOrkflowYAML("on_message")), 0o644))
 	cli("orkflow", "create", flow)
 	doc := filepath.Join(t.TempDir(), "orders.evs.yaml")
-	must.OK(t, os.WriteFile(doc, []byte(sourcestack.SourceDocYAML("orders", "on-message", ready.SourceImage, "instances: 1\n")), 0o644))
+	must.OK(t, os.WriteFile(doc, []byte(sourcestack.SourceDocYAML("orders", "on_message", ready.SourceImage, "instances: 1\n")), 0o644))
 	cli("event-source", "create", "orders", "--file", doc)
 
 	if _, stderr, code := runTool("status", "-timeout", "3m", dir, "orders"); code != 0 {

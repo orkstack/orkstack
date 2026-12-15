@@ -732,26 +732,6 @@ func TestReleaseWorkflow_ReleaseMainMovesMainAfterPublish(t *testing.T) {
 	refuseAny(t, "release-main's step", run.Run, " -token", "--force")
 }
 
-// ---- the site deploys only the latest release ---------------------------------
-
-func TestSiteWorkflow_DeploysOnlyTheLatestReleaseOfACandidateOrTagRun(t *testing.T) {
-	w, _ := readGHWorkflow(t, "site.yml")
-	push, _ := w.On["push"].(map[string]any)
-	if b, _ := push["branches"].([]any); len(b) != 1 || b[0] != "develop" {
-		t.Errorf("site.yml builds on a push to %v, want develop", push["branches"])
-	}
-	r := w.Jobs["release"]
-	requireAll(t, "site.yml's release job", r.If, "startsWith(github.event.workflow_run.head_branch, 'validate/release/v')",
-		"startsWith(github.event.workflow_run.head_branch, 'v')")
-	refuseAny(t, "site.yml's release job", r.If, "conclusion", "'main'")
-	_, find := r.step(t, "find")
-	requireAll(t, "site.yml's find step", find.Run, "releases/latest")
-	// A commit read that fails stops the job; it never reads as "not this
-	// run's commit, nothing to deploy".
-	requireAll(t, "site.yml's find step", find.Run, `latest_sha="$(gh api "repos/$REPO/commits/$latest" --jq '.sha')" ||`, `[[ "$latest_sha" != "$RUN_SHA" ]]`)
-	refuseAny(t, "site.yml's find step", find.Run, `[[ "$(gh api`)
-}
-
 // ---- nightly.yml, proof.yml, proof-label.yml --------------------------------------
 
 func TestNightlyWorkflow_PassesNoBaseAndChecksAncestorNotesOffDevelop(t *testing.T) {

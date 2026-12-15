@@ -10,6 +10,7 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	orkstackv1 "github.com/orkstack/orkstack/gen/go/orkstack/v1"
+	"github.com/orkstack/orkstack/pkg/names"
 )
 
 // Activity docs (docs/ACTIVITY_IMAGES.md, "Describing the activity").
@@ -73,8 +74,8 @@ func validateDocs(docs *orkstackv1.ActivityDocs) error {
 		return err
 	}
 	for _, op := range mapKeys(docs.GetOps()) {
-		if !opNamePattern.MatchString(op) {
-			return fmt.Errorf("op %q is not a lowercase op name (%s)", op, opNamePattern.String())
+		if err := names.CheckN("op name", op, 64); err != nil {
+			return err
 		}
 		described := docs.GetOps()[op]
 		if text := described.GetDescription(); text != "" {

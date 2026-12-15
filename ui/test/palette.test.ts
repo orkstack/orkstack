@@ -124,7 +124,8 @@ test('only a query the engine would take as a name is sent as a name filter', ()
 	expect(nameQuery('Deploy')).toBe('deploy');
 	expect(nameQuery('d')).toBeNull();
 	expect(nameQuery('9lives')).toBeNull();
-	expect(nameQuery('ork-17922')).toBe('ork-17922');
+	expect(nameQuery('ork_17922')).toBe('ork_17922');
+	expect(nameQuery('ork-17922')).toBeNull();
 	expect(nameQuery('a b')).toBeNull();
 });
 

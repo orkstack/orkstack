@@ -1,5 +1,5 @@
-PLAN  awaited-cli@1.0.0  namespace default
-definition  sha256:3c579b74c59292724a702c1ae8d8abce85eee62501204fdf1a716f80b78ce40c
+PLAN  awaited_cli@1.0.0  namespace default
+definition  sha256:04bf34c3d270097e5bc8fafb286519a7051888467c46a534c56e33793027c8fe
 input       {}
 
 WAVE  TASK      OUTCOME  DETAIL

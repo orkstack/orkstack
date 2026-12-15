@@ -177,7 +177,7 @@ func TestUpdateNamespace_AttemptsExtraAboveMax(t *testing.T) {
 func TestUpdateNamespace_IdentityNeedsPolicyUpdate(t *testing.T) {
 	s, _, _ := policyService(t)
 	a, _ := accessFor(t, authn.ModeEnforce, nil,
-		&orkstackv1.Binding{Name: "ns-admins", Role: authz.RoleNamespaceAdmin, Scope: "namespace:payments", Subjects: []string{"user:corp:alice"}})
+		&orkstackv1.Binding{Name: "ns_admins", Role: authz.RoleNamespaceAdmin, Scope: "namespace:payments", Subjects: []string{"user:corp:alice"}})
 	s.access = a
 	ctx := asAlice(authn.ModeEnforce)
 	ns := getNS(t, s, "payments")
@@ -422,22 +422,22 @@ func TestUpdateNamespace_ChangingAttemptsExtraNeedsThePolicyPermission(t *testin
 // the request into the stored policy and answered back as they were, and a
 // change to them alone is a change of the policy.
 func TestGrant_EventSourcesRoundTrip(t *testing.T) {
-	in := &orkstackv1.NamespaceIdentity{Grants: map[string]*orkstackv1.Grant{"sqs-read": {Provider: "aws", Principal: "arn:aws:iam::1:role/r",
+	in := &orkstackv1.NamespaceIdentity{Grants: map[string]*orkstackv1.Grant{"sqs_read": {Provider: "aws", Principal: "arn:aws:iam::1:role/r",
 		EventSources: []*orkstackv1.GrantEventSource{{Source: "orders", Orkflow: "ingest"}}}}}
 	p := policyOf(in)
-	if got := p.Grants["sqs-read"].EventSources; len(got) != 1 || got[0] != (artifacts.GrantEventSource{Source: "orders", Orkflow: "ingest"}) {
-		t.Fatalf("stored = %+v", p.Grants["sqs-read"])
+	if got := p.Grants["sqs_read"].EventSources; len(got) != 1 || got[0] != (artifacts.GrantEventSource{Source: "orders", Orkflow: "ingest"}) {
+		t.Fatalf("stored = %+v", p.Grants["sqs_read"])
 	}
 	ns := &orkstackv1.Namespace{}
 	fillPolicy(ns, p, 0)
-	out := ns.GetIdentity().GetGrants()["sqs-read"].GetEventSources()
+	out := ns.GetIdentity().GetGrants()["sqs_read"].GetEventSources()
 	if len(out) != 1 || out[0].GetSource() != "orders" || out[0].GetOrkflow() != "ingest" {
 		t.Fatalf("answered = %+v", out)
 	}
 	other := policyOf(in)
-	g := other.Grants["sqs-read"]
+	g := other.Grants["sqs_read"]
 	g.EventSources = []artifacts.GrantEventSource{{Source: "orders", Orkflow: "other"}}
-	other.Grants["sqs-read"] = g
+	other.Grants["sqs_read"] = g
 	if samePolicy(p, other) {
 		t.Fatal("a grant whose sources differ is the same policy")
 	}

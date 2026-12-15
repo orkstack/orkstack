@@ -77,7 +77,7 @@ func TestRunOriginIndexKey_RoundTrip(t *testing.T) {
 		}
 		for _, id := range []string{"", "trg-4a1c0e2b7d3f8156", "none", "needs encoding/with a slash"} {
 			rec := artifacts.RunRecord{
-				RunID: "ork-1-1", Namespace: "payments", Orkflow: "deploy-service",
+				RunID: "ork-1-1", Namespace: "payments", Orkflow: "deploy_service",
 				Status: "STATUS_SUCCEEDED", Time: stamp, OriginKind: kind, OriginID: id,
 			}
 			key, ok, err := artifacts.RunOriginIndexKey(rec)
@@ -102,7 +102,7 @@ func TestRunOriginIndexKey_RoundTrip(t *testing.T) {
 				t.Fatalf("ParseRunOriginIndexKey(%q) refused its own key", key)
 			}
 			want := artifacts.RunIndexEntry{
-				RunID: "ork-1-1", Namespace: "payments", Orkflow: "deploy-service",
+				RunID: "ork-1-1", Namespace: "payments", Orkflow: "deploy_service",
 				Status: "succeeded", Time: stamp, OriginKind: kind, OriginID: id,
 			}
 			if entry != want {
@@ -147,7 +147,7 @@ func TestRunQuery_OriginScanPrefixAndMatches(t *testing.T) {
 		},
 		{
 			name:       "kind only pins namespace and kind",
-			query:      artifacts.RunQuery{Namespace: "payments", OriginKind: trigger, Orkflow: "deploy-service"},
+			query:      artifacts.RunQuery{Namespace: "payments", OriginKind: trigger, Orkflow: "deploy_service"},
 			wantPrefix: "metadata/index/origins/payments/trigger/",
 		},
 		{
@@ -159,10 +159,10 @@ func TestRunQuery_OriginScanPrefixAndMatches(t *testing.T) {
 			name: "all five pinned starts at the lower bound",
 			query: artifacts.RunQuery{
 				Namespace: "payments", OriginKind: trigger, OriginID: "trg-1",
-				Orkflow: "deploy-service", Status: "succeeded", Since: since,
+				Orkflow: "deploy_service", Status: "succeeded", Since: since,
 			},
-			wantPrefix: "metadata/index/origins/payments/trigger/trg-1/deploy-service/succeeded/",
-			wantStartAfter: "metadata/index/origins/payments/trigger/trg-1/deploy-service/succeeded/" +
+			wantPrefix: "metadata/index/origins/payments/trigger/trg-1/deploy_service/succeeded/",
+			wantStartAfter: "metadata/index/origins/payments/trigger/trg-1/deploy_service/succeeded/" +
 				"20260814T000000.000000000Z",
 		},
 		{
@@ -188,10 +188,10 @@ func TestRunQuery_OriginScanPrefixAndMatches(t *testing.T) {
 	}
 
 	entry := artifacts.RunIndexEntry{
-		RunID: "ork-1", Namespace: "payments", Orkflow: "deploy-service", Status: "succeeded",
+		RunID: "ork-1", Namespace: "payments", Orkflow: "deploy_service", Status: "succeeded",
 		Time: since, OriginKind: trigger, OriginID: "trg-1",
 	}
-	matching := artifacts.RunQuery{Namespace: "payments", OriginKind: trigger, OriginID: "trg-1", Orkflow: "deploy-service", Status: "succeeded"}
+	matching := artifacts.RunQuery{Namespace: "payments", OriginKind: trigger, OriginID: "trg-1", Orkflow: "deploy_service", Status: "succeeded"}
 	if !matching.Matches(entry) {
 		t.Fatal("a fully matching query refused the entry")
 	}
@@ -214,10 +214,10 @@ func originFixture(t *testing.T, archive artifacts.RunArchive) {
 	trigger := orkstackv1.RunOriginKind_RUN_ORIGIN_KIND_TRIGGER
 	submit := orkstackv1.RunOriginKind_RUN_ORIGIN_KIND_SUBMIT
 	for _, rec := range []artifacts.RunRecord{
-		{RunID: "ork-1", Orkflow: "deploy-service", Status: "succeeded", Time: day(t, "2026-08-14T01:00:00Z"), OriginKind: trigger, OriginID: "trg-a"},
-		{RunID: "ork-2", Orkflow: "deploy-service", Status: "failed", Time: day(t, "2026-08-14T02:00:00Z"), OriginKind: trigger, OriginID: "trg-b"},
-		{RunID: "ork-3", Orkflow: "deploy-service", Status: "succeeded", Time: day(t, "2026-08-14T03:00:00Z"), OriginKind: submit},
-		{RunID: "ork-4", Orkflow: "deploy-service", Status: "succeeded", Time: day(t, "2026-08-14T04:00:00Z")},
+		{RunID: "ork-1", Orkflow: "deploy_service", Status: "succeeded", Time: day(t, "2026-08-14T01:00:00Z"), OriginKind: trigger, OriginID: "trg-a"},
+		{RunID: "ork-2", Orkflow: "deploy_service", Status: "failed", Time: day(t, "2026-08-14T02:00:00Z"), OriginKind: trigger, OriginID: "trg-b"},
+		{RunID: "ork-3", Orkflow: "deploy_service", Status: "succeeded", Time: day(t, "2026-08-14T03:00:00Z"), OriginKind: submit},
+		{RunID: "ork-4", Orkflow: "deploy_service", Status: "succeeded", Time: day(t, "2026-08-14T04:00:00Z")},
 	} {
 		archiveRun(t, archive, rec)
 	}
@@ -283,11 +283,11 @@ func assertListsByOrigin(t *testing.T, archive indexScanner) {
 func TestLocalRunArchive_PutRunWritesOriginRowAndListsByOrigin(t *testing.T) {
 	archive := newLocalArchive(t)
 	originFixture(t, archive)
-	want := filepath.Join(archive.Dir(), "metadata/index/origins/default/trigger/trg-a/deploy-service/succeeded/20260814T010000.000000000Z/ork-1")
+	want := filepath.Join(archive.Dir(), "metadata/index/origins/default/trigger/trg-a/deploy_service/succeeded/20260814T010000.000000000Z/ork-1")
 	if _, err := os.Stat(want); err != nil {
 		t.Fatalf("origin row missing at %s: %v", want, err)
 	}
-	none := filepath.Join(archive.Dir(), "metadata/index/origins/default/submit/none/deploy-service/succeeded/20260814T030000.000000000Z/ork-3")
+	none := filepath.Join(archive.Dir(), "metadata/index/origins/default/submit/none/deploy_service/succeeded/20260814T030000.000000000Z/ork-3")
 	if _, err := os.Stat(none); err != nil {
 		t.Fatalf("submit origin row missing at %s: %v", none, err)
 	}
@@ -298,7 +298,7 @@ func TestS3RunArchive_PutRunWritesOriginRowAndListsByOrigin(t *testing.T) {
 	fake := newFakeS3(t)
 	archive := fake.archive(t)
 	originFixture(t, archive)
-	if !fake.has("metadata/index/origins/default/trigger/trg-a/deploy-service/succeeded/20260814T010000.000000000Z/ork-1") {
+	if !fake.has("metadata/index/origins/default/trigger/trg-a/deploy_service/succeeded/20260814T010000.000000000Z/ork-1") {
 		t.Fatalf("origin row missing; keys: %v", fake.keys())
 	}
 	assertListsByOrigin(t, archive)
@@ -310,7 +310,7 @@ func TestS3RunArchive_PutRunWritesOriginRowAndListsByOrigin(t *testing.T) {
 // archive was written.
 func TestRunArchive_OriginRowBeforeIndexRow(t *testing.T) {
 	rec := artifacts.RunRecord{
-		RunID: "ork-9", Orkflow: "deploy-service", Status: "succeeded", Time: day(t, "2026-08-14T01:00:00Z"),
+		RunID: "ork-9", Orkflow: "deploy_service", Status: "succeeded", Time: day(t, "2026-08-14T01:00:00Z"),
 		OriginKind: orkstackv1.RunOriginKind_RUN_ORIGIN_KIND_TRIGGER, OriginID: "trg-a",
 		ObjectIDs: []string{"objects/sha256/aa/bb"},
 		JSONL:     []byte("{}\n"),

@@ -43,7 +43,7 @@ func sharedBuild(t *testing.T, s *Service) *orkstackv1.Run {
 func TestSharedDefinition_IsWithheldFromACallerWhoMayNotReadTheOwnersOrkflow(t *testing.T) {
 	const withheld = "definition_not_readable"
 	bind := func(namespace string) *orkstackv1.Binding {
-		return &orkstackv1.Binding{Name: "in-" + namespace, Role: authz.RoleViewer, Scope: "namespace:" + namespace,
+		return &orkstackv1.Binding{Name: "in_" + namespace, Role: authz.RoleViewer, Scope: "namespace:" + namespace,
 			Subjects: []string{alice.ID}}
 	}
 	for _, tc := range []struct {

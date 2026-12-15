@@ -3,6 +3,7 @@ package telemetry
 import (
 	"fmt"
 	"github.com/orkstack/orkstack/internal/dsl"
+	"github.com/orkstack/orkstack/pkg/names"
 	"regexp"
 	"sort"
 	"strings"
@@ -19,7 +20,7 @@ func FuzzParseSinks(f *testing.F) {
 	for _, seed := range []string{
 		"", "  \n", "sinks: {}", "sinks:\n  default:\n    endpoint: http://otel-collector:4318\n",
 		"sinks:\n  datadog:\n    endpoint: https://otlp.example\n    headers:\n      DD-API-KEY: { source: \"env:DD_API_KEY\" }\n      X-Scope-OrgID: { value: tenant-a }\n    timeout: 10s\n",
-		"sinks:\n  a:\n    headers:\n      H: { value: v, source: \"env:X\" }\n", "sinks:\n  a:\n    headers:\n      H: {}\n",
+		"sinks:\n  a_b: {}\n", "sinks:\n  a-b: {}\n", "sinks:\n  a:\n    headers:\n      H: { value: v, source: \"env:X\" }\n", "sinks:\n  a:\n    headers:\n      H: {}\n",
 		"sinks:\n  a:\n    headers:\n      H: { source: \"vault:x\" }\n", "sinks:\n  a:\n    headers:\n      H: { source: \"x\" }\n",
 		"sinks:\n  A:\n    endpoint: x\n", "sinks:\n  1a:\n    endpoint: x\n", "sinks:\n  a:\n    endpoit: x\n", "sinks:\n  a: {}\n  a: {}\n",
 		"sinks:\n  " + strings.Repeat("a", 64) + ": {}\n", "sinks:\n  " + strings.Repeat("a", 65) + ": {}\n", "---\nsinks: {a: {}}\n---\nsinks: {b: {}}\n",
@@ -30,7 +31,7 @@ func FuzzParseSinks(f *testing.F) {
 	} {
 		f.Add([]byte(seed))
 	}
-	slug := regexp.MustCompile(`^[a-z][a-z0-9_-]{0,63}$`)
+	slug := regexp.MustCompile(names.PatternN(64))
 	f.Fuzz(func(t *testing.T, raw []byte) {
 		table, err := ParseSinks(raw)
 		if line, found := dsl.SecondDocumentLine(raw); found {

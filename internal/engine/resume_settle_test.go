@@ -133,7 +133,7 @@ func TestResetRun_AComposedTaskIsKept(t *testing.T) {
 	must.OKf(t, h.runResetWf(t, parent, nil), "the resumed run")
 
 	got := taskRunOfRun(h.ended(t), "release")
-	if got.GetStatus() != orkstackv1.Status_STATUS_SUCCEEDED || got.GetChild().GetRunId() != "ork-child-1" || got.GetChild().GetOrkflowName() != "release-block" ||
+	if got.GetStatus() != orkstackv1.Status_STATUS_SUCCEEDED || got.GetChild().GetRunId() != "ork-child-1" || got.GetChild().GetOrkflowName() != "release_block" ||
 		len(got.GetChild().GetInputArtifacts()) != 1 || len(got.GetArtifacts()) != 1 || got.GetOutput().GetData().GetFields()["digest"].GetStringValue() != "sha256:d" {
 		t.Fatalf("release = %v, want its child, its values and its artifacts", got)
 	}

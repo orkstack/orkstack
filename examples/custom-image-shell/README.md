@@ -119,7 +119,7 @@ orkctl activity build examples/custom-image-shell --tag 127.0.0.1:5002/orkstack-
 
 The command prints the pinned reference (`…@sha256:…`); paste it over the tag
 in the recipe beside the Go image,
-[`examples/custom-image/custom-image.ork.yaml`](../custom-image/custom-image.ork.yaml),
+[`examples/custom-image/custom_image.ork.yaml`](../custom-image/custom_image.ork.yaml),
 whose header gives every step. A tag is resolved to a digest at create
 anyway, but writing the digest makes the document say the same thing
 tomorrow. A locally built image that was never pushed has no registry digest,
@@ -138,7 +138,7 @@ one of its keys.
 Run one task locally, without a run, against a supplied upstream:
 
 ```sh
-orkctl task run -f examples/custom-image/custom-image.ork.yaml -t report -o probe='{"idempotencyKey":"x","attempt":1,"taskId":"probe","argv":[]}'
+orkctl task run -f examples/custom-image/custom_image.ork.yaml -t report -o probe='{"idempotencyKey":"x","attempt":1,"taskId":"probe","argv":[]}'
 ```
 
 `orkctl activity test` drives an image through the first-party `op: exec`

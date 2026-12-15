@@ -62,9 +62,9 @@ const TEMPORAL_NAMESPACE =
 // The OrkStack namespace is NOT `default`, deliberately: every link the version
 // list offers has to carry the namespace it belongs to, and a spec that worked
 // only in `default` could not tell a carried namespace from a forgotten one.
-const NS = 'version-editing';
+const NS = 'version_editing';
 const STAMP = Date.now().toString(36);
-const ORKFLOW = `versioned-${STAMP}`;
+const ORKFLOW = `versioned_${STAMP}`;
 
 const PROOF_DIR = process.env.ORK_PROOF_DIR
 	? path.join(process.env.ORK_PROOF_DIR, 'version-editor')

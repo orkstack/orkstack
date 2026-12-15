@@ -96,7 +96,7 @@ func TestListQuery_PushesTheRootDownOnlyWhenIndexed(t *testing.T) {
 // in words a client may read, rather than answer short.
 func TestListRuns_RootFilterWithoutIndex(t *testing.T) {
 	endless := &endlessReadClient{page: []*workflowpb.WorkflowExecutionInfo{
-		withOriginMemo(t, visibilityRecord(t, "ork-other", "hello-ork", "1.0.0",
+		withOriginMemo(t, visibilityRecord(t, "ork-other", "hello_ork", "1.0.0",
 			enumspb.WORKFLOW_EXECUTION_STATUS_RUNNING, readerEpoch), "submit", ""),
 	}}
 	_, err := newRunReader(endless, nil).ListRuns(context.Background(), RunQuery{RootRunID: "ork-root", Limit: 10})
@@ -122,7 +122,7 @@ func TestListRuns_RootFilterWithoutIndex(t *testing.T) {
 func TestListRuns_OriginFilterWithoutIndexFailsClosed(t *testing.T) {
 	// Every record is another origin's: only the budget can end the walk.
 	client := &endlessReadClient{page: []*workflowpb.WorkflowExecutionInfo{
-		withOriginMemo(t, visibilityRecord(t, "ork-other", "hello-ork", "1.0.0",
+		withOriginMemo(t, visibilityRecord(t, "ork-other", "hello_ork", "1.0.0",
 			enumspb.WORKFLOW_EXECUTION_STATUS_RUNNING, readerEpoch), "submit", ""),
 	}}
 	_, err := newRunReader(client, nil).ListRuns(context.Background(), RunQuery{
@@ -172,18 +172,18 @@ func TestListedRun_ReadsTheRootFromTheMemo(t *testing.T) {
 
 func TestListedRun_ReadsOriginMemo(t *testing.T) {
 	reader := newRunReader(&fakeReadClient{}, nil)
-	run := reader.listedRun(withOriginMemo(t, visibilityRecord(t, "ork-1", "hello-ork", "1.0.0",
+	run := reader.listedRun(withOriginMemo(t, visibilityRecord(t, "ork-1", "hello_ork", "1.0.0",
 		enumspb.WORKFLOW_EXECUTION_STATUS_RUNNING, readerEpoch), "trigger", "trg-1"))
 	want := &orkstackv1.RunOrigin{Kind: orkstackv1.RunOriginKind_RUN_ORIGIN_KIND_TRIGGER, Id: "trg-1"}
 	if !proto.Equal(run.GetOrigin(), want) {
 		t.Fatalf("listed origin = %v, want %v", run.GetOrigin(), want)
 	}
-	legacy := reader.listedRun(visibilityRecord(t, "ork-2", "hello-ork", "1.0.0",
+	legacy := reader.listedRun(visibilityRecord(t, "ork-2", "hello_ork", "1.0.0",
 		enumspb.WORKFLOW_EXECUTION_STATUS_RUNNING, readerEpoch))
 	if legacy.GetOrigin() != nil {
 		t.Fatalf("a memo with no kind listed origin %v, want none", legacy.GetOrigin())
 	}
-	bogus := reader.listedRun(withOriginMemo(t, visibilityRecord(t, "ork-3", "hello-ork", "1.0.0",
+	bogus := reader.listedRun(withOriginMemo(t, visibilityRecord(t, "ork-3", "hello_ork", "1.0.0",
 		enumspb.WORKFLOW_EXECUTION_STATUS_RUNNING, readerEpoch), "unspecified", "x"))
 	if bogus.GetOrigin() != nil {
 		t.Fatalf("an unrecognized kind slug listed origin %v, want none", bogus.GetOrigin())
@@ -207,7 +207,7 @@ func startedEventWithPlan(t *testing.T, runID string, wf *orkstackv1.Orkflow, pl
 
 func TestStartedRun_ReadsOriginOffThePlan(t *testing.T) {
 	const runID = "ork-origin-pending"
-	wf := &orkstackv1.Orkflow{Name: "hello-ork", Version: "0.1.0"}
+	wf := &orkstackv1.Orkflow{Name: "hello_ork", Version: "0.1.0"}
 	origin := &RunOrigin{Kind: "RUN_ORIGIN_KIND_RUN_AGAIN", ID: "ork-source", Reference: "INC-1", Principal: "ops"}
 
 	reader, _ := readerOver([]*historypb.HistoryEvent{
@@ -225,7 +225,7 @@ func TestStartedRun_ReadsOriginOffThePlan(t *testing.T) {
 	}, runID)
 	run, err = reader.GetRun(context.Background(), runID)
 	must.OKf(t, err, "GetRun")
-	if run.GetOrigin() != nil || run.GetOrkflowName() != "hello-ork" {
+	if run.GetOrigin() != nil || run.GetOrkflowName() != "hello_ork" {
 		t.Fatalf("an undecodable plan read origin %v (orkflow %q), want none and the orkflow intact",
 			run.GetOrigin(), run.GetOrkflowName())
 	}

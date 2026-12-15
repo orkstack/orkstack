@@ -15,7 +15,7 @@
 	import StatusPill from '#lib/components/StatusPill.svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import { withNamespace } from '#lib/namespace.ts';
-	import { runCommand } from '#lib/runDetail.ts';
+	import { runDiffCommand } from '#lib/runDetail.ts';
 	import { diffSummary, isNarrowed, unavailableLines } from '#lib/runDiff.ts';
 	import { runOrkflowLabel } from '#lib/sharing.ts';
 	import type { PageProps } from './$types';
@@ -35,13 +35,7 @@
 		)
 	);
 	const cli = $derived(
-		runCommand(data.namespace, [
-			'run',
-			'diff',
-			data.fromId,
-			data.toId,
-			...(data.only.length ? ['--only', data.only.join(',')] : [])
-		])
+		runDiffCommand(data.namespace, data.fromId, data.toId, data.only)
 	);
 	const compared = (field: string) => diff?.fieldsCompared.includes(field) ?? false;
 	const definitionRow = $derived(diff?.differences.find((row) => row.taskId === '' && row.field === 'definition'));

@@ -290,7 +290,7 @@ func TestValidate_Rule42_AContainerFailureHandlerNamesAtMost32Needs(t *testing.T
 	}
 	for name, handler := range map[string]string{
 		"awaited":     "    join: all_done\n    await: {timeout_seconds: 60}\n",
-		"composed":    "    join: all_done\n    uses: orkflow:release-block@1.0.0\n",
+		"composed":    "    join: all_done\n    uses: orkflow:release_block@1.0.0\n",
 		"none_failed": "    join: none_failed\n    uses: shell\n    with: {op: exec}\n",
 	} {
 		if _, err := dsl.Compile([]byte(doc(handler, 40))); err != nil {
@@ -315,7 +315,7 @@ tasks:
   - id: compensate
     needs: [deploy]
     join: all_done
-    uses: orkflow:rollback-block@1.0.0
+    uses: orkflow:rollback_block@1.0.0
 `))
 	must.OKf(t, err, "compile")
 	if got := wf.GetTasks()[1].GetJoin(); got != orkstackv1.JoinPolicy_JOIN_POLICY_ANY_FAILED {
@@ -348,7 +348,7 @@ kind: Orkflow
 name: kinds
 tasks:
   - id: release
-    uses: orkflow:release-block@1.0.0
+    uses: orkflow:release_block@1.0.0
     pool: gpu
 `))
 	wantPrefix := `task "release": a composed task takes only id, needs, condition, join, uses and with; "pool" does not apply (`
@@ -670,10 +670,10 @@ tasks:
 }
 
 func TestJoinWarnings_TheShippedExampleHasNone(t *testing.T) {
-	wf, err := dsl.CompileFile("testdata/orkflows/branch-and-recover.ork.yaml")
+	wf, err := dsl.CompileFile("testdata/orkflows/branch_and_recover.ork.yaml")
 	must.OKf(t, err, "compile")
 	if issues := dsl.JoinWarnings(wf); len(issues) != 0 {
-		t.Fatalf("branch-and-recover warnings = %v, want none", issues)
+		t.Fatalf("branch_and_recover warnings = %v, want none", issues)
 	}
 	joins := map[string]orkstackv1.JoinPolicy{}
 	for _, task := range wf.GetTasks() {
@@ -688,7 +688,7 @@ func TestJoinWarnings_TheShippedExampleHasNone(t *testing.T) {
 		"notify":   orkstackv1.JoinPolicy_JOIN_POLICY_ALL_DONE,
 	}
 	if !reflect.DeepEqual(joins, want) {
-		t.Fatalf("branch-and-recover joins = %v, want %v", joins, want)
+		t.Fatalf("branch_and_recover joins = %v, want %v", joins, want)
 	}
 }
 

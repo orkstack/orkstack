@@ -61,7 +61,7 @@ const TEMPORAL_NAMESPACE = process.env.ORK_TEMPORAL_NAMESPACE
 const IMAGE = process.env.ORK_TEST_CONTAINER_IMAGE ?? activityRef('shell');
 
 const STAMP = Date.now().toString(36);
-const FLOW = `run-plan-ui-${STAMP}`;
+const FLOW = `run_plan_ui_${STAMP}`;
 const NS = 'default';
 
 const PROOF_DIR = process.env.ORK_PROOF_DIR

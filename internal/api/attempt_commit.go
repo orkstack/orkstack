@@ -158,8 +158,8 @@ func commitAttemptKey(r identity.CommitRequest) string {
 }
 
 func checkCommitRequest(msg *orkstackv1.CommitResultRequest) error {
-	if !slugOrEmpty(msg.GetNamespace()) || !mintSlug(msg.GetTaskId()) {
-		return errors.New("namespace and task_id must be names")
+	if err := checkMintScope(msg.GetNamespace(), msg.GetTaskId()); err != nil {
+		return err
 	}
 	if id := msg.GetRunId(); id == "" || len(id) > maxMintRunID || !printableASCII(id) {
 		return fmt.Errorf("run_id must be 1 to %d printable characters", maxMintRunID)
@@ -213,8 +213,11 @@ func checkStoredSize(c *orkstackv1.ActivityCommit) error {
 const recordingRoom = 4 << 10
 
 // mayCommit is step 3: the caller holds task.result.commit at the pool the
-// admission gives the task. A document that cannot be read is
-// unavailable, never allowed.
+// admission gives the task. A document that cannot be read decides from
+// configuration alone, and one never read or unusable refuses every
+// principal but configuration's admins (PolicyCache.Decide); such a refusal
+// is answered unavailable, and an allow stands only for what that policy
+// itself grants.
 func (s *Service) mayCommit(ctx context.Context, caller *authn.Principal, a identity.Admitted) error {
 	policy, unavailable := s.access.policy(ctx)
 	_, err := s.authorizeWithIDs(ctx, authz.Request{Action: authz.Action(authz.PermTaskResultCommit), Subject: subjectOf(caller),

@@ -76,8 +76,8 @@ func newOriginStack(ctx context.Context, t *testing.T, label string) *originStac
 		a:           replicaA,
 		b:           replicaB,
 		bLog:        bLog,
-		namespace:   fmt.Sprintf("origin-%s-%d-%d", label, os.Getpid(), stamp),
-		orkflow:     "deploy-service",
+		namespace:   fmt.Sprintf("origin_%s_%d_%d", strings.ReplaceAll(label, "-", "_"), os.Getpid(), stamp),
+		orkflow:     "deploy_service",
 		partition:   partition,
 	}
 	fmt.Fprintf(&s.transcript, "# run origin, two engine replicas (%s)\n", time.Now().UTC().Format(time.RFC3339))

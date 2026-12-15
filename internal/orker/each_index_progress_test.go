@@ -58,7 +58,7 @@ func TestIndexEachLines_HeartbeatsProgress(t *testing.T) {
 		Runtime: &reapRecorder{labelled: map[string]int{}}, EachIndexes: rig.indexes})
 	beat := &Heartbeater{}
 	in := rig.input(1, 10)
-	in.TaskId = "convert-beat" // its own index key
+	in.TaskId = "convert_beat" // its own index key
 	if _, err := a.indexWith(context.Background(), in, beat); err != nil {
 		t.Fatal(err)
 	}
@@ -236,7 +236,7 @@ func TestExecute_LinesIndexAnswers(t *testing.T) {
 	})
 	t.Run("batch line count mismatch", func(t *testing.T) {
 		in := rig.input(2, 10)
-		in.TaskId = "convert-short" // one task has one batch size
+		in.TaskId = "convert_short" // one task has one batch size
 		got, err := rig.index(t, in)
 		if err != nil {
 			t.Fatal(err)

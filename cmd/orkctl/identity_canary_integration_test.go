@@ -81,12 +81,12 @@ func TestIntegration_SecretCanariesAreFoundNowhere(t *testing.T) {
         ttl_seconds: 900
     credentials:
       - name: db
-        grant: vault-app
+        grant: vault_app
         path: kv/app
     secrets:
       - name: other
         source: vault:kv/other#password
-        grant: vault-app
+        grant: vault_app
     with:
       op: script
       interpreter: sh

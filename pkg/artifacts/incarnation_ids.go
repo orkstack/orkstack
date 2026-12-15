@@ -22,7 +22,7 @@ import (
 // earlier release rewrites those with unknown fields dropped, and an id that
 // could be erased and minted again is not an id.
 //
-//	metadata/identity/namespaces/{namespace}.json
+//	metadata/identity/namespaces/{namespace}/record.json
 //	metadata/identity/orkflows/{namespace}/{name}.json
 const IncarnationPrefix = IdentityPrefix
 
@@ -103,7 +103,16 @@ func namespaceRef(namespace string) (incarnationRef, error) {
 		return incarnationRef{}, fmt.Errorf("artifacts: namespace id: %w", err)
 	}
 	return incarnationRef{kind: "namespace", prefix: NamespaceIDPrefix, name: namespace,
-		key: IncarnationPrefix + "/namespaces/" + namespace + ".json"}, nil
+		key: namespaceRecordKey(namespace)}, nil
+}
+
+// namespaceRecordKey is the one object that holds a namespace's id and its
+// identity policy. It lies under the namespace's own directory, beside its
+// revisions, so that namespaces `a` and `a.json` never ask one parent to be
+// both an object and a directory (the local backend and S3-compatible stores
+// refuse that). The namespace is already validated.
+func namespaceRecordKey(namespace string) string {
+	return IncarnationPrefix + "/namespaces/" + namespace + "/record.json"
 }
 
 func orkflowRef(namespace, name string) (incarnationRef, error) {

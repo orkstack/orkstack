@@ -18,7 +18,7 @@ Developing it needs:
   `orkctl`. A Go-only build of `ork` serves a placeholder page in place of
   the UI until `make ui` builds the UI into it, in Docker;
 - **Bun**, the version `.github/workflows/proof.yml` pins, for the UI's dev
-  server, checks and tests, and the site;
+  server, checks and tests;
 - **make**, **git**, **curl**, **bash** and **jq**: the proof harness's own
   tests run its shell functions and the workflows' jq checks, and fail
   without them.
@@ -183,7 +183,7 @@ and prints its token's claims:
 
 ```bash
 ./bin/orkctl orkflow create deploy/dev/identity.ork.yaml
-./bin/orkctl run submit dev-identity
+./bin/orkctl run submit dev_identity
 ./bin/orkctl run logs <run id>
 ```
 
@@ -197,7 +197,7 @@ tests of the stack are `TestDevStack_TheOrkerHasAStorageKeyOfItsOwn`,
 `TestDevStack_TheIdentityTaskAsksForTheStacksAudience`.
 
 `make status` shows what is running, and `make logs` tails the engine, Orker
-and UI logs. Then `./bin/orkctl orkflow create examples/each-fan-out.ork.yaml` and the
+and UI logs. Then `./bin/orkctl orkflow create examples/each_fan_out.ork.yaml` and the
 rest of [docs/GETTING_STARTED.md](./docs/GETTING_STARTED.md) work as written,
 with `./bin/orkctl` for `orkctl`.
 
@@ -320,8 +320,7 @@ than as a spec's timeout) and `bun test test/` in `ui/`, about 20 s together.
 Node's types reach the app's own program too, through SvelteKit's, so that
 `ui/src` uses nothing only Node has is held by a unit rule
 (`ui/test/noNodeInApp.test.ts`), not by the type check. So it needs
-Bun, and a first install needs the network. Run it before every push. For the
-site (`site/`, which also renders every doc): `make site`.
+Bun, and a first install needs the network. Run it before every push.
 
 `make lint` runs staticcheck at the version `go.mod` pins as a `tool`
 directive, so `go tool staticcheck` needs no install step. It runs the default
@@ -343,7 +342,7 @@ the fixed version: bump the module to exactly that version, then run
 
 `make vuln-js` and `make vuln-images` are the scan's other two lanes, and need
 the network too, so the nightly workflow runs them and no proof does.
-`make vuln-js` runs `bun audit` over `ui/` and `site/`, development
+`make vuln-js` runs `bun audit` over `ui/`, development
 dependencies included, and fails on a high or critical advisory that
 `deploy/bun-audit.yaml` does not waive; `bun audit fix --dry-run` names the
 fixed versions. `make vuln-images` builds
@@ -557,14 +556,11 @@ procedures — is in [docs/PROOFS.md](./docs/PROOFS.md).
 6. Update the docs the change makes false, and, when the change may affect
    the people who run or use OrkStack, add its CHANGELOG.md `[Unreleased]`
    entry (AGENTS.md §11.1, step 7; "The changelog", below). The
-   site's pages (`site/content/`) are short pages written for readers that
-   cite the repository docs they summarise: update the page that describes a
-   behaviour you change, and give a new doc under `docs/` a site page that
-   cites it (the site's build refuses an uncited one). A change to the UI's look changes
-   `ui/src/tokens.css`, never the site. The site's screenshots and recordings
-   are not regenerated in the change: `make site-media` runs once on the final
-   tree before the release that ships it (docs/PROOFS.md §10, "Regenerate the
-   site's media").
+   website and its docs live in a repository of their own
+   ([orkstack/website](https://github.com/orkstack/website),
+   served at [orkstack.io](https://orkstack.io/)), which builds against a
+   release of this one: a change to the UI's look changes `ui/src/tokens.css`,
+   and a page there that describes a behaviour you change is updated there.
 7. Commit with a Conventional Commit that names the tests and specs that
    prove the change; keep `develop` buildable. A branch may hold several: what
    lands is one squash commit.

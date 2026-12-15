@@ -139,7 +139,7 @@ tasks:
 // its own history, held to the ceiling when it was itself applied.
 func TestValidateOrkflow_ComposedChildTasksAreNotCounted(t *testing.T) {
 	f := newComposeFixture(t, func(cfg *api.Config) { cfg.OrkflowMaxTasks = 2 })
-	f.putStored(t, "release-block", "2.1.0", "sha256:rb",
+	f.putStored(t, "release_block", "2.1.0", "sha256:rb",
 		shellTask("a"), shellTask("b"), shellTask("c"), shellTask("d"), shellTask("e"))
 	issues := f.validate(t, composeParentYAMLWithout(t))
 	for _, issue := range issues {

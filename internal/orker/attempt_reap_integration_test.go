@@ -91,7 +91,7 @@ func TestIntegration_AttemptDirectories_AKilledOrkersSecretsGoWithItsReplacement
 	id := proof.OrkerID("attempt-dirs-killed")
 	workRoot := removalWorkRoot(t, "attempt-dirs-killed")
 	const secret = "a-value-staged-for-one-attempt"
-	in := secretInput(t, "dirs-killed", secret, "/bin/sh", "-c", `while :; do echo tick; sleep 1; done`)
+	in := secretInput(t, "dirs_killed", secret, "/bin/sh", "-c", `while :; do echo tick; sleep 1; done`)
 	_, kill := startHeldOrker(ctx, t, id, workRoot, in)
 	kill()
 
@@ -120,7 +120,7 @@ func TestIntegration_AttemptDirectories_ALiveOrkerOnTheSameWorkRootKeepsItsOwn(t
 	defer cancel()
 	workRoot := removalWorkRoot(t, "attempt-dirs-shared")
 	const liveSecret = "the-live-orkers-secret"
-	live := secretInput(t, "dirs-live", liveSecret, "/bin/sh", "-c",
+	live := secretInput(t, "dirs_live", liveSecret, "/bin/sh", "-c",
 		`while :; do cat /orkstack/input/secrets/db >/dev/null && echo tick; sleep 1; done`)
 	// Past this test's own deadline: a task that timed out would have its Orker
 	// remove the directory itself, which says nothing about the other's boot.
@@ -133,7 +133,7 @@ func TestIntegration_AttemptDirectories_ALiveOrkerOnTheSameWorkRootKeepsItsOwn(t
 	// boot, with the live Orker's attempt already running, is the first test of
 	// the rule; its replacement's is the second.
 	otherID := proof.OrkerID("attempt-dirs-other")
-	other := removalInput(t, "dirs-other", "/bin/sh", "-c", `while :; do echo tick; sleep 1; done`)
+	other := removalInput(t, "dirs_other", "/bin/sh", "-c", `while :; do echo tick; sleep 1; done`)
 	_, killOther := startHeldOrker(ctx, t, otherID, workRoot, other)
 	killOther()
 	otherDir := attemptDirectoryOf(t, workRoot, other.GetRunId())
@@ -178,7 +178,7 @@ func TestIntegration_AttemptDirectories_WhatTheOrkerCannotRemoveDoesNotKeepTheSe
 	id := proof.OrkerID("attempt-dirs-held")
 	workRoot := removalWorkRoot(t, "attempt-dirs-held")
 	const secret = "a-value-under-a-root-owned-sibling"
-	in := secretInput(t, "dirs-held", secret, "/bin/sh", "-c",
+	in := secretInput(t, "dirs_held", secret, "/bin/sh", "-c",
 		`mkdir /orkstack/output/held && touch /orkstack/output/held/file; while :; do echo tick; sleep 1; done`)
 	container, kill := startHeldOrker(ctx, t, id, workRoot, in)
 	awaitTicks(ctx, t, container, 1)

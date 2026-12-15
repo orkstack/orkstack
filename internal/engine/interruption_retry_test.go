@@ -284,7 +284,7 @@ func TestRunWorkflow_AnInterruptedItemRunsAgainInItsFanOut(t *testing.T) {
 	doc := `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: interrupted-items
+name: interrupted_items
 inputs:
   parts: {type: array}
 tasks:
@@ -315,7 +315,7 @@ func TestRunWorkflow_AUnitWaitingToRunAgainFailsWithItsFailingRun(t *testing.T) 
 	doc := `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: interrupted-failing
+name: interrupted_failing
 tasks:
   - id: work
     uses: shell
@@ -352,7 +352,7 @@ tasks:
 const interruptedAcrossDocument = `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: interrupted-across
+name: interrupted_across
 tasks:
   - id: work
     uses: shell
@@ -442,7 +442,7 @@ func TestRunWorkflow_ACancelWhileAnItemWaitsEndsTheRunCanceled(t *testing.T) {
 	doc := `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: interrupted-cancel
+name: interrupted_cancel
 inputs:
   parts: {type: array}
 tasks:
@@ -477,7 +477,7 @@ func TestContinuation_AnItemWaitingToRunAgainCrossesASwitch(t *testing.T) {
 	doc := `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: interrupted-items-across
+name: interrupted_items_across
 inputs:
   parts: {type: array}
 tasks:
@@ -546,7 +546,7 @@ func TestRunWorkflow_ARunTimeoutTakesEffectWhileATaskWaits(t *testing.T) {
 	doc := `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: interrupted-timeout
+name: interrupted_timeout
 timeout: 10s
 tasks:
   - id: work

@@ -979,7 +979,7 @@ func TestRunWorkflow_KeepsTheTaskCauseWhenSnapshotWritesFail(t *testing.T) {
 	const document = `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: cause-kept
+name: cause_kept
 tasks:
   - id: doomed
     uses: shell
@@ -1042,7 +1042,7 @@ func TestRunWorkflow_SingleAttemptWhenNoRetryPolicy(t *testing.T) {
 	const document = `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: no-retry
+name: no_retry
 tasks:
   - id: only
     uses: shell
@@ -1075,7 +1075,7 @@ func TestRunWorkflow_PassesDeclaredInputDefaultsToExecuteTask(t *testing.T) {
 	const document = `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: default-input
+name: default_input
 inputs:
   url:
     type: string
@@ -1105,7 +1105,7 @@ func TestRunWorkflow_SchedulesChildWhenItsOwnNeedCompletes(t *testing.T) {
 	const document = `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: readiness-driven
+name: readiness_driven
 tasks:
   - id: slow
     uses: shell
@@ -1239,7 +1239,7 @@ func TestRunWorkflow_LeavesTelemetryUnsetWithNoPlanSelection(t *testing.T) {
 const cancelSiblingsDocument = `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: cancel-siblings
+name: cancel_siblings
 tasks:
   - id: doomed
     uses: shell
@@ -1254,7 +1254,7 @@ tasks:
 `
 
 // TestRunWorkflow_CancelsSiblingsAndSkipsUnstartedTasksWhenATaskFails pins the
-// fail-fast contract's other half: a run that ends because one task failed must
+// fail_fast contract's other half: a run that ends because one task failed must
 // also END its other tasks. Before this, the workflow returned the moment any
 // future errored, which left every sibling activity genuinely running — Temporal
 // does not cancel activities a workflow abandons by returning, only an explicit
@@ -1634,7 +1634,7 @@ func TestRunWorkflow_NeverOpensAPinWhoseTasksAreAllSkipped(t *testing.T) {
 	const document = `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: pinned-skipped
+name: pinned_skipped
 inputs:
   enabled:
     type: boolean
@@ -1697,7 +1697,7 @@ func TestRunWorkflow_HoldsAPinnedTaskUntilItsSessionIsReadyWithoutHoldingSibling
 	const document = `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: pinned-held
+name: pinned_held
 pins:
   build: {}
 tasks:
@@ -1775,7 +1775,7 @@ func TestRunWorkflow_RunsConcurrentPinMembersOnOneSession(t *testing.T) {
 	const document = `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: pinned-concurrent
+name: pinned_concurrent
 pins:
   build: {}
 tasks:
@@ -2043,7 +2043,7 @@ func TestRunWorkflow_ClassifiesAPinThatOutlivedItsTimeoutAsPinTimeout(t *testing
 	const document = `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: pinned-brief
+name: pinned_brief
 pins:
   brief:
     timeout_seconds: 1
@@ -2363,7 +2363,7 @@ func TestRunWorkflow_RecordsTheOrkerOfAnUnpinnedTaskThatFailed(t *testing.T) {
 	const document = `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: unpinned-orker-id
+name: unpinned_orker_id
 tasks:
   - id: doomed
     uses: shell

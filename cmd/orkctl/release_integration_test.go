@@ -550,8 +550,8 @@ func TestIntegration_ReleaseRolloutThroughOrkctl(t *testing.T) {
 	}
 	s.note("release status --filter role=CURRENT lists v1 alone")
 
-	s.applyGated("rel-gated")
-	gated := s.submit("rel-gated")
+	s.applyGated("rel_gated")
+	gated := s.submit("rel_gated")
 	s.awaitOrker("orker-v1", func(o *orkstackv1.Orker) bool { return o.GetRunningTasks() >= 1 })
 	s.note("run %s is in flight on orker-v1 (its gate task is running)", gated)
 
@@ -599,8 +599,8 @@ func TestIntegration_ReleaseRolloutThroughOrkctl(t *testing.T) {
 		t.Fatalf("status after the promotion:\n%s", out)
 	}
 
-	s.applyQuick("rel-quick")
-	fresh := s.submit("rel-quick")
+	s.applyQuick("rel_quick")
+	fresh := s.submit("rel_quick")
 	freshRun := s.awaitRun(fresh, 3*time.Minute)
 	requireAllOn(t, freshRun, s.oid("orker-v2"))
 	s.note("EVIDENCE run %s, submitted after the promotion, ran on %v", fresh, taskOrkers(freshRun))
@@ -627,10 +627,10 @@ func TestIntegration_ReleaseRampSplitsNewRuns(t *testing.T) {
 	if !strings.Contains(out, "release v2 now takes 50% of new runs; v1 (current) takes the rest.") {
 		t.Fatalf("ramp:\n%s", out)
 	}
-	s.applyQuick("rel-split")
+	s.applyQuick("rel_split")
 	var ids []string
 	for i := 0; i < 20; i++ {
-		ids = append(ids, s.submit("rel-split"))
+		ids = append(ids, s.submit("rel_split"))
 	}
 	ran := map[string]int{}
 	for _, id := range ids {
@@ -649,7 +649,7 @@ func TestIntegration_ReleaseRampSplitsNewRuns(t *testing.T) {
 	}
 	ids = nil
 	for i := 0; i < 10; i++ {
-		ids = append(ids, s.submit("rel-split"))
+		ids = append(ids, s.submit("rel_split"))
 	}
 	after := map[string]int{}
 	for _, id := range ids {
@@ -674,8 +674,8 @@ func TestIntegration_ReleaseRollbackKeepsTheRolledBackReleasesRunsWhereTheyAre(t
 	s.awaitStatus("v2 passes", noBlockers("v2"))
 	s.mustCLI("release", "promote", "v2", "--yes")
 
-	s.applyGated("rel-gated")
-	gated := s.submit("rel-gated")
+	s.applyGated("rel_gated")
+	gated := s.submit("rel_gated")
 	s.awaitOrker("orker-v2", func(o *orkstackv1.Orker) bool { return o.GetRunningTasks() >= 1 })
 	s.awaitStatus("v1 can be rolled back to", noBlockers("v1"))
 
@@ -683,8 +683,8 @@ func TestIntegration_ReleaseRollbackKeepsTheRolledBackReleasesRunsWhereTheyAre(t
 	if !strings.Contains(out, "release v1 is current again (was v2).") {
 		t.Fatalf("rollback:\n%s", out)
 	}
-	s.applyQuick("rel-quick")
-	quick := s.awaitRun(s.submit("rel-quick"), 3*time.Minute)
+	s.applyQuick("rel_quick")
+	quick := s.awaitRun(s.submit("rel_quick"), 3*time.Minute)
 	requireAllOn(t, quick, s.oid("orker-v1"))
 	s.note("EVIDENCE a run submitted after the rollback ran on %v", taskOrkers(quick))
 
@@ -770,8 +770,8 @@ func TestIntegration_ReleaseStatusNamesAnOpenPinAndItsHost(t *testing.T) {
 	s.startOrker("orker-v1", "v1", 1)
 	s.awaitStatus("v1 registered", readyRelease("v1", 1))
 	s.mustCLI("release", "promote", "v1", "--yes")
-	s.applyPinnedGated("rel-pinned")
-	pinned := s.submit("rel-pinned")
+	s.applyPinnedGated("rel_pinned")
+	pinned := s.submit("rel_pinned")
 	s.awaitOrker("orker-v1", func(o *orkstackv1.Orker) bool { return o.GetOpenPins() == 1 && o.GetRunningTasks() >= 1 })
 	s.note("run %s holds a pin on orker-v1", pinned)
 
@@ -812,8 +812,8 @@ func TestIntegration_FirstPromotionWaitsForRunsStartedBeforeVersioning(t *testin
 	s := newRelStack(t, "first-promotion", 12*time.Minute)
 	s.startEngine("ork-unversioned", "")
 	s.startOrker("orker-u", "", 0)
-	s.applyGated("rel-gated")
-	gated := s.submit("rel-gated")
+	s.applyGated("rel_gated")
+	gated := s.submit("rel_gated")
 	s.awaitOrker("orker-u", func(o *orkstackv1.Orker) bool { return o.GetRunningTasks() >= 1 })
 	s.note("run %s, started before any release existed, is in flight", gated)
 

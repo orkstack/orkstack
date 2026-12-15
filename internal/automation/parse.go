@@ -260,7 +260,7 @@ func (p *parser) header(values, keyNodes map[string]*yaml.Node) {
 			p.errorAt("namespace", namespace, "namespace %v", err)
 			return
 		}
-		if err := dsl.ValidSlug("namespace", name); err != nil {
+		if err := dsl.ValidNamespace(name); err != nil {
 			p.errorAt("namespace", namespace, "%v", err)
 		}
 	}

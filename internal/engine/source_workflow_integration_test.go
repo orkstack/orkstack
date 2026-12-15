@@ -257,7 +257,7 @@ func sourceScenarios() []sourceScenario {
 				t.Fatalf("no tombstone: %v", err)
 			}
 		}},
-		{name: "carries-on", pin: func(p *eventsource.Pinned) { p.BudgetEvents = 1 }, run: func(t *testing.T, s *sourceStack, name string) {
+		{name: "carries_on", pin: func(p *eventsource.Pinned) { p.BudgetEvents = 1 }, run: func(t *testing.T, s *sourceStack, name string) {
 			src := s.source(t, name, func(s *orkstackv1.EventSource) { s.Pause = &orkstackv1.EventSourcePause{Reason: "x"} })
 			s.start(t, src)
 			first, _, _, _ := s.memo(t, src.GetId())

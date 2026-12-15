@@ -149,7 +149,7 @@ func TestIntegration_InterfaceGateAcrossTwoReplicas(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Minute)
 	defer cancel()
 	s := startCompatStack(ctx, t)
-	name := fmt.Sprintf("release-block-%d-%d", os.Getpid(), time.Now().UnixNano()%1_000_000_000)
+	name := fmt.Sprintf("release_block_%d_%d", os.Getpid(), time.Now().UnixNano()%1_000_000_000)
 
 	s.applyFile(t, s.a, compatReleaseBlock(name, "2.1.0"))
 	s.cli(t, s.a, exitOK, "orkflow", "promote", name, "2.1.0")
@@ -209,10 +209,10 @@ func TestIntegration_CallersSeeCompositionTriggersAndSchedules(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Minute)
 	defer cancel()
 	s := startCompatStack(ctx, t)
-	stamp := fmt.Sprintf("%d-%d", os.Getpid(), time.Now().UnixNano()%1_000_000_000)
-	block := "release-block-" + stamp
-	checkout := "checkout-service-" + stamp
-	schedule := "nightly-" + stamp
+	stamp := fmt.Sprintf("%d_%d", os.Getpid(), time.Now().UnixNano()%1_000_000_000)
+	block := "release_block_" + stamp
+	checkout := "checkout_service_" + stamp
+	schedule := "nightly_" + stamp
 
 	s.applyFile(t, s.a, compatReleaseBlock(block, "2.1.0"))
 	s.applyFile(t, s.a, fmt.Sprintf(`apiVersion: orkstack/v1
@@ -306,7 +306,7 @@ func TestIntegration_ConcurrentPromotionNeverLandsAnUnacknowledgedBreak(t *testi
 	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Minute)
 	defer cancel()
 	s := startCompatStack(ctx, t)
-	name := fmt.Sprintf("gate-race-%d-%d", os.Getpid(), time.Now().UnixNano()%1_000_000_000)
+	name := fmt.Sprintf("gate_race_%d_%d", os.Getpid(), time.Now().UnixNano()%1_000_000_000)
 	doc := func(version, inputs string) string {
 		return fmt.Sprintf(`apiVersion: orkstack/v1
 kind: Orkflow

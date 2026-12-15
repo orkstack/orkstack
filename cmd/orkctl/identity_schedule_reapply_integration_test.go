@@ -36,7 +36,7 @@ var consentDigest = regexp.MustCompile(`c1:[0-9a-f]{64}`)
 func TestIntegration_AScheduleReappliedGainsNoBinder(t *testing.T) {
 	s := newIdentityStack(t)
 	s.cli("namespace", "update", "default", "--audience", identityE2EAudience)
-	s.create("default", "nightly-deploy", orkflowHeader("nightly-deploy", "")+holdsToken("apply", ""))
+	s.create("default", "nightly_deploy", orkflowHeader("nightly_deploy", "")+holdsToken("apply", ""))
 
 	// The pipeline: a principal of the same issuer, made admin by a binding.
 	pipeline := filepath.Join(filepath.Dir(s.token), "pipeline.token")
@@ -44,7 +44,7 @@ func TestIntegration_AScheduleReappliedGainsNoBinder(t *testing.T) {
 		"-iss", "orkstack-dev", "-aud", "orkstack", "-sub", "pipeline", "-ttl", "1h", "-out", pipeline); code != 0 {
 		t.Fatalf("devtoken: exit %d: %s", code, stderr)
 	}
-	s.cli("admin", "binding", "create", "pipeline-admin", "--role", "admin", "--scope", "deployment", "--subject", "claims:dev:sub=pipeline")
+	s.cli("admin", "binding", "create", "pipeline_admin", "--role", "admin", "--scope", "deployment", "--subject", "claims:dev:sub=pipeline")
 	as := func(token string, args ...string) (string, string, int) {
 		t.Helper()
 		full := append(append([]string{}, args...), "--server", "http://"+s.addr)
@@ -60,7 +60,7 @@ func TestIntegration_AScheduleReappliedGainsNoBinder(t *testing.T) {
 	write := func(more string) string {
 		path := filepath.Join(t.TempDir(), "automation.ork.yaml")
 		must.OK(t, os.WriteFile(path, []byte("apiVersion: orkstack/v1\nkind: Automation\nnamespace: default\n\nschedules:\n  nightly:\n"+
-			"    orkflow: nightly-deploy\n    cron: \"0 3 1 1 *\"\n    timezone: UTC\n    overlap: skip\n"+more), 0o644))
+			"    orkflow: nightly_deploy\n    cron: \"0 3 1 1 *\"\n    timezone: UTC\n    overlap: skip\n"+more), 0o644))
 		return path
 	}
 	digestOf := func(token, path string) string {

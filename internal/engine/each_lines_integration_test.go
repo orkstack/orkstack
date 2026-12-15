@@ -195,12 +195,12 @@ func (e *eachE2E) itemsScheduled(id string) int {
 func TestIntegration_EachLinesFanOut(t *testing.T) {
 	e := startEachE2E(t, true)
 	tap := &linesTap{}
-	e.startLinesOrker("lines-i1", tap)
+	e.startLinesOrker("lines_i1", tap)
 	runID := fmt.Sprintf("ork-lines-i1-%d", time.Now().UnixNano())
 	// Each item writes back the n its .each.item.n rendered into config.json.
 	convert := `n=$(sed -n 's/.*"n": *"\([0-9]*\)".*/\1/p' /orkstack/input/config.json) && ` +
 		`printf '{"n":%s}' "$n" > /orkstack/output/values.json`
-	e.startLines(runID, e.linesDefinition("lines-i1", rowsOf(5), 1, convert))
+	e.startLines(runID, e.linesDefinition("lines_i1", rowsOf(5), 1, convert))
 	run := e.wait(runID)
 	if run.GetStatus() != orkstackv1.Status_STATUS_SUCCEEDED {
 		t.Fatalf("run = %v %v", run.GetStatus(), run.GetError())
@@ -221,10 +221,10 @@ func TestIntegration_EachLinesFanOut(t *testing.T) {
 
 func TestIntegration_EachLinesBatchFanOut(t *testing.T) {
 	e := startEachE2E(t, true)
-	e.startLinesOrker("lines-b1", nil)
+	e.startLinesOrker("lines_b1", nil)
 	runID := fmt.Sprintf("ork-lines-b1-%d", time.Now().UnixNano())
 	convert := `printf '{"lines":%d}' "$(wc -l < /orkstack/input/each/lines.jsonl)" > /orkstack/output/values.json`
-	e.startLines(runID, e.linesDefinition("lines-b1", rowsOf(2500), 100, convert))
+	e.startLines(runID, e.linesDefinition("lines_b1", rowsOf(2500), 100, convert))
 	run := e.wait(runID)
 	if run.GetStatus() != orkstackv1.Status_STATUS_SUCCEEDED {
 		t.Fatalf("run = %v %v", run.GetStatus(), run.GetError())
@@ -246,13 +246,13 @@ func TestIntegration_EachLinesBatchFanOut(t *testing.T) {
 // TestIntegration_EachLinesInvalidLineFailsBeforeAnyItem: one invalid line
 // among 50 fails the fan-out EACH_LINE_INVALID before any item is scheduled.
 func TestIntegration_EachLinesInvalidLineFailsBeforeAnyItem(t *testing.T) {
-	linesInvalidLine(t, "lines-bad-u", 1, rowsOf(50), 3)
+	linesInvalidLine(t, "lines_bad_u", 1, rowsOf(50), 3)
 }
 
 // TestIntegration_EachLinesBatchInvalidLineFailsBeforeAnyItem: one invalid
 // line in batch 20 of 25 fails the fan-out before batch 0 is scheduled.
 func TestIntegration_EachLinesBatchInvalidLineFailsBeforeAnyItem(t *testing.T) {
-	linesInvalidLine(t, "lines-bad-b", 100, rowsOf(2500), 20*100+7)
+	linesInvalidLine(t, "lines_bad_b", 100, rowsOf(2500), 20*100+7)
 }
 
 // linesInvalidLine runs a fan-out of batch k over rows with row bad made
@@ -294,9 +294,9 @@ func TestIntegration_EachLinesCancelDuringIndex(t *testing.T) {
 			}
 		}
 	}}
-	e.startLinesOrker("lines-c1", tap)
+	e.startLinesOrker("lines_c1", tap)
 	runID := fmt.Sprintf("ork-lines-c1-%d", time.Now().UnixNano())
-	e.startLines(runID, e.linesDefinition("lines-c1", rowsOf(5), 1, `printf '{}' > /orkstack/output/values.json`))
+	e.startLines(runID, e.linesDefinition("lines_c1", rowsOf(5), 1, `printf '{}' > /orkstack/output/values.json`))
 	select {
 	case <-started:
 	case <-time.After(2 * time.Minute):
@@ -324,9 +324,9 @@ func TestIntegration_EachLinesOrkerKilledDuringIndex(t *testing.T) {
 		<-ctx.Done() // never answers: its worker is stopped under it
 		return ctx.Err()
 	}}
-	w, _ := e.startLinesOrker("lines-k1", first)
+	w, _ := e.startLinesOrker("lines_k1", first)
 	runID := fmt.Sprintf("ork-lines-k1-%d", time.Now().UnixNano())
-	e.startLines(runID, e.linesDefinition("lines-k1", rowsOf(5), 1, `printf '{}' > /orkstack/output/values.json`))
+	e.startLines(runID, e.linesDefinition("lines_k1", rowsOf(5), 1, `printf '{}' > /orkstack/output/values.json`))
 	select {
 	case <-held:
 	case <-time.After(2 * time.Minute):

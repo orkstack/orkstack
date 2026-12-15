@@ -49,7 +49,7 @@ func (k knownNamespaces) Put(_ context.Context, ns *orkstackv1.Namespace, _ arti
 func (k knownNamespaces) Delete(context.Context, string) error { return nil }
 
 // accessWriter is an enforcing service whose document makes alice admin at
-// the deployment and nina namespace-admin of payments.
+// the deployment and nina namespace_admin of payments.
 func accessWriter(t *testing.T) (*Service, accessHandler) {
 	t.Helper()
 	s, h, _ := accessWriterOn(t)
@@ -63,7 +63,7 @@ func accessWriterOn(t *testing.T) (*Service, accessHandler, *artifacts.MemoryCAS
 		AuditStore: artifacts.NewMemoryAuditStore(), Namespaces: knownNamespaces{"payments", "billing"}})
 	a, cas := accessFor(t, authn.ModeEnforce, nil,
 		&orkstackv1.Binding{Name: "admins", Role: authz.RoleAdmin, Scope: "deployment", Subjects: []string{"user:corp:alice"}},
-		&orkstackv1.Binding{Name: "payments-admins", Role: authz.RoleNamespaceAdmin, Scope: "namespace:payments", Subjects: []string{"user:corp:nina"}},
+		&orkstackv1.Binding{Name: "payments_admins", Role: authz.RoleNamespaceAdmin, Scope: "namespace:payments", Subjects: []string{"user:corp:nina"}},
 	)
 	s.access = a
 	return s, accessHandler{svc: s}, cas
@@ -82,7 +82,7 @@ func TestAccessWrite_RoleLifecycle(t *testing.T) {
 	s, h := accessWriter(t)
 	ctx := asAlice(authn.ModeEnforce)
 	etag, rev := etagOf(t, h)
-	role := &orkstackv1.Role{Name: "release-manager", Permissions: []string{"orkflow.read", "orkflow.promote"}}
+	role := &orkstackv1.Role{Name: "release_manager", Permissions: []string{"orkflow.read", "orkflow.promote"}}
 	created, err := h.CreateRole(ctx, connect.NewRequest(&orkstackv1.CreateRoleRequest{Role: role, Etag: etag}))
 	if err != nil {
 		t.Fatalf("CreateRole: %v", err)
@@ -95,7 +95,7 @@ func TestAccessWrite_RoleLifecycle(t *testing.T) {
 	if got := s.access.Policies.Last(); got == nil || got.Revision != nextRev {
 		t.Fatalf("the writing replica decides from revision %v, want %d", got, nextRev)
 	}
-	if _, ok := s.access.Policies.Last().RolePermissions("release-manager"); !ok {
+	if _, ok := s.access.Policies.Last().RolePermissions("release_manager"); !ok {
 		t.Fatal("the writing replica does not know the role it wrote")
 	}
 	// A write against an etag the document has moved past changes nothing.
@@ -107,7 +107,7 @@ func TestAccessWrite_RoleLifecycle(t *testing.T) {
 		t.Fatalf("a second create = %v; want already_exists", err)
 	}
 	// An unknown permission is refused and writes nothing.
-	bad := &orkstackv1.Role{Name: "release-manager", Permissions: []string{"orkflow.teleport"}}
+	bad := &orkstackv1.Role{Name: "release_manager", Permissions: []string{"orkflow.teleport"}}
 	if _, err := h.UpdateRole(ctx, connect.NewRequest(&orkstackv1.UpdateRoleRequest{Role: bad, Etag: next})); connect.CodeOf(err) != connect.CodeInvalidArgument {
 		t.Fatalf("an unknown permission = %v; want invalid_argument", err)
 	}
@@ -116,22 +116,22 @@ func TestAccessWrite_RoleLifecycle(t *testing.T) {
 	}
 	// A role a binding names cannot be deleted; unbound, it can.
 	if _, err := h.CreateBinding(ctx, connect.NewRequest(&orkstackv1.CreateBindingRequest{Etag: next,
-		Binding: &orkstackv1.Binding{Name: "rm", Role: "release-manager", Scope: "namespace:payments", Subjects: []string{"user:corp:bob"}}})); err != nil {
+		Binding: &orkstackv1.Binding{Name: "rm", Role: "release_manager", Scope: "namespace:payments", Subjects: []string{"user:corp:bob"}}})); err != nil {
 		t.Fatalf("CreateBinding: %v", err)
 	}
 	cur, _ := etagOf(t, h)
-	if _, err := h.DeleteRole(ctx, connect.NewRequest(&orkstackv1.DeleteRoleRequest{Name: "release-manager", Etag: cur})); connect.CodeOf(err) != connect.CodeInvalidArgument {
+	if _, err := h.DeleteRole(ctx, connect.NewRequest(&orkstackv1.DeleteRoleRequest{Name: "release_manager", Etag: cur})); connect.CodeOf(err) != connect.CodeInvalidArgument {
 		t.Fatalf("deleting a bound role = %v; want invalid_argument", err)
 	}
 	if _, err := h.DeleteBinding(ctx, connect.NewRequest(&orkstackv1.DeleteBindingRequest{Name: "rm", Etag: cur})); err != nil {
 		t.Fatalf("DeleteBinding: %v", err)
 	}
 	cur, _ = etagOf(t, h)
-	if _, err := h.DeleteRole(ctx, connect.NewRequest(&orkstackv1.DeleteRoleRequest{Name: "release-manager", Etag: cur})); err != nil {
+	if _, err := h.DeleteRole(ctx, connect.NewRequest(&orkstackv1.DeleteRoleRequest{Name: "release_manager", Etag: cur})); err != nil {
 		t.Fatalf("DeleteRole: %v", err)
 	}
 	cur, _ = etagOf(t, h)
-	if _, err := h.DeleteRole(ctx, connect.NewRequest(&orkstackv1.DeleteRoleRequest{Name: "release-manager", Etag: cur})); connect.CodeOf(err) != connect.CodeNotFound {
+	if _, err := h.DeleteRole(ctx, connect.NewRequest(&orkstackv1.DeleteRoleRequest{Name: "release_manager", Etag: cur})); connect.CodeOf(err) != connect.CodeNotFound {
 		t.Fatalf("deleting a role that is gone = %v; want not_found", err)
 	}
 }
@@ -151,7 +151,7 @@ func TestAccessWrite_NobodyIsLockedOut(t *testing.T) {
 // that sets it is refused rather than stored without it.
 func TestAccessWrite_AttestedIsRefused(t *testing.T) {
 	_, h := accessWriter(t)
-	b := &orkstackv1.Binding{Name: "gpu-orkers", Role: authz.RoleOrker, Scope: "pool:gpu",
+	b := &orkstackv1.Binding{Name: "gpu_orkers", Role: authz.RoleOrker, Scope: "pool:gpu",
 		Subjects: []string{"serviceaccount:orker-gpu"}, Attested: "kubernetes"}
 	etag, _ := etagOf(t, h)
 	if _, err := h.CreateBinding(asAlice(authn.ModeEnforce), connect.NewRequest(&orkstackv1.CreateBindingRequest{Etag: etag, Binding: b})); connect.CodeOf(err) != connect.CodeInvalidArgument ||
@@ -179,7 +179,7 @@ func TestAccessWrite_Delegation(t *testing.T) {
 	}
 	etag, _ := etagOf(t, h)
 	if _, err := h.CreateBinding(ctx, connect.NewRequest(&orkstackv1.CreateBindingRequest{Etag: etag,
-		Binding: bindingIn("payments-devs", authz.RoleDeveloper, "namespace:payments")})); err != nil {
+		Binding: bindingIn("payments_devs", authz.RoleDeveloper, "namespace:payments")})); err != nil {
 		t.Fatalf("a namespace admin binding developer in its namespace: %v", err)
 	}
 	etag, _ = etagOf(t, h)
@@ -195,13 +195,13 @@ func TestAccessWrite_Delegation(t *testing.T) {
 	// Only access.write replaces a binding, and a delegate deletes only what
 	// it could have made.
 	if _, err := h.UpdateBinding(ctx, connect.NewRequest(&orkstackv1.UpdateBindingRequest{Etag: etag,
-		Binding: bindingIn("payments-devs", authz.RoleViewer, "namespace:payments")})); connect.CodeOf(err) != connect.CodePermissionDenied {
+		Binding: bindingIn("payments_devs", authz.RoleViewer, "namespace:payments")})); connect.CodeOf(err) != connect.CodePermissionDenied {
 		t.Errorf("a delegate updating a binding = %v; want permission_denied", err)
 	}
 	if _, err := h.DeleteBinding(ctx, connect.NewRequest(&orkstackv1.DeleteBindingRequest{Name: "admins", Etag: etag})); connect.CodeOf(err) != connect.CodePermissionDenied {
 		t.Errorf("a delegate deleting the deployment's admins = %v; want permission_denied", err)
 	}
-	if _, err := h.DeleteBinding(ctx, connect.NewRequest(&orkstackv1.DeleteBindingRequest{Name: "payments-devs", Etag: etag})); err != nil {
+	if _, err := h.DeleteBinding(ctx, connect.NewRequest(&orkstackv1.DeleteBindingRequest{Name: "payments_devs", Etag: etag})); err != nil {
 		t.Errorf("a delegate deleting the binding it made: %v", err)
 	}
 	// Nobody else writes the document at all.
@@ -265,7 +265,7 @@ func TestAccessWrite_TheInterceptorAdmitsADelegate(t *testing.T) {
 	s, h := accessWriter(t)
 	etag, _ := etagOf(t, h)
 	if _, err := h.CreateBinding(asAlice(authn.ModeEnforce), connect.NewRequest(&orkstackv1.CreateBindingRequest{Etag: etag,
-		Binding: &orkstackv1.Binding{Name: "payments-devs", Role: authz.RoleDeveloper, Scope: "namespace:payments", Subjects: []string{"group:corp:eng"}}})); err != nil {
+		Binding: &orkstackv1.Binding{Name: "payments_devs", Role: authz.RoleDeveloper, Scope: "namespace:payments", Subjects: []string{"group:corp:eng"}}})); err != nil {
 		t.Fatal(err)
 	}
 	a := s.access
@@ -273,7 +273,7 @@ func TestAccessWrite_TheInterceptorAdmitsADelegate(t *testing.T) {
 		_, err := a.decide(asNina(), s, procedure, msg)
 		return err == nil
 	}
-	if !admitted(orkstackv1connect.AccessServiceDeleteBindingProcedure, &orkstackv1.DeleteBindingRequest{Name: "payments-devs"}) {
+	if !admitted(orkstackv1connect.AccessServiceDeleteBindingProcedure, &orkstackv1.DeleteBindingRequest{Name: "payments_devs"}) {
 		t.Error("a delegate deleting a binding of its namespace was refused at the interceptor")
 	}
 	if admitted(orkstackv1connect.AccessServiceDeleteBindingProcedure, &orkstackv1.DeleteBindingRequest{Name: "admins"}) {
@@ -287,7 +287,7 @@ func TestAccessWrite_TheInterceptorAdmitsADelegate(t *testing.T) {
 		t.Error("a delegate binding in another namespace was admitted")
 	}
 	if admitted(orkstackv1connect.AccessServiceUpdateBindingProcedure, &orkstackv1.UpdateBindingRequest{
-		Binding: &orkstackv1.Binding{Name: "payments-devs", Role: authz.RoleViewer, Scope: "namespace:payments"}}) {
+		Binding: &orkstackv1.Binding{Name: "payments_devs", Role: authz.RoleViewer, Scope: "namespace:payments"}}) {
 		t.Error("a delegate updating a binding was admitted")
 	}
 }
@@ -455,7 +455,7 @@ func TestAccessWrite_FirstWritersRace(t *testing.T) {
 				go func() {
 					defer wg.Done()
 					<-start
-					errs[i] = create(h, fmt.Sprintf("writer-%d", i), absent)
+					errs[i] = create(h, fmt.Sprintf("writer_%d", i), absent)
 				}()
 			}
 			close(start)

@@ -45,9 +45,9 @@ func auditFixture(t *testing.T) (*fixture, *recordingAuditStore) {
 	seed := []*orkstackv1.AuditRecord{
 		{Principal: "", Action: "namespace.delete", Namespace: "staging", Target: "staging",
 			Procedure: "/orkstack.v1.NamespaceService/DeleteNamespace", ErrorCode: "failed_precondition"},
-		{Principal: "dsantos", Action: "trigger.create", Namespace: "prod-payments", Target: "trg-4a91c0e2b7d3f815",
+		{Principal: "dsantos", Action: "trigger.create", Namespace: "prod_payments", Target: "trg-4a91c0e2b7d3f815",
 			Procedure: "/orkstack.v1.TriggerService/CreateTrigger", Detail: "settle@current", Succeeded: true},
-		{Principal: "dsantos", Action: "namespace.update", Namespace: "prod-payments", Target: "prod-payments",
+		{Principal: "dsantos", Action: "namespace.update", Namespace: "prod_payments", Target: "prod_payments",
 			Procedure: "/orkstack.v1.NamespaceService/UpdateNamespace", Succeeded: true},
 		{Principal: "svc-platform-ci", Action: "retention.update", Target: "deployment",
 			Procedure: "/orkstack.v1.SystemService/UpdateRetentionPolicy", Detail: "max_run_retention=720h0m0s", Succeeded: true},
@@ -119,11 +119,11 @@ func TestAdminAudit_EveryNamespaceUnlessAFilterNarrowsIt(t *testing.T) {
 	if got := sent[len(sent)-1].GetFilters(); len(got) != 0 {
 		t.Errorf("with only ORK_NAMESPACE set the CLI sent filters %v, want none", filterTexts(got))
 	}
-	every.requireContains(t, "Every namespace unless a namespace filter narrows it.", "retention.update", "prod-payments")
+	every.requireContains(t, "Every namespace unless a namespace filter narrows it.", "retention.update", "prod_payments")
 
 	deployment := f.run("admin", "audit", "--filter", "namespace=").requireExit(t, exitOK)
 	deployment.requireContains(t, "retention.update")
-	if strings.Contains(deployment.stdout, "prod-payments") || strings.Contains(deployment.stdout, "Every namespace unless") {
+	if strings.Contains(deployment.stdout, "prod_payments") || strings.Contains(deployment.stdout, "Every namespace unless") {
 		t.Errorf("namespace= listed a namespaced write or claimed every namespace:\n%s", deployment.stdout)
 	}
 }
@@ -267,5 +267,18 @@ func TestAdminAudit_MarksAVerifiedPrincipal(t *testing.T) {
 	out.requireContains(t, "user:corp:alice (verified)", "dsantos (asserted)")
 	if strings.Contains(out.stdout, "alice (asserted)") || strings.Contains(out.stdout, "dsantos (verified)") {
 		t.Fatalf("a principal was marked otherwise than its record says:\n%s", out.stdout)
+	}
+}
+
+// A name in snake_case is a plain shell word: the commands the audit renders
+// do not quote it.
+func TestShellArg_ASnakeCaseNameIsNotQuoted(t *testing.T) {
+	for _, v := range []string{"team_a", "build_x", "team_a.prod"} {
+		if got := shellArg(v); got != v {
+			t.Errorf("shellArg(%q) = %q, want it bare", v, got)
+		}
+	}
+	if got := shellArg("a b"); got != "'a b'" {
+		t.Errorf("shellArg(a b) = %q, want it quoted", got)
 	}
 }

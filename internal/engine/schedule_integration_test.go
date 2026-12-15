@@ -43,7 +43,7 @@ func TestIntegration_ScheduleFireDuringVersionRollout(t *testing.T) {
 	namespace := versioningNamespace()
 	c := dialVersioningCluster(t, ctx, namespace)
 
-	suffix := fmt.Sprintf("%d-%d", os.Getpid(), time.Now().UnixNano())
+	suffix := fmt.Sprintf("%d_%d", os.Getpid(), time.Now().UnixNano())
 	deploymentName := "ork-sched-rollout-" + suffix
 	runQueue := "ork-sched-run-" + suffix
 	orkerQueue := "ork-sched-tasks-" + suffix
@@ -103,10 +103,10 @@ func TestIntegration_ScheduleFireDuringVersionRollout(t *testing.T) {
 	transcript.step("v1 workers up; current version = v1")
 
 	scheduler := engine.NewTemporalScheduler(c, runQueue)
-	name := "rollout-" + suffix
+	name := "rollout_" + suffix
 	rec := &orkstackv1.ScheduleRecord{
 		ScheduleId: "sch-00000000" + fmt.Sprintf("%08x", time.Now().UnixNano()&0xffffffff),
-		Name:       name, Namespace: "default", OrkflowName: "rollout-gated",
+		Name:       name, Namespace: "default", OrkflowName: "rollout_gated",
 		Spec: &orkstackv1.ScheduleSpec{Cron: []string{"0 2 * * *"}, Overlap: orkstackv1.OverlapPolicy_OVERLAP_POLICY_ALLOW_ALL},
 	}
 	if _, err := scheduler.Create(ctx, rec, true); err != nil {

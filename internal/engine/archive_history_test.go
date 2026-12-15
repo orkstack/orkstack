@@ -286,7 +286,7 @@ func TestArchiveFromHistory_StatesWhatItCouldNotRecover(t *testing.T) {
 					tc.status, tc.code, tc.says, tc.tasks)
 			}
 			// What the run is called and when it finished come from its history.
-			if run.GetOrkflowName() != "hello-ork" || run.GetFinishedAt() == nil || run.GetCreatedAt() == nil {
+			if run.GetOrkflowName() != "hello_ork" || run.GetFinishedAt() == nil || run.GetCreatedAt() == nil {
 				t.Fatalf("run is called %q, created %v, finished %v", run.GetOrkflowName(), run.GetCreatedAt(), run.GetFinishedAt())
 			}
 			archived, err := archiver.LoadRunEvents(ctx, runID)

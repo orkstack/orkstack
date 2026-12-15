@@ -82,7 +82,7 @@ func actionable(plan *orkstackv1.PlanAccessResponse) []string {
 func TestPlanAccess_ApplyThenExportPlansNothing(t *testing.T) {
 	_, h := accessWriter(t)
 	doc := accessHeader + `roles:
-  - name: release-manager
+  - name: release_manager
     permissions:
       - orkflow.read
       - orkflow.promote
@@ -92,13 +92,13 @@ bindings:
     scope: deployment
     subjects:
       - user:corp:alice
-  - name: payments-admins
-    role: namespace-admin
+  - name: payments_admins
+    role: namespace_admin
     scope: namespace:payments
     subjects:
       - user:corp:nina
   - name: releases
-    role: release-manager
+    role: release_manager
     scope: namespace:payments
     subjects:
       - group:corp:release
@@ -173,7 +173,7 @@ func TestPlanAccess_IssuesStopThePlan(t *testing.T) {
 // in the plan, before an apply could stop partway for want of it.
 func TestPlanAccess_WarnsOfTheCallersOwnAccess(t *testing.T) {
 	_, h := accessWriter(t)
-	keep := accessHeader + "bindings:\n  - name: payments-admins\n    role: namespace-admin\n    scope: namespace:payments\n    subjects:\n      - user:corp:nina\n"
+	keep := accessHeader + "bindings:\n  - name: payments_admins\n    role: namespace_admin\n    scope: namespace:payments\n    subjects:\n      - user:corp:nina\n"
 	plan := planAccess(t, h, keep, true)
 	found := false
 	for _, w := range plan.GetWarnings() {

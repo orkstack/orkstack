@@ -23,11 +23,11 @@ func TestIntegration_HTTPBodyIsSentAsWritten(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Minute)
 	defer cancel()
 	x := newExamplesStack(ctx, t, examplesOptions{})
-	defer x.finish(t, "http-body")
+	defer x.finish(t, "http_body")
 	url := x.services.base + "/post"
 	doc := `apiVersion: orkstack/v1
 kind: Orkflow
-name: http-body
+name: http_body
 version: "0.1.0"
 tasks:
   - id: mapping
@@ -45,7 +45,7 @@ tasks:
       op: post
       url: "` + url + `"
       body: [1, "two", {three: 3}]
-  - id: own-type
+  - id: own_type
     uses: http
     with:
       op: post
@@ -67,13 +67,13 @@ tasks:
       url: "` + url + `"
       body: 12
 `
-	path := filepath.Join(t.TempDir(), "http-body.ork.yaml")
+	path := filepath.Join(t.TempDir(), "http_body.ork.yaml")
 	must.OK(t, os.WriteFile(path, []byte(doc), 0o644))
 
 	for _, tc := range []struct{ task, body, contentType string }{
 		{"mapping", `{"count":2,"nested":{"list":[1,"two"]},"status":"ok"}`, "application/json"},
 		{"list", `[1,"two",{"three":3}]`, "application/json"},
-		{"own-type", `{"status":"ok"}`, "application/merge-patch+json"},
+		{"own_type", `{"status":"ok"}`, "application/merge-patch+json"},
 		{"text", `a`, ""},
 	} {
 		before := len(x.services.Requests("/post"))

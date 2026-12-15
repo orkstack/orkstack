@@ -27,7 +27,7 @@ Workflow payloads are small by contract. Anything large is an artifact, which is
 | Request `Host` | An IP address, `localhost` and every name under it, a name without a dot (and not a number a browser reads as an address), and the host the listener's address names are admitted. Any other `Host` is `403` unless listed, on the API listener and the admin listener alike | `engine.allowed_hosts` (`ORK_ALLOWED_HOSTS`); `telemetry.admin_allowed_hosts` (`ORK_ADMIN_ALLOWED_HOSTS`) for the admin listener | [DEPLOY.md](./DEPLOY.md), "The web UI" |
 | Trigger invoke | The body is one JSON object of 1 MiB at most. An origin reference is 256 bytes at most | none, fixed | [ORKFLOW_TRIGGERS.md](./ORKFLOW_TRIGGERS.md), "Invoking a trigger" |
 | Schedule text | A description or a pause reason is 256 bytes at most | none, fixed | [ORKFLOW_SCHEDULES.md](./ORKFLOW_SCHEDULES.md), "Surfaces" |
-| Names | Namespaces, Orkflows, task ids and pools match `^[a-z][a-z0-9-]*$` and are at most 200 bytes. A name is validated, never sanitised | none, fixed | [AGENTS.md](../AGENTS.md) §7 |
+| Names | Orkflows, task ids, inputs, pools and the other names a person writes match `^[a-z][a-z0-9_]*$` and are at most 200 bytes. A namespace is one or more such names joined by `.` (`team_a.prod`), at most 200 bytes, and the dot implies no hierarchy: everything that applies to a namespace matches it exactly. A name is validated, never sanitised | none, fixed | [AGENTS.md](../AGENTS.md) §7 |
 | Hold reason | 512 bytes at most, one printable line | none, fixed | [DEPLOY.md](./DEPLOY.md), "Namespace admission: `hold` and `max_running`" |
 
 ## Workflow shape

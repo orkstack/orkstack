@@ -133,7 +133,7 @@ func TestCheckImage(t *testing.T) {
 }
 
 func TestFirstPartyNames(t *testing.T) {
-	for _, name := range []string{"nats-jetstream", "nats", "sqs"} {
+	for _, name := range []string{"nats_jetstream", "nats", "sqs"} {
 		if !IsFirstPartyName(name) {
 			t.Errorf("%s is a first-party name", name)
 		}
@@ -145,13 +145,13 @@ func TestFirstPartyNames(t *testing.T) {
 	}
 	want := map[string]string{
 		"nats":           "ghcr.io/orkstack/source-nats:" + BuiltinSourceTag,
-		"nats-jetstream": "ghcr.io/orkstack/source-nats:" + BuiltinSourceTag,
+		"nats_jetstream": "ghcr.io/orkstack/source-nats:" + BuiltinSourceTag,
 		"sqs":            "ghcr.io/orkstack/source-sqs:" + BuiltinSourceTag,
 	}
 	if got := BuiltinSourceImages(); !reflect.DeepEqual(got, want) {
 		t.Errorf("BuiltinSourceImages() = %v, want %v", got, want)
 	}
-	if got := FirstPartyNames(); !reflect.DeepEqual(got, []string{"nats", "nats-jetstream", "sqs"}) {
+	if got := FirstPartyNames(); !reflect.DeepEqual(got, []string{"nats", "nats_jetstream", "sqs"}) {
 		t.Errorf("FirstPartyNames() = %v", got)
 	}
 	images := BuiltinSourceImages()

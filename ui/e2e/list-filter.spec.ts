@@ -65,8 +65,8 @@ const rpc = <T>(method: string, body: unknown): Promise<T> => callEngine<T>(ENGI
 
 // Twelve orkflows: six of team payments, six of team search — more than one
 // page of 10, so L6 has a page 2.
-const PAY = Array.from({ length: 6 }, (_, i) => `pay-${String(i + 1).padStart(2, '0')}`);
-const SEARCH = Array.from({ length: 6 }, (_, i) => `search-${String(i + 1).padStart(2, '0')}`);
+const PAY = Array.from({ length: 6 }, (_, i) => `pay_${String(i + 1).padStart(2, '0')}`);
+const SEARCH = Array.from({ length: 6 }, (_, i) => `search_${String(i + 1).padStart(2, '0')}`);
 
 function orkflowYaml(name: string, team: string): string {
 	return `apiVersion: orkstack/v1
@@ -115,7 +115,7 @@ test.beforeAll(async () => {
 	for (const name of PAY) await rpc('OrkflowService/ApplyOrkflow', { namespace: NS, yaml: orkflowYaml(name, 'payments') });
 	for (const name of SEARCH) await rpc('OrkflowService/ApplyOrkflow', { namespace: NS, yaml: orkflowYaml(name, 'search') });
 	await rpc('WebhookService/RegisterWebhook', { url: 'https://example.test/everything' });
-	await rpc('WebhookService/RegisterWebhook', { url: 'https://example.test/payments', namespace: NS, name: 'pay-hook' });
+	await rpc('WebhookService/RegisterWebhook', { url: 'https://example.test/payments', namespace: NS, name: 'pay_hook' });
 	note(`engine ${ENGINE}, temporal namespace ${TEMPORAL_NAMESPACE}, bucket ${BUCKET}`);
 	note(`namespace ${NS}: orkflows ${[...PAY, ...SEARCH].join(' ')}; two webhooks (one deployment-wide)`);
 });
@@ -152,10 +152,10 @@ test('L1: two filters, canonical in the URL, survive a reload with their draft',
 	await page.goto(`${UI_ORIGIN}/orkflows?ns=${NS}&size=25`);
 	await expect.poll(() => orkflowRows(page)).toEqual([...PAY, ...SEARCH]);
 	await page.waitForLoadState('networkidle');
-	await addListFilter(page, 'orkflow', { field: 'name', op: OP.contains, value: '-0' });
+	await addListFilter(page, 'orkflow', { field: 'name', op: OP.contains, value: '_0' });
 	await addListFilter(page, 'orkflow', { field: 'labels', key: 'team', op: OP.equals, value: 'payments' });
 	await page.getByTestId('orkflow-filters-apply').click();
-	await expect.poll(() => urlFilters(page)).toEqual(['labels.team=payments', 'name~-0']);
+	await expect.poll(() => urlFilters(page)).toEqual(['labels.team=payments', 'name~_0']);
 	await expect.poll(() => orkflowRows(page)).toEqual(PAY);
 	note(`L1 applied: ${page.url()} -> ${(await orkflowRows(page)).join(' ')}`);
 	await page.screenshot({ path: out('screenshot-orkflows-filters.png'), fullPage: true });
@@ -167,7 +167,7 @@ test('L1: two filters, canonical in the URL, survive a reload with their draft',
 	await expect(page.getByTestId('orkflow-filter-value-0')).toHaveValue('payments');
 	await expect(page.getByTestId('orkflow-filter-field-1')).toHaveText('Name (name)');
 	await expect(page.getByTestId('orkflow-filter-op-1')).toHaveText('contains (~)');
-	await expect(page.getByTestId('orkflow-filter-value-1')).toHaveValue('-0');
+	await expect(page.getByTestId('orkflow-filter-value-1')).toHaveValue('_0');
 	note('L1 reload: rows and the draft restored from the URL');
 });
 
@@ -181,14 +181,14 @@ test('L8: applying filters keeps the focus on Apply and the page where it was', 
 	await page.goto(`${UI_ORIGIN}/orkflows?ns=${NS}&size=25`);
 	await expect.poll(() => orkflowRows(page)).toEqual([...PAY, ...SEARCH]);
 	await page.waitForLoadState('networkidle');
-	await addListFilter(page, 'orkflow', { field: 'name', op: OP.contains, value: '-0' });
+	await addListFilter(page, 'orkflow', { field: 'name', op: OP.contains, value: '_0' });
 	const apply = page.getByTestId('orkflow-filters-apply');
 	await apply.focus();
 	await page.evaluate(() => window.scrollBy(0, 40));
 	const scrolled = await page.evaluate(() => window.scrollY);
 	expect(scrolled).toBeGreaterThan(0);
 	await page.keyboard.press('Enter');
-	await expect.poll(() => urlFilters(page)).toEqual(['name~-0']);
+	await expect.poll(() => urlFilters(page)).toEqual(['name~_0']);
 	// The router resets focus and scroll right after the address changes;
 	// two painted frames later it has done whatever it was going to do.
 	await page.evaluate(

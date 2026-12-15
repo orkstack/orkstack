@@ -35,11 +35,11 @@ import (
 const (
 	// successOrkflowName is the example orkflow, pinned to this test's
 	// private task queue so only this test's Orker can execute it.
-	successOrkflowName = "hello-ork-m4"
+	successOrkflowName = "hello_ork_m4"
 
 	// failingOrkflowName is the same orkflow with its tasks replaced by one
 	// shell command that exits non-zero, proving the failure exit code.
-	failingOrkflowName = "hello-ork-m4-failing"
+	failingOrkflowName = "hello_ork_m4_failing"
 )
 
 // servedBody is what the hermetic stand-in for the example's public fetch URL
@@ -135,7 +135,7 @@ func TestIntegration_CLIDrivesARealEngineToTerminalRuns(t *testing.T) {
 	// every other run on the machine, that refusal is a matter of who applied
 	// first. A private namespace removes the collision without softening the
 	// assertion.
-	exampleNamespace := fmt.Sprintf("example-%d-%d", os.Getpid(), time.Now().UnixNano())
+	exampleNamespace := fmt.Sprintf("example_%d_%d", os.Getpid(), time.Now().UnixNano())
 	if _, stderr, code := cli("namespace", "create", exampleNamespace); code != 0 {
 		t.Fatalf("namespace create %s exit = %d, want 0\nstderr:\n%s", exampleNamespace, code, stderr)
 	}
@@ -144,7 +144,7 @@ func TestIntegration_CLIDrivesARealEngineToTerminalRuns(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("apply exit = %d, want 0\nstdout:\n%s\nstderr:\n%s", code, stdout, stderr)
 	}
-	if !strings.Contains(stdout, "Created orkflow hello-ork") {
+	if !strings.Contains(stdout, "Created orkflow hello_ork") {
 		t.Fatalf("apply stdout:\n%s", stdout)
 	}
 
@@ -303,7 +303,7 @@ func temporalAddress() string {
 // derived by internal/task.QueueForPool; the test never writes an engine term
 // into the DSL.
 func privateTaskPool() string {
-	return fmt.Sprintf("orkctl-%d-%d", os.Getpid(), time.Now().UnixNano())
+	return fmt.Sprintf("orkctl_%d_%d", os.Getpid(), time.Now().UnixNano())
 }
 
 // privateTemporalNamespace names a Temporal namespace unique to this test

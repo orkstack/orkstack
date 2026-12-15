@@ -58,8 +58,8 @@ const TEMPORAL_NAMESPACE = temporalNamespace('each-fan-out');
 const IMAGE = process.env.ORK_TEST_CONTAINER_IMAGE ?? activityRef('shell');
 
 const STAMP = Date.now().toString(36);
-const FAN_OUT = `each-fan-out-${STAMP}`;
-const FAILING = `each-fan-out-fails-${STAMP}`;
+const FAN_OUT = `each_fan_out_${STAMP}`;
+const FAILING = `each_fan_out_fails_${STAMP}`;
 
 const PROOF_DIR = process.env.ORK_PROOF_DIR
 	? path.join(process.env.ORK_PROOF_DIR, 'each-fan-out')

@@ -75,7 +75,7 @@ func TestIntegration_SecretsStorage_AKilledOrkersSecretLiesOnMemoryAndGoesAtItsB
 	const secret = "a-value-that-never-touches-a-disk"
 	// A tick only while the secret reads back whole: proof the container
 	// reads it through its bind, not merely that it started.
-	in := secretInput(t, "secrets-killed", secret, "/bin/sh", "-c",
+	in := secretInput(t, "secrets_killed", secret, "/bin/sh", "-c",
 		`while :; do [ "$(cat /orkstack/input/secrets/db)" = "`+secret+`" ] && echo tick; sleep 1; done`)
 	container, kill := startHeldOrkerWith(ctx, t, heldOrkerSpec{OrkerID: id, WorkRoot: workRoot, SecretsDir: root}, in)
 	awaitTicks(ctx, t, container, 2)
@@ -177,7 +177,7 @@ func TestIntegration_SecretsStorage_AnAttemptLeavesNothingHoweverItEnds(t *testi
 			id := proof.OrkerID("secrets-memory-" + c.name)
 			workRoot := removalWorkRoot(t, "secrets-memory-"+c.name)
 			const secret = "read-once-and-gone"
-			in := secretInput(t, "secrets-"+c.name, secret, "/bin/sh", "-c",
+			in := secretInput(t, taskIDOf("secrets-"+c.name), secret, "/bin/sh", "-c",
 				`[ "$(cat /orkstack/input/secrets/db)" = "`+secret+`" ] && `+c.script)
 			activities, logged := bootWithSecrets(ctx, t, id, workRoot, root)
 			attemptCtx, stop := context.WithCancel(ctx)

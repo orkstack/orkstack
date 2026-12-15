@@ -27,7 +27,7 @@ settings:
   identity: {}
 
 schedules:
-  hourly-sync: # paused: "investigating INC-42" — operational state; not managed here
+  hourly_sync: # paused: "investigating INC-42" — operational state; not managed here
     orkflow: sync
     version: "2"
     description: hourly ledger sync
@@ -38,7 +38,7 @@ schedules:
     overlap: buffer-one
     catchup_window: 10m
     pause_on_failure: true
-  nightly-reconcile:
+  nightly_reconcile:
     orkflow: reconcile
     cron: ["0 2 * * *"]
     timezone: Europe/Lisbon
@@ -47,18 +47,18 @@ schedules:
       mode: full
 
 triggers:
-  ci-hook:
+  ci_hook:
     orkflow: deploy
     version: "3"
-  github-deploy:
+  github_deploy:
     orkflow: deploy
     description: GitHub Actions deploy hook
 
 webhooks:
-  etl-loader:
+  etl_loader:
     url: https://hooks.acme.dev/etl
     events: [TASK_SUCCEEDED, RUN_FAILED]
-    orkflow: nightly-etl
+    orkflow: nightly_etl
 
 event_sources: {}
 

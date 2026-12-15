@@ -116,8 +116,8 @@ func TestAuthenticate_AccessDocumentAdmitsNoAttestedToken(t *testing.T) {
 		t.Fatal(err)
 	}
 	doc := &orkstackv1.AccessDocument{SchemaVersion: 1, Bindings: []*orkstackv1.Binding{
-		{Name: "builder-orkers", Role: authz.RoleOrker, Scope: "pool:gpu", Subjects: []string{"claims:cluster:sub=" + unbound}},
-		{Name: "builder-orkers-any", Role: authz.RoleOrker, Scope: "pool:gpu", Subjects: []string{"claims:cluster:sub=" + unbound}, OrkerIdsAny: true},
+		{Name: "builder_orkers", Role: authz.RoleOrker, Scope: "pool:gpu", Subjects: []string{"claims:cluster:sub=" + unbound}},
+		{Name: "builder_orkers_any", Role: authz.RoleOrker, Scope: "pool:gpu", Subjects: []string{"claims:cluster:sub=" + unbound}, OrkerIdsAny: true},
 	}}
 	policy, err := authz.Compile(doc, nil, time.Unix(1_800_000_000, 0))
 	if err != nil {

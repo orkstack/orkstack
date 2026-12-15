@@ -345,7 +345,7 @@ func TestRunTiming_FanOutRowsAndItems(t *testing.T) {
 
 const eachCLIYAML = `apiVersion: orkstack/v1
 kind: Orkflow
-name: each-cli
+name: each_cli
 version: "1.0.0"
 inputs:
   regions: {type: array}
@@ -372,7 +372,7 @@ func TestRunPlanAndOrkflowGetEachGoldens(t *testing.T) {
 	f := newFixture(t)
 	path := writePlanFile(t, "each.ork.yaml", eachCLIYAML)
 	f.run("orkflow", "create", path).requireExit(t, exitOK)
-	plan := f.run("run", "plan", "each-cli", "--input-json", `{"regions":["eu","us","ap"]}`).requireExit(t, exitOK)
+	plan := f.run("run", "plan", "each_cli", "--input-json", `{"regions":["eu","us","ap"]}`).requireExit(t, exitOK)
 	requireGolden(t, "run-plan-each.golden", plan.stdout)
 	for _, want := range []string{
 		"each over {{ .inputs.regions }}: 3 items (≤ 50, 2 at a time)",
@@ -382,13 +382,13 @@ func TestRunPlanAndOrkflowGetEachGoldens(t *testing.T) {
 			t.Fatalf("plan lacks %q:\n%s", want, plan.stdout)
 		}
 	}
-	got := f.run("orkflow", "get", "each-cli").requireExit(t, exitOK)
+	got := f.run("orkflow", "get", "each_cli").requireExit(t, exitOK)
 	requireGolden(t, "orkflow-get-each.golden", got.stdout)
 }
 
 const taskRunEachYAML = `apiVersion: orkstack/v1
 kind: Orkflow
-name: task-run-each
+name: task_run_each
 version: "1"
 tasks:
   - id: list

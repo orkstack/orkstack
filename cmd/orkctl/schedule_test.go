@@ -180,7 +180,7 @@ func TestParseOverlapPolicy(t *testing.T) {
 
 func TestScheduleCreate_BuildsRequest(t *testing.T) {
 	f, schedules := newScheduleFixture(t)
-	f.run("schedule", "create", "nightly", "--orkflow", "hello-ork", "--version", "0.2.0",
+	f.run("schedule", "create", "nightly", "--orkflow", "hello_ork", "--version", "0.2.0",
 		"--cron", "0 2 * * *", "--cron", "30 14 * * 1", "--interval", "1h", "--timezone", "Europe/Lisbon",
 		"--jitter", "30s", "--start-at", "2026-10-01T00:00:00Z", "--end-at", "2030-12-31T23:59:59Z",
 		"--overlap", "buffer-one", "--catchup-window", "1h", "--pause-on-failure",
@@ -193,7 +193,7 @@ func TestScheduleCreate_BuildsRequest(t *testing.T) {
 		t.Fatal("no CreateSchedule request was sent")
 	}
 	spec := req.GetSpec()
-	if req.GetName() != "nightly" || req.GetOrkflowName() != "hello-ork" || req.GetOrkflowVersion() != "0.2.0" ||
+	if req.GetName() != "nightly" || req.GetOrkflowName() != "hello_ork" || req.GetOrkflowVersion() != "0.2.0" ||
 		req.GetDescription() != "Nightly reconcile" || !req.GetPaused() {
 		t.Fatalf("request = %v", &req)
 	}
@@ -213,7 +213,7 @@ func TestScheduleCreate_BuildsRequest(t *testing.T) {
 	}
 
 	// No --overlap sends UNSPECIFIED; the server records it as skip.
-	f.run("schedule", "create", "plain", "--orkflow", "hello-ork", "--cron", "@daily").requireExit(t, exitOK)
+	f.run("schedule", "create", "plain", "--orkflow", "hello_ork", "--cron", "@daily").requireExit(t, exitOK)
 	f.lastRequest(orkstackv1connect.ScheduleServiceCreateScheduleProcedure, &req)
 	if req.GetSpec().GetOverlap() != orkstackv1.OverlapPolicy_OVERLAP_POLICY_UNSPECIFIED {
 		t.Fatalf("no --overlap sent %v", req.GetSpec().GetOverlap())
@@ -228,11 +228,11 @@ func TestScheduleCreate_BuildsRequest(t *testing.T) {
 	if missingOrkflow.code == exitOK || !strings.Contains(missingOrkflow.stderr, "--orkflow is required") {
 		t.Fatalf("missing --orkflow = %+v", missingOrkflow)
 	}
-	missingWhen := f.run("schedule", "create", "x", "--orkflow", "hello-ork")
+	missingWhen := f.run("schedule", "create", "x", "--orkflow", "hello_ork")
 	if missingWhen.code == exitOK || !strings.Contains(missingWhen.stderr, "at least one cron expression or an interval is required") {
 		t.Fatalf("missing --cron/--interval = %+v", missingWhen)
 	}
-	badOverlap := f.run("schedule", "create", "x", "--orkflow", "hello-ork", "--cron", "@daily", "--overlap", "unspecified")
+	badOverlap := f.run("schedule", "create", "x", "--orkflow", "hello_ork", "--cron", "@daily", "--overlap", "unspecified")
 	if badOverlap.code == exitOK || !strings.Contains(badOverlap.stderr, "allow-all") {
 		t.Fatalf("--overlap unspecified = %+v", badOverlap)
 	}
@@ -243,7 +243,7 @@ func TestScheduleCreate_BuildsRequest(t *testing.T) {
 
 func TestScheduleFire_NoOverlapFlagSendsNoOverride(t *testing.T) {
 	f, schedules := newScheduleFixture(t)
-	f.run("schedule", "create", "nightly", "--orkflow", "hello-ork", "--cron", "@daily").requireExit(t, exitOK)
+	f.run("schedule", "create", "nightly", "--orkflow", "hello_ork", "--cron", "@daily").requireExit(t, exitOK)
 	f.run("schedule", "fire", "nightly").requireExit(t, exitOK)
 	f.run("schedule", "fire", "nightly", "--overlap", "allow-all").requireExit(t, exitOK)
 	f.run("schedule", "backfill", "nightly", "--start", "2026-09-01T00:00:00Z", "--end", "2026-09-01T00:03:00Z").requireExit(t, exitOK)
@@ -260,7 +260,7 @@ func TestScheduleFire_NoOverlapFlagSendsNoOverride(t *testing.T) {
 
 func TestScheduleUpdate_ReadModifyWrite(t *testing.T) {
 	f, schedules := newScheduleFixture(t)
-	f.run("schedule", "create", "nightly", "--orkflow", "hello-ork", "--version", "0.2.0", "--cron", "0 2 * * *",
+	f.run("schedule", "create", "nightly", "--orkflow", "hello_ork", "--version", "0.2.0", "--cron", "0 2 * * *",
 		"--timezone", "Europe/Lisbon", "--overlap", "allow-all", "--input", "url=x", "--description", "old").requireExit(t, exitOK)
 
 	f.run("schedule", "update", "nightly", "--description", "new").requireExit(t, exitOK).
@@ -301,7 +301,7 @@ func goldenSchedule() *orkstackv1.Schedule {
 		return timestamppb.New(ts)
 	}
 	return &orkstackv1.Schedule{
-		Id: "sch-4a1c0e2b7d3f8156", Name: "nightly-reconcile", Namespace: "payments", OrkflowName: "reconcile",
+		Id: "sch-4a1c0e2b7d3f8156", Name: "nightly_reconcile", Namespace: "payments", OrkflowName: "reconcile",
 		Input: &orkstackv1.Payload{Data: input}, Description: "Nightly reconcile",
 		Spec: &orkstackv1.ScheduleSpec{Cron: []string{"0 2 * * *"}, Timezone: "Europe/Lisbon",
 			Overlap: orkstackv1.OverlapPolicy_OVERLAP_POLICY_SKIP, CatchupWindow: durationpb.New(time.Hour),
@@ -373,7 +373,7 @@ func TestScheduleGet_Skipped_Golden(t *testing.T) {
 }
 
 func TestScheduleGet_Plain_Golden(t *testing.T) {
-	s := &orkstackv1.Schedule{Id: "sch-00000000000000b1", Name: "plain", Namespace: "default", OrkflowName: "hello-ork",
+	s := &orkstackv1.Schedule{Id: "sch-00000000000000b1", Name: "plain", Namespace: "default", OrkflowName: "hello_ork",
 		Spec:      &orkstackv1.ScheduleSpec{Interval: durationpb.New(15 * time.Minute), Overlap: orkstackv1.OverlapPolicy_OVERLAP_POLICY_SKIP},
 		CreatedAt: timestamppb.New(fixedNow), UpdatedAt: timestamppb.New(fixedNow)}
 	requireGolden(t, "schedule-get-plain.golden", renderScheduleString(t, s))
@@ -409,14 +409,14 @@ func TestScheduleGet_JSONCarriesFires(t *testing.T) {
 
 func TestScheduleFire_PrintsWhereToLook(t *testing.T) {
 	f, _ := newScheduleFixture(t)
-	f.run("schedule", "create", "nightly", "--orkflow", "hello-ork", "--cron", "@daily").requireExit(t, exitOK)
+	f.run("schedule", "create", "nightly", "--orkflow", "hello_ork", "--cron", "@daily").requireExit(t, exitOK)
 	f.run("schedule", "fire", "nightly").requireExit(t, exitOK).requireContains(t,
 		"Fire requested for schedule nightly.", "'orkctl schedule get nightly'", "'orkctl run list --filter origin.kind=SCHEDULE --filter origin.id=sch-")
 }
 
 func TestScheduleBackfill_ParsesWindow(t *testing.T) {
 	f, _ := newScheduleFixture(t)
-	f.run("schedule", "create", "nightly", "--orkflow", "hello-ork", "--cron", "* * * * *").requireExit(t, exitOK)
+	f.run("schedule", "create", "nightly", "--orkflow", "hello_ork", "--cron", "* * * * *").requireExit(t, exitOK)
 	f.run("schedule", "backfill", "nightly", "--start", "2026-09-01T00:00:00Z", "--end", "2026-09-01T00:03:00Z").
 		requireExit(t, exitOK).requireContains(t, "from 2026-09-01T00:00:00Z to 2026-09-01T00:03:00Z")
 	var req orkstackv1.BackfillScheduleRequest
@@ -440,7 +440,7 @@ func TestScheduleBackfill_ParsesWindow(t *testing.T) {
 
 func TestScheduleDelete_Prints(t *testing.T) {
 	f, _ := newScheduleFixture(t)
-	f.run("schedule", "create", "nightly", "--orkflow", "hello-ork", "--cron", "@daily").requireExit(t, exitOK)
+	f.run("schedule", "create", "nightly", "--orkflow", "hello_ork", "--cron", "@daily").requireExit(t, exitOK)
 	f.run("schedule", "delete", "nightly").requireExit(t, exitOK).requireContains(t, "Deleted schedule nightly")
 	out := f.run("schedule", "delete", "nightly")
 	if out.code == exitOK || !strings.Contains(out.stderr, "not_found") {

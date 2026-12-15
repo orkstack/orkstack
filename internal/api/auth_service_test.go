@@ -34,9 +34,9 @@ func TestGetSignin_AnswersTheCallerItself(t *testing.T) {
 	if m.GetPrincipalId() != "user:corp:nina" || m.GetMethod() != authn.MethodJWT || m.GetIssuer() != "corp" || m.GetKind() != "user" {
 		t.Fatalf("identity = %v", m)
 	}
-	if len(m.GetBindings()) != 1 || m.GetBindings()[0].GetBinding() != "payments-admins" || m.GetBindings()[0].GetSubject() != "user:corp:nina" ||
+	if len(m.GetBindings()) != 1 || m.GetBindings()[0].GetBinding() != "payments_admins" || m.GetBindings()[0].GetSubject() != "user:corp:nina" ||
 		m.GetBindings()[0].GetRole() != authz.RoleNamespaceAdmin {
-		t.Fatalf("bindings = %v; want payments-admins alone", m.GetBindings())
+		t.Fatalf("bindings = %v; want payments_admins alone", m.GetBindings())
 	}
 	if len(m.GetPermissions()) != 1 || m.GetPermissions()[0].GetScope() != "namespace:payments" || len(m.GetPermissions()[0].GetPermissions()) == 0 {
 		t.Fatalf("permissions = %v", m.GetPermissions())

@@ -2,7 +2,6 @@ package dsl
 
 import (
 	"fmt"
-	"regexp"
 	"slices"
 	"sort"
 	"strings"
@@ -11,6 +10,7 @@ import (
 	"google.golang.org/protobuf/types/known/structpb"
 
 	orkstackv1 "github.com/orkstack/orkstack/gen/go/orkstack/v1"
+	"github.com/orkstack/orkstack/pkg/names"
 )
 
 // Artifact inputs and their bindings (docs/DSL.md, "Passing artifacts to a
@@ -37,16 +37,21 @@ func InputTypes() []string {
 	return append(append([]string(nil), typeWords...), InputTypeArtifact)
 }
 
-// validateInputTypes refuses an input whose `type:` is not one of
-// InputTypes, naming its path. A declaration without `type:` is untyped.
+// validateInputTypes refuses an input whose name is not a name (pkg/names,
+// so that `{{ .inputs.<name> }}` reads every input) or whose `type:` is not
+// one of InputTypes, naming its path. A declaration without `type:` is
+// untyped.
 func validateInputTypes(wf *orkstackv1.Orkflow) error {
-	names := make([]string, 0, len(wf.GetInputs().GetFields()))
+	declared := make([]string, 0, len(wf.GetInputs().GetFields()))
 	for name := range wf.GetInputs().GetFields() {
-		names = append(names, name)
+		declared = append(declared, name)
 	}
-	sort.Strings(names)
+	sort.Strings(declared)
 	allowed := InputTypes()
-	for _, name := range names {
+	for _, name := range declared {
+		if err := names.Check("input", name); err != nil {
+			return validationError("inputs."+name, err)
+		}
 		t, ok := wf.GetInputs().GetFields()[name].GetStructValue().GetFields()["type"]
 		if !ok {
 			continue
@@ -71,10 +76,6 @@ const MaxArtifactInputs = 16
 // maxArtifactInputBytes bounds one artifact input's name, so the staged path
 // /orkstack/input/artifacts/_inputs/<name> is the name as written.
 const maxArtifactInputBytes = 64
-
-// artifactInputPattern is rule 55's name rule: the name is staged as a file
-// name as written, so it is one the Orker never rewrites.
-var artifactInputPattern = regexp.MustCompile(`^[a-z][a-z0-9_]*$`)
 
 // ArtifactInputs lists, sorted, the inputs of wf whose type is artifact.
 func ArtifactInputs(wf *orkstackv1.Orkflow) []string {
@@ -200,10 +201,8 @@ func validateArtifactInputs(wf *orkstackv1.Orkflow) (map[string]struct{}, error)
 }
 
 func checkArtifactInputName(field, name string) error {
-	if len(name) > maxArtifactInputBytes || !artifactInputPattern.MatchString(name) {
-		return validationError(field, fmt.Errorf(
-			"%s: an artifact input's name is %s, at most %d bytes: it is staged as a file name as written",
-			field, artifactInputPattern, maxArtifactInputBytes))
+	if err := names.CheckN("artifact input name", name, maxArtifactInputBytes); err != nil {
+		return validationError(field, fmt.Errorf("%s: %w: it is staged as a file name as written", field, err))
 	}
 	return nil
 }
@@ -256,8 +255,8 @@ func validateArtifactBindings(wf *orkstackv1.Orkflow, byID map[string]*orkstackv
 					"task %q: child_artifacts are sorted by input, each input once (%q after %q)",
 					id, b.GetInput(), bindings[i-1].GetInput()))
 			}
-			if len(b.GetInput()) > maxArtifactInputBytes || !artifactInputPattern.MatchString(b.GetInput()) {
-				return at("an artifact input's name is %s, at most %d bytes", artifactInputPattern, maxArtifactInputBytes)
+			if err := names.CheckN("artifact input name", b.GetInput(), maxArtifactInputBytes); err != nil {
+				return at("%s", err)
 			}
 			producer, name := b.GetTaskId(), b.GetName()
 			if !validBindingHalves(producer, name) {

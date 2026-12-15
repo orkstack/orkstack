@@ -47,7 +47,7 @@ const ENGINE = `http://127.0.0.1:${ENGINE_PORT}`;
 const STAMP = Date.now().toString(36);
 const TEMPORAL_NAMESPACE = `ork-ui-stopping-${STAMP}`;
 const ORKER = `orker-ui-stopping-${STAMP}`;
-const ORKFLOW = `stopping-hold-${STAMP}`;
+const ORKFLOW = `stopping_hold_${STAMP}`;
 
 const PROOF_DIR = process.env.ORK_PROOF_DIR
 	? path.join(process.env.ORK_PROOF_DIR, 'orker-stopping')

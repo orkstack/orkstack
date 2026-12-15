@@ -19,11 +19,21 @@ import (
 
 const (
 	// nvidiaVoidSource and nvidiaVoidTarget are NVIDIA's placeholder mount:
-	// /dev/null over the legacy device list, so the image's own
-	// NVIDIA_VISIBLE_DEVICES selects nothing (decision Q4d). It is the one
-	// device node a mount may have as its source, and it is exact.
+	// /dev/null over the legacy device list (decision Q4d). It is the one
+	// device node a mount may have as its source, and it is exact. It is
+	// admitted, never required: toolkit 1.20.3 writes none, and the spec's
+	// NVIDIA_VISIBLE_DEVICES=void (nvidiaVoidEnv) is what keeps the image's
+	// own value from selecting devices.
 	nvidiaVoidSource = "/dev/null"
 	nvidiaVoidTarget = "/var/run/nvidia-container-devices/void"
+
+	// nvidiaVoidEnv is the entry every nvidia.com spec must carry at its own
+	// level: over an image's NVIDIA_VISIBLE_DEVICES, so that no runtime hook
+	// reads that image's value as a list of devices. nvidia-ctk writes it
+	// there: every captured release does (testdata/cdi), and so did 1.19.1,
+	// 1.20.0 and 1.20.1, captured the same way when this rule was added but
+	// not kept as fixtures.
+	nvidiaVoidEnv = "NVIDIA_VISIBLE_DEVICES=void"
 )
 
 // nvidiaHostRoots are the directories a mount's source, after every link, may
@@ -95,6 +105,16 @@ func checkNVIDIAEnv(env []string) error {
 		default:
 			return refuse(DetailCDIEditRefused, "env %s is not one an NVIDIA spec may set (NVIDIA_VISIBLE_DEVICES=void and NVIDIA_CTK_LIBCUDA_DIR only)", name)
 		}
+	}
+	return nil
+}
+
+// requireNVIDIAVoidEnv holds a spec's own env to carrying nvidiaVoidEnv. A
+// unit's env does not count: the spec level is what every unit of the file
+// shares, and it is where the generator writes it.
+func requireNVIDIAVoidEnv(spec []string) error {
+	if !slices.Contains(spec, nvidiaVoidEnv) {
+		return refuse(DetailCDIEditRefused, "the spec's own env must set %s, so that an image's NVIDIA_VISIBLE_DEVICES selects no device", nvidiaVoidEnv)
 	}
 	return nil
 }
@@ -200,6 +220,9 @@ func (a *specAudit) auditNVIDIAEdits(at string, spec, dev cdispec.ContainerEdits
 		return err
 	}
 	if err := checkNVIDIAEnv(slices.Concat(spec.Env, dev.Env)); err != nil {
+		return wrap(err)
+	}
+	if err := requireNVIDIAVoidEnv(spec.Env); err != nil {
 		return wrap(err)
 	}
 	hooks := slices.Concat(spec.Hooks, dev.Hooks)

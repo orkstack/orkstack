@@ -57,7 +57,7 @@ func TestIntegration_ContainerExit_AWorkloadThatExitsByItselfIsItsOwnFailure(t *
 		t.Run(tt.name, func(t *testing.T) {
 			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 			defer cancel()
-			in := removalInput(t, "self-"+tt.name, "/bin/sh", "-c", tt.command)
+			in := removalInput(t, taskIDOf("self-"+tt.name), "/bin/sh", "-c", tt.command)
 			_, err := dispatcher.Execute(ctx, in)
 			if err == nil {
 				t.Fatal("the attempt succeeded")
@@ -110,7 +110,7 @@ func TestIntegration_ContainerExit_AContainerStoppedThroughItsEngineIsNotTheWork
 		t.Run(tt.name, func(t *testing.T) {
 			ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 			defer cancel()
-			in := removalInput(t, "outside-"+tt.name, "/bin/sh", "-c", tt.command)
+			in := removalInput(t, taskIDOf("outside-"+tt.name), "/bin/sh", "-c", tt.command)
 			done := make(chan error, 1)
 			go func() {
 				_, err := dispatcher.Execute(ctx, in)
@@ -167,7 +167,7 @@ func TestIntegration_ContainerExit_ASignalThatStopsNothingIsNotAStop(t *testing.
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 	defer cancel()
-	in := removalInput(t, "outside-usr1", "/bin/sh", "-c", `trap 'exit 3' USR1; while :; do echo tick; sleep 1; done`)
+	in := removalInput(t, "outside_usr1", "/bin/sh", "-c", `trap 'exit 3' USR1; while :; do echo tick; sleep 1; done`)
 	done := make(chan error, 1)
 	go func() {
 		_, err := dispatcher.Execute(ctx, in)
@@ -197,7 +197,7 @@ func TestIntegration_ContainerExit_TheStreamOfAKilledOrkerEndsWithItsContainer(t
 	requireDocker(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Minute)
 	defer cancel()
-	in := removalInput(t, "stream-orphan", "/bin/sh", "-c", `while :; do echo tick; sleep 1; done`)
+	in := removalInput(t, "stream_orphan", "/bin/sh", "-c", `while :; do echo tick; sleep 1; done`)
 	container, kill := startHeldOrker(ctx, t, "", removalWorkRoot(t, "stream-orphan"), in)
 	stream := func() string {
 		// A pattern naming this test's own container alone (AGENTS.md §11.1).

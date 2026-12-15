@@ -31,7 +31,7 @@ const leaveIt = orkstackv1.ResumeDisposition_RESUME_DISPOSITION_UNSPECIFIED
 const resumeCarriedDocument = `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: resume-carried
+name: resume_carried
 tasks:
   - id: build
     uses: shell

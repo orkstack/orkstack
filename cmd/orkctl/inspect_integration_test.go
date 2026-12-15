@@ -245,7 +245,7 @@ tasks:
 }
 
 func uniqueName(prefix string) string {
-	return fmt.Sprintf("%s-%d-%d", prefix, os.Getpid(), time.Now().UnixNano()%1_000_000_000)
+	return fmt.Sprintf("%s_%d_%d", prefix, os.Getpid(), time.Now().UnixNano()%1_000_000_000)
 }
 
 // removeContainer removes a container an Orker we killed left behind: a
@@ -272,7 +272,7 @@ func TestIntegration_InspectRunReadsTheLiveHeartbeat(t *testing.T) {
 		"ORK_ORKER_ID="+orkerID, "ORK_ORKER_HEARTBEAT_INTERVAL=1s")
 	awaitActivityPoller(ctx, t, s.temporal, s.queue)
 
-	name := uniqueName("inspect-live")
+	name := uniqueName("inspect_live")
 	s.apply(chattyOrkflow(name, ""))
 	runID := s.submit(name)
 
@@ -352,7 +352,7 @@ func TestIntegration_InspectRunShowsAnAttemptWaitingForAnOrker(t *testing.T) {
 	s := newTimingStack(ctx, t, 1)
 	defer s.writeTranscript("run-inspect-waiting.txt")
 
-	name := uniqueName("inspect-wait")
+	name := uniqueName("inspect_wait")
 	s.apply(fmt.Sprintf(`apiVersion: orkstack/v1
 kind: Orkflow
 name: %s
@@ -413,7 +413,7 @@ func TestIntegration_InspectRunShowsAnAttemptWaitingForCapacity(t *testing.T) {
 		"ORK_ORKER_CAPACITY_CPU=1", "ORK_ORKER_MAX_CPU=1",
 		"OTEL_METRICS_EXPORTER=prometheus")
 
-	hold, wait := uniqueName("inspect-cap-hold"), uniqueName("inspect-cap-wait")
+	hold, wait := uniqueName("inspect_cap_hold"), uniqueName("inspect_cap_wait")
 	s.apply(fmt.Sprintf(`apiVersion: orkstack/v1
 kind: Orkflow
 name: %s
@@ -576,7 +576,7 @@ func TestIntegration_InspectRunNeverShowsAPreviousAttemptsDetail(t *testing.T) {
 		"ORK_ORKER_ID="+uniqueName("orker-inspect-3"), "ORK_ORKER_HEARTBEAT_INTERVAL=1s")
 	awaitActivityPoller(ctx, t, s.temporal, s.queue)
 
-	name := uniqueName("inspect-retry")
+	name := uniqueName("inspect_retry")
 	s.apply(fmt.Sprintf(`apiVersion: orkstack/v1
 kind: Orkflow
 name: %s
@@ -660,7 +660,7 @@ func TestIntegration_InspectRunMarksALostOrkerStale(t *testing.T) {
 			orker := startOrkerWith(ctx, t, s.orkerPath, s.address, s.namespace, s.queue,
 				"ORK_ORKER_ID="+uniqueName("orker-inspect-4"), "ORK_ORKER_HEARTBEAT_INTERVAL=1s")
 			awaitActivityPoller(ctx, t, s.temporal, s.queue)
-			name := uniqueName("inspect-lost")
+			name := uniqueName("inspect_lost")
 			s.apply(chattyOrkflow(name, variant.retry))
 			runID := s.submit(name)
 

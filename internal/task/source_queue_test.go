@@ -19,7 +19,8 @@ func TestQueueForSource(t *testing.T) {
 		{name: "that pool by name, bound as default", pool: "gpu", defaultQueue: "ork-pool-gpu", want: "ork-source-gpu"},
 		{name: "raw isolation channel keeps its own", pool: "", defaultQueue: "ork-tasks-agent", want: "ork-source-_ork-tasks-agent"},
 		{name: "a named pool beside a raw channel", pool: "gpu", defaultQueue: "ork-tasks-agent", want: "ork-source-gpu"},
-		{name: "a pool named like a channel cannot forge one", pool: "ork-pool-x", defaultQueue: "", want: "ork-source-ork-pool-x"},
+		{name: "a pool named like a channel cannot forge one", pool: "ork_pool_x", defaultQueue: "", want: "ork-source-ork_pool_x"},
+		{name: "a hyphenated pool is refused", pool: "ork-pool-x", wantErr: ErrInvalidPool},
 		{name: "invalid pool", pool: "GPU", wantErr: ErrInvalidPool},
 		{name: "pool past 200 bytes", pool: "a" + strings.Repeat("b", 200), wantErr: ErrInvalidPool},
 		{name: "a source channel as the bound default", pool: "", defaultQueue: "ork-source-main", wantErr: ErrReservedQueue},
@@ -45,7 +46,7 @@ func TestQueueForSource(t *testing.T) {
 // a task can be routed to, and no task channel is a source channel.
 func TestQueueForSource_NeverATaskChannel(t *testing.T) {
 	for _, def := range []string{"", "ork-pool-gpu", "ork-tasks-agent"} {
-		for _, pool := range []string{"", "main", "gpu", "source-main", "x"} {
+		for _, pool := range []string{"", "main", "gpu", "source_main", "x"} {
 			source, err := QueueForSource(pool, def)
 			if err != nil {
 				t.Fatal(err)
@@ -65,7 +66,7 @@ func TestQueueForSource_NeverATaskChannel(t *testing.T) {
 }
 
 func TestPoolForSourceQueue(t *testing.T) {
-	for _, pool := range []string{"main", "gpu", "a-b"} {
+	for _, pool := range []string{"main", "gpu", "a_b"} {
 		queue, err := QueueForSource(pool, "")
 		if err != nil {
 			t.Fatal(err)

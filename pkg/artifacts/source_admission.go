@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/orkstack/orkstack/pkg/eventsources"
+	"github.com/orkstack/orkstack/pkg/names"
 )
 
 // An event source's admission record (docs/TASK_IDENTITY.md, "An event
@@ -126,9 +127,9 @@ func SourceAdmissionKey(namespace, sourceID, sha256Hex, save string) (string, er
 // checkSourceAdmission says why a is no record a path writes, or "".
 func checkSourceAdmission(a SourceAdmission) string {
 	switch {
-	case !eventSourceSlug.MatchString(a.EventSource):
+	case !names.Is(a.EventSource):
 		return "its event source is not a source's name"
-	case !eventSourceSlug.MatchString(a.Pool):
+	case names.CheckPool(a.Pool) != nil:
 		return "its pool is not a pool"
 	case !sourceText(a.Orkflow):
 		return "it names no Orkflow"

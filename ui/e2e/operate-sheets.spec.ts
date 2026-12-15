@@ -52,9 +52,9 @@ const UI_ORIGIN = ENGINE;
 const STAMP = Date.now().toString(36);
 const TEMPORAL_NAMESPACE = `ork-ui-operate-sheets-${STAMP}`;
 const BUCKET = ownBucket('operate-sheets');
-const HELD = `sheets-held-${STAMP}`;
+const HELD = `sheets_held_${STAMP}`;
 const HOLD_REASON = 'partner CI loop, INC-4412';
-const FLOW = `sheets-flow-${STAMP}`;
+const FLOW = `sheets_flow_${STAMP}`;
 
 const PROOF_DIR = process.env.ORK_PROOF_DIR
 	? path.join(process.env.ORK_PROOF_DIR, 'operate-sheets')
@@ -307,7 +307,7 @@ test('namespaces: a held namespace is red attention in the register, and its bud
 	const accepting = page.getByTestId('namespace-row-default');
 	await expect(accepting).toHaveAttribute('data-held', 'false');
 	expect(await accepting.evaluate((el) => getComputedStyle(el).backgroundColor)).not.toBe(redTint);
-	await page.goto(url(`/admin/namespaces/${HELD}`));
+	await page.goto(`${UI_ORIGIN}/admin/namespaces/show?name=${HELD}&ns=default`);
 	const budget = page.getByTestId(`namespace-budget-${HELD}`);
 	const face = await budget.evaluate((el) => ({ family: getComputedStyle(el).fontFamily, numeric: getComputedStyle(el).fontVariantNumeric }));
 	expect(face.family).toContain('JetBrains Mono');

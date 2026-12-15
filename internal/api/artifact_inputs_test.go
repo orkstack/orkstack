@@ -29,7 +29,7 @@ func TestSubmit_ArtifactInputRefusedBeforeMint(t *testing.T) {
 	f := newComposeFixture(t)
 	f.mustApply(t, artifactChildYAML)
 	_, err := f.runClient().SubmitRun(context.Background(), connect.NewRequest(&orkstackv1.SubmitRunRequest{
-		Namespace: "team-a", OrkflowName: "train"}))
+		Namespace: "team_a", OrkflowName: "train"}))
 	requireArtifactInputRefusal(t, "SubmitRun", err)
 	if started := f.starter.startedRuns(); len(started) != 0 {
 		t.Fatalf("a refused submission started %v", started)
@@ -41,7 +41,7 @@ func TestSubmit_ArtifactInputRefusedBeforeMint(t *testing.T) {
 func TestSubmit_ArtifactInputRefusedOfAnEventSource(t *testing.T) {
 	f := newComposeFixture(t)
 	f.mustApply(t, artifactChildYAML)
-	err := api.SubmitFrom(context.Background(), f.svc, &orkstackv1.SubmitRunRequest{Namespace: "team-a", OrkflowName: "train"},
+	err := api.SubmitFrom(context.Background(), f.svc, &orkstackv1.SubmitRunRequest{Namespace: "team_a", OrkflowName: "train"},
 		&orkstackv1.RunOrigin{Kind: orkstackv1.RunOriginKind_RUN_ORIGIN_KIND_EVENT_SOURCE, Id: "evs-0123456789abcdef", Description: "orders"})
 	requireArtifactInputRefusal(t, "a message's start", err)
 	if !strings.Contains(err.Error(), "so an event source's message cannot start it") {
@@ -53,7 +53,7 @@ func TestCreateSchedule_ArtifactInputRefused(t *testing.T) {
 	f := newComposeFixture(t, func(cfg *api.Config) { cfg.Schedules = newFakeSchedules() })
 	f.mustApply(t, artifactChildYAML)
 	_, err := f.svc.CreateSchedule(context.Background(), connect.NewRequest(&orkstackv1.CreateScheduleRequest{
-		Namespace: "team-a", Name: "nightly", OrkflowName: "train",
+		Namespace: "team_a", Name: "nightly", OrkflowName: "train",
 		Spec: &orkstackv1.ScheduleSpec{Cron: []string{"0 2 * * *"}},
 	}))
 	requireArtifactInputRefusal(t, "CreateSchedule", err)
@@ -63,7 +63,7 @@ func TestCreateTrigger_ArtifactInputRefused(t *testing.T) {
 	f := newComposeFixture(t)
 	f.mustApply(t, artifactChildYAML)
 	_, err := f.triggerClient().CreateTrigger(context.Background(), connect.NewRequest(&orkstackv1.CreateTriggerRequest{
-		Namespace: "team-a", OrkflowName: "train", Name: "hook",
+		Namespace: "team_a", OrkflowName: "train", Name: "hook",
 	}))
 	requireArtifactInputRefusal(t, "CreateTrigger", err)
 }
@@ -80,7 +80,7 @@ func TestPromote_RefusedWhileScheduleFollowsCurrent(t *testing.T) {
 		f := newComposeFixture(t, func(cfg *api.Config) { cfg.Schedules = newFakeSchedules() })
 		f.mustApply(t, plain)
 		_, err := f.svc.CreateSchedule(context.Background(), connect.NewRequest(&orkstackv1.CreateScheduleRequest{
-			Namespace: "team-a", Name: "nightly", OrkflowName: "train",
+			Namespace: "team_a", Name: "nightly", OrkflowName: "train",
 			Spec: &orkstackv1.ScheduleSpec{Cron: []string{"0 2 * * *"}},
 		}))
 		if err != nil {
@@ -98,17 +98,17 @@ func TestPromote_RefusedWhileScheduleFollowsCurrent(t *testing.T) {
 		f := newComposeFixture(t)
 		f.mustApply(t, plain)
 		_, err := f.orkflowClient().SetCurrentOrkflowVersion(context.Background(), connect.NewRequest(
-			&orkstackv1.SetCurrentOrkflowVersionRequest{Namespace: "team-a", Name: "train", Version: "0.9.0"}))
+			&orkstackv1.SetCurrentOrkflowVersionRequest{Namespace: "team_a", Name: "train", Version: "0.9.0"}))
 		if err != nil {
 			t.Fatalf("promote 0.9.0: %v", err)
 		}
 		f.mustApply(t, artifactChildYAML) // current is promoted: 1.0.0 is not what "train" resolves to
 		if _, err := f.triggerClient().CreateTrigger(context.Background(), connect.NewRequest(&orkstackv1.CreateTriggerRequest{
-			Namespace: "team-a", OrkflowName: "train", Name: "hook"})); err != nil {
+			Namespace: "team_a", OrkflowName: "train", Name: "hook"})); err != nil {
 			t.Fatalf("CreateTrigger: %v", err)
 		}
 		_, err = f.orkflowClient().SetCurrentOrkflowVersion(context.Background(), connect.NewRequest(
-			&orkstackv1.SetCurrentOrkflowVersionRequest{Namespace: "team-a", Name: "train", Version: "1.0.0",
+			&orkstackv1.SetCurrentOrkflowVersionRequest{Namespace: "team_a", Name: "train", Version: "1.0.0",
 				AcknowledgeBreaking: true}))
 		if connect.CodeOf(err) != connect.CodeFailedPrecondition ||
 			!strings.Contains(err.Error(), "trigger hook follow its current version") {
@@ -133,7 +133,7 @@ func TestSubmit_ChildStartHeadroomReserved(t *testing.T) {
 			"        - fit\n        - "+strings.Repeat("x", padBytes)+"\n", 1))
 		f.mustApply(t, artifactParentYAML("    artifacts:\n      dataset: build/dataset.tar\n", ""))
 		_, err := f.runClient().SubmitRun(context.Background(), connect.NewRequest(&orkstackv1.SubmitRunRequest{
-			Namespace: "team-a", OrkflowName: "release-model"}))
+			Namespace: "team_a", OrkflowName: "release_model"}))
 		return err
 	}
 	// The largest pad that submits, by bisection: fits submits, refused does not.
@@ -169,7 +169,7 @@ func TestSubmit_ChildStartHeadroomReserved(t *testing.T) {
 		"        - fit\n        - "+strings.Repeat("x", refused)+"\n", 1))
 	f.mustApply(t, artifactParentYAML("", ""))
 	if _, err := f.runClient().SubmitRun(context.Background(), connect.NewRequest(&orkstackv1.SubmitRunRequest{
-		Namespace: "team-a", OrkflowName: "release-model"})); err != nil {
+		Namespace: "team_a", OrkflowName: "release_model"})); err != nil {
 		t.Fatalf("the same tree without a binding was refused too, so the reserve decided nothing: %v", err)
 	}
 }
@@ -183,28 +183,28 @@ func TestUpdate_ArtifactInputRefused(t *testing.T) {
 	f := newComposeFixture(t, func(cfg *api.Config) { cfg.Schedules = newFakeSchedules() })
 	f.mustApply(t, plain)
 	if _, err := f.orkflowClient().SetCurrentOrkflowVersion(context.Background(), connect.NewRequest(
-		&orkstackv1.SetCurrentOrkflowVersionRequest{Namespace: "team-a", Name: "train", Version: "0.9.0"})); err != nil {
+		&orkstackv1.SetCurrentOrkflowVersionRequest{Namespace: "team_a", Name: "train", Version: "0.9.0"})); err != nil {
 		t.Fatalf("promote 0.9.0: %v", err)
 	}
 	f.mustApply(t, artifactChildYAML)
 	if _, err := f.svc.CreateSchedule(context.Background(), connect.NewRequest(&orkstackv1.CreateScheduleRequest{
-		Namespace: "team-a", Name: "nightly", OrkflowName: "train", OrkflowVersion: "0.9.0",
+		Namespace: "team_a", Name: "nightly", OrkflowName: "train", OrkflowVersion: "0.9.0",
 		Spec: &orkstackv1.ScheduleSpec{Cron: []string{"0 2 * * *"}},
 	})); err != nil {
 		t.Fatalf("CreateSchedule: %v", err)
 	}
 	_, err := f.svc.UpdateSchedule(context.Background(), connect.NewRequest(&orkstackv1.UpdateScheduleRequest{
-		Namespace: "team-a", Name: "nightly", OrkflowVersion: "1.0.0",
+		Namespace: "team_a", Name: "nightly", OrkflowVersion: "1.0.0",
 		Spec: &orkstackv1.ScheduleSpec{Cron: []string{"0 2 * * *"}},
 	}))
 	requireArtifactInputRefusal(t, "UpdateSchedule", err)
 
 	created, err := f.triggerClient().CreateTrigger(context.Background(), connect.NewRequest(&orkstackv1.CreateTriggerRequest{
-		Namespace: "team-a", OrkflowName: "train", OrkflowVersion: "0.9.0", Name: "hook"}))
+		Namespace: "team_a", OrkflowName: "train", OrkflowVersion: "0.9.0", Name: "hook"}))
 	if err != nil {
 		t.Fatalf("CreateTrigger: %v", err)
 	}
 	_, err = f.triggerClient().UpdateTrigger(context.Background(), connect.NewRequest(&orkstackv1.UpdateTriggerRequest{
-		Id: created.Msg.GetTrigger().GetId(), Namespace: "team-a", Name: "hook", OrkflowVersion: "1.0.0"}))
+		Id: created.Msg.GetTrigger().GetId(), Namespace: "team_a", Name: "hook", OrkflowVersion: "1.0.0"}))
 	requireArtifactInputRefusal(t, "UpdateTrigger", err)
 }

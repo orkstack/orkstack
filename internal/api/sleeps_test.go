@@ -18,7 +18,7 @@ import (
 const sleepBesideAwaitYAML = `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: awaited-api
+name: awaited_api
 version: "1.0.0"
 tasks:
   - id: gate

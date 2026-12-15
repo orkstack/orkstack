@@ -2,10 +2,11 @@ package task
 
 import (
 	"fmt"
-	"regexp"
 	"strings"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/orkstack/orkstack/pkg/names"
 )
 
 // A pool is the user-facing word for where a task runs: a set of Orkers. A
@@ -25,7 +26,7 @@ const (
 	// hosts poll for event-source instances (QueueForSource).
 	sourceQueuePrefix = "ork-source-"
 	// sourceRawPrefix begins the source channel of a raw isolation channel.
-	// "_" is in no pool name, so it neither collides with a pool's source
+	// No pool begins with "_", so it neither collides with a pool's source
 	// channel nor reads back as one.
 	sourceRawPrefix = sourceQueuePrefix + "_"
 
@@ -113,11 +114,6 @@ func reservedQueue(queue string) error {
 	}
 	return nil
 }
-
-// poolPattern is the pool name rule. It is the DSL's slug rule, repeated here
-// because this function is also reachable from a hand-built message that never
-// went through the compiler.
-var poolPattern = regexp.MustCompile(`^[a-z][a-z0-9-]*$`)
 
 // MaxPoolName bounds a pool name, and is the DSL's own bound (dsl.MaxSlug).
 // The pattern without a bound is only half a rule: a 201-character pool is
@@ -209,6 +205,19 @@ func DefaultRoute(defaultQueue string) (Route, error) {
 	}
 	pool, ok := PoolForQueue(queue)
 	if !ok {
+		// A channel wearing the pool prefix claims to be one pool's own. When
+		// what follows is no pool, it is refused rather than reported as main
+		// while the process polls a channel no task is sent to.
+		if rest, found := strings.CutPrefix(queue, poolQueuePrefix); found {
+			if err := validPool(rest); err != nil {
+				// The operator wrote a queue, so the spelling offered is one.
+				text := err.Error()
+				if snake := strings.ReplaceAll(rest, "-", "_"); snake != rest {
+					text = strings.Replace(text, "write it "+snake, "write it "+poolQueuePrefix+snake, 1)
+				}
+				return Route{}, fmt.Errorf("queue %q: %w: %s", queue, ErrInvalidPool, strings.TrimPrefix(text, ErrInvalidPool.Error()+": "))
+			}
+		}
 		pool = DefaultPool
 	}
 	return Route{Pool: pool, Queue: queue}, nil
@@ -246,14 +255,11 @@ func RouteForPool(pool, defaultQueue string) (Route, error) {
 // boundary holds a pool to.
 func ValidPool(pool string) error { return validPool(pool) }
 
-// validPool reports why a pool name cannot be mapped.
+// validPool reports why a pool name cannot be mapped: names.CheckPool, the
+// one rule every boundary holds a pool to, wrapped as ErrInvalidPool.
 func validPool(pool string) error {
-	if len(pool) > MaxPoolName {
-		return fmt.Errorf("%w: %d bytes exceeds the %d-byte limit (%.32q…)",
-			ErrInvalidPool, len(pool), MaxPoolName, pool)
-	}
-	if !poolPattern.MatchString(pool) {
-		return fmt.Errorf("%w: %q must match %s", ErrInvalidPool, pool, poolPattern)
+	if err := names.CheckPool(pool); err != nil {
+		return fmt.Errorf("%w: %w", ErrInvalidPool, err)
 	}
 	return nil
 }

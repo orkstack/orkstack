@@ -21,12 +21,12 @@ func TestSubject_BothForms(t *testing.T) {
 		{"grant", Subject{Namespace: "payments", Orkflow: "deploy", Task: "apply", Grant: "deployer"},
 			"ork:namespace:payments:orkflow:deploy:task:apply:grant:deployer",
 			"spiffe://ork.acme.dev/ork/ns/payments/orkflow/deploy/task/apply/grant/deployer"},
-		{"shared", Subject{Namespace: "payments", Owner: "platform", Orkflow: "deploy-lib", Task: "apply"},
-			"ork:namespace:payments:orkflow:platform/deploy-lib:task:apply",
-			"spiffe://ork.acme.dev/ork/ns/payments/shared/platform/deploy-lib/task/apply"},
-		{"shared grant", Subject{Namespace: "payments", Owner: "platform", Orkflow: "deploy-lib", Task: "apply", Grant: "g"},
-			"ork:namespace:payments:orkflow:platform/deploy-lib:task:apply:grant:g",
-			"spiffe://ork.acme.dev/ork/ns/payments/shared/platform/deploy-lib/task/apply/grant/g"},
+		{"shared", Subject{Namespace: "payments", Owner: "platform", Orkflow: "deploy_lib", Task: "apply"},
+			"ork:namespace:payments:orkflow:platform/deploy_lib:task:apply",
+			"spiffe://ork.acme.dev/ork/ns/payments/shared/platform/deploy_lib/task/apply"},
+		{"shared grant", Subject{Namespace: "payments", Owner: "platform", Orkflow: "deploy_lib", Task: "apply", Grant: "g"},
+			"ork:namespace:payments:orkflow:platform/deploy_lib:task:apply:grant:g",
+			"spiffe://ork.acme.dev/ork/ns/payments/shared/platform/deploy_lib/task/apply/grant/g"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			ork, err := tc.s.Ork()

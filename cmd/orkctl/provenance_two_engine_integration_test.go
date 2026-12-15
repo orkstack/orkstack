@@ -60,7 +60,7 @@ func TestIntegration_ArtifactProvenanceIsAnsweredByAReplicaThatNeverStartedTheRu
 	replicaA.awaitReady(ctx, t)
 	replicaB.awaitReady(ctx, t)
 
-	orkflowName := fmt.Sprintf("provenance-%d-%d", os.Getpid(), time.Now().UnixNano())
+	orkflowName := fmt.Sprintf("provenance_%d_%d", os.Getpid(), time.Now().UnixNano())
 	if _, err := replicaA.flows.ApplyOrkflow(ctx, connect.NewRequest(&orkstackv1.ApplyOrkflowRequest{
 		Yaml: provenanceOrkflowYAML(orkflowName),
 	})); err != nil {

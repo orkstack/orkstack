@@ -1,4 +1,4 @@
-Created orkflow hello-ork (version 0.2.0)
+Created orkflow hello_ork (version 0.2.0)
 Fetch JSON, extract a field, and record the result's digest.
 
 TASK       USES   NEEDS      TIMEOUT

@@ -354,8 +354,8 @@ exec '` + realDocker + `' "$@"
 	must.OK(t, os.WriteFile(shim, []byte(script), 0o755))
 	dispatcher, _ := newDispatcher(t)
 	dispatcher.Runtime = &orker.DockerRuntime{Bin: shim}
-	in := baseInput(t, "noisy-cli", "/bin/sh", "-c", `printf '{"ok":true}' > /orkstack/output/values.json`)
-	in.CommitUri = "mem://commits/" + in.RunId + "/noisy-cli/commit.json"
+	in := baseInput(t, "noisy_cli", "/bin/sh", "-c", `printf '{"ok":true}' > /orkstack/output/values.json`)
+	in.CommitUri = "mem://commits/" + in.RunId + "/noisy_cli/commit.json"
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 	defer cancel()
 

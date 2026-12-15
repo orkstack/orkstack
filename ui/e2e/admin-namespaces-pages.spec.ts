@@ -28,13 +28,13 @@ import { OP, addListFilter, selectOption, pageCli } from './uiHelpers';
 // filter (ListFilter; docs/UI_CLI_PARITY.md "Filtering lists"), against a
 // real engine on real Temporal and MinIO. Measured in a browser:
 //
-//   N1 pages walk the registry in NAME order (`a`, `a-b`, `ab` — the bucket
-//      lists `a-b.json` before `a.json`), Next/Previous, no repeat or gap;
+//   N1 pages walk the registry in NAME order (`a`, `a.b`, `ab` — the bucket
+//      lists `a.b.json` before `a.json`), Next/Previous, no repeat or gap;
 //   N2 a pasted later page disables Previous and offers First page;
-//   N3 `name ~ tenant-1` narrows, written to the URL as one `filter=`
+//   N3 `name ~ tenant_1` narrows, written to the URL as one `filter=`
 //      parameter; `name = default` shows default;
 //   N4 `labels.team = payments` at size 10 pages a PROPERTY filter: page 1,
-//      Next, Previous, and `a-b` on neither; `hold.reason !=` shows only the
+//      Next, Previous, and `a.b` on neither; `hold.reason !=` shows only the
 //      held namespace;
 //   N5 a filter matching nothing says so, and Clear filters recovers;
 //   N6 a create from page 1 lands on `filter=name=<created>` with its row;
@@ -67,16 +67,17 @@ const note = noteTo(out('transcript.txt'));
 const rpc = <T>(method: string, body: unknown): Promise<T> => callEngine<T>(ENGINE, method, body);
 
 // 23 namespaces plus `default`: pages of 10, 10 and 4 at the smallest size the
-// page offers. `a`, `a-b` and `ab` are the key-order trap. Twelve carry
-// team=payments — `a`, `ab` and the ten even tenants — so `a-b`, which sorts
-// between `a` and `ab`, is the one a property filter must skip; tenant-05 is
+// page offers. `a`, `a.b` and `ab` are the key-order trap: the bucket lists
+// `a.b.json` before `a.json`, while the name `a` sorts first. Twelve carry
+// team=payments — `a`, `ab` and the ten even tenants — so `a.b`, which sorts
+// between `a` and `ab`, is the one a property filter must skip; tenant_05 is
 // held.
-const TENANTS = Array.from({ length: 20 }, (_, i) => `tenant-${String(i).padStart(2, '0')}`);
-const SEEDED = ['ab', 'a-b', 'a', ...TENANTS];
+const TENANTS = Array.from({ length: 20 }, (_, i) => `tenant_${String(i).padStart(2, '0')}`);
+const SEEDED = ['ab', 'a.b', 'a', ...TENANTS];
 const ALL = [...SEEDED, 'default'].sort();
 const PAGES = [ALL.slice(0, 10), ALL.slice(10, 20), ALL.slice(20)];
 const PAYMENTS = ['a', 'ab', ...TENANTS.filter((_, i) => i % 2 === 0)];
-const HELD = 'tenant-05';
+const HELD = 'tenant_05';
 const CREATED = 'zulu';
 
 
@@ -199,13 +200,13 @@ test('N1–N2: pages walk the registry in name order, and a pasted later page of
 test('N3: a name filter narrows the list and rides the URL as one filter parameter', async ({ page }) => {
 	await page.goto(`${UI_ORIGIN}/admin/namespaces?ns=default&size=10`);
 	await expectRows(page, PAGES[0]);
-	await addListFilter(page, 'namespaces', { field: 'name', op: OP.contains, value: 'tenant-1' });
+	await addListFilter(page, 'namespaces', { field: 'name', op: OP.contains, value: 'tenant_1' });
 	await apply(page);
-	await expect.poll(() => urlFilters(page)).toEqual(['name~tenant-1']);
-	expect(page.url()).toContain('filter=name%7Etenant-1');
-	await expectRows(page, TENANTS.filter((name) => name.includes('tenant-1')));
+	await expect.poll(() => urlFilters(page)).toEqual(['name~tenant_1']);
+	expect(page.url()).toContain('filter=name%7Etenant_1');
+	await expectRows(page, TENANTS.filter((name) => name.includes('tenant_1')));
 	await expect(page.getByTestId('namespaces-page-status')).toHaveText('10 namespaces');
-	note(`name~tenant-1: ${(await rowNames(page)).join(' ')} — URL ${page.url()}`);
+	note(`name~tenant_1: ${(await rowNames(page)).join(' ')} — URL ${page.url()}`);
 
 	// The draft was refilled from the URL; edit it in place.
 	await selectOption(page, 'namespaces-filter-op-0', OP.equals);
@@ -224,7 +225,7 @@ test('N4: a property filter pages with its own cursor, and a hold filter finds t
 	await expect.poll(() => urlFilters(page)).toEqual(['labels.team=payments']);
 	await expectRows(page, PAYMENTS.slice(0, 10));
 	await expect(page.getByTestId('namespaces-page-status')).toHaveText('Page 1 · 10 namespaces');
-	expect(await rowNames(page)).not.toContain('a-b');
+	expect(await rowNames(page)).not.toContain('a.b');
 	note(`labels.team=payments page 1: ${(await rowNames(page)).join(' ')}`);
 	await shot(page, 'screenshot-filter-labels.png');
 
@@ -313,9 +314,9 @@ test('N8: the CLI equivalent is the applied filter as orkctl spells it', async (
 
 test('N9: page size is a field of the filter form and applies with Apply filters', async ({ page }) => {
 	await page.goto(`${UI_ORIGIN}/admin/namespaces?ns=default&size=10`);
-	await addListFilter(page, 'namespaces', { field: 'name', op: OP.prefix, value: 'tenant-' });
+	await addListFilter(page, 'namespaces', { field: 'name', op: OP.prefix, value: 'tenant_' });
 	await apply(page);
-	await expect.poll(() => urlFilters(page)).toEqual(['name^tenant-']);
+	await expect.poll(() => urlFilters(page)).toEqual(['name^tenant_']);
 	await expectRows(page, TENANTS.slice(0, 10));
 	await expect(page.getByTestId('namespaces-page-status')).toHaveText('Page 1 · 10 namespaces');
 	const before = page.url();
@@ -331,7 +332,7 @@ test('N9: page size is a field of the filter form and applies with Apply filters
 	const params = new URL(page.url()).searchParams;
 	expect(params.getAll('size')).toEqual(['25']);
 	expect(params.get('cursor')).toBeNull();
-	expect(params.getAll('filter')).toEqual(['name^tenant-']);
+	expect(params.getAll('filter')).toEqual(['name^tenant_']);
 	note(`size 25 applied with the filters: ${page.url()}`);
 });
 
@@ -355,7 +356,7 @@ test('N10: a held sidebar read is aborted when the shell moves to another namesp
 	// Seven moves to another namespace, more than the browser's six
 	// connections, each by the app's own navigation (no reload, which would
 	// end every request by itself).
-	const shown = ['tenant-01', 'tenant-02', 'tenant-03', 'tenant-04', 'tenant-05', 'tenant-06', 'default'];
+	const shown = ['tenant_01', 'tenant_02', 'tenant_03', 'tenant_04', 'tenant_05', 'tenant_06', 'default'];
 	for (const [i, ns] of shown.entries()) {
 		await page.evaluate((href) => {
 			const a = document.createElement('a');

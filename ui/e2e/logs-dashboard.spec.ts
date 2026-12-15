@@ -67,14 +67,14 @@ const TEMPORAL_NAMESPACE = temporalNamespace('logs-dashboard');
 // the empty one is handed back in afterAll, while the other deliberately retains
 // this run's orkflows and recent runs as dashboard history.
 const STAMP = Date.now().toString(36);
-const ALPHA = `alpha-${STAMP}`;
-const BETA = `beta-${STAMP}`;
-const ORKFLOW = `chatty-${STAMP}`;
-const FAILING = `flaky-${STAMP}`;
+const ALPHA = `alpha_${STAMP}`;
+const BETA = `beta_${STAMP}`;
+const ORKFLOW = `chatty_${STAMP}`;
+const FAILING = `flaky_${STAMP}`;
 // The orkflow whose `flaky` task fails its first attempt and passes its
 // second: a SUCCEEDED run that retried. Named to sort first among ALPHA's
 // orkflows, so a tie on rate is broken in its favour and it is row 0.
-const RETRYING = `a-retrying-${STAMP}`;
+const RETRYING = `a_retrying_${STAMP}`;
 
 const PROOF_DIR = process.env.ORK_PROOF_DIR
 	? path.join(process.env.ORK_PROOF_DIR, 'logs-dashboard')

@@ -144,7 +144,7 @@ func TestIntegration_RecordRunTimeoutContinuedHistories(t *testing.T) {
 	{
 		s := startPacedCANStack(t, ctx, "rt-carried", runTimeoutCANBehavior, nil, "slow")
 		budget := engine.DefaultContinuationBudget(150, 1<<20, 3*time.Minute)
-		runID, g0, g1, err := recordTwoGenerations(t, s, "carried", chainDocument("rt-carried", "20s", 8, false),
+		runID, g0, g1, err := recordTwoGenerations(t, s, "carried", chainDocument("rt_carried", "20s", 8, false),
 			timeoutPlanOn(s, engine.DefaultHistoryMaxEvents, &budget))
 		must.OKf(t, err, "carried")
 		switch {
@@ -175,7 +175,7 @@ func TestIntegration_RecordRunTimeoutContinuedHistories(t *testing.T) {
 		budget := engine.DefaultContinuationBudget(150, 1<<20, 5*time.Minute)
 		budget.ChunkBytes = 128
 		budget.ChunksPerTask = 1
-		runID, g0, g1, err := recordTwoGenerations(t, s, "past", chainDocument("rt-past", "10s", 8, false),
+		runID, g0, g1, err := recordTwoGenerations(t, s, "past", chainDocument("rt_past", "10s", 8, false),
 			timeoutPlanOn(s, engine.DefaultHistoryMaxEvents, &budget))
 		must.OKf(t, err, "past-deadline")
 		switch {
@@ -201,7 +201,7 @@ func TestIntegration_RecordRunTimeoutContinuedHistories(t *testing.T) {
 		for _, maxEvents := range []int64{700, 800, 600, 1000} {
 			budget := engine.DefaultContinuationBudget(20, 1<<20, 3*time.Minute)
 			runID := fmt.Sprintf("ork-run-timeout-hold-%d", time.Now().UnixNano())
-			must.OKf(t, s.starter.StartRun(ctx, runID, compile(t, chainDocument("rt-hold", "30s", 20, true)), nil,
+			must.OKf(t, s.starter.StartRun(ctx, runID, compile(t, chainDocument("rt_hold", "30s", 20, true)), nil,
 				timeoutPlanOn(s, maxEvents, &budget)), "StartRun")
 			runErr := s.client.GetWorkflow(ctx, runID, "").Get(ctx, nil)
 			h := s.history(runID, "")

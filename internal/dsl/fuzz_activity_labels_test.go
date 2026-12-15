@@ -255,7 +255,7 @@ func FuzzParseDocsLabel(f *testing.F) {
 		f.Add(seed)
 	}
 	keyPattern := regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$`)
-	opPattern := regexp.MustCompile(`^[a-z][a-z0-9_-]{0,63}$`)
+	opPattern := regexp.MustCompile(`^[a-z][a-z0-9_]{0,63}$`)
 	f.Fuzz(func(t *testing.T, raw string) {
 		docs, err := dsl.ParseDocsLabel(raw)
 		if err != nil {

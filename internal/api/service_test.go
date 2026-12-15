@@ -299,8 +299,8 @@ func TestApplyThenGetOrkflowRoundTrips(t *testing.T) {
 	applied, err := client.ApplyOrkflow(ctx, connect.NewRequest(&orkstackv1.ApplyOrkflowRequest{Yaml: helloYAML(t)}))
 	must.OKf(t, err, "Apply")
 	wf := applied.Msg.GetOrkflow()
-	if wf.GetName() != "hello-ork" || wf.GetVersion() != "0.2.0" {
-		t.Fatalf("applied orkflow = %s@%s, want hello-ork@0.2.0", wf.GetName(), wf.GetVersion())
+	if wf.GetName() != "hello_ork" || wf.GetVersion() != "0.2.0" {
+		t.Fatalf("applied orkflow = %s@%s, want hello_ork@0.2.0", wf.GetName(), wf.GetVersion())
 	}
 	if len(wf.GetTasks()) != 3 {
 		t.Fatalf("applied orkflow has %d tasks, want 3", len(wf.GetTasks()))
@@ -308,7 +308,7 @@ func TestApplyThenGetOrkflowRoundTrips(t *testing.T) {
 
 	// Exact version.
 	got, err := client.GetOrkflow(ctx, connect.NewRequest(&orkstackv1.GetOrkflowRequest{
-		Name: "hello-ork", Version: "0.2.0",
+		Name: "hello_ork", Version: "0.2.0",
 	}))
 	must.OKf(t, err, "GetOrkflow")
 	if got.Msg.GetOrkflow().GetSourceYaml() != wf.GetSourceYaml() {
@@ -322,7 +322,7 @@ func TestApplyThenGetOrkflowRoundTrips(t *testing.T) {
 	}
 
 	// Empty version means latest.
-	latest, err := client.GetOrkflow(ctx, connect.NewRequest(&orkstackv1.GetOrkflowRequest{Name: "hello-ork"}))
+	latest, err := client.GetOrkflow(ctx, connect.NewRequest(&orkstackv1.GetOrkflowRequest{Name: "hello_ork"}))
 	must.OKf(t, err, "GetOrkflow(latest)")
 	if latest.Msg.GetOrkflow().GetVersion() != "0.2.0" {
 		t.Errorf("latest version = %q, want 0.2.0", latest.Msg.GetOrkflow().GetVersion())
@@ -365,7 +365,7 @@ func TestSubmitRunStartsRunAndGetRunReturnsIt(t *testing.T) {
 	}
 
 	submitted, err := f.runClient().SubmitRun(ctx, connect.NewRequest(&orkstackv1.SubmitRunRequest{
-		OrkflowName: "hello-ork",
+		OrkflowName: "hello_ork",
 	}))
 	must.OKf(t, err, "SubmitRun")
 	run := submitted.Msg.GetRun()
@@ -375,8 +375,8 @@ func TestSubmitRunStartsRunAndGetRunReturnsIt(t *testing.T) {
 	if run.GetStatus() != orkstackv1.Status_STATUS_PENDING {
 		t.Errorf("submitted run status = %v, want PENDING", run.GetStatus())
 	}
-	if run.GetOrkflowName() != "hello-ork" || run.GetOrkflowVersion() != "0.2.0" {
-		t.Errorf("run pins %s@%s, want hello-ork@0.2.0", run.GetOrkflowName(), run.GetOrkflowVersion())
+	if run.GetOrkflowName() != "hello_ork" || run.GetOrkflowVersion() != "0.2.0" {
+		t.Errorf("run pins %s@%s, want hello_ork@0.2.0", run.GetOrkflowName(), run.GetOrkflowVersion())
 	}
 	if started := f.starter.startedRuns(); len(started) != 1 || started[0] != "run-001" {
 		t.Errorf("started runs = %v, want [run-001]", started)
@@ -389,7 +389,7 @@ func TestSubmitRunStartsRunAndGetRunReturnsIt(t *testing.T) {
 	}
 
 	listed, err := f.runClient().ListRuns(ctx, connect.NewRequest(&orkstackv1.ListRunsRequest{
-		Filters: filters(t, "orkflow_name=hello-ork"),
+		Filters: filters(t, "orkflow_name=hello_ork"),
 	}))
 	must.OKf(t, err, "ListRuns")
 	if len(listed.Msg.GetRuns()) != 1 {
@@ -408,7 +408,7 @@ func TestSubmitRun_StartsWithoutSourceYAML(t *testing.T) {
 		t.Fatalf("Apply: %v", err)
 	}
 	if _, err := f.runClient().SubmitRun(ctx, connect.NewRequest(&orkstackv1.SubmitRunRequest{
-		OrkflowName: "hello-ork",
+		OrkflowName: "hello_ork",
 	})); err != nil {
 		t.Fatalf("SubmitRun: %v", err)
 	}
@@ -421,7 +421,7 @@ func TestSubmitRun_StartsWithoutSourceYAML(t *testing.T) {
 	if n := len(started[0].GetSourceYaml()); n != 0 {
 		t.Fatalf("the run started with %d bytes of source YAML, want none", n)
 	}
-	stored, err := f.orkflowClient().GetOrkflow(ctx, connect.NewRequest(&orkstackv1.GetOrkflowRequest{Name: "hello-ork"}))
+	stored, err := f.orkflowClient().GetOrkflow(ctx, connect.NewRequest(&orkstackv1.GetOrkflowRequest{Name: "hello_ork"}))
 	must.OKf(t, err, "GetOrkflow")
 	if stored.Msg.GetOrkflow().GetSourceYaml() == "" {
 		t.Fatal("the stored version lost its source")
@@ -448,7 +448,7 @@ func TestSubmitRun_DefaultRunIDUsesOrkPrefix(t *testing.T) {
 	seen := map[string]bool{}
 	for range 3 {
 		submitted, err := svc.SubmitRun(ctx, connect.NewRequest(&orkstackv1.SubmitRunRequest{
-			OrkflowName: "hello-ork",
+			OrkflowName: "hello_ork",
 		}))
 		must.OKf(t, err, "SubmitRun")
 		id := submitted.Msg.GetRun().GetId()
@@ -483,7 +483,7 @@ func TestSubmitRunReportsStarterFailure(t *testing.T) {
 	f.starter.mu.Unlock()
 
 	_, err := f.runClient().SubmitRun(ctx,
-		connect.NewRequest(&orkstackv1.SubmitRunRequest{OrkflowName: "hello-ork"}))
+		connect.NewRequest(&orkstackv1.SubmitRunRequest{OrkflowName: "hello_ork"}))
 	if connect.CodeOf(err) != connect.CodeInternal {
 		t.Fatalf("SubmitRun code = %v, want Internal", connect.CodeOf(err))
 	}
@@ -508,7 +508,7 @@ func TestSubmitRun_StarterFailureTerminatesConnectAndWebSocketStreams(t *testing
 	f.starter.mu.Unlock()
 
 	_, err := f.runClient().SubmitRun(ctx,
-		connect.NewRequest(&orkstackv1.SubmitRunRequest{OrkflowName: "hello-ork"}))
+		connect.NewRequest(&orkstackv1.SubmitRunRequest{OrkflowName: "hello_ork"}))
 	if connect.CodeOf(err) != connect.CodeInternal {
 		t.Fatalf("SubmitRun code = %v, want Internal", connect.CodeOf(err))
 	}
@@ -584,7 +584,7 @@ func TestSubmitRunIsIdempotentPerKey(t *testing.T) {
 	}
 	req := func() *connect.Request[orkstackv1.SubmitRunRequest] {
 		return connect.NewRequest(&orkstackv1.SubmitRunRequest{
-			OrkflowName:    "hello-ork",
+			OrkflowName:    "hello_ork",
 			IdempotencyKey: "abc",
 		})
 	}
@@ -609,7 +609,7 @@ func TestCancelRunForwardsToStarter(t *testing.T) {
 		t.Fatalf("Apply: %v", err)
 	}
 	if _, err := f.runClient().SubmitRun(ctx,
-		connect.NewRequest(&orkstackv1.SubmitRunRequest{OrkflowName: "hello-ork"})); err != nil {
+		connect.NewRequest(&orkstackv1.SubmitRunRequest{OrkflowName: "hello_ork"})); err != nil {
 		t.Fatalf("SubmitRun: %v", err)
 	}
 	if _, err := f.runClient().CancelRun(ctx,
@@ -654,7 +654,7 @@ func TestCancelRun_PassesTheAssertedPrincipal(t *testing.T) {
 				connect.NewRequest(&orkstackv1.ApplyOrkflowRequest{Yaml: helloYAML(t)})); err != nil {
 				t.Fatalf("Apply: %v", err)
 			}
-			submit := connect.NewRequest(&orkstackv1.SubmitRunRequest{OrkflowName: "hello-ork"})
+			submit := connect.NewRequest(&orkstackv1.SubmitRunRequest{OrkflowName: "hello_ork"})
 			cancel := connect.NewRequest(&orkstackv1.CancelRunRequest{RunId: "run-001", Reason: "stop"})
 			if tt.header != "" {
 				submit.Header().Set(api.AuditPrincipalHeader, tt.header)
@@ -721,7 +721,7 @@ func TestCancelRun_SaysWhetherAskingAgainCanHelp(t *testing.T) {
 				t.Fatalf("Apply: %v", err)
 			}
 			if _, err := f.runClient().SubmitRun(ctx,
-				connect.NewRequest(&orkstackv1.SubmitRunRequest{OrkflowName: "hello-ork"})); err != nil {
+				connect.NewRequest(&orkstackv1.SubmitRunRequest{OrkflowName: "hello_ork"})); err != nil {
 				t.Fatalf("SubmitRun: %v", err)
 			}
 			f.starter.mu.Lock()
@@ -740,7 +740,7 @@ func (f *fixture) seedRun(t *testing.T, runID string) []*orkstackv1.Event {
 	t.Helper()
 	f.runs.Save(&orkstackv1.Run{
 		Id:          runID,
-		OrkflowName: "hello-ork",
+		OrkflowName: "hello_ork",
 		Status:      orkstackv1.Status_STATUS_RUNNING,
 	})
 	published := []*orkstackv1.Event{}
@@ -988,7 +988,7 @@ func TestSubmitRun_MergesDeclaredInputDefaultsBeforeSavingAndStarting(t *testing
 	}
 
 	omitted, err := f.runClient().SubmitRun(ctx, connect.NewRequest(&orkstackv1.SubmitRunRequest{
-		OrkflowName: "hello-ork",
+		OrkflowName: "hello_ork",
 	}))
 	must.OKf(t, err, "SubmitRun omitted input")
 	wantDefault := "https://httpbin.org/json"
@@ -1002,7 +1002,7 @@ func TestSubmitRun_MergesDeclaredInputDefaultsBeforeSavingAndStarting(t *testing
 	providedData, err := structpb.NewStruct(map[string]any{"url": "https://caller.test"})
 	must.OKf(t, err, "provided input")
 	provided, err := f.runClient().SubmitRun(ctx, connect.NewRequest(&orkstackv1.SubmitRunRequest{
-		OrkflowName: "hello-ork",
+		OrkflowName: "hello_ork",
 		Input:       &orkstackv1.Payload{Data: providedData},
 	}))
 	must.OKf(t, err, "SubmitRun provided input")
@@ -1060,7 +1060,7 @@ func TestSubmitRun_ConcurrentIdempotencyKeyStartsExactlyOneRun(t *testing.T) {
 			defer wg.Done()
 			<-start
 			response, err := svc.SubmitRun(context.Background(), connect.NewRequest(&orkstackv1.SubmitRunRequest{
-				OrkflowName:    "hello-ork",
+				OrkflowName:    "hello_ork",
 				IdempotencyKey: "shared-key",
 			}))
 			if err != nil {

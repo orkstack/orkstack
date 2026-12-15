@@ -10,7 +10,7 @@ an activity, build an image that reads `/orkstack/input`, writes
 Dockerfile and entry-script rules of the contract's §10.1.
 `examples/custom-image` and `examples/custom-image-shell` are two such images,
 in Go and in POSIX shell, and
-[`examples/custom-image/custom-image.ork.yaml`](../examples/custom-image/custom-image.ork.yaml)
+[`examples/custom-image/custom_image.ork.yaml`](../examples/custom-image/custom_image.ork.yaml)
 is the recipe that builds and runs them; `docs/ORKFLOW_PATTERNS.md`, "When to
 write your own image", says when to write one.
 
@@ -209,7 +209,7 @@ the label unreadable rather than being ignored, and so do `required` together
 with a `default`, a `null` default, or a default of the wrong type. A label is
 content an untrusted image supplies, so it is bounded: at most 64 KiB of text,
 64 ops, and 256 keys in any one `fields`/`values` map; a key matches
-`^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$` and an op `^[a-z][a-z0-9_-]{0,63}$`.
+`^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$` and an op `^[a-z][a-z0-9_]{0,63}$`.
 
 What a document is told:
 

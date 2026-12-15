@@ -143,11 +143,7 @@ export function evidenceCommand(
 	runId: string,
 	o: { logs: boolean; artifacts: boolean }
 ): string {
-	return runCommand(namespace, [
-		'run',
-		'evidence',
-		'export',
-		runId,
+	return runCommand(namespace, ['run', 'evidence', 'export'], [runId], [
 		'-o',
 		`${runId}.evidence.tar.gz`,
 		...(o.logs ? [] : ['--no-logs']),

@@ -614,7 +614,7 @@ present only under the stated condition; a workload MUST tolerate its absence.
 | `idempotencyKey` | string | required | — | `"{namespace}/{runId}/{taskId}"`, stable across retries; for an item of a fan-out `"{namespace}/{runId}/{taskId}/{index}"`, stable across that item's retries. A task a resume runs again is a new logical activity with a key of its own, `"{namespace}/{runId}/{taskId}@r{scope}"` (an item's `"…@r{scope}/{index}"`), stable across that rerun's retries (`docs/STORAGE.md`) |
 | `run.id` | string | required | — | Opaque run id. Never parsed by anything. |
 | `run.namespace` | string | required | `"default"` | Resolved, never empty |
-| `run.orkflow.name` | string | required | — | slug |
+| `run.orkflow.name` | string | required | — | name |
 | `run.orkflow.version` | string | required | — | pinned version string; for a document never created, run locally by `orkctl task run -f`, its content hash (§4.4) |
 | `run.orkflow.definitionDigest` | string | required | — | `sha256:<64 hex>` (§4.4) |
 | `run.context` | string | required | — | the run context's marker: `available` (every run-context key below that applies is present), `cached` (a cached task: the run-describing keys are left out, below), or `unavailable` (the input carries no run context: a local run of no recorded run (§10.4), `orkctl activity test`). Check it before trusting the absence of any run-context key |
@@ -623,7 +623,7 @@ present only under the stated condition; a workload MUST tolerate its absence.
 | `run.origin` | object | optional | absent | what started the run; `available` only. `kind` (`SUBMIT`, `TRIGGER`, `SCHEDULE`, `RUN_AGAIN`, `PARENT_RUN`, `EVENT_SOURCE`), `id` (the trigger, schedule, event source or source run; for `PARENT_RUN` the parent run), `reference` and `description` (caller-supplied, at most 256 B; an `EVENT_SOURCE`'s `reference` is text whoever published the message chose), `principal` (who asked: asserted by a gateway unless `principalVerified` is true); `schedule` for `SCHEDULE`: what the fire told the run, `nominalTime`, `nominalTimeLocal`, `firedAt`, `kind` (`SCHEDULED` or `BY_HAND`), `timeZone`, and `dataInterval` (`start`, `end`, `startUtc`, `endUtc`, `startDate`, `endDate`) or `dataIntervalAbsent` (`FIRST_FIRE_TIME`, `SEARCH_EXHAUSTED`, `JITTERED`); a data interval needs the schedule's `jitter: 0` ([ORKFLOW_SCHEDULES.md](./ORKFLOW_SCHEDULES.md#what-a-fire-tells-its-run), "What a fire tells its run") |
 | `run.parent` | object | optional | absent | for a child run only: the parent's `runId`, the composed `taskId` that started this run, and its `orkflow` (name, version, definitionDigest) |
 | `run.root` | object | optional | absent | the run at the top of the composed chain, the run itself for a top-level run: `runId`, `orkflow` and `origin`; inside an Orkflow another namespace shared, at any depth, the root's `origin` has no `principal`, `principalVerified` or `reference` |
-| `task.id` | string | required | — | slug |
+| `task.id` | string | required | — | name |
 | `task.attempt` | integer | required | — | 1-based Temporal attempt; it may differ from the ordinal the attempt's record and log carry (`docs/STORAGE.md`, "Attempt ordinals"), and it can repeat: a task run again after an interruption (AGENTS.md §4) starts again at 1. It identifies no attempt; key work that must not repeat on `idempotencyKey` |
 | `task.ownAttempt` | integer | optional | absent | 1-based count of this task's own attempts, interruptions (AGENTS.md §4) excluded; present when `run.context` is `available` or `cached` |
 | `task.maxAttempts` | integer | optional | absent | the attempts the task's `retry:` declares (`maximum_attempts`; 1 without `retry:` or with 0 or 1). The last attempt is `task.ownAttempt == task.maxAttempts`; present as `task.ownAttempt` is |
@@ -632,7 +632,7 @@ present only under the stated condition; a workload MUST tolerate its absence.
 | `task.pool` | string | required | `"main"` | resolved pool name |
 | `task.runAsOrkerUser` | boolean | optional | absent = false | present and true when the Orker overrode the image's `USER` (§3.1) |
 | `task.pin` | object | optional | absent | present only for a pinned task |
-| `task.pin.name` | string | required in `task.pin` | — | slug |
+| `task.pin.name` | string | required in `task.pin` | — | name |
 | `task.pin.instanceId` | string | required in `task.pin` | — | one opening of that pin within one run |
 | `each` | object | optional | absent | present only for an item of a fan-out task |
 | `each.index` | integer | required in `each` | — | 0-based position of this item |
@@ -923,7 +923,7 @@ activities:
 
 1. `uses` containing a Go template action (`{{`) is a compile error,
    `IMAGE_NOT_PINNED`: an image chosen at run time cannot be pinned at create.
-2. Else, `uses` matching `^[a-z][a-z0-9-]*$` that is a catalog key → the
+2. Else, `uses` matching `^[a-z][a-z0-9_]*$` that is a catalog key → the
    catalog reference.
 3. Else, `uses` that parses as an OCI reference (contains `/`, `:` or `@`) →
    itself. A reference is held to the distribution grammar and refused by name
@@ -1193,7 +1193,7 @@ metadata/commits/{namespace}/{run-id}/{task-id}/{item:05}/commit.json   (an item
   its position in an array the engine counted once and recorded. Adoption
   (§5.4) therefore applies per task and per item with no logic of the Orker's
   own. An item's commit carries the item's own `idempotency_key`.
-- Namespace and task id are **validated, never sanitized** slugs, so neither
+- Namespace and task id are **validated, never sanitized** names, so neither
   can escape the prefix. **The run id is encoded, never parsed** (AGENTS.md §7):
   it becomes one key segment through the archive's reversible segment encoder
   — a clean component verbatim, anything else base64url-escaped with a marker.

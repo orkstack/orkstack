@@ -13,22 +13,22 @@ import {
 } from '../src/lib/compose';
 
 test('childLabel is name@version', () => {
-	expect(childLabel(create(TaskChildSchema, { orkflowName: 'release-block', orkflowVersion: '2.1.0' }))).toBe(
-		'release-block@2.1.0'
+	expect(childLabel(create(TaskChildSchema, { orkflowName: 'release_block', orkflowVersion: '2.1.0' }))).toBe(
+		'release_block@2.1.0'
 	);
 	expect(childLabel(undefined)).toBe('');
 });
 
 test('chainListHref filters the runs list to one root and keeps the namespace', () => {
-	const params = new URL(`http://x${chainListHref('team-a', 'ork 1')}`).searchParams;
-	expect(params.get('ns')).toBe('team-a');
+	const params = new URL(`http://x${chainListHref('team_a', 'ork 1')}`).searchParams;
+	expect(params.get('ns')).toBe('team_a');
 	expect(params.getAll('filter')).toEqual(['origin.root_run_id=ork 1']);
 });
 
 test('childRunHref and childrenListHref keep the namespace and escape the id', () => {
-	expect(childRunHref('team-a', 'ork-1/2')).toBe('/runs/ork-1%2F2?ns=team-a');
-	expect(childrenListHref('team-a', 'ork-1')).toBe(
-		'/runs?ns=team-a&filter=origin.id%3Dork-1&filter=origin.kind%3DPARENT_RUN'
+	expect(childRunHref('team_a', 'ork-1/2')).toBe('/runs/ork-1%2F2?ns=team_a');
+	expect(childrenListHref('team_a', 'ork-1')).toBe(
+		'/runs?ns=team_a&filter=origin.id%3Dork-1&filter=origin.kind%3DPARENT_RUN'
 	);
 	const params = new URL(`http://x${childrenListHref('', 'ork 1')}`).searchParams;
 	expect(params.getAll('filter')).toEqual(['origin.id=ork 1', 'origin.kind=PARENT_RUN']);

@@ -216,7 +216,7 @@ func TestIntegration_RunArchivesToS3AndSurvivesEngineRestart(t *testing.T) {
 		t.Fatalf("ApplyOrkflow: %v", err)
 	}
 	submitted, err := first.client.SubmitRun(ctx, connect.NewRequest(&orkstackv1.SubmitRunRequest{
-		OrkflowName: "hello-ork",
+		OrkflowName: "hello_ork",
 	}))
 	if err != nil {
 		first.stop()
@@ -309,7 +309,7 @@ func TestIntegration_RunArchivesToS3AndSurvivesEngineRestart(t *testing.T) {
 	if recovered.GetStatus() != orkstackv1.Status_STATUS_SUCCEEDED {
 		t.Fatalf("recovered status = %s, want SUCCEEDED", recovered.GetStatus())
 	}
-	if recovered.GetOrkflowName() != "hello-ork" || len(recovered.GetTaskRuns()) != 3 {
+	if recovered.GetOrkflowName() != "hello_ork" || len(recovered.GetTaskRuns()) != 3 {
 		t.Fatalf("recovered run lost detail: %d task runs of %q",
 			len(recovered.GetTaskRuns()), recovered.GetOrkflowName())
 	}
@@ -319,24 +319,24 @@ func TestIntegration_RunArchivesToS3AndSurvivesEngineRestart(t *testing.T) {
 
 	// ---- `run list --filter status=SUCCEEDED` is answered from S3 -----------
 	listed, err := second.client.ListRuns(ctx, connect.NewRequest(&orkstackv1.ListRunsRequest{
-		Filters: equalsFilters("orkflow_name", "hello-ork", "status", "SUCCEEDED"),
+		Filters: equalsFilters("orkflow_name", "hello_ork", "status", "SUCCEEDED"),
 	}))
 	must.OKf(t, err, "ListRuns after restart")
 	if !containsRun(listed.Msg.GetRuns(), runID) {
-		t.Fatalf("`run list --filter orkflow_name=hello-ork --filter status=SUCCEEDED` did not return %s (got %v)",
+		t.Fatalf("`run list --filter orkflow_name=hello_ork --filter status=SUCCEEDED` did not return %s (got %v)",
 			runID, runIDsOf(listed.Msg.GetRuns()))
 	}
 	for _, run := range listed.Msg.GetRuns() {
 		if run.GetStatus() != orkstackv1.Status_STATUS_SUCCEEDED {
 			t.Fatalf("status filter leaked %s (%s)", run.GetId(), run.GetStatus())
 		}
-		if run.GetOrkflowName() != "hello-ork" {
+		if run.GetOrkflowName() != "hello_ork" {
 			t.Fatalf("orkflow filter leaked %s (%s)", run.GetId(), run.GetOrkflowName())
 		}
 	}
 
 	failedOnly, err := second.client.ListRuns(ctx, connect.NewRequest(&orkstackv1.ListRunsRequest{
-		Filters: equalsFilters("orkflow_name", "hello-ork", "status", "FAILED"),
+		Filters: equalsFilters("orkflow_name", "hello_ork", "status", "FAILED"),
 	}))
 	must.OKf(t, err, "ListRuns(FAILED)")
 	if containsRun(failedOnly.Msg.GetRuns(), runID) {
@@ -384,7 +384,7 @@ func awaitArchivedIndexRow(
 	t.Helper()
 	deadline := time.Now().Add(30 * time.Second)
 	for {
-		entries, err := store.ListRuns(ctx, artifacts.RunQuery{Namespace: "default", Orkflow: "hello-ork"})
+		entries, err := store.ListRuns(ctx, artifacts.RunQuery{Namespace: "default", Orkflow: "hello_ork"})
 		if err == nil {
 			for _, entry := range entries {
 				if entry.RunID == runID {
@@ -539,7 +539,7 @@ func oversizedRunArchivedOnS3(t *testing.T, reducedRun bool) {
 			plant.stop()
 			t.Fatalf("ApplyOrkflow: %v", err)
 		}
-		submitted, err := plant.client.SubmitRun(ctx, connect.NewRequest(&orkstackv1.SubmitRunRequest{OrkflowName: "hello-ork"}))
+		submitted, err := plant.client.SubmitRun(ctx, connect.NewRequest(&orkstackv1.SubmitRunRequest{OrkflowName: "hello_ork"}))
 		if err != nil {
 			plant.stop()
 			t.Fatalf("SubmitRun: %v", err)

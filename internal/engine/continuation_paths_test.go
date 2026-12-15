@@ -142,7 +142,7 @@ func pinSetup(budget *engine.DeadlockBudgetForTest, h *harness) {
 const pinOpenDocument = `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: pin-open
+name: pin_open
 pins:
   build: {}
 tasks:
@@ -170,7 +170,7 @@ tasks:
 const pinCloseDocument = `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: pin-close
+name: pin_close
 pins:
   build: {}
 tasks:
@@ -321,7 +321,7 @@ func TestContinuation_PinOpenAtTriggerClosesBeforeSwitch(t *testing.T) {
 const pinFanOutDocument = `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: pin-fan
+name: pin_fan
 pins:
   build: {}
 inputs:
@@ -374,7 +374,7 @@ func TestContinuation_PinMemberDownstreamOfFanOutDoesNotDeadlock(t *testing.T) {
 const pinAwaitDocument = `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: pin-await
+name: pin_await
 pins:
   build: {}
 tasks:
@@ -443,7 +443,7 @@ func TestContinuation_PinBlockedOnAwaitGivesTheHoldUp(t *testing.T) {
 const skipPropagationDocument = `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: skip-propagation
+name: skip_propagation
 pins:
   build: {}
 inputs:
@@ -504,7 +504,7 @@ func TestContinuation_GiveUpWaitsForSkipPropagation(t *testing.T) {
 const awaitAcrossDocument = `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: await-across
+name: await_across
 tasks:
   - id: approve
     needs: []
@@ -642,7 +642,7 @@ func TestContinuation_CancelDuringHoldEndsCanceled(t *testing.T) {
 	const doc = `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: hold-cancel
+name: hold_cancel
 tasks:
   - id: slow
     uses: shell
@@ -1122,7 +1122,7 @@ tasks:
     uses: shell
     with: {op: exec}
   - id: release
-    uses: orkflow:release-block@2.1.0
+    uses: orkflow:release_block@2.1.0
     needs: [build]
     with: {image: fixed}
   - id: announce
@@ -1138,7 +1138,7 @@ tasks:
 const reproducedChildDocument = `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: release-block
+name: release_block
 version: "2.1.0"
 inputs:
   image: {type: string, required: true}
@@ -1153,7 +1153,7 @@ tasks:
 const reproducedPinDocument = `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: pinned-needs
+name: pinned_needs
 pins:
   build: {}
 tasks:
@@ -1196,7 +1196,7 @@ func TestContinuation_GenerationsReproduceTheUnswitchedRun(t *testing.T) {
 	for _, shape := range reproducedShapes(t) {
 		t.Run(shape.name, func(t *testing.T) {
 			wf := compile(t, shape.doc)
-			if strings.Contains(shape.doc, "orkflow:release-block") {
+			if strings.Contains(shape.doc, "orkflow:release_block") {
 				for _, task := range wf.GetTasks() {
 					if task.GetOrkflow() != nil {
 						task.Orkflow.DefinitionDigest = childDigest

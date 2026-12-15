@@ -122,7 +122,7 @@ func TestCompile_AcceptsFreeFormLabels(t *testing.T) {
 	wf, err := dsl.Compile([]byte(`
 apiVersion: orkstack/v1
 kind: Orkflow
-name: free-form-labels
+name: free_form_labels
 labels:
   Team: payments
   app.kubernetes.io/name: checkout
@@ -153,7 +153,7 @@ func TestCompile_Accepts40Labels(t *testing.T) {
 
 func labelsDocument(n int) string {
 	var b strings.Builder
-	b.WriteString("apiVersion: orkstack/v1\nkind: Orkflow\nname: label-bounds\nlabels:\n")
+	b.WriteString("apiVersion: orkstack/v1\nkind: Orkflow\nname: label_bounds\nlabels:\n")
 	for i := 0; i < n; i++ {
 		fmt.Fprintf(&b, "  k%d: \"v\"\n", i)
 	}

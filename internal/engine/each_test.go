@@ -367,7 +367,7 @@ func TestRunWorkflow_EachOverAnUpstreamOutputRunsOneActivityPerItem(t *testing.T
 const eachInputDocument = `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: fan-input
+name: fan_input
 inputs:
   regions: {type: array}
 tasks:
@@ -810,7 +810,7 @@ func TestRunWorkflow_EachRefusedRefillStillEmitsTheSettledItem(t *testing.T) {
 	}
 
 	// The first max_parallel (10) items are dispatched together; item 10's
-	// refill is refused when the first of them settles, and fail-fast then
+	// refill is refused when the first of them settles, and fail_fast then
 	// cancels the rest. An item cancelled before its activity goroutine ran
 	// would never reach this mock, so no item settles until all ten have
 	// arrived: the count below then measures dispatch, not goroutine

@@ -1376,9 +1376,15 @@ deployment last entered `enforce` a key claimed before that also names its run
 to whoever may read that run, or to the trigger that started it.
 
 An Orkflow name is unique within a namespace. Names are validated, never
-sanitized, by the same rule at each boundary:
-`^[a-z][a-z0-9-]*$`, at most 200 bytes, for namespaces, Orkflow names, task IDs,
-and pools. The built-in `default` namespace always resolves, needs no stored
+sanitized, by the same rule at each boundary: `^[a-z][a-z0-9_]*$` (snake_case),
+at most 200 bytes, for every name a person or operator writes — Orkflows,
+tasks, inputs, pools, pins and the rest — held by `pkg/names`; a namespace is
+one or more such names joined by `.` (`team_a.prod`), at most 200 bytes, and a
+dot implies no hierarchy: everything that applies to a namespace matches it
+exactly. A shorter bound is stated where it applies. Three kinds keep their own grammar:
+provider names (a secret-source scheme, which cannot hold `_`), issuer and
+service-account names (part of a principal's identity), and telemetry
+attribute keys; minted ids are not names. The built-in `default` namespace always resolves, needs no stored
 document, and cannot be deleted. Its namespace document is stored only once an
 update stores it, and a side record such as its identity policy may be.
 Archive indexes are namespace-first.
@@ -1547,7 +1553,7 @@ it carries the instances of event sources to that pool's source hosts, and
 no pool or default may be bound to a name of that shape.
 
 An empty pool and `main` both mean the deployment's configured default pool.
-Other valid pools resolve to `ork-pool-<slug>`. The reserved
+Other valid pools resolve to `ork-pool-<pool>`. The reserved
 `ork-engine-events` channel, the Orker control and presence channels and the
 engines' presence channel cannot be a bound default. A task's pool must be
 resolved inside the engine; Temporal queue names must not leak into the user
@@ -2256,7 +2262,7 @@ pre-release proof above, and a nightly of its own candidate commit (§11.3,
 for the commit it measured (its `headSha`), never for `develop`'s tip, so the nightly of a later
 commit is a later run. The same workflow runs the vulnerability scan as jobs
 of its own, because they need the network and so are in no proof: `make vuln`
-over the Go module, `make vuln-js` (`bun audit`) over the UI's and the site's
+over the Go module, `make vuln-js` (`bun audit`) over the UI's
 JavaScript dependencies, and `make vuln-images` (a pinned Grype) over the
 images a release of the commit publishes. A vulnerability whose vulnerable
 code the module reaches, a high or critical JavaScript advisory, or a fixed
@@ -2288,7 +2294,10 @@ holds the table of NVIDIA's `nvidia-cdi-hook` builds an Orker accepts
 as a job of its own too, `cdi-hook-table`
 (`go run ./internal/orker/cmd/gencdihooks -check`), because it reads that
 repository over the network: a toolkit release at or above the floor that the
-table lacks, or a row that no longer derives, fails that run.
+table lacks, or a row that no longer derives, fails that run. The site
+repository (`orkstack/website`) runs its own drift check against this
+repository's `develop`. A failing drift check holds no release and is not a
+regression of `develop`: it is work for the site repository's `next` branch.
 
 A failing nightly (the latest completed `nightly.yml` run on `develop`) is a
 regression on `develop`, not a merge freeze (decided 2026-10-28): fixing it, or
@@ -2383,7 +2392,9 @@ Every code change follows this order:
    For a change to an authored document's keys or words, or to a first-party
    image's interface label, regenerate `docs/schemas/` with
    `go run ./internal/schemas/cmd/genschemas`; `TestSchemas_AreGenerated`
-   refuses a stale schema. When that changes an Orkflow or automation schema,
+   refuses a stale schema. `go run ./internal/schemas/cmd/genschemas` also
+   writes the UI's name rules (`ui/src/lib/names.gen.ts`) from `pkg/names`;
+   `TestSchemas_AreGenerated` refuses a stale one. When that changes an Orkflow or automation schema,
    or a change bumps ajv or ajv-formats, also regenerate the UI editor's
    validators with `cd ui && bun run gen:validators`;
    `TestSchemas_ValidatorsAreCurrent` and `ui/test/yamlValidators.test.ts`
@@ -2396,6 +2407,8 @@ Every code change follows this order:
    line (`@<sha> # vX.Y.Z`). Update by pull request that proves the change —
    `.github/dependabot.yml` opens them, and an update never merges on a green
    unit run alone. A new dependency follows the same rule as any other change.
+   The site repository's pin of this repository is a release tag, never a
+   branch.
    Before building a server, stub, parser, protocol client, library or tool,
    test and development infrastructure included, look for an established
    project that already does it and use that, pinned as above. Build one only
@@ -2417,7 +2430,10 @@ Every code change follows this order:
    storage layout, proof and CI behaviour — updates the reference doc that
    describes it, and deletes the text it makes false, in the same change.
    Specs and design documents still never go in the repository. A change is
-   not done while a doc describes the old behaviour.
+   not done while a doc describes the old behaviour. A new doc under
+   `docs/`, or a renamed heading a site page cites, is followed by a change
+   to the site repository's `next` branch; its daily drift check names the
+   gap. This is a follow-up obligation, not part of "done" (§11.2).
 
    A change that adds a feature or capability, or alters one, adds a working
    example under `examples/` or adjusts an existing one, in the same change.
@@ -2702,8 +2718,7 @@ images, built and pushed from this tree under a tag of the proof's own
 (`ORK_TEST_IMAGE_TAG`); every test of every package whose integration build
 differs from its unit build, except the deferred ones, against real Temporal
 and SeaweedFS with `ORK_REQUIRE_INFRA=1`; the activity contract fixture, run
-on those images; the UI type-check and unit suites; the site's check and
-build; the alerts gate (promtool on the observability kit's rules, at the
+on those images; the UI type-check and unit suites; the alerts gate (promtool on the observability kit's rules, at the
 pinned Prometheus); the race gate (the unit suites under the race detector,
 `-short`);
 every Playwright spec; and the observability gate. Its base is not a choice:
@@ -2712,7 +2727,7 @@ nothing and defers nothing), a full proof whose recorded base is not `develop` i
 not merge-eligible, and `merge-check PROOF=` requires that base to be `develop`'s
 current tip. Concurrency is how the full proof is fast, never a
 reason to run less: the fast gates (lint, build, unit, vet, the UI type-check
-and unit suites, the site's check and build, the alerts gate and the race
+and unit suites, the alerts gate and the race
 gate) run first and
 alone, and a failure there or in any later gate stops a local proof
 (`PROOF_FAIL_FAST`, docs/PROOFS.md §2.2), which still writes its failing
@@ -2918,14 +2933,14 @@ pkg/triggers/          Inbound trigger registry and token hashing
 pkg/eventsources/      The event source's domain type, its rules, match and map
 pkg/webhooks/          Run-event webhook registry, signing, and delivery
 pkg/schedules/         Schedule id shape (the schedule itself lives in Temporal)
+pkg/names/             The one rule every authored name is held to (snake_case), with its bounds
 ui/                    SvelteKit, Vite, Tailwind, and generated TS clients, built as a static SPA
                        that ork embeds (internal/webui)
-site/                  The landing page and docs site (Astro, Starlight): styled by ui/src/tokens.css,
-                       its docs written for readers and citing this repository's docs
+(the landing page and the docs site are in the site repository, `orkstack/website`, see below)
 deploy/                The development stack (Temporal, object storage, registry), the release images'
                        Dockerfile, and the quickstart's source build (deploy/source/; compose.yaml at the root)
 examples/              Example Orkflows, automation documents, and custom images
-docs/                  Reference material (indexed in README.md; `CLI.md` is generated)
+docs/                  Reference material (indexed in README.md; `CLI.md` is generated); the site's pages cite it
 test/                  Activity and service contract fixtures and test-only helper tools
 test/tools/temporal-authz/  A separate Go module (go.temporal.io/server v1.32.0): a Temporal server with an authorizer, for tests only, proving OrkStack against a Temporal that enforces authorization
 scripts/               Development helpers (`make up`, `make reset`) and the proof harness
@@ -2958,27 +2973,33 @@ domain file both import. The UI builds one client per service, one module each
 under `ui/src/lib/clients/`, each importing only its own generated file, so a
 route loads only the schemas of the services it calls.
 
-The site (`site/`) takes its whole visual style from the UI's token file,
-`ui/src/tokens.css`: it imports that file as it is and keeps no copy of it, and
-it declares no colour or font of its own (`site/scripts/check-tokens.mjs`,
-run by the `site` gate, refuses one). A change to the UI's look changes the
-tokens, never the site, and reaches the site with no step of its own. A change
-that leaves the site, landing page or docs, looking different from the UI is
-not done. The site's screenshots and recordings are regenerated with
-`make site-media` on the final tree before the release that ships a UI
-change they would show, not in that change (decided 2026-11-16). The site's docs
-are written for people (`site/content/`, `site/docs.manifest.json`): short,
-task-first pages — tutorials, one-task how-to guides, reference tables, short
-concepts — that never copy this repository's normative docs. Each page cites
-the repository docs it summarises, which stay the full reference, and the sync
-refuses a page that cites none, a citation of a file or heading that does not
-exist, and a doc under `docs/` that no page cites. The generated references
-(orkctl, configuration, error reasons, API, changelog) are ported as they
-are. A change to a behaviour a page describes updates that page too.
-A change to the shape of the documents the site's tests read (the Quickstart
-in the README, the markers in the dex example and search-attribute docs, the
-flag and alias lines of `docs/CLI.md`, the needs-column rows) is a change to a
-contract with the site's tests; the producers carry a comment saying so.
+The landing page and the docs site live in their own public repository,
+`orkstack/website`, served at https://orkstack.io/ and deployed to GitHub
+Pages by that repository's own workflow with its default token; this repository holds
+no site code, no site media and no deploy. The site repository's `main` pins
+one release of this one (`ORKSTACK_REF`, a tag, with its commit) and builds
+every page, citation and check against that release's docs, tokens and
+generated references; its `next` branch builds against this repository's
+`develop` and is never deployed. `main` changes by the coordinating agent's
+`site-release/vX.Y.Z` pull request under the user's per-release word, and by
+urgent fix pull requests. The site takes its whole visual style from
+`ui/src/tokens.css` at the pin, imports it as it is and declares no colour or
+font of its own; a change to the UI's look changes the tokens here, never the
+site. So `ui/src/tokens.css` keeps its name, its path and its shape (custom
+properties the site imports as they are), and a change to either is a change
+to a contract with the site repository. The site's pages are written for
+people: short, task-first, never copying this repository's normative docs;
+each cites the docs it summarises, and the site's build refuses a page that
+cites none, a citation of a file or heading that does not exist, and a doc
+under `docs/` that no page cites. The site's checks that hold a page to this
+repository's docs are the site repository's own tests. A change to the shape
+of the documents they read (the Quickstart in the README, the markers in the
+dex example and search-attribute docs, the flag lines of `docs/CLI.md`, the
+needs-column rows) is a change to a contract with the site repository; the
+producers carry a comment saying so. The site's screenshots and recordings
+are recorded by the site repository's tooling against a stack started as the
+release, once per release, under that repository's media budget; README
+images that are recordings are the site's, linked at their published URL.
 
 Agent ownership is split as follows:
 
@@ -2986,12 +3007,15 @@ Agent ownership is split as follows:
 - Orker/activity agents: `internal/orker` (its `servicehost` and
   `sourcehost` included), `images/`, `cmd/orker`;
 - CLI agents: `cmd/orkctl`;
-- UI agents: `ui/` and `site/`;
+- UI agents: `ui/`; the site repository's own `AGENTS.md` says it follows
+  this file where it applies;
 - artifact agents: `pkg/artifacts`;
 - coordinated changes: `proto/`, `go.mod`, `deploy/`, `Makefile`, `.github/`,
   the gate lists (`scripts/proof-*`), `internal/telemetry`, `internal/config`, `internal/held`, `internal/jwt`,
   `internal/listfilter` and `internal/enumname` (engine and CLI agents share
-  both), `pkg/eventsources` (the engine and the Orker both link it), `internal/hostpolicy` (the API and admin listeners share it), `internal/webui` (UI and engine agents share it), `internal/payloadcrypt` (engine and Orker agents share it), and this file.
+  both), `pkg/eventsources` (the engine and the Orker both link it), `internal/hostpolicy` (the API and admin listeners share it), `internal/webui` (UI and engine agents share it), `internal/payloadcrypt` (engine and Orker agents share it), `pkg/names` (every boundary holds its rule), and this file;
+  the landing page and docs site are the site repository's; this
+  repository's docs formats named in §12 are a contract with it.
 
 Use Conventional Commits such as `feat(engine): ...`, `fix(orker): ...`,
 `test(dsl): ...`, `docs: ...`, and `chore(proto): ...`. The types are `feat`,

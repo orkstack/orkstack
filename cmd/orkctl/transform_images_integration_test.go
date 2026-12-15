@@ -63,7 +63,7 @@ func startTransformStack(ctx context.Context, t *testing.T, withGit bool) *trans
 }
 
 func transformName(scenario string) string {
-	return fmt.Sprintf("tx-%s-%d-%d", strings.ToLower(scenario), os.Getpid(), time.Now().UnixNano()%1_000_000_000)
+	return fmt.Sprintf("tx_%s_%d_%d", strings.ToLower(scenario), os.Getpid(), time.Now().UnixNano()%1_000_000_000)
 }
 
 // note records a line of evidence in the transcript.

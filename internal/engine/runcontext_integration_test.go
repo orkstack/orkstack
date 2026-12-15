@@ -129,14 +129,14 @@ func TestIntegration_ComposedTreeWritesOneObjectUnderItsRoot(t *testing.T) {
 	// Applied through the service, as every composed Orkflow is, so the
 	// composed task is compiled to the child it names.
 	for _, yaml := range []string{
-		"apiVersion: orkstack/v1\nkind: Orkflow\nname: child-ork\nversion: \"1\"\ntasks:\n  - id: leaf\n    uses: shell\n    with: {op: exec, command: [\"true\"]}\n",
-		"apiVersion: orkstack/v1\nkind: Orkflow\nname: parent-ork\nversion: \"1\"\ntasks:\n  - id: compose\n    uses: orkflow:child-ork@1\n",
+		"apiVersion: orkstack/v1\nkind: Orkflow\nname: child_ork\nversion: \"1\"\ntasks:\n  - id: leaf\n    uses: shell\n    with: {op: exec, command: [\"true\"]}\n",
+		"apiVersion: orkstack/v1\nkind: Orkflow\nname: parent_ork\nversion: \"1\"\ntasks:\n  - id: compose\n    uses: orkflow:child_ork@1\n",
 	} {
 		if _, err := svc.ApplyOrkflow(ctx, connect.NewRequest(&orkstackv1.ApplyOrkflowRequest{Yaml: yaml})); err != nil {
 			t.Fatalf("apply: %v", err)
 		}
 	}
-	resp, err := svc.SubmitRun(ctx, connect.NewRequest(&orkstackv1.SubmitRunRequest{OrkflowName: "parent-ork"}))
+	resp, err := svc.SubmitRun(ctx, connect.NewRequest(&orkstackv1.SubmitRunRequest{OrkflowName: "parent_ork"}))
 	must.OKf(t, err, "submit the parent")
 	runID := resp.Msg.GetRun().GetId()
 	terminateAll(t, c, runID)
@@ -151,7 +151,7 @@ func TestIntegration_ComposedTreeWritesOneObjectUnderItsRoot(t *testing.T) {
 	}
 	obj, err := store.ReadRunContext(ctx, "default", runID, plan.RunContextSHA256)
 	must.OKf(t, err, "read the tree's run context")
-	if len(obj.Entries) != 2 || obj.Entries[1].ParentTaskID != "compose" || obj.Entries[1].Orkflow.Name != "child-ork" {
+	if len(obj.Entries) != 2 || obj.Entries[1].ParentTaskID != "compose" || obj.Entries[1].Orkflow.Name != "child_ork" {
 		t.Fatalf("entries = %+v", obj.Entries)
 	}
 	if n := len(runContextObjects(t, root, "default", planned.RunID)); n != 0 {

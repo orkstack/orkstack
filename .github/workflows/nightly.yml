@@ -78,7 +78,7 @@ jobs:
         run: make vuln
 
   vuln-js:
-    # bun audit (`make vuln-js`) over the UI's and the site's lockfiles, which
+    # bun audit (`make vuln-js`) over the UI's lockfile, which
     # installs nothing: every advisory is listed, and one of high or critical
     # severity makes the nightly red, like `vuln`; the fix is the version
     # `bun audit fix` names. It reads the npm advisory database over the

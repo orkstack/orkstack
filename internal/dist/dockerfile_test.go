@@ -740,7 +740,7 @@ func TestReleaseDockerignore_AdmitsOnlyWhatTheBuildCopies(t *testing.T) {
 		"site/package.json", "scripts/quickstart-smoke.sh", "deploy/source/Dockerfile", "test/fixtures/bash/Dockerfile",
 		"dist/orkctl-linux-amd64.tar.gz", "dist/SHA256SUMS", "dist/meta/images.tsv", "dist/layouts/ork/index.json",
 		"dist/bin/windows-amd64/orkctl.exe", "dist/bin/linux-amd64/orkctl.exe", "dist/bin/linux-amd64/extra",
-		"examples/README.md", "examples/each-fan-out.ork.yaml", "examples/automation/examples.ork.yaml",
+		"examples/README.md", "examples/each_fan_out.ork.yaml", "examples/automation/examples.ork.yaml",
 		"examples/custom-image/main.go", "ui/package.json", "ui/bun.lock", "ui/src/lib/server/examples.ts",
 		"ui/node_modules/svelte/package.json", "ui/.svelte-kit/tsconfig.json", "ui/build/index.html",
 		"ui/e2e/harness.ts", "ui/test/preload.ts", "ui/test-results/x", "ui/test-results-solo/x", "ui/playwright-report/index.html",

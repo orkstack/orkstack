@@ -144,7 +144,7 @@ export type Schedule = Message<"orkstack.v1.Schedule"> & {
   id: string;
 
   /**
-   * name is the operator's handle: a slug (^[a-z][a-z0-9-]*$, at most 200
+   * name is the operator's handle: a slug (^[a-z][a-z0-9_]*$, at most 200
    * bytes), unique within the namespace, immutable. Every request addresses
    * a schedule by (namespace, name).
    *

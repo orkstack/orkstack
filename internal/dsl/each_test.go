@@ -23,9 +23,9 @@ func TestParseEachOver(t *testing.T) {
 		{`{{ .inputs.cfg.parts.all }}`, &orkstackv1.EachSource{Input: "cfg", Path: []string{"parts", "all"}}},
 		{`{{ .tasks.list.output.parts }}`, &orkstackv1.EachSource{TaskId: "list", Path: []string{"parts"}}},
 		{`{{ .tasks.list.output.a.b }}`, &orkstackv1.EachSource{TaskId: "list", Path: []string{"a", "b"}}},
-		{`{{ index .inputs "my-parts" }}`, &orkstackv1.EachSource{Input: "my-parts"}},
+		{`{{ index .inputs "my_parts" }}`, &orkstackv1.EachSource{Input: "my_parts"}},
 		{`{{ index .inputs "cfg" "a.b" "c-d" }}`, &orkstackv1.EachSource{Input: "cfg", Path: []string{"a.b", "c-d"}}},
-		{`{{ index .tasks "list-partitions" "output" "partitions" }}`, &orkstackv1.EachSource{TaskId: "list-partitions", Path: []string{"partitions"}}},
+		{`{{ index .tasks "list_partitions" "output" "partitions" }}`, &orkstackv1.EachSource{TaskId: "list_partitions", Path: []string{"partitions"}}},
 		{`  {{- .tasks.list.output.parts -}}  `, &orkstackv1.EachSource{TaskId: "list", Path: []string{"parts"}}},
 	}
 	for _, tc := range accepted {
@@ -97,7 +97,7 @@ tasks:
 }
 
 func TestCompile_EachCompiles(t *testing.T) {
-	wf, err := dsl.CompileFile("../../examples/each-fan-out.ork.yaml")
+	wf, err := dsl.CompileFile("../../examples/each_fan_out.ork.yaml")
 	must.OKf(t, err, "compile the example")
 	var convert *orkstackv1.Task
 	for _, task := range wf.GetTasks() {

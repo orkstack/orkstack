@@ -49,7 +49,7 @@ const UI_ORIGIN = ENGINE;
 const TEMPORAL_NAMESPACE = temporalNamespace('run-pause');
 const STAMP = Date.now().toString(36);
 // Long enough to be cut short beside a running run's actions (the header checks below).
-const ORKFLOW = `run-pause-${STAMP}-a-name-longer-than-the-room-beside-the-actions-of-a-running-run`;
+const ORKFLOW = `run_pause_${STAMP}_a_name_longer_than_the_room_beside_the_actions_of_a_running_run`;
 
 const PROOF_DIR = process.env.ORK_PROOF_DIR
 	? path.join(process.env.ORK_PROOF_DIR, 'run-pause')

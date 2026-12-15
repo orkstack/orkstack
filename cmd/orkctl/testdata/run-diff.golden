@@ -1,9 +1,9 @@
 Diff:        ork-mon -> ork-tue
 Namespace:   default
-Orkflow:     nightly-etl (same orkflow)
+Orkflow:     nightly_etl (same orkflow)
 Status:      SUCCEEDED -> FAILED
 Finished:    2026-01-02T03:12:05Z -> 2026-01-03T03:12:05Z
-Definition:  differs: nightly-etl@1.2.0 sha256:9f2c9f2c9f2c9f2c9f2c9f2c9f2c9f2c9f2c9f2c9f2c9f2c9f2c9f2c9f2c9f2c -> nightly-etl@1.2.1 sha256:aa10aa10aa10aa10aa10aa10aa10aa10aa10aa10aa10aa10aa10aa10aa10aa10
+Definition:  differs: nightly_etl@1.2.0 sha256:9f2c9f2c9f2c9f2c9f2c9f2c9f2c9f2c9f2c9f2c9f2c9f2c9f2c9f2c9f2c9f2c -> nightly_etl@1.2.1 sha256:aa10aa10aa10aa10aa10aa10aa10aa10aa10aa10aa10aa10aa10aa10aa10aa10
 Input:       differs (2 lines)
 
 --- a/ork-mon/input.json

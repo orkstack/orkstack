@@ -20,7 +20,7 @@ import (
 // needs eventsource.read only.
 func TestAuthz_EventSourceRows(t *testing.T) {
 	candidate := &orkstackv1.EvaluateEventSourceMessageRequest{Source: &orkstackv1.EvaluateEventSourceMessageRequest_Candidate{
-		Candidate: &orkstackv1.EventSource{Namespace: "payments", Name: "c", OrkflowName: "handle-order"}}}
+		Candidate: &orkstackv1.EventSource{Namespace: "payments", Name: "c", OrkflowName: "handle_order"}}}
 	stored := &orkstackv1.EvaluateEventSourceMessageRequest{Namespace: "payments", Source: &orkstackv1.EvaluateEventSourceMessageRequest_Name{Name: "orders"}}
 	inspect := &orkstackv1.InspectSourceImageRequest{Namespace: "payments", Reference: "ghcr.io/acme/s:1"}
 	for _, tc := range []struct {

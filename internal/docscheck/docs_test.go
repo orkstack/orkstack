@@ -216,12 +216,12 @@ func TestReadme_DocsTableListsEveryDoc(t *testing.T) {
 }
 
 // TestReadme_OrkflowIsTheShippedExample: the Orkflow the README shows is
-// examples/each-fan-out.ork.yaml from its apiVersion line on, byte for byte,
+// examples/each_fan_out.ork.yaml from its apiVersion line on, byte for byte,
 // so the front page never shows a document the engine would not accept.
 func TestReadme_OrkflowIsTheShippedExample(t *testing.T) {
 	root := repoRoot(t)
 	readme := readFile(t, filepath.Join(root, "README.md"))
-	example := readFile(t, filepath.Join(root, "examples", "each-fan-out.ork.yaml"))
+	example := readFile(t, filepath.Join(root, "examples", "each_fan_out.ork.yaml"))
 	const fence = "```yaml\n"
 	start := strings.Index(readme, fence)
 	if start < 0 {
@@ -235,10 +235,10 @@ func TestReadme_OrkflowIsTheShippedExample(t *testing.T) {
 	block = block[:end]
 	at := strings.Index(example, "apiVersion:")
 	if at < 0 {
-		t.Fatal("examples/each-fan-out.ork.yaml has no apiVersion line")
+		t.Fatal("examples/each_fan_out.ork.yaml has no apiVersion line")
 	}
 	if want := example[at:]; block != want {
-		t.Fatalf("README.md's Orkflow differs from examples/each-fan-out.ork.yaml from its apiVersion line on:\n--- README\n%s--- example\n%s", block, want)
+		t.Fatalf("README.md's Orkflow differs from examples/each_fan_out.ork.yaml from its apiVersion line on:\n--- README\n%s--- example\n%s", block, want)
 	}
 }
 

@@ -5,7 +5,7 @@
 	import CliPopover from './CliPopover.svelte';
 	import EditorLayout from './EditorLayout.svelte';
 	import Icon from './Icon.svelte';
-	import { shellQuote } from '#lib/runDetail.ts';
+	import { editorCommands } from '#lib/cliCommands.ts';
 	// The Edit tab: change ONE stored version's YAML and apply it as a new one.
 	//
 	// Three decisions are load-bearing here and none is cosmetic:
@@ -354,11 +354,7 @@
 				<CliPopover
 					testid="editor-cli"
 					title="Command line: this Orkflow"
-					commands={[
-						{ label: 'Check a file without storing it', command: `orkctl -n ${shellQuote(namespaceLabel(namespace))} orkflow validate ${name}.ork.yaml` },
-						{ label: 'Create it as a new version', command: `orkctl -n ${shellQuote(namespaceLabel(namespace))} orkflow create ${name}.ork.yaml` },
-						{ label: 'Edit it in your own editor', command: `orkctl -n ${shellQuote(namespaceLabel(namespace))} orkflow edit ${name}` }
-					]}
+					commands={editorCommands(namespace, name)}
 				/>
 			{#if applyHeld}
 				<p id="editor-apply-why" class="apply-why" data-testid="editor-apply-why">Fix {engineErrors} {engineErrors === 1 ? 'problem' : 'problems'} to create a version</p>

@@ -160,7 +160,7 @@ telemetry:
   # given here. A header's value is a literal `value` or a `source` of
   # `env:NAME` / `file:/path` — never both, never neither.
   sinks:
-    laptop-collector:
+    laptop_collector:
       endpoint: http://localhost:4318
     datadog:
       endpoint: https://otlp.datadoghq.com

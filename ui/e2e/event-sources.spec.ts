@@ -58,7 +58,7 @@ const DEPLOYMENT = `e2e-evs-${STAMP}`;
 const BUILD = 'e2e-evs-v1';
 const ORKER = `orker-evs-${STAMP}`;
 const SOURCE = 'orders';
-const ORKFLOW = 'handle-order';
+const ORKFLOW = 'handle_order';
 // A tag carrying this process's token (AGENTS.md §11.1).
 const IMAGE = `${testRegistry}/orkstack-test/service-source-bash:e2e-p${process.pid}-${STAMP}`;
 
@@ -178,7 +178,7 @@ test('the page says who bound the source, and the binding that let a verified bi
 		Object.assign(body.eventSource!, {
 			boundBy: 'user:alice@example.test',
 			boundByVerified: true,
-			binderBinding: { name: 'payments-submit', selector: 'user:alice@example.test', role: 'submitter', scope: 'namespace:default' }
+			binderBinding: { name: 'payments_submit', selector: 'user:alice@example.test', role: 'submitter', scope: 'namespace:default' }
 		});
 		await route.fulfill({ response, json: body });
 	});
@@ -186,7 +186,7 @@ test('the page says who bound the source, and the binding that let a verified bi
 	await expect(fact).toContainText('alice@example.test');
 	await expect(fact).toContainText('verified');
 	await expect(fact.getByTestId('event-source-binder-binding')).toHaveText(
-		'bound through binding payments-submit: role submitter at namespace:default, matching user:alice@example.test'
+		'bound through binding payments_submit: role submitter at namespace:default, matching user:alice@example.test'
 	);
 	await shot(page, 'event-sources-binder-binding.png');
 });
@@ -255,8 +255,8 @@ test('a delete names the source by its id, and the page then says it is going or
 // `orkctl automation apply` does. Its own namespace keeps --prune from
 // touching the source the tests above use.
 test('apply creates, updates and prunes an event source from an automation document', async ({ page }) => {
-	const ns = `auto-evs-${STAMP}`;
-	const name = 'auto-orders';
+	const ns = `auto_evs_${STAMP}`;
+	const name = 'auto_orders';
 	await rpc(ENGINE, 'NamespaceService/CreateNamespace', { namespace: { name: ns } });
 	const orkflow = ['apiVersion: orkstack/v1', 'kind: Orkflow', `name: ${ORKFLOW}`, 'tasks:', '  - id: noop', '    sleep:', '      seconds: 1', ''].join('\n');
 	await rpc(ENGINE, 'OrkflowService/ApplyOrkflow', { namespace: ns, yaml: orkflow });

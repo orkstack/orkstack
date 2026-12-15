@@ -130,7 +130,7 @@ func (s *orkerStack) awaitOrker(i int, want func(*orkstackv1.Orker) bool) *orkst
 // the run id once the Orker reports the task running.
 func (s *orkerStack) submitSleep(seconds int) string {
 	s.t.Helper()
-	name := fmt.Sprintf("sleep-%d-%d", os.Getpid(), time.Now().UnixNano()%1_000_000_000)
+	name := fmt.Sprintf("sleep_%d_%d", os.Getpid(), time.Now().UnixNano()%1_000_000_000)
 	source := fmt.Sprintf(`apiVersion: orkstack/v1
 kind: Orkflow
 name: %s

@@ -232,10 +232,10 @@ func TestCompile_CollapsesBoundsToTheTightest(t *testing.T) {
 
 func TestCompile_NameRuleOnWholeValues(t *testing.T) {
 	webhooks := specOf(t, &orkstackv1.ListWebhooksRequest{})
-	expectRefusal(t, webhooks, `filters[0]: namespace "Payments" is not a slug (^[a-z][a-z0-9-]*$)`, "namespace=Payments")
-	expectRefusal(t, webhooks, `filters[0]: namespace "Bad" is not a slug (^[a-z][a-z0-9-]*$)`, "namespace=good,Bad")
-	expectRefusal(t, webhooks, `filters[1]: orkflow_name "x y" is not a slug (^[a-z][a-z0-9-]*$)`, "name=a", "orkflow_name!=x y")
-	expectRefusal(t, webhooks, fmt.Sprintf("filters[0]: name of 201 bytes exceeds the 200-byte limit (%.32q…)", strings.Repeat("a", 201)),
+	expectRefusal(t, webhooks, `filters[0]: namespace "Payments" is not a namespace (^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)*$, at most 200 bytes)`, "namespace=Payments")
+	expectRefusal(t, webhooks, `filters[0]: namespace "Bad" is not a namespace (^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)*$, at most 200 bytes)`, "namespace=good,Bad")
+	expectRefusal(t, webhooks, `filters[1]: orkflow_name "x y" is not a name (^[a-z][a-z0-9_]*$, at most 200 bytes)`, "name=a", "orkflow_name!=x y")
+	expectRefusal(t, webhooks, fmt.Sprintf("filters[0]: name of 201 bytes is not a name (^[a-z][a-z0-9_]*$, at most 200 bytes): %.32q…", strings.Repeat("a", 201)),
 		"name="+strings.Repeat("a", 201))
 	compile(t, webhooks, "namespace=")
 	compile(t, webhooks, "name~-1")

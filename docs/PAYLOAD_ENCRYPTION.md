@@ -40,11 +40,11 @@ and allow two development keys: one in Moto's KMS, as the provider `aws`
 (Moto checks no role, so it shows the mechanism and protects nothing), and
 the key `transit/orkstack-dev` in the development Vault's Transit engine, as
 the provider `vault`.
-[examples/encrypted-run.ork.yaml](../examples/encrypted-run.ork.yaml)
+[examples/encrypted_run.ork.yaml](../examples/encrypted_run.ork.yaml)
 runs an encrypted run there, in the namespace
 [examples/automation/encrypted.ork.yaml](../examples/automation/encrypted.ork.yaml)
 declares with the KMS key, or in the one
-[examples/automation/encrypted-vault.ork.yaml](../examples/automation/encrypted-vault.ork.yaml)
+[examples/automation/encrypted_vault.ork.yaml](../examples/automation/encrypted_vault.ork.yaml)
 declares with the Transit key.
 
 A namespace selects its key in its identity policy

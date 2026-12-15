@@ -41,13 +41,13 @@ func TestIntegration_RecordHistoryGuardLookaheadHistory(t *testing.T) {
 	s.startOrkerVersioned("orker-1", s.orkerQueue, s.control, deployment, instant)
 	setCurrentVersion(t, ctx, s.control, deployment, s.runQueue, s.orkerQueue)
 	// The guard alone: a history limit, no continuation budget, no cap — the
-	// shape of the history-limit fixture's plan.
+	// shape of the history_limit fixture's plan.
 	plan := rawPlan(s.orkerQueue)
 	plan.CommitRoot = "mem://commits"
 	plan.History = &engine.HistoryLimit{MaxEvents: engine.DefaultHistoryMaxEvents, MaxBytes: 480 << 10, Reserve: engine.DefaultHistoryReserve}
 	runID := fmt.Sprintf("ork-history-guard-lookahead-%d", time.Now().UnixNano())
 	s.transcript.run(runID)
-	s.start(runID, compile(t, "apiVersion: orkstack/v1\nkind: Orkflow\nname: guard-lookahead\nversion: \"1.0.0\"\ninputs:\n  blob: {type: string}\ntasks:\n"+guardChain("c", 30, "")),
+	s.start(runID, compile(t, "apiVersion: orkstack/v1\nkind: Orkflow\nname: guard_lookahead\nversion: \"1.0.0\"\ninputs:\n  blob: {type: string}\ntasks:\n"+guardChain("c", 30, "")),
 		blobInput(t, 4<<10), plan)
 	if status, _ := s.wait(runID, 3*time.Minute); status != enums.WORKFLOW_EXECUTION_STATUS_FAILED {
 		t.Fatalf("the recorded run closed %v, want Failed (never Terminated)", status)

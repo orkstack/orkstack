@@ -110,8 +110,8 @@ func TestIntegration_DeleteOrkflowRefusesARealTemporalRun(t *testing.T) {
 	})
 
 	suffix := fmt.Sprintf("%d", time.Now().UnixNano())
-	blockedName := "delete-blocked-" + suffix
-	emptyName := "delete-empty-" + suffix
+	blockedName := "delete_blocked_" + suffix
+	emptyName := "delete_empty_" + suffix
 	blocked := applyDeletionTestOrkflow(t, ctx, svc, blockedName)
 	applyDeletionTestOrkflow(t, ctx, svc, emptyName)
 

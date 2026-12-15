@@ -41,7 +41,7 @@ export const DAG_FIXTURES: Record<string, [string, string[]][]> = {
 		['tail', ['late', 'm']],
 		['also', ['z']]
 	],
-	'order-saga': [
+	'order_saga': [
 		['validate', []],
 		['reserve-stock', ['validate']],
 		['charge', ['reserve-stock']],

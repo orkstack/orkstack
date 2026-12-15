@@ -69,9 +69,9 @@ const TEMPORAL_NAMESPACE =
 const IMAGE = process.env.ORK_TEST_CONTAINER_IMAGE ?? activityRef('shell');
 
 const STAMP = Date.now().toString(36);
-const LIVE_ORKFLOW = `run-page-live-${STAMP}`;
-const EVENTS_ORKFLOW = `run-page-events-${STAMP}`;
-const LIVE_FAILURE_ORKFLOW = `run-page-live-failure-${STAMP}`;
+const LIVE_ORKFLOW = `run_page_live_${STAMP}`;
+const EVENTS_ORKFLOW = `run_page_events_${STAMP}`;
+const LIVE_FAILURE_ORKFLOW = `run_page_live_failure_${STAMP}`;
 // The stub the retried task calls. It destroys the FIRST connection it is
 // given and answers every one after it, which activity-http reports as a
 // request it could not perform — a failed activity, and therefore a second

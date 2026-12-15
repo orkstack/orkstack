@@ -45,7 +45,7 @@ scanTest('the segments are the text, byte for byte, for every shipped example', 
 	const repo = `${import.meta.dir}/../..`;
 	const files = [
 		...listDir(`${repo}/examples`).filter((f) => f.endsWith('.ork.yaml')).map((f) => `examples/${f}`),
-		'examples/custom-image/custom-image.ork.yaml',
+		'examples/custom-image/custom_image.ork.yaml',
 		...listDir(`${repo}/internal/dsl/testdata/orkflows`).filter((f) => f.endsWith('.ork.yaml')).map((f) => `internal/dsl/testdata/orkflows/${f}`),
 		...listDir(`${repo}/examples/automation`).filter((f) => f.endsWith('.ork.yaml')).map((f) => `examples/automation/${f}`)
 	];

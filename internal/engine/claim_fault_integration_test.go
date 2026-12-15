@@ -82,7 +82,7 @@ func refuseAttemptWrites(t *testing.T, ctx context.Context, cfg artifacts.Config
 // one attempt of its own (M = 1), and only an interruption runs it again.
 func claimFaultDocument(t *testing.T, image string) *orkstackv1.Orkflow {
 	t.Helper()
-	doc := "apiVersion: orkstack/v1\nkind: Orkflow\nname: claim-fault\nversion: \"1.0.0\"\ntasks:\n"
+	doc := "apiVersion: orkstack/v1\nkind: Orkflow\nname: claim_fault\nversion: \"1.0.0\"\ntasks:\n"
 	for _, id := range []string{"denied", "twin"} {
 		doc += fmt.Sprintf("  - id: %s\n    uses: shell\n    needs: []\n    pool: real\n    with: {op: exec}\n", id)
 	}

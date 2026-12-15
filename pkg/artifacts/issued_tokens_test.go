@@ -65,7 +65,7 @@ func TestIssuedTokens_WriteThenListInKeyOrder(t *testing.T) {
 		issuedAt("build", NoItem, 1, base),
 		issuedAt("build", NoItem, 1, base.Add(time.Minute)),
 		issuedAt("build", NoItem, 2, base.Add(2*time.Minute)),
-		issuedAt("build-2", NoItem, 1, base.Add(3*time.Minute)),
+		issuedAt("a_build", NoItem, 1, base.Add(3*time.Minute)),
 		issuedAt("convert", ItemAt(0), 1, base.Add(4*time.Minute)),
 		issuedAt("convert", ItemAt(1), 1, base.Add(5*time.Minute)),
 	} {
@@ -75,14 +75,14 @@ func TestIssuedTokens_WriteThenListInKeyOrder(t *testing.T) {
 		}
 		byKey[key] = r
 	}
-	// Key order, which is not the order written: "build-2/" sorts before
-	// "build/".
+	// Key order, which is not the order written: "a_build/" sorts before
+	// "build/" though it was written after.
 	keys := slices.Sorted(maps.Keys(byKey))
 	want := make([]IssuedRecord, len(keys))
 	for i, k := range keys {
 		want[i] = byKey[k]
 	}
-	if want[0].TaskID != "build-2" {
+	if want[0].TaskID != "a_build" {
 		t.Fatalf("key order starts at %q", want[0].TaskID)
 	}
 	var got []IssuedRecord
@@ -124,7 +124,7 @@ func TestIssuedTokens_WriteThenListInKeyOrder(t *testing.T) {
 		return len(page)
 	}
 	if n := only(IssuedQuery{TaskID: "build"}); n != 3 {
-		t.Fatalf("task build lists %d, want 3 (not build-2's)", n)
+		t.Fatalf("task build lists %d, want 3 (not a_build's)", n)
 	}
 	if n := only(IssuedQuery{TaskID: "convert", Item: ItemAt(1)}); n != 1 {
 		t.Fatalf("convert[1] lists %d", n)

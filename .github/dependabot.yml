@@ -126,10 +126,8 @@ updates:
     commit-message:
       prefix: "chore(deps)"
 
-  # The UI and the site share what must move together: make site-media refuses
-  # a @playwright/test the two pin differently.
   - package-ecosystem: bun
-    directories: ["/ui", "/site"]
+    directories: ["/ui"]
     schedule:
       interval: monthly
     open-pull-requests-limit: 1

@@ -63,7 +63,7 @@ func (h *heldSnapshots) WriteSnapshotOverlay(ctx context.Context, namespace, run
 // b needs a.
 const pauseChaosDoc = `apiVersion: orkstack/v1
 kind: Orkflow
-name: pause-chaos
+name: pause_chaos
 version: "1.0.0"
 tasks:
   - id: a
@@ -428,7 +428,7 @@ func TestIntegration_PauseUnpauseRacesExpiry(t *testing.T) {
 // after.
 const pauseChaosChildDoc = `apiVersion: orkstack/v1
 kind: Orkflow
-name: pause-child
+name: pause_child
 version: "1.0.0"
 tasks:
   - id: k
@@ -465,9 +465,9 @@ func TestIntegration_PauseEngineKilledMidCascade(t *testing.T) {
 	child, err := dsl.Compile([]byte(pauseChaosChildDoc))
 	must.OK(t, err)
 	child.Namespace, child.DefinitionDigest = "default", childDigest
-	parent := compile(t, "apiVersion: orkstack/v1\nkind: Orkflow\nname: pause-parent\nversion: \"1.0.0\"\ntasks:\n"+
-		"  - id: one\n    uses: orkflow:pause-child@1.0.0\n"+
-		"  - id: two\n    uses: orkflow:pause-child@1.0.0\n"+
+	parent := compile(t, "apiVersion: orkstack/v1\nkind: Orkflow\nname: pause_parent\nversion: \"1.0.0\"\ntasks:\n"+
+		"  - id: one\n    uses: orkflow:pause_child@1.0.0\n"+
+		"  - id: two\n    uses: orkflow:pause_child@1.0.0\n"+
 		"  - id: last\n    uses: shell\n    needs: [one, two]\n    with: {op: exec}\n")
 	for _, tk := range parent.GetTasks() {
 		if tk.GetOrkflow() != nil {

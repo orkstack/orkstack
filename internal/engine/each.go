@@ -94,7 +94,7 @@ type eachState struct {
 }
 
 // itemFlightKey is an item's key in the loop's in-flight map. A task id is a
-// slug (^[a-z][a-z0-9-]*$), so it can never contain "#" and no item key can
+// slug (^[a-z][a-z0-9_]*$), so it can never contain "#" and no item key can
 // equal a task key.
 func itemFlightKey(id string, index int32) string {
 	return id + "#" + strconv.Itoa(int(index))

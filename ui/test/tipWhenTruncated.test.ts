@@ -4,9 +4,9 @@ import { tipWhenTruncated, truncationTip } from '../src/lib/tipWhenTruncated';
 // A label cut short by its ellipsis shows its whole text as the tooltip; one
 // that fits carries none.
 test('the tip is the whole text exactly while the label overflows', () => {
-	expect(truncationTip(400, 200, 'release-block')).toBe('release-block');
-	expect(truncationTip(200, 200, 'release-block')).toBeUndefined();
-	expect(truncationTip(120, 200, 'release-block')).toBeUndefined();
+	expect(truncationTip(400, 200, 'release_block')).toBe('release_block');
+	expect(truncationTip(200, 200, 'release_block')).toBeUndefined();
+	expect(truncationTip(120, 200, 'release_block')).toBeUndefined();
 	expect(truncationTip(400, 200, '')).toBeUndefined();
 });
 

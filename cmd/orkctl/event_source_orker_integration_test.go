@@ -59,8 +59,8 @@ func TestIntegration_EventSourceInstanceLogsAndRecords(t *testing.T) {
 	env := []string{"S3_SOURCE_TOKEN=" + secret, orker.SourceHostLogBytesPerHourVar + "=" + strconv.Itoa(perHour)}
 	s := newEventSourceStack(t, "logs", sourceStackSpec{orkers: []sourcestack.OrkerSpec{
 		{Name: "orker-a", Env: env}, {Name: "orker-b", Env: env}}})
-	s.ApplyEcho("on-message")
-	id := s.CreateSource("loud", "on-message", "instances: 1\n"+
+	s.ApplyEcho("on_message")
+	id := s.CreateSource("loud", "on_message", "instances: 1\n"+
 		"secrets:\n  - name: token\n    source: env:S3_SOURCE_TOKEN\n"+
 		"env:\n  SOURCE_FIXTURE_BEHAVIOUR: echo-secrets,print:"+strconv.Itoa(printed)+"\n")
 	c := s.AwaitContainers(id, 1)[0]
@@ -239,10 +239,10 @@ func orker4Yaml(s string) string { return `"` + s + `"` }
 func TestIntegration_EventSourceServiceNetworkReachesNoPeer(t *testing.T) {
 	orker4RequireDocker(t)
 	s := newEventSourceStack(t, "netreach", sourceStackSpec{})
-	s.ApplyEcho("on-message")
-	s.Apply("hold-listener", `apiVersion: orkstack/v1
+	s.ApplyEcho("on_message")
+	s.Apply("hold_listener", `apiVersion: orkstack/v1
 kind: Orkflow
-name: hold-listener
+name: hold_listener
 description: a task that holds a TCP listener open, for a source to fail to reach.
 tasks:
   - id: listen
@@ -260,14 +260,14 @@ tasks:
 	}
 
 	// Another tenant's source container, with a listener of its own.
-	peerID := s.CreateSource("peer", "on-message", "instances: 1\n")
+	peerID := s.CreateSource("peer", "on_message", "instances: 1\n")
 	peer := s.AwaitContainers(peerID, 1)[0]
 	orker4Docker(t, "exec", "-d", peer.ID, "nc", "-lk", "-p", "9000", "-e", "true")
 	listening("the peer source's container", peer.ID)
 	peerAddr := orker4ContainerAddress(t, peer.ID)
 
 	// A task's container, running and listening.
-	stdout := s.MustCLI("run", "submit", "hold-listener", "--json")
+	stdout := s.MustCLI("run", "submit", "hold_listener", "--json")
 	submitted := &orkstackv1.SubmitRunResponse{}
 	if err := api.UnmarshalJSON([]byte(stdout), submitted); err != nil {
 		t.Fatalf("run submit --json: %v: %s", err, stdout)
@@ -344,7 +344,7 @@ tasks:
 	for _, addr := range targets {
 		list = append(list, addr)
 	}
-	id := s.CreateSource("reach", "on-message", "instances: 1\nenv:\n  SOURCE_FIXTURE_BEHAVIOUR: "+
+	id := s.CreateSource("reach", "on_message", "instances: 1\nenv:\n  SOURCE_FIXTURE_BEHAVIOUR: "+
 		orker4Yaml("reach:"+strings.Join(list, ";"))+"\n")
 	s.AwaitContainers(id, 1)
 	var passes []orker4ReachPass
@@ -549,8 +549,8 @@ func TestIntegration_EventSourceReachAllowancesWarnAndHost(t *testing.T) {
 	if len(row.GetServiceHost().GetUnfit()) != 0 {
 		t.Fatalf("fit and says why it is not: %v", row.GetServiceHost().GetUnfit())
 	}
-	s.ApplyEcho("on-message")
-	id := s.CreateSource("allowed", "on-message", "instances: 1\n")
+	s.ApplyEcho("on_message")
+	id := s.CreateSource("allowed", "on_message", "instances: 1\n")
 	c := s.AwaitContainers(id, 1)[0]
 	s.Publish(c, "m1", "hello")
 	r := s.AwaitReceipt("allowed", "one ACCEPTED receipt", chaosAccepted("dir:m1"))
@@ -595,8 +595,8 @@ func TestIntegration_EventSourceNoUsableHostLeavesTheSourceStarting(t *testing.T
 	s.AwaitOrker("orker-a", "fit to host", func(r *orkstackv1.Orker) bool { return r.GetServiceHost().GetFit() })
 	s.MustCLI("orker", "cordon", s.Orker("orker-a").ID, "--force", "--reason", "no usable source host")
 	s.AwaitOrker("orker-a", "cordoned", func(r *orkstackv1.Orker) bool { return r.GetCordoned() })
-	s.ApplyEcho("on-message")
-	out, errOut, code := orker4CreateSource(t, s, "nohost", "on-message", "instances: 1\n")
+	s.ApplyEcho("on_message")
+	out, errOut, code := orker4CreateSource(t, s, "nohost", "on_message", "instances: 1\n")
 	if code != 0 {
 		t.Fatalf("a source on pool %q with no usable host must be accepted, not refused:\n%s%s", pool, out, errOut)
 	}

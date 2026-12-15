@@ -40,9 +40,9 @@ A request for a template function — `toJSON`, `now`, arithmetic, string
 splitting — is answered by a task, usually a `json` one: jq is a complete
 language for exactly this, and it runs in a container like any other task.
 
-Examples: [decide-and-route](../examples/decide-and-route.ork.yaml),
-[each-fan-out](../examples/each-fan-out.ork.yaml),
-[config-from-git](../examples/config-from-git.ork.yaml).
+Examples: [decide_and_route](../examples/decide_and_route.ork.yaml),
+[each_fan_out](../examples/each_fan_out.ork.yaml),
+[config_from_git](../examples/config_from_git.ork.yaml).
 
 ## jq, a template, or your own image
 
@@ -63,9 +63,9 @@ arrives as Go's spelling (`1000000` arrives as `1e+06`), so `tonumber | floor`
 recovers an integer; ids and integers beyond 2^53 travel as files, never as
 template values.
 
-Examples: [config-from-git](../examples/config-from-git.ork.yaml),
-[notify-block](../examples/notify-block.ork.yaml),
-[the custom-image recipe](../examples/custom-image/custom-image.ork.yaml).
+Examples: [config_from_git](../examples/config_from_git.ork.yaml),
+[notify_block](../examples/notify_block.ork.yaml),
+[the custom-image recipe](../examples/custom-image/custom_image.ork.yaml).
 
 ## Decide in a task, branch on its value
 
@@ -90,8 +90,8 @@ A real decision often has several outputs, so it is an object. Planning such
 a document needs the decision supplied with `--output` ("Plan before you
 run").
 
-Examples: [decide-and-route](../examples/decide-and-route.ork.yaml),
-[approval-gate](../examples/approval-gate.ork.yaml).
+Examples: [decide_and_route](../examples/decide_and_route.ork.yaml),
+[approval_gate](../examples/approval_gate.ork.yaml).
 
 ## Branch and re-join
 
@@ -111,12 +111,12 @@ task. Guard every such read with one of the two forms the compiler recognises:
 
 Only those two exact pipelines are recognised; `{{ if and (index .tasks "a")
 … }}` still warns. Choose a path with a guard rather than name a skipped
-task — `decide-and-route`'s `report` picks the staged file of the branch that
+task — `decide_and_route`'s `report` picks the staged file of the branch that
 ran with an `if … else if … else` chain. Creating an Orkflow warns about every unguarded
 read of an ancestor a join can leave absent.
 
-Examples: [decide-and-route](../examples/decide-and-route.ork.yaml),
-[approval-gate](../examples/approval-gate.ork.yaml).
+Examples: [decide_and_route](../examples/decide_and_route.ork.yaml),
+[approval_gate](../examples/approval_gate.ork.yaml).
 
 ## Batch transforms into one prepare task
 
@@ -131,9 +131,9 @@ not once per item. An item's `with:` only places precomputed fields.
 - A prepare over repeated inputs is the natural thing to cache ("Cache only
   what you assert is reusable").
 
-Examples: [each-fan-out](../examples/each-fan-out.ork.yaml),
-[config-from-git](../examples/config-from-git.ork.yaml),
-[order-saga](../examples/order-saga.ork.yaml).
+Examples: [each_fan_out](../examples/each_fan_out.ork.yaml),
+[config_from_git](../examples/config_from_git.ork.yaml),
+[order_saga](../examples/order_saga.ork.yaml).
 
 ## Pass values as data, never as code
 
@@ -161,11 +161,11 @@ Also:
 - a task's top-level `command:` is passed to the image verbatim and never
   rendered — only `with:` and `condition:` are.
 
-Examples: [inputs-and-escaping](../examples/inputs-and-escaping.ork.yaml),
-[http-post](../examples/http-post.ork.yaml),
-[notify-block](../examples/notify-block.ork.yaml),
-[order-saga](../examples/order-saga.ork.yaml),
-[poll-until-ready](../examples/poll-until-ready.ork.yaml).
+Examples: [inputs_and_escaping](../examples/inputs_and_escaping.ork.yaml),
+[http_post](../examples/http_post.ork.yaml),
+[notify_block](../examples/notify_block.ork.yaml),
+[order_saga](../examples/order_saga.ork.yaml),
+[poll_until_ready](../examples/poll_until_ready.ork.yaml).
 
 ## Environment variables are configuration
 
@@ -198,8 +198,8 @@ remains the boundary.
 For caching: a variable set by `env:` is part of a cached task's key; a
 variable the container runtime sets per container (`HOSTNAME`) is not.
 
-Examples: [poll-until-ready](../examples/poll-until-ready.ork.yaml),
-[config-from-git](../examples/config-from-git.ork.yaml).
+Examples: [poll_until_ready](../examples/poll_until_ready.ork.yaml),
+[config_from_git](../examples/config_from_git.ork.yaml).
 
 ## Hand a task a secret
 
@@ -212,17 +212,17 @@ attempt; every occurrence of its value in the task's stdout and stderr is
 written `***` unless the secret says `mask: false`. Which sources a task may
 name is its namespace's `allowed_secrets` within each Orker's
 `orker.secret_allow`, and a task that mounts a secret is never cached.
-[secret-on-memory](../examples/secret-on-memory.ork.yaml) reads one and shows
+[secret_on_memory](../examples/secret_on_memory.ork.yaml) reads one and shows
 where it lies ([DSL.md](DSL.md), "Tasks"; [DEPLOY.md](DEPLOY.md), §1).
 
 A secret or a credential from a provider is read as the task itself: the
 Orker logs in with the attempt's identity token through one of the
 namespace's grants, so no Orker holds a key that reads it
-([PROVIDERS.md](PROVIDERS.md)). [secrets-from-aws](../examples/secrets-from-aws.ork.yaml)
-and [secrets-from-vault](../examples/secrets-from-vault.ork.yaml) read secrets,
-[secrets-from-kms](../examples/secrets-from-kms.ork.yaml) decrypts one it carries,
-[aws-credentials](../examples/aws-credentials.ork.yaml) holds a role's keys
-and an identity token, and [vault-credentials](../examples/vault-credentials.ork.yaml)
+([PROVIDERS.md](PROVIDERS.md)). [secrets_from_aws](../examples/secrets_from_aws.ork.yaml)
+and [secrets_from_vault](../examples/secrets_from_vault.ork.yaml) read secrets,
+[secrets_from_kms](../examples/secrets_from_kms.ork.yaml) decrypts one it carries,
+[aws_credentials](../examples/aws_credentials.ork.yaml) holds a role's keys
+and an identity token, and [vault_credentials](../examples/vault_credentials.ork.yaml)
 a leased key, each in the namespace
 [automation/providers.ork.yaml](../examples/automation/providers.ork.yaml)
 declares.
@@ -260,7 +260,7 @@ The rules:
    succeeded ancestor's values and files, so it hits exactly when they
    reproduced. An ancestor whose values vary — an HTTP response's timing and
    headers — makes every task after it miss, so do not cache those:
-   `poll-until-ready`'s `summarize` reads nothing but its input and is still
+   `poll_until_ready`'s `summarize` reads nothing but its input and is still
    not cached, for exactly this reason.
 5. Never cache an `http` task, or any side effect.
 6. Always set `ttl_seconds`.
@@ -272,8 +272,8 @@ the first-party
 images"](ACTIVITY_IMAGES.md#network-and-caching-of-the-first-party-images),
 and are not restated here.
 
-Examples: [config-from-git](../examples/config-from-git.ork.yaml),
-[poll-until-ready](../examples/poll-until-ready.ork.yaml).
+Examples: [config_from_git](../examples/config_from_git.ork.yaml),
+[poll_until_ready](../examples/poll_until_ready.ork.yaml).
 
 ## Pin moving inputs: resolve, then use the commit
 
@@ -283,8 +283,8 @@ digest. A clone by commit id gives every task of the run one tree, even when
 someone pushes mid-run; it makes `orkctl run diff` name the commit; and it
 lets the tasks after it be cached.
 
-Examples: [config-from-git](../examples/config-from-git.ork.yaml),
-[pinned-checkout](../examples/pinned-checkout.ork.yaml).
+Examples: [config_from_git](../examples/config_from_git.ork.yaml),
+[pinned_checkout](../examples/pinned_checkout.ork.yaml).
 
 ## Side effects are at-least-once
 
@@ -299,8 +299,8 @@ repeat a side effect. Make it idempotent:
 Never cache a task with a side effect. Give a compensation `retry:` and make
 it safe to run twice.
 
-Examples: [order-saga](../examples/order-saga.ork.yaml),
-[notify-block](../examples/notify-block.ork.yaml).
+Examples: [order_saga](../examples/order_saga.ork.yaml),
+[notify_block](../examples/notify_block.ork.yaml).
 
 ## A non-2xx answer is data
 
@@ -310,9 +310,9 @@ check (`if .status == 201 then … else error(…) end`, which exits non-zero).
 A request that could not be performed — DNS, refused, TLS, a timeout — is a
 failure, and `retry:` retries it.
 
-Examples: [order-saga](../examples/order-saga.ork.yaml),
-[notify-block](../examples/notify-block.ork.yaml),
-[http-post](../examples/http-post.ork.yaml).
+Examples: [order_saga](../examples/order_saga.ork.yaml),
+[notify_block](../examples/notify_block.ork.yaml),
+[http_post](../examples/http_post.ork.yaml).
 
 ## Undo what was done: failure handlers and sagas
 
@@ -347,7 +347,7 @@ Report either way with an `all_done` task that reads `task.json`'s `join`
 object, and notify through a composed block. What does not exist: loops,
 `continue_on_error`, an Orkflow-level `on_failure:`.
 
-Example: [order-saga](../examples/order-saga.ork.yaml).
+Example: [order_saga](../examples/order_saga.ork.yaml).
 
 ## Repeat without loops
 
@@ -360,7 +360,7 @@ There is no loop, back-edge or `while`: the graph stays a DAG, and
 - **A fixed wait** — let a canary soak, give a downstream system time to
   settle — is a sleeping task: `sleep: {seconds: N}`, up to 30 days. It starts
   no container and holds no Orker, and it succeeds when its time is up
-  ([bake-then-verify](../examples/bake-then-verify.ork.yaml)).
+  ([bake_then_verify](../examples/bake_then_verify.ork.yaml)).
 - **A longer wait** than a retry policy should hold, for something outside
   the run that will say when it is done, is an awaited task with a callback.
 - **Periodic work** is a schedule — an automation document, or `orkctl
@@ -369,10 +369,10 @@ There is no loop, back-edge or `while`: the graph stays a DAG, and
 - **Waiting for the outside world** is `await:`, and waiting out a fixed time
   is `sleep:`. Never start a container merely to sleep or wait.
 
-Examples: [poll-until-ready](../examples/poll-until-ready.ork.yaml),
-[bake-then-verify](../examples/bake-then-verify.ork.yaml),
+Examples: [poll_until_ready](../examples/poll_until_ready.ork.yaml),
+[bake_then_verify](../examples/bake_then_verify.ork.yaml),
 [the automation document](../examples/automation/examples.ork.yaml),
-[each-fan-out](../examples/each-fan-out.ork.yaml).
+[each_fan_out](../examples/each_fan_out.ork.yaml).
 
 ## Wait for a person or a system
 
@@ -388,7 +388,7 @@ no container and holds no Orker while it waits.
 - `orkctl run resolve <run> -t <id> --values '<json>'` and the run page
   resolve it.
 
-Example: [approval-gate](../examples/approval-gate.ork.yaml).
+Example: [approval_gate](../examples/approval_gate.ork.yaml).
 
 ## Share a working tree: pins
 
@@ -407,7 +407,7 @@ in place; otherwise hand files on as artifacts.
 - The pool needs a pin host, an Orker with `ORK_ORKER_MAX_PINS` above zero.
   The quickstart's Orker is one, and so is `make up`'s.
 
-Example: [pinned-checkout](../examples/pinned-checkout.ork.yaml).
+Example: [pinned_checkout](../examples/pinned_checkout.ork.yaml).
 
 ## Bound a run's time
 
@@ -421,7 +421,7 @@ Example: [pinned-checkout](../examples/pinned-checkout.ork.yaml).
 - A task reads the deadline as `{{ .run.deadline }}`, present only where the
   Orkflow declares `timeout:`: guard it with `with`.
 
-Example: [run-timeout](../examples/run-timeout.ork.yaml).
+Example: [run-timeout](../examples/run_timeout.ork.yaml).
 
 ## Keep finished runs only as long as you need them
 
@@ -435,7 +435,7 @@ Example: [run-timeout](../examples/run-timeout.ork.yaml).
   quickstart turn on with a day's maximum ([DEPLOY.md](DEPLOY.md), "Run
   retention").
 
-Example: [run-retention](../examples/run-retention.ork.yaml).
+Example: [run-retention](../examples/run_retention.ork.yaml).
 
 ## Resume what failed
 
@@ -448,7 +448,7 @@ Example: [run-retention](../examples/run-retention.ork.yaml).
   key of its own (`…@r<n>`), so an external system can tell a rerun from a
   retry.
 
-Example: [resume-after-failure](../examples/resume-after-failure.ork.yaml).
+Example: [resume_after_failure](../examples/resume_after_failure.ork.yaml).
 See docs/RESUME.md.
 
 ## Read the run a task belongs to
@@ -464,7 +464,7 @@ See docs/RESUME.md.
 - Print what a caller chose (`.run.origin.reference`) through `sh`, as any
   input.
 
-Example: [run-context](../examples/run-context.ork.yaml).
+Example: [run-context](../examples/run_context.ork.yaml).
 
 ## One at a time
 
@@ -481,8 +481,8 @@ Example: [run-context](../examples/run-context.ork.yaml).
 - A key is readable by anyone who reads the namespace's runs: never render a
   secret into one.
 
-Examples: [concurrency-limit](../examples/concurrency-limit.ork.yaml),
-[concurrency-latest](../examples/concurrency-latest.ork.yaml).
+Examples: [concurrency_limit](../examples/concurrency_limit.ork.yaml),
+[concurrency_latest](../examples/concurrency_latest.ork.yaml).
 
 ## Reuse a block with declared outputs
 
@@ -494,18 +494,18 @@ Examples: [concurrency-limit](../examples/concurrency-limit.ork.yaml),
 - A composed failure handler runs its child in a failing parent.
 - Create a child, in its own `orkctl orkflow create`, before the Orkflows that compose
   it: a composing document is validated against what is already stored. That
-  is why `order-saga` and `approval-gate` ask you to store `notify-block` first,
+  is why `order_saga` and `approval_gate` ask you to store `notify_block` first,
   the one thing either asks of you beyond internet access.
 
 - An artifact output (`report: {artifact: sum/report.txt}` in block style)
   returns a file; the composing run reads it as `<task>/<output>`, a
   reference to the child's object, never a copy.
 
-Examples: [notify-block](../examples/notify-block.ork.yaml),
-[order-saga](../examples/order-saga.ork.yaml),
-[approval-gate](../examples/approval-gate.ork.yaml),
-[checksum-block](../examples/checksum-block.ork.yaml) and
-[hand-off-artifacts](../examples/hand-off-artifacts.ork.yaml), which pass
+Examples: [notify_block](../examples/notify_block.ork.yaml),
+[order_saga](../examples/order_saga.ork.yaml),
+[approval_gate](../examples/approval_gate.ork.yaml),
+[checksum_block](../examples/checksum_block.ork.yaml) and
+[hand_off_artifacts](../examples/hand_off_artifacts.ork.yaml), which pass
 files both ways.
 
 ## When to write your own image
@@ -529,7 +529,7 @@ and handle SIGTERM if the work is long.
 - `orkctl activity test` drives only images that implement the `op: exec`
   convention.
 
-Examples: [the custom-image recipe](../examples/custom-image/custom-image.ork.yaml),
+Examples: [the custom-image recipe](../examples/custom-image/custom_image.ork.yaml),
 whose header gives every step, [the Go image](../examples/custom-image/),
 [the shell image](../examples/custom-image-shell/).
 
@@ -559,12 +559,12 @@ holds the broker connection: no task waits for a message.
 - The Orkflow runs on its own as well, from its defaults, so it is tested
   like any other.
 
-Examples: [orders-nats](../examples/orders-nats.ork.yaml), with [its event
-source](../examples/orders-nats.source.yaml);
-[orders-sqs](../examples/orders-sqs.ork.yaml), with [its event
-source](../examples/orders-sqs.source.yaml); and
-[orders-identity](../examples/orders-identity.ork.yaml), whose
-[source](../examples/orders-identity.source.yaml) holds an identity.
+Examples: [orders_nats](../examples/orders_nats.ork.yaml), with [its event
+source](../examples/orders_nats.source.yaml);
+[orders_sqs](../examples/orders_sqs.ork.yaml), with [its event
+source](../examples/orders_sqs.source.yaml); and
+[orders_identity](../examples/orders_identity.ork.yaml), whose
+[source](../examples/orders_identity.source.yaml) holds an identity.
 
 ## Plan before you run
 
@@ -583,47 +583,47 @@ how each kind of task reads).
   test suite.
 - `orkctl task run` runs one task's filter or template locally.
 
-Examples: [decide-and-route](../examples/decide-and-route.ork.yaml),
-[order-saga](../examples/order-saga.ork.yaml),
-[approval-gate](../examples/approval-gate.ork.yaml).
+Examples: [decide_and_route](../examples/decide_and_route.ork.yaml),
+[order_saga](../examples/order_saga.ork.yaml),
+[approval_gate](../examples/approval_gate.ork.yaml).
 
 ## Examples index
 
 | Example | Shows | Sections |
 |---|---|---|
-| [`examples/approval-gate.ork.yaml`](../examples/approval-gate.ork.yaml) | an approval only when a change is risky | "Wait for a person or a system", "Decide in a task, branch on its value", "Reuse a block with declared outputs" |
-| [`examples/aws-credentials.ork.yaml`](../examples/aws-credentials.ork.yaml) | an AWS role's temporary keys and an identity token, as files | "Hand a task a secret" |
-| [`examples/bake-then-verify.ork.yaml`](../examples/bake-then-verify.ork.yaml) | a change, a bake that runs no container, then a check | "Repeat without loops" |
-| [`examples/checksum-block.ork.yaml`](../examples/checksum-block.ork.yaml) | a block that receives a file and returns one | "Reuse a block with declared outputs" |
-| [`examples/concurrency-latest.ork.yaml`](../examples/concurrency-latest.ork.yaml) | only the latest run of a key, replacing one that waits | "One at a time" |
-| [`examples/concurrency-limit.ork.yaml`](../examples/concurrency-limit.ork.yaml) | one deploy per environment at a time | "One at a time" |
-| [`examples/config-from-git.ork.yaml`](../examples/config-from-git.ork.yaml) | one commit rendered per service, cached | "Pin moving inputs: resolve, then use the commit", "Batch transforms into one prepare task", "Cache only what you assert is reusable", "jq, a template, or your own image" |
-| [`examples/decide-and-route.ork.yaml`](../examples/decide-and-route.ork.yaml) | decide, branch three ways, re-join | "Decide in a task, branch on its value", "Branch and re-join", "Plan before you run" |
-| [`examples/encrypted-run.ork.yaml`](../examples/encrypted-run.ork.yaml) | a run the cluster holds only encrypted, in a namespace that selects a payload key | "Pass values as data, never as code" |
-| [`examples/each-fan-out.ork.yaml`](../examples/each-fan-out.ork.yaml) | a fan-out over a computed list | "Batch transforms into one prepare task" |
-| [`examples/each-lines.ork.yaml`](../examples/each-lines.ork.yaml) | a fan-out over an artifact's lines, one item per line and per batch | "Batch transforms into one prepare task" |
-| [`examples/hand-off-artifacts.ork.yaml`](../examples/hand-off-artifacts.ork.yaml) | a file handed to a composed Orkflow and one taken back | "Reuse a block with declared outputs" |
-| [`examples/http-post.ork.yaml`](../examples/http-post.ork.yaml) | a POST whose JSON body is a YAML mapping, and its status | "Pass values as data, never as code", "A non-2xx answer is data" |
-| [`examples/inputs-and-escaping.ork.yaml`](../examples/inputs-and-escaping.ork.yaml) | typed inputs and escaping | "Pass values as data, never as code" |
-| [`examples/notify-block.ork.yaml`](../examples/notify-block.ork.yaml) | a reusable notification block | "Reuse a block with declared outputs", "Pass values as data, never as code" |
-| [`examples/order-saga.ork.yaml`](../examples/order-saga.ork.yaml) | a saga over an HTTP API | "Undo what was done: failure handlers and sagas", "Side effects are at-least-once", "A non-2xx answer is data", "Reuse a block with declared outputs" |
-| [`examples/orders-identity.ork.yaml`](../examples/orders-identity.ork.yaml) | one run per created order, started by [`examples/orders-identity.source.yaml`](../examples/orders-identity.source.yaml), whose instance holds an identity | "Start a run per message" |
-| [`examples/orders-nats.ork.yaml`](../examples/orders-nats.ork.yaml) | one run per created order on a NATS stream, started by [`examples/orders-nats.source.yaml`](../examples/orders-nats.source.yaml) | "Start a run per message" |
-| [`examples/orders-sqs.ork.yaml`](../examples/orders-sqs.ork.yaml) | one run per created order sent to SQS, started by [`examples/orders-sqs.source.yaml`](../examples/orders-sqs.source.yaml) | "Start a run per message" |
-| [`examples/pinned-checkout.ork.yaml`](../examples/pinned-checkout.ork.yaml) | a git checkout in a pin | "Share a working tree: pins", "Pin moving inputs: resolve, then use the commit" |
-| [`examples/poll-until-ready.ork.yaml`](../examples/poll-until-ready.ork.yaml) | polling through a retry policy | "Repeat without loops", "Environment variables are configuration" |
-| [`examples/resume-after-failure.ork.yaml`](../examples/resume-after-failure.ork.yaml) | a run that fails on purpose and is resumed | "Resume what failed" |
-| [`examples/run-context.ork.yaml`](../examples/run-context.ork.yaml) | what started the run, and the last attempt | "Read the run a task belongs to" |
-| [`examples/run-retention.ork.yaml`](../examples/run-retention.ork.yaml) | a run retired at its namespace's run retention, its record kept | "Keep finished runs only as long as you need them" |
-| [`examples/run-timeout.ork.yaml`](../examples/run-timeout.ork.yaml) | a whole run bounded in time, with a handler that still tidies | "Bound a run's time" |
-| [`examples/secret-on-memory.ork.yaml`](../examples/secret-on-memory.ork.yaml) | a secret on memory, its value masked | "Hand a task a secret" |
-| [`examples/secrets-from-kms.ork.yaml`](../examples/secrets-from-kms.ork.yaml) | a KMS ciphertext decrypted as the task's own role | "Hand a task a secret" |
-| [`examples/secrets-from-aws.ork.yaml`](../examples/secrets-from-aws.ork.yaml) | Parameter Store and Secrets Manager values as the task's own role | "Hand a task a secret" |
-| [`examples/secrets-from-vault.ork.yaml`](../examples/secrets-from-vault.ork.yaml) | Vault KV secrets and a login, as the task's own | "Hand a task a secret" |
-| [`examples/vault-credentials.ork.yaml`](../examples/vault-credentials.ork.yaml) | a leased key Vault issues for one attempt | "Hand a task a secret" |
+| [`examples/approval_gate.ork.yaml`](../examples/approval_gate.ork.yaml) | an approval only when a change is risky | "Wait for a person or a system", "Decide in a task, branch on its value", "Reuse a block with declared outputs" |
+| [`examples/aws_credentials.ork.yaml`](../examples/aws_credentials.ork.yaml) | an AWS role's temporary keys and an identity token, as files | "Hand a task a secret" |
+| [`examples/bake_then_verify.ork.yaml`](../examples/bake_then_verify.ork.yaml) | a change, a bake that runs no container, then a check | "Repeat without loops" |
+| [`examples/checksum_block.ork.yaml`](../examples/checksum_block.ork.yaml) | a block that receives a file and returns one | "Reuse a block with declared outputs" |
+| [`examples/concurrency_latest.ork.yaml`](../examples/concurrency_latest.ork.yaml) | only the latest run of a key, replacing one that waits | "One at a time" |
+| [`examples/concurrency_limit.ork.yaml`](../examples/concurrency_limit.ork.yaml) | one deploy per environment at a time | "One at a time" |
+| [`examples/config_from_git.ork.yaml`](../examples/config_from_git.ork.yaml) | one commit rendered per service, cached | "Pin moving inputs: resolve, then use the commit", "Batch transforms into one prepare task", "Cache only what you assert is reusable", "jq, a template, or your own image" |
+| [`examples/decide_and_route.ork.yaml`](../examples/decide_and_route.ork.yaml) | decide, branch three ways, re-join | "Decide in a task, branch on its value", "Branch and re-join", "Plan before you run" |
+| [`examples/encrypted_run.ork.yaml`](../examples/encrypted_run.ork.yaml) | a run the cluster holds only encrypted, in a namespace that selects a payload key | "Pass values as data, never as code" |
+| [`examples/each_fan_out.ork.yaml`](../examples/each_fan_out.ork.yaml) | a fan-out over a computed list | "Batch transforms into one prepare task" |
+| [`examples/each_lines.ork.yaml`](../examples/each_lines.ork.yaml) | a fan-out over an artifact's lines, one item per line and per batch | "Batch transforms into one prepare task" |
+| [`examples/hand_off_artifacts.ork.yaml`](../examples/hand_off_artifacts.ork.yaml) | a file handed to a composed Orkflow and one taken back | "Reuse a block with declared outputs" |
+| [`examples/http_post.ork.yaml`](../examples/http_post.ork.yaml) | a POST whose JSON body is a YAML mapping, and its status | "Pass values as data, never as code", "A non-2xx answer is data" |
+| [`examples/inputs_and_escaping.ork.yaml`](../examples/inputs_and_escaping.ork.yaml) | typed inputs and escaping | "Pass values as data, never as code" |
+| [`examples/notify_block.ork.yaml`](../examples/notify_block.ork.yaml) | a reusable notification block | "Reuse a block with declared outputs", "Pass values as data, never as code" |
+| [`examples/order_saga.ork.yaml`](../examples/order_saga.ork.yaml) | a saga over an HTTP API | "Undo what was done: failure handlers and sagas", "Side effects are at-least-once", "A non-2xx answer is data", "Reuse a block with declared outputs" |
+| [`examples/orders_identity.ork.yaml`](../examples/orders_identity.ork.yaml) | one run per created order, started by [`examples/orders_identity.source.yaml`](../examples/orders_identity.source.yaml), whose instance holds an identity | "Start a run per message" |
+| [`examples/orders_nats.ork.yaml`](../examples/orders_nats.ork.yaml) | one run per created order on a NATS stream, started by [`examples/orders_nats.source.yaml`](../examples/orders_nats.source.yaml) | "Start a run per message" |
+| [`examples/orders_sqs.ork.yaml`](../examples/orders_sqs.ork.yaml) | one run per created order sent to SQS, started by [`examples/orders_sqs.source.yaml`](../examples/orders_sqs.source.yaml) | "Start a run per message" |
+| [`examples/pinned_checkout.ork.yaml`](../examples/pinned_checkout.ork.yaml) | a git checkout in a pin | "Share a working tree: pins", "Pin moving inputs: resolve, then use the commit" |
+| [`examples/poll_until_ready.ork.yaml`](../examples/poll_until_ready.ork.yaml) | polling through a retry policy | "Repeat without loops", "Environment variables are configuration" |
+| [`examples/resume_after_failure.ork.yaml`](../examples/resume_after_failure.ork.yaml) | a run that fails on purpose and is resumed | "Resume what failed" |
+| [`examples/run_context.ork.yaml`](../examples/run_context.ork.yaml) | what started the run, and the last attempt | "Read the run a task belongs to" |
+| [`examples/run_retention.ork.yaml`](../examples/run_retention.ork.yaml) | a run retired at its namespace's run retention, its record kept | "Keep finished runs only as long as you need them" |
+| [`examples/run_timeout.ork.yaml`](../examples/run_timeout.ork.yaml) | a whole run bounded in time, with a handler that still tidies | "Bound a run's time" |
+| [`examples/secret_on_memory.ork.yaml`](../examples/secret_on_memory.ork.yaml) | a secret on memory, its value masked | "Hand a task a secret" |
+| [`examples/secrets_from_kms.ork.yaml`](../examples/secrets_from_kms.ork.yaml) | a KMS ciphertext decrypted as the task's own role | "Hand a task a secret" |
+| [`examples/secrets_from_aws.ork.yaml`](../examples/secrets_from_aws.ork.yaml) | Parameter Store and Secrets Manager values as the task's own role | "Hand a task a secret" |
+| [`examples/secrets_from_vault.ork.yaml`](../examples/secrets_from_vault.ork.yaml) | Vault KV secrets and a login, as the task's own | "Hand a task a secret" |
+| [`examples/vault_credentials.ork.yaml`](../examples/vault_credentials.ork.yaml) | a leased key Vault issues for one attempt | "Hand a task a secret" |
 | [`examples/automation/examples.ork.yaml`](../examples/automation/examples.ork.yaml) | settings, a schedule and a trigger | "Declare what surrounds your Orkflows", "Repeat without loops" |
 | [`examples/automation/encrypted.ork.yaml`](../examples/automation/encrypted.ork.yaml) | a namespace that selects a payload key | "Declare what surrounds your Orkflows" |
-| [`examples/automation/encrypted-vault.ork.yaml`](../examples/automation/encrypted-vault.ork.yaml) | a namespace that selects a Vault transit payload key | "Declare what surrounds your Orkflows" |
+| [`examples/automation/encrypted_vault.ork.yaml`](../examples/automation/encrypted_vault.ork.yaml) | a namespace that selects a Vault transit payload key | "Declare what surrounds your Orkflows" |
 | [`examples/automation/providers.ork.yaml`](../examples/automation/providers.ork.yaml) | a namespace with grants at two providers | "Declare what surrounds your Orkflows" |
 | [`examples/custom-image/`](../examples/custom-image/) | an activity image in Go, `FROM scratch`, and the recipe that runs it with its shell twin | "When to write your own image" |
 | [`examples/custom-image-shell/`](../examples/custom-image-shell/) | the same activity in POSIX shell | "When to write your own image" |

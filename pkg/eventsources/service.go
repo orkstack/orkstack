@@ -12,6 +12,7 @@ import (
 	"google.golang.org/protobuf/types/known/structpb"
 
 	orkstackv1 "github.com/orkstack/orkstack/gen/go/orkstack/v1"
+	"github.com/orkstack/orkstack/pkg/names"
 )
 
 // The labels a service image carries (docs/ORKER_SERVICE_CONTRACT.md, "A
@@ -50,7 +51,7 @@ const BuiltinSourceTag = "0.4"
 func BuiltinSourceImages() map[string]string {
 	return map[string]string{
 		"nats":           "ghcr.io/orkstack/source-nats:" + BuiltinSourceTag,
-		"nats-jetstream": "ghcr.io/orkstack/source-nats:" + BuiltinSourceTag,
+		"nats_jetstream": "ghcr.io/orkstack/source-nats:" + BuiltinSourceTag,
 		"sqs":            "ghcr.io/orkstack/source-sqs:" + BuiltinSourceTag,
 	}
 }
@@ -206,7 +207,7 @@ func ValidateServiceInterface(iface *orkstackv1.ServiceInterface) error {
 
 // providerParamShape is a credential parameter's name: the shape
 // internal/provider's ValidParamsShape holds a params key to.
-var providerParamShape = regexp.MustCompile(`^[a-z][a-z0-9_]{0,62}$`)
+var providerParamShape = regexp.MustCompile(names.PatternN(63))
 
 // maxProviderParams is the most parameter names an image declares, as many
 // as one credential may send.
@@ -240,7 +241,7 @@ func ValidateProviderInterface(iface *orkstackv1.ServiceInterface) error {
 	}
 	seen := map[string]bool{}
 	for _, p := range d.GetParams() {
-		if !providerParamShape.MatchString(p) || seen[p] {
+		if !names.IsN(p, 63) || seen[p] {
 			return fmt.Errorf("provider.params: %q is not a parameter name of %s, or is named twice", SafeText(p, 64), providerParamShape)
 		}
 		seen[p] = true

@@ -35,11 +35,13 @@ the version's own, and its text is the release's notes on GitHub, word for word.
 
 ### Changed
 
+- **BREAKING** Every name you write (namespaces, Orkflows, tasks, inputs, pools, grants…) is now snake_case, so `.tasks.<id>` needs no `index`; v0.4.1 does not read data from earlier releases ([DSL.md](https://github.com/orkstack/orkstack/blob/main/docs/DSL.md))
 - Development moved to the `develop` branch; `main` now holds only released code and moves at each release. Open pull requests against `develop` ([PROOFS.md](https://github.com/orkstack/orkstack/blob/main/docs/PROOFS.md)).
 - A live log chunk is at most 1 MiB, so a larger `orker.log.flush_bytes` is held to 1 MiB, and a stored object over its kind's read bound now fails the read instead of being read whole ([STORAGE.md](https://github.com/orkstack/orkstack/blob/main/docs/STORAGE.md#read-ceilings)).
 - A run too large to archive is archived with its outcome, and reading it says what was dropped (`archive_losses`); a run state or webhook body over the read bound is refused when written ([STORAGE.md](https://github.com/orkstack/orkstack/blob/main/docs/STORAGE.md#read-ceilings)).
 - Usage, flake, failure and cache answers report `runs_reduced`, the runs whose archive kept no task rows, and `run again` refuses a run whose archive kept no input ([STORAGE.md](https://github.com/orkstack/orkstack/blob/main/docs/STORAGE.md#read-ceilings)).
 - A run whose state is too large to store ends `RUN_STATE_TOO_LARGE`, and a trigger or webhook over 64 KiB is refused `invalid_argument` ([STORAGE.md](https://github.com/orkstack/orkstack/blob/main/docs/STORAGE.md#read-ceilings)).
+- The website and its docs moved to [orkstack.io](https://orkstack.io/), built from a repository of their own; this one no longer holds the site or its make targets.
 - The quickstart now sends task output to Loki, so Grafana shows it, to anyone who can open it; turn it off on the `orker` service in `compose.yaml` ([GETTING_STARTED.md](https://github.com/orkstack/orkstack/blob/main/docs/GETTING_STARTED.md)).
 
 ### Fixed
@@ -49,9 +51,11 @@ the version's own, and its text is the release's notes on GitHub, word for word.
 - `orkctl orkflow edit` no longer points at a kept copy of a refused edit when that copy could not be fully written (a full disk); it reports the refusal alone.
 - An event announced twice by different replicas now reaches a webhook once, and a delivery that could not be encoded or given an id leaves a record you can redeliver ([WEBHOOKS.md](https://github.com/orkstack/orkstack/blob/main/docs/WEBHOOKS.md)).
 - Applying an automation document that declares event sources in the web UI now creates, updates and deletes them, as `orkctl automation apply` does ([AUTOMATION.md](https://github.com/orkstack/orkstack/blob/main/docs/AUTOMATION.md)).
+- An event source whose container answers one poll twice is now paused even when the second answer lands while the next poll is open ([ORKER_SERVICE_CONTRACT.md](https://github.com/orkstack/orkstack/blob/main/docs/ORKER_SERVICE_CONTRACT.md)).
 - Clicking a trace in the quickstart's Grafana (an exemplar, a log line's trace, a span) now opens it in Explore; the anonymous visitor can explore but still saves nothing ([observability kit](https://github.com/orkstack/orkstack/blob/main/deploy/observability/README.md)).
 - A webhook too large to read, stored by an earlier release, no longer stops every delivery and the archiving of failed and canceled runs; delivery skips it and logs its id ([STORAGE.md](https://github.com/orkstack/orkstack/blob/main/docs/STORAGE.md#read-ceilings)).
 - The run page no longer shows "Its records could not be listed" on awaited and composed tasks where callers are not authenticated ([TASK_IDENTITY.md](https://github.com/orkstack/orkstack/blob/main/docs/TASK_IDENTITY.md#reading-what-is-on-record)).
+- A `gpu` profile accepts the CDI hook of NVIDIA Container Toolkit 1.20.3, which it refused as unknown ([DEPLOY.md](https://github.com/orkstack/orkstack/blob/main/docs/DEPLOY.md#running-a-gpu-orker)).
 
 ### Security
 
@@ -59,6 +63,7 @@ the version's own, and its text is the release's notes on GitHub, word for word.
 - **BREAKING** `orkctl run plan` and the plan call refuse a document or input over 256 KiB, and stop when the caller goes away.
 - **BREAKING** A template that does over about a million steps, builds a string over 1 MiB or prints over 8 MiB now fails with `TEMPLATE_BUDGET_EXCEEDED` ([DSL.md](https://github.com/orkstack/orkstack/blob/main/docs/DSL.md#templating)).
 - A trigger too large to read, stored by an earlier release, could be deleted from any namespace; now only from its own ([STORAGE.md](https://github.com/orkstack/orkstack/blob/main/docs/STORAGE.md#read-ceilings)).
+- An Orker refuses to start with an `nvidia.com` CDI spec whose own env does not set `NVIDIA_VISIBLE_DEVICES=void` (`CDI_EDIT_REFUSED`); regenerate it with `nvidia-ctk cdi generate` ([SECURITY_MODEL.md](https://github.com/orkstack/orkstack/blob/main/docs/SECURITY_MODEL.md)).
 
 ## [0.4.0] - 2026-12-10
 

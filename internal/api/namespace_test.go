@@ -418,7 +418,7 @@ func TestApplyOrkflow_AppliesIntoANonDefaultNamespaceAndReadsItBack(t *testing.T
 apiVersion: orkstack/v1
 kind: Orkflow
 namespace: payments
-name: nightly-close
+name: nightly_close
 tasks:
   - id: settle
     uses: shell
@@ -434,27 +434,27 @@ tasks:
 	}
 
 	got, err := svc.GetOrkflow(ctx, connect.NewRequest(&orkstackv1.GetOrkflowRequest{
-		Name: "nightly-close", Namespace: "payments",
+		Name: "nightly_close", Namespace: "payments",
 	}))
-	must.OKf(t, err, "GetOrkflow(payments, nightly-close)")
+	must.OKf(t, err, "GetOrkflow(payments, nightly_close)")
 	if got.Msg.GetOrkflow().GetVersion() != applied.GetVersion() {
 		t.Errorf("read back version %q, want %q",
 			got.Msg.GetOrkflow().GetVersion(), applied.GetVersion())
 	}
 
 	submitted, err := svc.SubmitRun(ctx, connect.NewRequest(&orkstackv1.SubmitRunRequest{
-		OrkflowName: "nightly-close", Namespace: "payments",
+		OrkflowName: "nightly_close", Namespace: "payments",
 	}))
-	must.OKf(t, err, "SubmitRun(payments, nightly-close)")
+	must.OKf(t, err, "SubmitRun(payments, nightly_close)")
 	if ns := submitted.Msg.GetRun().GetNamespace(); ns != "payments" {
 		t.Errorf("run namespace = %q, want payments", ns)
 	}
 
 	// And the default namespace still cannot see it.
 	if _, err := svc.GetOrkflow(ctx, connect.NewRequest(&orkstackv1.GetOrkflowRequest{
-		Name: "nightly-close",
+		Name: "nightly_close",
 	})); connect.CodeOf(err) != connect.CodeNotFound {
-		t.Errorf("GetOrkflow(default, nightly-close) code = %v, want NotFound",
+		t.Errorf("GetOrkflow(default, nightly_close) code = %v, want NotFound",
 			connect.CodeOf(err))
 	}
 }
@@ -470,7 +470,7 @@ func TestApplyOrkflow_RefusesASelectorThatDisagreesWithTheDocument(t *testing.T)
 apiVersion: orkstack/v1
 kind: Orkflow
 namespace: payments
-name: nightly-close
+name: nightly_close
 tasks:
   - id: settle
     uses: shell
@@ -706,7 +706,7 @@ func TestDeleteNamespace_RefusesWhileItHoldsOrkflows(t *testing.T) {
 apiVersion: orkstack/v1
 kind: Orkflow
 namespace: payments
-name: nightly-close
+name: nightly_close
 tasks:
   - id: settle
     uses: shell
@@ -725,7 +725,7 @@ tasks:
 	if code := connect.CodeOf(err); code != connect.CodeFailedPrecondition {
 		t.Errorf("code = %v, want FailedPrecondition", code)
 	}
-	for _, want := range []string{"payments", "nightly-close"} {
+	for _, want := range []string{"payments", "nightly_close"} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("error %q does not name %q; the refusal has to say what is in the way",
 				err, want)

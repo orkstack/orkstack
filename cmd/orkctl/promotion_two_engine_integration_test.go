@@ -68,7 +68,7 @@ func TestIntegration_TwoReplicasPromoteConcurrently_OneWinnerNeverDangling(t *te
 	replicaA.awaitReady(ctx, t)
 	replicaB.awaitReady(ctx, t)
 
-	name := fmt.Sprintf("promote-%d-%d", os.Getpid(), time.Now().UnixNano())
+	name := fmt.Sprintf("promote_%d_%d", os.Getpid(), time.Now().UnixNano())
 	versions := []string{"1.0.0", "2.0.0"}
 	for _, version := range versions {
 		if _, err := replicaA.flows.ApplyOrkflow(ctx, connect.NewRequest(
@@ -279,7 +279,7 @@ func TestIntegration_APinnedRunFinishesOnItsOwnVersionAcrossAPromotion(t *testin
 	engineProcess := startReplica(ctx, t, "ork-A", enginePath, address, namespace, queue)
 	engineProcess.awaitReady(ctx, t)
 
-	name := fmt.Sprintf("pinned-%d-%d", os.Getpid(), time.Now().UnixNano())
+	name := fmt.Sprintf("pinned_%d_%d", os.Getpid(), time.Now().UnixNano())
 	// 1.0.0 is slow on purpose: it has to still be running when the pointer
 	// moves, or the test would prove nothing about a run in flight.
 	if _, err := engineProcess.flows.ApplyOrkflow(ctx, connect.NewRequest(

@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/orkstack/orkstack/internal/authz"
 	"github.com/orkstack/orkstack/internal/dsl"
 	"github.com/orkstack/orkstack/internal/jwt"
 	"go.yaml.in/yaml/v4"
@@ -24,9 +25,6 @@ const IssuersSetting = "auth.issuers"
 // DefaultMaxStale is how long an issuer's key set is served past its age
 // when it cannot be refreshed (authn-authz.md §3.1, §6.2).
 const DefaultMaxStale = time.Hour
-
-// issuerNamePattern: a name appears in principal ids, so it is a short slug.
-var issuerNamePattern = regexp.MustCompile(`^[a-z][a-z0-9-]{0,31}$`)
 
 // publicMultiTenantHosts are issuers that mint for every tenant they have.
 // dedicated: true is refused for them (authn-authz.md §3.1). The list guards
@@ -215,8 +213,8 @@ func validateIssuer(name string, d issuerDocument) (*Issuer, error) {
 	fail := func(format string, args ...any) {
 		errs = append(errs, fmt.Errorf("%s: issuer %q: %s", IssuersSetting, name, fmt.Sprintf(format, args...)))
 	}
-	if !issuerNamePattern.MatchString(name) {
-		fail("the name is not a slug of at most 32 bytes (%s)", issuerNamePattern)
+	if err := authz.ValidIssuerName(name); err != nil {
+		errs = append(errs, fmt.Errorf("%s: %w", IssuersSetting, err)) // the error names the issuer already
 	}
 	i := &Issuer{
 		Name:                 name,

@@ -56,6 +56,9 @@ func FuzzCDIHookGrammar(f *testing.F) {
 				}
 			}
 		}
+		if requireNVIDIAVoidEnv([]string{env1, env2}) == nil && env1 != nvidiaVoidEnv && env2 != nvidiaVoidEnv {
+			t.Fatalf("admitted a spec env without %s: %q", nvidiaVoidEnv, []string{env1, env2})
+		}
 		if err := checkNVIDIAEnv([]string{env1, env2}); err == nil {
 			for _, e := range []string{env1, env2} {
 				if e != "NVIDIA_VISIBLE_DEVICES=void" && !strings.HasPrefix(e, "NVIDIA_CTK_LIBCUDA_DIR=/") {

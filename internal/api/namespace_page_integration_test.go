@@ -24,20 +24,20 @@ import (
 	"github.com/orkstack/orkstack/internal/testsupport/must"
 )
 
-// namespacePagingTenants is the corpus size: tenant-0000 … tenant-2999.
+// namespacePagingTenants is the corpus size: tenant_0000 … tenant_2999.
 const namespacePagingTenants = 3000
 
 // TestIntegration_NamespacePagesReadOnlyTheirDocuments is the cost Admin →
 // Namespaces' paging exists for, measured against real MinIO.
 //
-// A bucket private to this test holds tenant-0000 … tenant-2999, every tenth
+// A bucket private to this test holds tenant_0000 … tenant_2999, every tenth
 // labelled team=payments; `default` is NOT written, so it sorts first and is
 // synthesized after its GET answers NotFound. DocumentsRead counts every
 // namespace GetObject — NotFound included — and the delta around each call
 // is exactly the plan docs/UI_CLI_PARITY.md "Namespace policy" states:
 //
 //   - a first page of 25, unfiltered: 25 (default's NotFound + 24 tenants);
-//   - a first page of 25, name^tenant-1: 25 (the key listing decides it);
+//   - a first page of 25, name^tenant_1: 25 (the key listing decides it);
 //   - a first page of 25, labels.team=payments: 256 (the 26th match is name
 //     252, in the 32nd batch of 8, names 249–256);
 //   - page_size 0, unfiltered: 3001 (every stored document + default's GET).
@@ -84,7 +84,7 @@ func TestIntegration_NamespacePagesReadOnlyTheirDocuments(t *testing.T) {
 		return resp.Msg, read
 	}
 
-	tenant := func(i int) string { return fmt.Sprintf("tenant-%04d", i) }
+	tenant := func(i int) string { return fmt.Sprintf("tenant_%04d", i) }
 	expect := func(label string, got *orkstackv1.ListNamespacesResponse, read, wantRead int64, want []string, wantToken bool) {
 		t.Helper()
 		if read != wantRead {
@@ -106,12 +106,12 @@ func TestIntegration_NamespacePagesReadOnlyTheirDocuments(t *testing.T) {
 	}
 	expect("unfiltered page of 25", page, read, 25, want, true)
 
-	page, read = measure("name^tenant-1 page of 25", 25, "", "name^tenant-1")
+	page, read = measure("name^tenant_1 page of 25", 25, "", "name^tenant_1")
 	want = nil
 	for i := range 25 {
 		want = append(want, tenant(1000+i))
 	}
-	expect("name^tenant-1 page of 25", page, read, 25, want, true)
+	expect("name^tenant_1 page of 25", page, read, 25, want, true)
 
 	page, read = measure("labels.team=payments page of 25", 25, "", "labels.team=payments")
 	want = nil
@@ -165,7 +165,7 @@ func seedTenants(ctx context.Context, t *testing.T, store *artifacts.S3Namespace
 		firstErr error
 	)
 	for i := range namespacePagingTenants {
-		ns := &orkstackv1.Namespace{Name: fmt.Sprintf("tenant-%04d", i), Description: "paging corpus"}
+		ns := &orkstackv1.Namespace{Name: fmt.Sprintf("tenant_%04d", i), Description: "paging corpus"}
 		if i%10 == 0 {
 			ns.Labels = map[string]string{"team": "payments"}
 		}

@@ -48,7 +48,7 @@ const UI_ORIGIN = ENGINE;
 const STAMP = Date.now().toString(36);
 const TEMPORAL_NAMESPACE = `ork-ui-dag-gallery-${STAMP}`;
 const BUCKET = ownBucket('dag-gallery');
-const CHILD = `gallery-child-${STAMP}`;
+const CHILD = `gallery_child_${STAMP}`;
 
 const PROOF_DIR = process.env.ORK_PROOF_DIR
 	? path.join(process.env.ORK_PROOF_DIR, 'dag-gallery')
@@ -59,7 +59,7 @@ const note = noteTo(out('transcript.txt'));
 const rpc = <T>(method: string, body: unknown): Promise<T> => callEngine<T>(ENGINE, method, body);
 
 /** An Orkflow's name for a stress shape in this run. */
-const nameOf = (shape: string) => `dag-${shape}-${STAMP}`;
+const nameOf = (shape: string) => `dag_${shape.replaceAll("-", "_")}_${STAMP}`;
 
 /** A stress shape as an authored Orkflow: every task an `echo`, with its join, pin, fan-out, await or composed child. */
 function orkflowYaml(shape: string, spec: StressTask[]): string {

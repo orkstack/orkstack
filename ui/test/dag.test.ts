@@ -179,7 +179,7 @@ test('the DAG bound: draw up to 80, on request to 300, never above', () => {
 });
 
 test('the one-hop neighbourhood is the task, its needs and its dependents, in declaration order', () => {
-	const tasks = tasksOf(DAG_FIXTURES['order-saga']);
+	const tasks = tasksOf(DAG_FIXTURES['order_saga']);
 	expect(neighbourhood(tasks, 'charge').map((t) => t.id)).toEqual(['reserve-stock', 'charge', 'ship', 'refund']);
 	expect(neighbourhood(tasks, 'validate').map((t) => t.id)).toEqual(['validate', 'reserve-stock']);
 	expect(neighbourhood(tasks, 'nope')).toEqual([]);
@@ -195,10 +195,10 @@ test('the one-hop neighbourhood is the task, its needs and its dependents, in de
 test("a composed task's line keeps its version whole and lets the name give way", async () => {
 	const { fitDagRef } = await import('../src/lib/dag');
 	expect(fitDagRef('notify', '1.0.0')).toBe('orkflow notify@1.0.0');
-	expect(fitDagRef('release-block', '0.1.0')).toBe('orkflow relea…@0.1.0');
-	expect(fitDagRef('release-block', '0.1.0')).toHaveLength(DAG_LINE_CHARS);
+	expect(fitDagRef('release_block', '0.1.0')).toBe('orkflow relea…@0.1.0');
+	expect(fitDagRef('release_block', '0.1.0')).toHaveLength(DAG_LINE_CHARS);
 	// A cached node gives "cached " of its room to the tag.
-	expect(fitDagRef('release-block', '0.1.0', DAG_LINE_CHARS - 2)).toBe('orkflow rel…@0.1.0');
+	expect(fitDagRef('release_block', '0.1.0', DAG_LINE_CHARS - 2)).toBe('orkflow rel…@0.1.0');
 	// A version too long for any of the name to show is cut like any line.
 	expect(fitDagRef('a', '2026.10.22-rc.1+build.7')).toHaveLength(DAG_LINE_CHARS);
 });
@@ -207,5 +207,5 @@ test("a node's name holds what it shows, in order, then what it only draws or ha
 	expect(dagNodeName({ id: 'hello', shownId: 'hello', line: 'shell', shownLine: 'shell' })).toBe('Task hello shell');
 	expect(dagNodeName({ id: 'hello', shownId: 'hello', line: 'Succeeded 1.7s', shownLine: 'Succeeded 1.7s', status: 'Succeeded' })).toBe('Task hello Succeeded 1.7s');
 	expect(dagNodeName({ id: 'hello', shownId: 'hello', line: 'condition false', shownLine: 'condition false', status: 'Skipped' })).toBe('Task hello condition false, Skipped');
-	expect(dagNodeName({ id: 'a-very-long-task', shownId: 'a-very…', line: 'shell', shownLine: 'shell', tags: ['≤ 3', 'cached'] })).toBe('Task a-very… shell ≤ 3 cached, a-very-long-task');
+	expect(dagNodeName({ id: 'a_very_long_task', shownId: 'a_very…', line: 'shell', shownLine: 'shell', tags: ['≤ 3', 'cached'] })).toBe('Task a_very… shell ≤ 3 cached, a_very_long_task');
 });

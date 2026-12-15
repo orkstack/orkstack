@@ -36,13 +36,13 @@ import (
 //
 // Newest first, the corpus is:
 //
-//	live2      build-web   RUNNING    trigger trg-a   (live)
-//	live1      deploy-api  RUNNING    submit          (live)
-//	ended      deploy-api  CANCELED   trigger trg-a   (live, closed, and archived)
-//	arch4      build-web   FAILED     submit          (archive only)
-//	arch3      build-web   SUCCEEDED  trigger trg-a   (archive only)
-//	arch2      deploy-api  FAILED     schedule sch-1  (archive only)
-//	arch1      deploy-api  SUCCEEDED  submit          (archive only)
+//	live2      build_web   RUNNING    trigger trg-a   (live)
+//	live1      deploy_api  RUNNING    submit          (live)
+//	ended      deploy_api  CANCELED   trigger trg-a   (live, closed, and archived)
+//	arch4      build_web   FAILED     submit          (archive only)
+//	arch3      build_web   SUCCEEDED  trigger trg-a   (archive only)
+//	arch2      deploy_api  FAILED     schedule sch-1  (archive only)
+//	arch1      deploy_api  SUCCEEDED  submit          (archive only)
 type runFilterCorpus struct {
 	svc   *api.Service
 	ids   map[string]string // label -> run id
@@ -98,9 +98,9 @@ func newRunFilterCorpus(t *testing.T, ctx context.Context) *runFilterCorpus {
 	}
 	trgA := &engine.RunOrigin{Kind: "RUN_ORIGIN_KIND_TRIGGER", ID: "trg-a"}
 	// Started oldest first, so the live order is live2, live1, ended.
-	start("ended", "deploy-api", trgA)
-	start("live1", "deploy-api", &engine.RunOrigin{Kind: "RUN_ORIGIN_KIND_SUBMIT"})
-	start("live2", "build-web", trgA)
+	start("ended", "deploy_api", trgA)
+	start("live1", "deploy_api", &engine.RunOrigin{Kind: "RUN_ORIGIN_KIND_SUBMIT"})
+	start("live2", "build_web", trgA)
 	must.OKf(t, temporalClient.TerminateWorkflow(ctx, c.ids["ended"], "", "run filter integration test: end one"), "TerminateWorkflow(ended)")
 
 	reader := engine.NewTemporalRunReader(temporalClient).WithNamespaceIndex(true).WithOriginIndex(true)
@@ -149,13 +149,13 @@ func newRunFilterCorpus(t *testing.T, ctx context.Context) *runFilterCorpus {
 		return &orkstackv1.RunOrigin{Kind: orkstackv1.RunOriginKind_RUN_ORIGIN_KIND_TRIGGER, Id: id}
 	}
 	submit := &orkstackv1.RunOrigin{Kind: orkstackv1.RunOriginKind_RUN_ORIGIN_KIND_SUBMIT}
-	archive("ended", "deploy-api", orkstackv1.Status_STATUS_CANCELED, c.times["ended"], trigger("trg-a"))
+	archive("ended", "deploy_api", orkstackv1.Status_STATUS_CANCELED, c.times["ended"], trigger("trg-a"))
 	base := time.Now().Add(-time.Hour).UTC().Truncate(time.Second)
-	archive("arch1", "deploy-api", orkstackv1.Status_STATUS_SUCCEEDED, base, submit)
-	archive("arch2", "deploy-api", orkstackv1.Status_STATUS_FAILED, base.Add(time.Minute),
+	archive("arch1", "deploy_api", orkstackv1.Status_STATUS_SUCCEEDED, base, submit)
+	archive("arch2", "deploy_api", orkstackv1.Status_STATUS_FAILED, base.Add(time.Minute),
 		&orkstackv1.RunOrigin{Kind: orkstackv1.RunOriginKind_RUN_ORIGIN_KIND_SCHEDULE, Id: "sch-1"})
-	archive("arch3", "build-web", orkstackv1.Status_STATUS_SUCCEEDED, base.Add(2*time.Minute), trigger("trg-a"))
-	archive("arch4", "build-web", orkstackv1.Status_STATUS_FAILED, base.Add(3*time.Minute), submit)
+	archive("arch3", "build_web", orkstackv1.Status_STATUS_SUCCEEDED, base.Add(2*time.Minute), trigger("trg-a"))
+	archive("arch4", "build_web", orkstackv1.Status_STATUS_FAILED, base.Add(3*time.Minute), submit)
 	return c
 }
 
@@ -207,21 +207,21 @@ func TestIntegration_RunFiltersAnswerAlikeLiveAndArchived(t *testing.T) {
 		want    []string
 	}{
 		{nil, []string{"live2", "live1", "ended", "arch4", "arch3", "arch2", "arch1"}},
-		{[]string{"orkflow_name=deploy-api"}, []string{"live1", "ended", "arch2", "arch1"}},
-		{[]string{"orkflow_name!=deploy-api"}, []string{"live2", "arch4", "arch3"}},
-		{[]string{"orkflow_name=build-web,deploy-api"}, []string{"live2", "live1", "ended", "arch4", "arch3", "arch2", "arch1"}},
+		{[]string{"orkflow_name=deploy_api"}, []string{"live1", "ended", "arch2", "arch1"}},
+		{[]string{"orkflow_name!=deploy_api"}, []string{"live2", "arch4", "arch3"}},
+		{[]string{"orkflow_name=build_web,deploy_api"}, []string{"live2", "live1", "ended", "arch4", "arch3", "arch2", "arch1"}},
 		{[]string{"orkflow_name~web"}, []string{"live2", "arch4", "arch3"}},
 		{[]string{"orkflow_name^deploy"}, []string{"live1", "ended", "arch2", "arch1"}},
 		{[]string{"status=RUNNING"}, []string{"live2", "live1"}},
 		{[]string{"status!=RUNNING"}, []string{"ended", "arch4", "arch3", "arch2", "arch1"}},
 		{[]string{"status=FAILED,CANCELED"}, []string{"ended", "arch4", "arch2"}},
-		{[]string{"status=SUCCEEDED", "orkflow_name=build-web"}, []string{"arch3"}},
+		{[]string{"status=SUCCEEDED", "orkflow_name=build_web"}, []string{"arch3"}},
 		{[]string{"created_at>=" + c.instant("arch2"), "created_at<" + c.instant("arch4")}, []string{"arch3", "arch2"}},
 		{[]string{"created_at>=" + c.instant("ended")}, []string{"live2", "live1", "ended"}},
 		{[]string{"origin.kind=TRIGGER"}, []string{"live2", "ended", "arch3"}},
 		{[]string{"origin.kind=TRIGGER", "origin.id=trg-a"}, []string{"live2", "ended", "arch3"}},
 		{[]string{"origin.kind=SCHEDULE", "origin.id=sch-1"}, []string{"arch2"}},
-		{[]string{"origin.kind=submit", "orkflow_name=deploy-api"}, []string{"live1", "arch1"}},
+		{[]string{"origin.kind=submit", "orkflow_name=deploy_api"}, []string{"live1", "arch1"}},
 	} {
 		resp, err := c.svc.ListRuns(ctx, connect.NewRequest(&orkstackv1.ListRunsRequest{Filters: c.filters(t, tc.filters...)}))
 		must.OKf(t, err, "ListRuns(%q)", tc.filters)

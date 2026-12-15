@@ -105,16 +105,16 @@ func TestAdminAccessCommands(t *testing.T) {
 		}
 	}
 
-	must("created role release-manager", "admin", "role", "create", "release-manager", "--permission", "orkflow.read", "--permission", "orkflow.promote")
-	must("release-manager\tcustom\t2 permissions", "admin", "role", "list")
+	must("created role release_manager", "admin", "role", "create", "release_manager", "--permission", "orkflow.read", "--permission", "orkflow.promote")
+	must("release_manager\tcustom\t2 permissions", "admin", "role", "list")
 	must("viewer\tbuilt-in", "admin", "role", "list")
-	must("permission:  orkflow.promote", "admin", "role", "get", "release-manager")
+	must("permission:  orkflow.promote", "admin", "role", "get", "release_manager")
 	refused("invalid_argument", "admin", "role", "create", "bad", "--permission", "orkflow.teleport")
 
-	must("created binding rm: release-manager at deployment", "admin", "binding", "create", "rm", "--role", "release-manager", "--scope", "deployment", "--subject", "user:corp:ada")
-	must("rm\trelease-manager\tdeployment\tuser:corp:ada", "admin", "binding", "list")
+	must("created binding rm: release_manager at deployment", "admin", "binding", "create", "rm", "--role", "release_manager", "--scope", "deployment", "--subject", "user:corp:ada")
+	must("rm\trelease_manager\tdeployment\tuser:corp:ada", "admin", "binding", "list")
 	must("config:admins\tadmin\tdeployment\tuser:corp:root\tconfiguration", "admin", "binding", "list")
-	refused("binding \"rm\"", "admin", "role", "delete", "release-manager")
+	refused("binding \"rm\"", "admin", "role", "delete", "release_manager")
 
 	must("allowed: user:corp:ada holds orkflow.promote", "admin", "access", "explain", "user:corp:ada", "orkflow.promote", "--namespace", "payments", "--orkflow", "deploy")
 	must("denied (NO_BINDING)", "admin", "access", "explain", "user:corp:bob", "orkflow.promote")
@@ -134,7 +134,7 @@ func TestAdminAccessCommands(t *testing.T) {
 	must("disabled user:corp:mallory", "admin", "principal", "disable", "user:corp:mallory")
 	must("enabled user:corp:mallory", "admin", "principal", "enable", "user:corp:mallory")
 
-	history := must("create role release-manager", "admin", "access", "history")
+	history := must("create role release_manager", "admin", "access", "history")
 	if lines := strings.Count(history, "\n"); lines != 5 {
 		t.Fatalf("history has %d revisions, want 5:\n%s", lines, history)
 	}
@@ -150,7 +150,7 @@ func TestAdminAccessCommands(t *testing.T) {
 	refused("revision", "admin", "access", "acknowledge", "five", head[1])
 
 	must("deleted binding rm", "admin", "binding", "delete", "rm")
-	must("deleted role release-manager", "admin", "role", "delete", "release-manager")
+	must("deleted role release_manager", "admin", "role", "delete", "release_manager")
 	must("deleted service account backup-bot", "admin", "service-account", "delete", "backup-bot")
 }
 
@@ -159,7 +159,7 @@ func TestAdminAccessCommands(t *testing.T) {
 // binding there from the command line.
 func TestAdminBinding_ADelegateWithoutAccessRead(t *testing.T) {
 	nina := &authn.Principal{Kind: authn.KindUser, ID: "user:corp:nina", Issuer: "corp", Method: authn.MethodJWT}
-	run := accessEngineAs(t, nina, &orkstackv1.Binding{Name: "default-admins", Role: authz.RoleNamespaceAdmin,
+	run := accessEngineAs(t, nina, &orkstackv1.Binding{Name: "default_admins", Role: authz.RoleNamespaceAdmin,
 		Scope: "namespace:default", Subjects: []string{"user:corp:nina"}})
 	if out, errOut, code := run("admin", "binding", "create", "devs", "--role", "developer", "--scope", "namespace:default", "--subject", "group:corp:eng"); code != 0 {
 		t.Fatalf("a delegate's create = %d %q %q", code, out, errOut)

@@ -33,7 +33,7 @@ func newWebhookFixture(t *testing.T) (*fixture, *webhooks.Registry) {
 func TestWebhookCreate_ScopesBySubscriptionFlags(t *testing.T) {
 	f, registry := newWebhookFixture(t)
 	out := f.run("webhook", "create", "https://example.test/hooks",
-		"-n", "analytics", "--orkflow", "nightly-etl", "--task", "extract",
+		"-n", "analytics", "--orkflow", "nightly_etl", "--task", "extract",
 		"--event", "TASK_SUCCEEDED").requireExit(t, exitOK)
 	requireGolden(t, "webhook-create.golden", out.stdout)
 
@@ -41,13 +41,13 @@ func TestWebhookCreate_ScopesBySubscriptionFlags(t *testing.T) {
 	if len(stored) != 1 {
 		t.Fatalf("server holds %d webhooks, want 1", len(stored))
 	}
-	if stored[0].Namespace != "analytics" || stored[0].OrkflowName != "nightly-etl" || stored[0].TaskID != "extract" {
-		t.Errorf("server received scope %q/%q/%q, want analytics/nightly-etl/extract",
+	if stored[0].Namespace != "analytics" || stored[0].OrkflowName != "nightly_etl" || stored[0].TaskID != "extract" {
+		t.Errorf("server received scope %q/%q/%q, want analytics/nightly_etl/extract",
 			stored[0].Namespace, stored[0].OrkflowName, stored[0].TaskID)
 	}
 
 	jsonOut := f.run("--json", "webhook", "create", "https://example.test/json",
-		"-n", "analytics", "--orkflow", "nightly-etl", "--task", "extract",
+		"-n", "analytics", "--orkflow", "nightly_etl", "--task", "extract",
 		"--event", "TASK_SUCCEEDED").requireExit(t, exitOK)
 	var envelope struct {
 		Webhook map[string]any `json:"webhook"`
@@ -55,7 +55,7 @@ func TestWebhookCreate_ScopesBySubscriptionFlags(t *testing.T) {
 	if err := json.Unmarshal([]byte(jsonOut.stdout), &envelope); err != nil {
 		t.Fatalf("register --json is not JSON: %v\n%s", err, jsonOut.stdout)
 	}
-	if envelope.Webhook["namespace"] != "analytics" || envelope.Webhook["orkflowName"] != "nightly-etl" ||
+	if envelope.Webhook["namespace"] != "analytics" || envelope.Webhook["orkflowName"] != "nightly_etl" ||
 		envelope.Webhook["taskId"] != "extract" {
 		t.Errorf("register --json = %v, want namespace, orkflowName and taskId", envelope.Webhook)
 	}
@@ -134,8 +134,8 @@ func TestWebhookList_RendersTheScopeColumn(t *testing.T) {
 	f, _ := newWebhookFixture(t)
 	f.run("webhook", "create", "https://example.test/audit").requireExit(t, exitOK)
 	f.run("webhook", "create", "https://example.test/etl",
-		"-n", "analytics", "--orkflow", "nightly-etl", "--task", "extract",
-		"--event", "TASK_SUCCEEDED", "--name", "etl-loader").requireExit(t, exitOK)
+		"-n", "analytics", "--orkflow", "nightly_etl", "--task", "extract",
+		"--event", "TASK_SUCCEEDED", "--name", "etl_loader").requireExit(t, exitOK)
 
 	requireGolden(t, "webhook-list.golden", f.run("webhook", "list").requireExit(t, exitOK).stdout)
 	requireGolden(t, "webhook-list.json.golden", f.run("--json", "webhook", "list").requireExit(t, exitOK).stdout)
@@ -147,9 +147,9 @@ func TestWebhookScopeCell_IsPositionalWithAStarForEachUnsetComponent(t *testing.
 		want string
 	}{
 		{webhooks.Webhook{}, "ALL"},
-		{webhooks.Webhook{Namespace: "analytics", OrkflowName: "nightly-etl", TaskID: "extract"}, "analytics/nightly-etl/extract"},
+		{webhooks.Webhook{Namespace: "analytics", OrkflowName: "nightly_etl", TaskID: "extract"}, "analytics/nightly_etl/extract"},
 		{webhooks.Webhook{Namespace: "analytics"}, "analytics/*/*"},
-		{webhooks.Webhook{OrkflowName: "nightly-etl"}, "*/nightly-etl/*"},
+		{webhooks.Webhook{OrkflowName: "nightly_etl"}, "*/nightly_etl/*"},
 		{webhooks.Webhook{Namespace: "analytics", TaskID: "extract"}, "analytics/*/extract"},
 	} {
 		if got := webhookScopeCell(tc.hook); got != tc.want {
@@ -173,7 +173,7 @@ func TestWebhook_AcknowledgePlaintextRunsFlag(t *testing.T) {
 	if out := f.run("webhook", "list").requireExit(t, exitOK); !strings.Contains(out.stdout, "sent in plaintext") {
 		t.Errorf("list does not say the subscription is sent encrypted runs:\n%s", out.stdout)
 	}
-	f.run("webhook", "update", id, "--name", "pay-sink").requireExit(t, exitOK)
+	f.run("webhook", "update", id, "--name", "pay_sink").requireExit(t, exitOK)
 	if !registry.List()[0].AcceptsPlaintextRuns() {
 		t.Fatal("an update that moved nothing dropped the acknowledgment")
 	}

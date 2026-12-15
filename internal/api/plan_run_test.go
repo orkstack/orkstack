@@ -19,7 +19,7 @@ import (
 
 const planDocument = `apiVersion: orkstack/v1
 kind: Orkflow
-name: plan-me
+name: plan_me
 version: "1.0.0"
 inputs:
   enabled:
@@ -79,22 +79,22 @@ func TestPlanRun_WritesNothingAndNeedsNoStarter(t *testing.T) {
 	store := engine.NewMemoryOrkflowStore()
 	svc := api.NewService(api.Config{Orkflows: store})
 	applyPlanDoc(t, svc, planDocument, "")
-	before, err := store.Versions(ctx, "default", "plan-me")
+	before, err := store.Versions(ctx, "default", "plan_me")
 	must.OKf(t, err, "ListVersions")
 
-	plan, err := planRun(svc, &orkstackv1.PlanRunRequest{OrkflowName: "plan-me"})
+	plan, err := planRun(svc, &orkstackv1.PlanRunRequest{OrkflowName: "plan_me"})
 	must.OKf(t, err, "PlanRun on a starter-less service")
 	if planOutcome(plan, "first") != orkstackv1.PlanOutcome_PLAN_OUTCOME_RUNS ||
 		planOutcome(plan, "gated") != orkstackv1.PlanOutcome_PLAN_OUTCOME_SKIPPED {
 		t.Fatalf("plan = %v", plan)
 	}
-	after, err := store.Versions(ctx, "default", "plan-me")
+	after, err := store.Versions(ctx, "default", "plan_me")
 	must.OKf(t, err, "ListVersions")
 	if len(before.All) != len(after.All) || before.Current != after.Current || before.Head != after.Head {
 		t.Fatalf("versions before %+v, after %+v: a plan wrote a definition or moved a pointer", before, after)
 	}
 
-	_, submitErr := svc.SubmitRun(ctx, connect.NewRequest(&orkstackv1.SubmitRunRequest{OrkflowName: "plan-me"}))
+	_, submitErr := svc.SubmitRun(ctx, connect.NewRequest(&orkstackv1.SubmitRunRequest{OrkflowName: "plan_me"}))
 	if connect.CodeOf(submitErr) != connect.CodeFailedPrecondition {
 		t.Fatalf("SubmitRun on the same service = %v, want FailedPrecondition", submitErr)
 	}
@@ -116,35 +116,35 @@ func TestPlanRun_RefusesZeroOrTwoSources(t *testing.T) {
 func TestPlanRun_ResolvesLikeGetOrkflow(t *testing.T) {
 	ctx := context.Background()
 	reg := newFakeRegistry(
-		&orkstackv1.Namespace{Name: "team-a"},
-		&orkstackv1.Namespace{Name: "team-b"},
+		&orkstackv1.Namespace{Name: "team_a"},
+		&orkstackv1.Namespace{Name: "team_b"},
 	)
 	svc := api.NewService(api.Config{Orkflows: engine.NewMemoryOrkflowStore(), Namespaces: reg})
 
 	_, err := planRun(svc, &orkstackv1.PlanRunRequest{OrkflowName: "missing"})
 	requirePlanCode(t, err, connect.CodeNotFound, "not found")
 
-	v1 := applyPlanDoc(t, svc, planDocument, "team-a")
-	_, err = planRun(svc, &orkstackv1.PlanRunRequest{OrkflowName: "plan-me", Namespace: "team-a", OrkflowVersion: "9.9.9"})
+	v1 := applyPlanDoc(t, svc, planDocument, "team_a")
+	_, err = planRun(svc, &orkstackv1.PlanRunRequest{OrkflowName: "plan_me", Namespace: "team_a", OrkflowVersion: "9.9.9"})
 	requirePlanCode(t, err, connect.CodeNotFound, "not found")
-	_, err = planRun(svc, &orkstackv1.PlanRunRequest{OrkflowName: "plan-me", Namespace: "team-b"})
+	_, err = planRun(svc, &orkstackv1.PlanRunRequest{OrkflowName: "plan_me", Namespace: "team_b"})
 	requirePlanCode(t, err, connect.CodeNotFound, "not found")
 
 	v2doc := strings.Replace(planDocument, `version: "1.0.0"`, `version: "2.0.0"`, 1)
 	v2doc = strings.Replace(v2doc, "default: false", "default: true", 1)
-	v2 := applyPlanDoc(t, svc, v2doc, "team-a")
+	v2 := applyPlanDoc(t, svc, v2doc, "team_a")
 	if _, err := svc.SetCurrentOrkflowVersion(ctx, connect.NewRequest(&orkstackv1.SetCurrentOrkflowVersionRequest{
-		Name: "plan-me", Version: "2.0.0", Namespace: "team-a",
+		Name: "plan_me", Version: "2.0.0", Namespace: "team_a",
 	})); err != nil {
 		t.Fatalf("SetCurrentOrkflowVersion: %v", err)
 	}
 
-	current, err := planRun(svc, &orkstackv1.PlanRunRequest{OrkflowName: "plan-me", Namespace: "team-a"})
+	current, err := planRun(svc, &orkstackv1.PlanRunRequest{OrkflowName: "plan_me", Namespace: "team_a"})
 	must.OKf(t, err, "plan current")
 	if current.GetOrkflowVersion() != "2.0.0" || current.GetDefinitionDigest() != v2.GetDefinitionDigest() {
 		t.Errorf("current plan = %s %s, want 2.0.0 %s", current.GetOrkflowVersion(), current.GetDefinitionDigest(), v2.GetDefinitionDigest())
 	}
-	pinned, err := planRun(svc, &orkstackv1.PlanRunRequest{OrkflowName: "plan-me", Namespace: "team-a", OrkflowVersion: "1.0.0"})
+	pinned, err := planRun(svc, &orkstackv1.PlanRunRequest{OrkflowName: "plan_me", Namespace: "team_a", OrkflowVersion: "1.0.0"})
 	must.OKf(t, err, "plan pinned")
 	if pinned.GetOrkflowVersion() != "1.0.0" || pinned.GetDefinitionDigest() != v1.GetDefinitionDigest() {
 		t.Errorf("pinned plan = %s %s, want 1.0.0 %s", pinned.GetOrkflowVersion(), pinned.GetDefinitionDigest(), v1.GetDefinitionDigest())
@@ -160,24 +160,24 @@ func TestPlanRun_ResolvesLikeGetOrkflow(t *testing.T) {
 func TestPlanRun_YamlFormIsPreparedNotStored(t *testing.T) {
 	ctx := context.Background()
 	store := engine.NewMemoryOrkflowStore()
-	reg := newFakeRegistry(&orkstackv1.Namespace{Name: "team-a"})
+	reg := newFakeRegistry(&orkstackv1.Namespace{Name: "team_a"})
 	svc := api.NewService(api.Config{Orkflows: store, Namespaces: reg})
 
 	plan, err := planRun(svc, &orkstackv1.PlanRunRequest{Yaml: planDocument})
 	must.OKf(t, err, "PlanRun yaml")
-	if !plan.GetFromYaml() || plan.GetDefinitionDigest() == "" || plan.GetOrkflowName() != "plan-me" || plan.GetOrkflowVersion() != "1.0.0" {
+	if !plan.GetFromYaml() || plan.GetDefinitionDigest() == "" || plan.GetOrkflowName() != "plan_me" || plan.GetOrkflowVersion() != "1.0.0" {
 		t.Fatalf("yaml plan = %v", plan)
 	}
-	if _, err := store.Get(ctx, "default", "plan-me", ""); !errors.Is(err, artifacts.ErrNotFound) {
+	if _, err := store.Get(ctx, "default", "plan_me", ""); !errors.Is(err, artifacts.ErrNotFound) {
 		t.Fatalf("a yaml plan stored the definition: %v", err)
 	}
 
 	_, err = planRun(svc, &orkstackv1.PlanRunRequest{Yaml: "apiVersion: orkstack/v1\nkind: Orkflow\nname: bad\ntasks:\n - id: a\n   uses: busybox\n   needs: [missing]\n"})
 	requirePlanCode(t, err, connect.CodeInvalidArgument, "tasks[0].needs[0]")
 
-	other := "namespace: team-a\n" + planDocument
+	other := "namespace: team_a\n" + planDocument
 	_, err = planRun(svc, &orkstackv1.PlanRunRequest{Yaml: other, Namespace: "default"})
-	requirePlanCode(t, err, connect.CodeInvalidArgument, `the document names namespace "team-a" but it was applied into "default"`)
+	requirePlanCode(t, err, connect.CodeInvalidArgument, `the document names namespace "team_a" but it was applied into "default"`)
 }
 
 // A5: an assumed output for a non-task is refused before anything is evaluated.
@@ -185,10 +185,10 @@ func TestPlanRun_UnknownAssumedTaskIsInvalidArgument(t *testing.T) {
 	svc := api.NewService(api.Config{Orkflows: engine.NewMemoryOrkflowStore()})
 	applyPlanDoc(t, svc, planDocument, "")
 	_, err := planRun(svc, &orkstackv1.PlanRunRequest{
-		OrkflowName:    "plan-me",
+		OrkflowName:    "plan_me",
 		AssumedOutputs: map[string]*orkstackv1.Payload{"nope": {}},
 	})
-	requirePlanCode(t, err, connect.CodeInvalidArgument, `assumed_outputs["nope"]: not a task of plan-me@1.0.0`)
+	requirePlanCode(t, err, connect.CodeInvalidArgument, `assumed_outputs["nope"]: not a task of plan_me@1.0.0`)
 }
 
 // A6: the response echoes the effective input and the resolved coordinates.
@@ -197,7 +197,7 @@ func TestPlanRun_EchoesEffectiveInputAndCoordinates(t *testing.T) {
 	wf := applyPlanDoc(t, svc, planDocument, "")
 	extra, err := structpb.NewStruct(map[string]any{"note": "x"})
 	must.OK(t, err)
-	plan, err := planRun(svc, &orkstackv1.PlanRunRequest{OrkflowName: "plan-me", Input: &orkstackv1.Payload{Data: extra}})
+	plan, err := planRun(svc, &orkstackv1.PlanRunRequest{OrkflowName: "plan_me", Input: &orkstackv1.Payload{Data: extra}})
 	must.OKf(t, err, "PlanRun")
 	fields := plan.GetInput().GetData().GetFields()
 	if v, ok := fields["enabled"]; !ok || v.GetBoolValue() {
@@ -206,7 +206,7 @@ func TestPlanRun_EchoesEffectiveInputAndCoordinates(t *testing.T) {
 	if fields["note"].GetStringValue() != "x" {
 		t.Errorf("effective input %v lost the caller's key", plan.GetInput())
 	}
-	if plan.GetOrkflowVersion() != "1.0.0" || plan.GetNamespace() != "default" || plan.GetOrkflowName() != "plan-me" ||
+	if plan.GetOrkflowVersion() != "1.0.0" || plan.GetNamespace() != "default" || plan.GetOrkflowName() != "plan_me" ||
 		plan.GetDefinitionDigest() != wf.GetDefinitionDigest() || plan.GetFromYaml() {
 		t.Errorf("coordinates = %s@%s ns %q digest %s from_yaml %v", plan.GetOrkflowName(), plan.GetOrkflowVersion(),
 			plan.GetNamespace(), plan.GetDefinitionDigest(), plan.GetFromYaml())
@@ -247,7 +247,7 @@ func TestPlanRun_RefusesAnOversizeDocumentOrInput(t *testing.T) {
 	applyPlanDoc(t, svc, planDocument, "")
 	big, err := structpb.NewStruct(map[string]any{"a": over})
 	must.OKf(t, err, "NewStruct")
-	_, err = planRun(svc, &orkstackv1.PlanRunRequest{OrkflowName: "plan-me", Input: &orkstackv1.Payload{Data: big}})
+	_, err = planRun(svc, &orkstackv1.PlanRunRequest{OrkflowName: "plan_me", Input: &orkstackv1.Payload{Data: big}})
 	requirePlanCode(t, err, connect.CodeInvalidArgument, "input is larger than")
 	// At the bound it still plans.
 	ok := strings.Repeat("x", api.PlanRunMaxBytes-len(planDocument)-3)
@@ -262,7 +262,7 @@ func TestPlanRun_HonoursItsContext(t *testing.T) {
 	applyPlanDoc(t, svc, planDocument, "")
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	_, err := svc.PlanRun(ctx, connect.NewRequest(&orkstackv1.PlanRunRequest{OrkflowName: "plan-me"}))
+	_, err := svc.PlanRun(ctx, connect.NewRequest(&orkstackv1.PlanRunRequest{OrkflowName: "plan_me"}))
 	if connect.CodeOf(err) != connect.CodeCanceled {
 		t.Fatalf("err = %v, want Canceled", err)
 	}
@@ -274,7 +274,7 @@ func TestPlanRun_RefusesOversizeAssumedOutputs(t *testing.T) {
 	applyPlanDoc(t, svc, planDocument, "")
 	big, err := structpb.NewStruct(map[string]any{"a": strings.Repeat("x", api.PlanRunMaxBytes+1)})
 	must.OKf(t, err, "NewStruct")
-	_, err = planRun(svc, &orkstackv1.PlanRunRequest{OrkflowName: "plan-me",
+	_, err = planRun(svc, &orkstackv1.PlanRunRequest{OrkflowName: "plan_me",
 		AssumedOutputs: map[string]*orkstackv1.Payload{"first": {Data: big}}})
 	requirePlanCode(t, err, connect.CodeInvalidArgument, "assumed_outputs are larger than")
 }

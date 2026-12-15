@@ -62,7 +62,7 @@ func TestAudit_TwoReplicas_WriteOnOneListedOnOther(t *testing.T) {
 	replicaA.awaitReady(ctx, t)
 	replicaB.awaitReady(ctx, t)
 
-	name := fmt.Sprintf("audit-%d-%d", os.Getpid(), time.Now().UnixNano()%1_000_000_000)
+	name := fmt.Sprintf("audit_%d_%d", os.Getpid(), time.Now().UnixNano()%1_000_000_000)
 	since := time.Now().UTC().Add(-time.Minute).Format(time.RFC3339)
 	var transcript strings.Builder
 	fmt.Fprintf(&transcript, "# control-plane audit trail across two engine replicas (%s)\n",
@@ -184,7 +184,7 @@ func TestAudit_TwoEngines_DeploymentWideRecordsByEmptyNamespace(t *testing.T) {
 
 	suffix := fmt.Sprintf("%d-%d", os.Getpid(), time.Now().UnixNano()%1_000_000_000)
 	principal := "proof-wide-" + suffix
-	name := "audit-wide-" + suffix
+	name := "audit_wide_" + strings.ReplaceAll(suffix, "-", "_")
 	since := time.Now().UTC().Add(-time.Minute).Format(time.RFC3339)
 
 	// A namespaced write and a deployment-wide one, both through A by the

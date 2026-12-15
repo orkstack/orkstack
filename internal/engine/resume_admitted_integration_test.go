@@ -157,7 +157,7 @@ func TestIntegration_ResumeAnAdmittedRun(t *testing.T) {
 
 	wf := compile(t, `apiVersion: orkstack/v1
 kind: Orkflow
-name: resume-admitted
+name: resume_admitted
 version: "1.0.0"
 tasks:
   - id: build

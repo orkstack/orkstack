@@ -26,7 +26,7 @@ import (
 func TestMarshalJSON_WritesStatusWithoutItsEnumPrefix(t *testing.T) {
 	run := &orkstackv1.Run{
 		Id:          "ork-1786833695100960000-1",
-		OrkflowName: "hello-ork",
+		OrkflowName: "hello_ork",
 		Status:      orkstackv1.Status_STATUS_SUCCEEDED,
 	}
 
@@ -168,7 +168,7 @@ func TestMarshalJSON_LeavesUserPayloadStringsAlone(t *testing.T) {
 func TestMarshalJSON_ChangesNothingButTheEnumValues(t *testing.T) {
 	run := &orkstackv1.Run{
 		Id:             "ork-1",
-		OrkflowName:    "hello-ork",
+		OrkflowName:    "hello_ork",
 		OrkflowVersion: "0.1.0",
 		Status:         orkstackv1.Status_STATUS_SUCCEEDED,
 		TaskRuns: []*orkstackv1.TaskRun{
@@ -277,7 +277,7 @@ func TestMarshalJSON_RoundTripsThroughUnmarshalJSON(t *testing.T) {
 	must.OKf(t, err, "build struct")
 	run := &orkstackv1.Run{
 		Id:          "ork-1",
-		OrkflowName: "hello-ork",
+		OrkflowName: "hello_ork",
 		Status:      orkstackv1.Status_STATUS_CANCELED,
 		Input:       &orkstackv1.Payload{Data: data},
 		TaskRuns: []*orkstackv1.TaskRun{

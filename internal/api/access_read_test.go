@@ -26,9 +26,9 @@ func TestExplainAccess(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if allowed.GetDecision() != orkstackv1.AccessDecision_ACCESS_DECISION_ALLOWED || allowed.GetGrantedBy().GetBinding() != "payments-admins" ||
+	if allowed.GetDecision() != orkstackv1.AccessDecision_ACCESS_DECISION_ALLOWED || allowed.GetGrantedBy().GetBinding() != "payments_admins" ||
 		allowed.GetGrantedBy().GetMatch() != orkstackv1.BindingMatch_BINDING_MATCH_GRANTED || allowed.GetReason() != "" || allowed.GetAccessRevision() == 0 {
-		t.Fatalf("explain nina = %v; want allowed by payments-admins", allowed)
+		t.Fatalf("explain nina = %v; want allowed by payments_admins", allowed)
 	}
 	denied, err := explain("user:corp:bob", "orkflow.delete", "payments", "")
 	if err != nil {
@@ -39,12 +39,12 @@ func TestExplainAccess(t *testing.T) {
 	}
 	var sawNina bool
 	for _, c := range denied.GetConsidered() {
-		if c.GetBinding() == "payments-admins" {
+		if c.GetBinding() == "payments_admins" {
 			sawNina = c.GetMatch() == orkstackv1.BindingMatch_BINDING_MATCH_SUBJECT_DIFFERS
 		}
 	}
 	if !sawNina {
-		t.Fatalf("considered = %v; want payments-admins as a subject that differs", denied.GetConsidered())
+		t.Fatalf("considered = %v; want payments_admins as a subject that differs", denied.GetConsidered())
 	}
 	for name, req := range map[string][4]string{
 		"an unknown permission":                         {"user:corp:nina", "orkflow.teleport", "payments", ""},

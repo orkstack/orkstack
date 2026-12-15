@@ -142,7 +142,7 @@ message ListAuditRecordsRequest {
         path: "namespace"
         label: "Namespace"
         operators: [FILTER_OPERATOR_EQUALS, FILTER_OPERATOR_NOT_EQUALS, FILTER_OPERATOR_IN, FILTER_OPERATOR_CONTAINS, FILTER_OPERATOR_PREFIX]
-        value_rule: FILTER_VALUE_RULE_NAME
+        value_rule: FILTER_VALUE_RULE_NAMESPACE
       },
       {
         path: "action"

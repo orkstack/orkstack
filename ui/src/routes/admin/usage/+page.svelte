@@ -16,6 +16,7 @@
 	import { errorMessage } from '#lib/client.ts';
 	import { statsClient } from '#lib/clients/stats.ts';
 	import { measureUsage, type UsageRow } from '#lib/adminUsage.ts';
+	import { nameParts } from '#lib/nameBreaks.ts';
 	import { listHref, pageStackKey, readPageStack, writePageStack } from '#lib/browsing.ts';
 	import { ListNamespacesRequestSchema } from '#lib/gen/orkstack/v1/namespace_service_pb.ts';
 	import type { GetUsageResponse } from '#lib/gen/orkstack/v1/stats_pb.ts';
@@ -162,7 +163,7 @@
 					{@const row = rows[ns.name]}
 					<tr class="transition-colors hover:bg-hover" data-testid="usage-ns-{ns.name}">
 						<td>
-							<a class="link font-mono font-semibold" href={withNamespace('/', ns.name)}>{ns.name}</a>
+							<a class="link font-mono font-semibold" href={withNamespace('/', ns.name)}>{#each nameParts(ns.name) as part, i (i)}{#if i}<wbr />{/if}{part}{/each}</a>
 						</td>
 						{#if !row || row.loading}
 							<td colspan="8" class="text-xs text-ink-muted" data-testid="usage-ns-{ns.name}-loading"

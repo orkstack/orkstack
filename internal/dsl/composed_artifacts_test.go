@@ -45,7 +45,7 @@ tasks:
       command:
         - report
   - id: package
-    uses: orkflow:package-model@2.0.0
+    uses: orkflow:package_model@2.0.0
     needs:
       - fit
     artifacts:
@@ -57,7 +57,7 @@ tasks:
 const artifactParent = `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: release-model
+name: release_model
 version: 4.1.0
 tasks:
   - id: build
@@ -151,7 +151,7 @@ tasks:
 		{"default", "  data:\n    type: artifact\n    required: true\n    default: x\n", named, "inputs.data",
 			`inputs.data: an artifact input takes no default`},
 		{"name grammar", "  Data:\n    type: artifact\n    required: true\n", "        - '{{ artifact \"_inputs/Data\" }}'\n", "inputs.Data",
-			`inputs.Data: an artifact input's name is ^[a-z][a-z0-9_]*$`},
+			`input "Data" is not a name (^[a-z][a-z0-9_]*$, at most 200 bytes)`},
 		{"value read", "  data:\n    type: artifact\n    required: true\n", "        - '{{ .inputs.data }}'\n", "tasks[0].with.command[1]",
 			`input "data" is an artifact; read it as a file with {{ artifact "_inputs/data" }}`},
 		{"undeclared", "  data:\n    type: artifact\n    required: true\n", "        - '{{ artifact \"_inputs/other\" }}'\n", "tasks[0].with.command[1]",
@@ -244,7 +244,9 @@ tasks:
 		{"value input", "      dataset: _inputs/plain\n", "tasks[3].artifacts.dataset",
 			`"_inputs/plain" names no artifact input of this Orkflow (declared: given)`},
 		{"input name grammar", "      Data-set: build/x.tar\n", "tasks[3].artifacts.Data-set",
-			`artifacts.Data-set: an artifact input's name is ^[a-z][a-z0-9_]*$`},
+			`artifacts.Data-set: artifact input name "Data-set" is not a name`},
+		{"input name offers the snake spelling", "      data-set: build/x.tar\n", "tasks[3].artifacts.data-set",
+			`artifact input name "data-set" is not a name (^[a-z][a-z0-9_]*$, at most 64 bytes): write it data_set`},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

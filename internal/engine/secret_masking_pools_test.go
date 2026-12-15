@@ -37,7 +37,7 @@ func maskingResolver(fleet engine.FleetReader, logs *bytes.Buffer) *engine.PoolR
 const maskingDocument = `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: masking-pools
+name: masking_pools
 tasks:
   - id: build
     uses: shell

@@ -2,6 +2,7 @@ import { create } from '@bufbuild/protobuf';
 import { DurationSchema, timestampFromDate, type Duration, type Timestamp } from '@bufbuild/protobuf/wkt';
 import { instantDate } from './instant';
 import { parseInputObject } from './authoring';
+import { cliLine, shellQuote } from './runDetail';
 import { PayloadSchema, type Payload } from './gen/orkstack/v1/common_pb';
 import {
 	OverlapPolicy,
@@ -287,18 +288,11 @@ export function firesLabel(schedule: Schedule): string {
 	return `${schedule.firesTaken} taken, ${schedule.firesSkippedOverlap} skipped (overlap), ${schedule.firesMissedCatchup} missed (catch-up window)`;
 }
 
-// A value is written bare when it is plainly one shell word, and
-// single-quoted otherwise — so a copied command reads the way a person types
-// it and still cannot be misread by a shell whatever the value holds.
-const SHELL_SAFE = /^[A-Za-z0-9_./:@=+,-]+$/;
+// One quoting rule for every copied command: shellQuote's (lib/runDetail.ts).
+export const shellArg = shellQuote;
 
-export function shellArg(value: string): string {
-	if (value !== '' && SHELL_SAFE.test(value)) return value;
-	return `'${value.replaceAll("'", "'\"'\"'")}'`;
-}
-
-function nsFlag(namespace: string): string {
-	return `-n ${shellArg(namespace || 'default')}`;
+function nsFlag(namespace: string): string[] {
+	return ['-n', namespace || 'default'];
 }
 
 /**
@@ -307,11 +301,11 @@ function nsFlag(namespace: string): string {
  */
 export function scheduleCreateCli(schedule: Schedule): string {
 	const spec = schedule.spec;
-	const args = ['orkctl schedule create', shellArg(schedule.name), '--orkflow', shellArg(schedule.orkflowName)];
-	if (schedule.orkflowVersion) args.push('--version', shellArg(schedule.orkflowVersion));
-	for (const expr of spec?.cron ?? []) args.push('--cron', shellArg(expr));
+	const args: string[] = ['--orkflow', schedule.orkflowName];
+	if (schedule.orkflowVersion) args.push('--version', schedule.orkflowVersion);
+	for (const expr of spec?.cron ?? []) args.push('--cron', expr);
 	if (spec?.interval) args.push('--interval', durationLabel(spec.interval));
-	if (spec?.timezone) args.push('--timezone', shellArg(spec.timezone));
+	if (spec?.timezone) args.push('--timezone', spec.timezone);
 	args.push('--overlap', overlapLabel(spec?.overlap ?? OverlapPolicy.UNSPECIFIED));
 	if (schedule.paused) args.push('--paused');
 	if (spec?.jitter && (spec.jitter.seconds > 0n || spec.jitter.nanos > 0)) args.push('--jitter', durationLabel(spec.jitter));
@@ -319,12 +313,11 @@ export function scheduleCreateCli(schedule: Schedule): string {
 	if (spec?.pauseOnFailure) args.push('--pause-on-failure');
 	if (spec?.startAt) args.push('--start-at', isoUTC(spec.startAt));
 	if (spec?.endAt) args.push('--end-at', isoUTC(spec.endAt));
-	if (schedule.description) args.push('--description', shellArg(schedule.description));
+	if (schedule.description) args.push('--description', schedule.description);
 	if (schedule.input?.data && Object.keys(schedule.input.data).length > 0) {
-		args.push('--input-json', shellArg(JSON.stringify(schedule.input.data)));
+		args.push('--input-json', JSON.stringify(schedule.input.data));
 	}
-	args.push(nsFlag(schedule.namespace));
-	return args.join(' ');
+	return cliLine(['orkctl', 'schedule', 'create'], [schedule.name], [...args, ...nsFlag(schedule.namespace)]);
 }
 
 /**
@@ -337,18 +330,18 @@ export function scheduleUpdateCli(schedule: Schedule, form: ScheduleForm): strin
 	const before = scheduleFormOf(schedule);
 	const lines = cronLines(form.cron);
 	if (lines.length === 0 && before.cron !== '') return '';
-	const args = ['orkctl schedule update', shellArg(schedule.name)];
+	const args: string[] = [];
 	if (form.version !== before.version) {
-		if (form.version) args.push('--version', shellArg(form.version));
+		if (form.version) args.push('--version', form.version);
 		else args.push('--follow-current');
 	}
-	if (lines.join('\n') !== before.cron) for (const expr of lines) args.push('--cron', shellArg(expr));
+	if (lines.join('\n') !== before.cron) for (const expr of lines) args.push('--cron', expr);
 	const text = (flag: string, now: string, was: string) => {
-		if (now.trim() !== was.trim()) args.push(flag, shellArg(now.trim()));
+		if (now.trim() !== was.trim()) args.push(flag, now.trim());
 	};
 	text('--interval', form.interval, before.interval);
 	text('--timezone', form.timezone, before.timezone);
-	if (form.overlap !== before.overlap) args.push('--overlap', shellArg(form.overlap));
+	if (form.overlap !== before.overlap) args.push('--overlap', form.overlap);
 	text('--jitter', form.jitter, before.jitter);
 	text('--catchup-window', form.catchupWindow, before.catchupWindow);
 	text('--start-at', form.startAt, before.startAt);
@@ -356,28 +349,24 @@ export function scheduleUpdateCli(schedule: Schedule, form: ScheduleForm): strin
 	if (form.pauseOnFailure !== before.pauseOnFailure) {
 		args.push(form.pauseOnFailure ? '--pause-on-failure' : '--pause-on-failure=false');
 	}
-	if (form.description !== before.description) args.push('--description', shellArg(form.description));
+	if (form.description !== before.description) args.push('--description', form.description);
 	if (form.input.trim() !== before.input.trim()) {
 		if (!form.input.trim()) {
 			args.push('--clear-input');
 		} else {
 			const parsed = parseInputObject(form.input);
-			args.push('--input-json', shellArg('error' in parsed ? form.input.trim() : JSON.stringify(parsed.value)));
+			args.push('--input-json', 'error' in parsed ? form.input.trim() : JSON.stringify(parsed.value));
 		}
 	}
-	args.push(nsFlag(schedule.namespace));
-	return args.join(' ');
+	return cliLine(['orkctl', 'schedule', 'update'], [schedule.name], [...args, ...nsFlag(schedule.namespace)]);
 }
 
 export function schedulePauseCli(name: string, namespace: string, reason: string): string {
-	const args = ['orkctl schedule pause', shellArg(name)];
-	if (reason) args.push('--reason', shellArg(reason));
-	args.push(nsFlag(namespace));
-	return args.join(' ');
+	return cliLine(['orkctl', 'schedule', 'pause'], [name], [...(reason ? ['--reason', reason] : []), ...nsFlag(namespace)]);
 }
 
 export function scheduleResumeCli(name: string, namespace: string): string {
-	return ['orkctl schedule resume', shellArg(name), nsFlag(namespace)].join(' ');
+	return cliLine(['orkctl', 'schedule', 'resume'], [name], nsFlag(namespace));
 }
 
 /**
@@ -385,9 +374,9 @@ export function scheduleResumeCli(name: string, namespace: string): string {
  * sends no override, so the schedule's own policy applies, and so does this.
  */
 export function scheduleFireCli(name: string, namespace: string): string {
-	return ['orkctl schedule fire', shellArg(name), nsFlag(namespace)].join(' ');
+	return cliLine(['orkctl', 'schedule', 'fire'], [name], nsFlag(namespace));
 }
 
 export function scheduleDeleteCli(name: string, namespace: string): string {
-	return ['orkctl schedule delete', shellArg(name), nsFlag(namespace)].join(' ');
+	return cliLine(['orkctl', 'schedule', 'delete'], [name], nsFlag(namespace));
 }

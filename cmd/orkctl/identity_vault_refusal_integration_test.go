@@ -87,12 +87,12 @@ func TestIntegration_AVaultThatRefusesOrThrottles(t *testing.T) {
       op: query
       nullInput: true
       filter: '["a","b","c"]'
-`+holdsVaultSecret("each-of", "    needs:\n      - list\n    each:\n      over: '{{ .tasks.list.output.result }}'\n      as: part\n      max_items: 3\n"))
+`+holdsVaultSecret("each_of", "    needs:\n      - list\n    each:\n      over: '{{ .tasks.list.output.result }}'\n      as: part\n      max_items: 3\n"))
 		began := time.Now()
 		run := vs.run("default", "spread")
 		took := time.Since(began)
 		vs.succeeded(run)
-		items := rowIn(run, "each-of").GetItems()
+		items := rowIn(run, "each_of").GetItems()
 		if len(items) != 3 {
 			t.Fatalf("the fan-out ran %d items", len(items))
 		}

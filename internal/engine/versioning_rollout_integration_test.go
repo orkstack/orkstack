@@ -364,7 +364,7 @@ func TestIntegration_PinnedRunFinishesOnItsOwnVersionWhileNewRunsMoveOn(t *testi
 
 	// Private names: the deployment is namespace-wide state, and the queues
 	// must not be polled by anything but this test's two replicas.
-	suffix := fmt.Sprintf("%d-%d", os.Getpid(), time.Now().UnixNano())
+	suffix := fmt.Sprintf("%d_%d", os.Getpid(), time.Now().UnixNano())
 	deploymentName := "ork-rollout-" + suffix
 	runQueue := "ork-rollout-run-" + suffix
 	orkerQueue := "ork-rollout-tasks-" + suffix
@@ -433,7 +433,7 @@ func TestIntegration_PinnedRunFinishesOnItsOwnVersionWhileNewRunsMoveOn(t *testi
 	// The gate is the reason this is a rollout test and not a routing test:
 	// tasks downstream of it were scheduled AFTER v2 became current, and they
 	// still had to land on v1's Orker build.
-	if _, ok := pinnedTasks["after-gate"]; !ok {
+	if _, ok := pinnedTasks["after_gate"]; !ok {
 		t.Fatal("the pinned run never ran a task downstream of the gate; " +
 			"nothing was scheduled after the version switch, so the rollout was not exercised")
 	}
@@ -680,16 +680,16 @@ func sortedKeys(m map[string]string) []string {
 // tasks after it are scheduled while the deployment is being rolled forward.
 func gatedOrkflow() *orkstackv1.Orkflow {
 	return &orkstackv1.Orkflow{
-		Name:    "rollout-gated",
+		Name:    "rollout_gated",
 		Version: "1.0.0",
 		Tasks: []*orkstackv1.Task{
 			{Id: "prepare", Uses: "shell", TimeoutSeconds: 120,
 				With: mustStruct(map[string]any{"run": "echo prepare"})},
 			{Id: gateTaskID, Uses: "shell", Needs: []string{"prepare"}, TimeoutSeconds: 200,
 				With: mustStruct(map[string]any{"run": "echo gate"})},
-			{Id: "after-gate", Uses: "shell", Needs: []string{gateTaskID}, TimeoutSeconds: 120,
+			{Id: "after_gate", Uses: "shell", Needs: []string{gateTaskID}, TimeoutSeconds: 120,
 				With: mustStruct(map[string]any{"run": "echo after"})},
-			{Id: "publish", Uses: "file", Needs: []string{"after-gate"}, TimeoutSeconds: 120,
+			{Id: "publish", Uses: "file", Needs: []string{"after_gate"}, TimeoutSeconds: 120,
 				With: mustStruct(map[string]any{"path": "/tmp/rollout.txt"})},
 		},
 	}
@@ -698,7 +698,7 @@ func gatedOrkflow() *orkstackv1.Orkflow {
 // plainOrkflow is the run submitted after the switch: nothing blocks it.
 func plainOrkflow() *orkstackv1.Orkflow {
 	return &orkstackv1.Orkflow{
-		Name:    "rollout-plain",
+		Name:    "rollout_plain",
 		Version: "1.0.0",
 		Tasks: []*orkstackv1.Task{
 			{Id: "fetch", Uses: "http", TimeoutSeconds: 120,

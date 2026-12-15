@@ -291,7 +291,7 @@ func TestDevStack_IdentityEnforces(t *testing.T) {
 // exactly the key the encrypted example's namespace selects, at Moto's KMS
 // through the aws provider. It holds the configuration only; that a
 // namespace which selects no key runs in plaintext is the examples suite's
-// encrypted-run case (examples/encrypted-run.ork.yaml).
+// encrypted_run case (examples/encrypted_run.ork.yaml).
 func TestDevStack_PayloadEncryptionIsTheExampleNamespacesOwn(t *testing.T) {
 	t.Parallel()
 	s := newStackRepo(t)

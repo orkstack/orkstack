@@ -1,7 +1,7 @@
 {
   "runId": "ork-20260922091401-1",
   "namespace": "data",
-  "orkflowName": "nightly-etl",
+  "orkflowName": "nightly_etl",
   "orkflowVersion": "1.2.0",
   "status": "FAILED",
   "runStartedAt": "2026-09-22T09:14:01.000000000Z",

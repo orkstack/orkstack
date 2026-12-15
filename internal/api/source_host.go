@@ -78,7 +78,7 @@ func (s *Service) sourceCall(ctx context.Context, purpose held.Purpose, inst *or
 		return nil, nil, connect.NewError(connect.CodePermissionDenied, fmt.Errorf("%s: the credential of %q names no Orker", eventsources.ReasonHostNotPermitted, caller.ID))
 	}
 	// What names no source is kept, and logged, for nobody.
-	if !eventsources.ValidName(inst.GetNamespace()) || !eventsources.ValidName(inst.GetName()) || !eventsources.ValidID(inst.GetEventSourceId()) {
+	if !eventsources.ValidNamespace(inst.GetNamespace()) || !eventsources.ValidName(inst.GetName()) || !eventsources.ValidID(inst.GetEventSourceId()) {
 		return nil, nil, connect.NewError(connect.CodeInvalidArgument, errors.New("instance names no event source"))
 	}
 	ref := held.Ref{Namespace: inst.GetNamespace(), Name: inst.GetName(), SourceID: inst.GetEventSourceId(),

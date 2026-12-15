@@ -50,7 +50,7 @@ const ENGINE = 'http://127.0.0.1:18771';
 const UI_ORIGIN = ENGINE;
 const TEMPORAL_NAMESPACE = temporalNamespace('run-resume');
 const STAMP = Date.now().toString(36);
-const ORKFLOW = `run-resume-${STAMP}`;
+const ORKFLOW = `run_resume_${STAMP}`;
 
 const PROOF_DIR = process.env.ORK_PROOF_DIR
 	? path.join(process.env.ORK_PROOF_DIR, 'run-resume')

@@ -10,6 +10,7 @@ import (
 
 	orkstackv1 "github.com/orkstack/orkstack/gen/go/orkstack/v1"
 	"github.com/orkstack/orkstack/internal/eachlines"
+	"github.com/orkstack/orkstack/pkg/names"
 )
 
 // batchSliceSentence names the file a batched item reads its lines from, for
@@ -47,9 +48,8 @@ func ParseOverArtifact(s string) (producer, name string, err error) {
 		return "", "", refuse("it names no artifact after the \"/\"")
 	case producer != InputsProducer && strings.HasPrefix(producer, "_"):
 		return "", "", refuse(fmt.Sprintf("%q is reserved; the producer is a task id or %s", producer, InputsProducer))
-	case producer != InputsProducer && !slugPattern.MatchString(producer) || len(producer) > MaxSlug:
-		return "", "", refuse(fmt.Sprintf("%q is not a task id (%s, at most %d bytes)",
-			producer, slugPattern, MaxSlug))
+	case producer != InputsProducer && !names.IsN(producer, MaxSlug):
+		return "", "", refuse(names.CheckN("producer task id", producer, MaxSlug).Error())
 	case strings.Contains(name, "/"):
 		return "", "", refuse(fmt.Sprintf("the artifact name %q holds a \"/\"; an artifact is one "+
 			"file of /orkstack/output/artifacts, never a path", name))

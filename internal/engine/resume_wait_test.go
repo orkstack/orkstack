@@ -17,7 +17,7 @@ const waitAgain = orkstackv1.ResumeDisposition_RESUME_DISPOSITION_WAIT
 const resumeWaitDocument = `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: resume-wait
+name: resume_wait
 tasks:
   - id: build
     uses: shell

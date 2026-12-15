@@ -9,10 +9,10 @@ export const API_VERSION = 'orkstack/v1';
 
 // The Create Orkflow page's placeholder: a document that actually creates a version. `uses:`,
 // the only image-selecting field in the DSL, selects a first-party activity
-// image. It mirrors examples/http-post.ork.yaml.
+// image. It mirrors examples/http_post.ork.yaml.
 export const ORKFLOW_PLACEHOLDER = `apiVersion: ${API_VERSION}
 kind: Orkflow
-name: my-orkflow
+name: my_orkflow
 version: "0.1.0"
 description: Describe what this Orkflow does.
 
@@ -33,5 +33,5 @@ tasks:
 // Admin → Automation's placeholder for one namespace's document. namespace is the
 // name to show (namespaceLabel(ns)), so the default namespace reads "default".
 export function automationPlaceholder(namespace: string): string {
-	return `apiVersion: ${API_VERSION}\nkind: Automation\nnamespace: ${namespace}\n\ntriggers:\n  github-deploy:\n    orkflow: deploy`;
+	return `apiVersion: ${API_VERSION}\nkind: Automation\nnamespace: ${namespace}\n\ntriggers:\n  github_deploy:\n    orkflow: deploy`;
 }

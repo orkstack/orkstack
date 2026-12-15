@@ -52,7 +52,7 @@ func TestIntegration_ASealedRunThatFailsReadsBackFailed(t *testing.T) {
 
 	// An Orkflow with no tasks: the interpreter refuses it, INVALID_ORKFLOW,
 	// before it starts anything, so no activity is needed.
-	wf := &orkstackv1.Orkflow{Name: "sealed-empty", Namespace: "default", Version: "1"}
+	wf := &orkstackv1.Orkflow{Name: "sealed_empty", Namespace: "default", Version: "1"}
 	memo := engine.RunStartMemo(wf, defaultPlan())
 	memo[payloadcrypt.MemoField] = keyField
 	terminateAll(t, plain, runID)

@@ -1442,7 +1442,7 @@ enum RefreshPolicy {
 // value.
 message CredentialRef {
   // name names the credential within its task: the directory it is written
-  // to, /orkstack/credentials/<name>/. ^[a-z][a-z0-9-]{0,62}$, unique in the
+  // to, /orkstack/credentials/<name>/. ^[a-z][a-z0-9_]{0,62}$, unique in the
   // task.
   string name = 1;
   // grant is a grant of the namespace's identity policy that admits this

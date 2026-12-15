@@ -1,7 +1,7 @@
 {
   "from": {
     "id": "ork-mon",
-    "orkflowName": "nightly-etl",
+    "orkflowName": "nightly_etl",
     "orkflowVersion": "1.2.0",
     "status": "SUCCEEDED",
     "createdAt": "2026-01-02T03:04:05Z",
@@ -11,7 +11,7 @@
   },
   "to": {
     "id": "ork-tue",
-    "orkflowName": "nightly-etl",
+    "orkflowName": "nightly_etl",
     "orkflowVersion": "1.2.1",
     "status": "FAILED",
     "createdAt": "2026-01-03T03:04:05Z",
@@ -24,8 +24,8 @@
   "differences": [
     {
       "field": "definition",
-      "fromValue": "nightly-etl@1.2.0 sha256:9f2c9f2c9f2c9f2c9f2c9f2c9f2c9f2c9f2c9f2c9f2c9f2c9f2c9f2c9f2c9f2c",
-      "toValue": "nightly-etl@1.2.1 sha256:aa10aa10aa10aa10aa10aa10aa10aa10aa10aa10aa10aa10aa10aa10aa10aa10",
+      "fromValue": "nightly_etl@1.2.0 sha256:9f2c9f2c9f2c9f2c9f2c9f2c9f2c9f2c9f2c9f2c9f2c9f2c9f2c9f2c9f2c9f2c",
+      "toValue": "nightly_etl@1.2.1 sha256:aa10aa10aa10aa10aa10aa10aa10aa10aa10aa10aa10aa10aa10aa10aa10aa10",
       "fromAvailable": true,
       "toAvailable": true
     },

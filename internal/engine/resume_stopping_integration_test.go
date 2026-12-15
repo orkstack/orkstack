@@ -59,7 +59,7 @@ func TestIntegration_ResumeWaitsForItsContainers(t *testing.T) {
 	// look at it; only the moved clock waits it out, and the Orker ends it at
 	// its grace.
 	const grace = 420
-	wf := resumeDocument(t, "resume-containers",
+	wf := resumeDocument(t, "resume_containers",
 		resumeTask{id: "build", command: succeedCommand},
 		resumeTask{id: "work", needs: []string{"build"}, grace: grace,
 			command: hangsUntilResumed})
@@ -153,7 +153,7 @@ func TestIntegration_ResumeOrkerDiedAfterSigterm(t *testing.T) {
 	s := newResumeStack(t, ctx, "resume/orker-died")
 	s.startEngine()
 	a := s.startOrkerProcess("a")
-	runID := s.killedUnder(a, resumeDocument(t, "resume-orker-died", resumeTask{id: "work", command: hangsUntilResumed}), "work")
+	runID := s.killedUnder(a, resumeDocument(t, "resume_orker_died", resumeTask{id: "work", command: hangsUntilResumed}), "work")
 	s.awaitFailed(runID)
 	b := s.startOrkerProcess("b")
 
@@ -201,7 +201,7 @@ func TestIntegration_ResumeAfterADeadOrkerBootedAgain(t *testing.T) {
 	s := newResumeStack(t, ctx, "resume/orker-rebooted")
 	s.startEngine()
 	a := s.startOrkerProcess("a")
-	runID := s.killedUnder(a, resumeDocument(t, "resume-orker-rebooted", resumeTask{id: "work", command: hangsUntilResumed}), "work")
+	runID := s.killedUnder(a, resumeDocument(t, "resume_orker_rebooted", resumeTask{id: "work", command: hangsUntilResumed}), "work")
 	s.awaitFailed(runID)
 	door := s.serveResume(pastContainers)
 	// The positive control: before it boots, the attempt is unknown.
@@ -232,7 +232,7 @@ func TestIntegration_ResumeWarnsOfAKeptTasksLostAttempt(t *testing.T) {
 	s := newResumeStack(t, ctx, "resume/kept-lost")
 	s.startEngine()
 	a := s.startOrkerProcess("a")
-	wf := resumeDocument(t, "resume-kept-lost",
+	wf := resumeDocument(t, "resume_kept_lost",
 		// Its first attempt hangs; the next succeeds.
 		resumeTask{id: "build", attempts: 2, command: `grep -qE '"attempt": *1(,|$)' /orkstack/input/task.json || { ` + succeedCommand + `; exit 0; }; ` + ignoresTERM},
 		resumeTask{id: "deploy", needs: []string{"build"}, command: failUntilResumed})

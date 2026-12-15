@@ -201,8 +201,8 @@ func TestEngineRestart_RunHistorySurvivesANewProcess(t *testing.T) {
 
 	first := boot(t, archive, "a", clock(start, time.Minute))
 	first.apply(t, helloYAML(t))
-	succeeded := first.submit(t, "hello-ork")
-	failed := first.submit(t, "hello-ork")
+	succeeded := first.submit(t, "hello_ork")
+	failed := first.submit(t, "hello_ork")
 	first.finish(t, succeeded, orkstackv1.Status_STATUS_SUCCEEDED, start.Add(time.Hour))
 	first.finish(t, failed, orkstackv1.Status_STATUS_FAILED, start.Add(2*time.Hour))
 
@@ -217,7 +217,7 @@ func TestEngineRestart_RunHistorySurvivesANewProcess(t *testing.T) {
 	if recovered.GetStatus() != orkstackv1.Status_STATUS_SUCCEEDED {
 		t.Fatalf("recovered status = %s, want SUCCEEDED", recovered.GetStatus())
 	}
-	if recovered.GetOrkflowName() != "hello-ork" || len(recovered.GetTaskRuns()) != 1 {
+	if recovered.GetOrkflowName() != "hello_ork" || len(recovered.GetTaskRuns()) != 1 {
 		t.Fatalf("recovered run lost detail: %+v", recovered)
 	}
 	if recovered.GetCreatedAt() == nil {
@@ -238,7 +238,7 @@ func TestEngineRestart_RunHistorySurvivesANewProcess(t *testing.T) {
 }
 
 // TestListRuns_FiltersReachTheArchiveAsKeyPredicates is the `orkctl run list
-// --filter status=SUCCEEDED --filter orkflow_name=hello-ork` path with nothing
+// --filter status=SUCCEEDED --filter orkflow_name=hello_ork` path with nothing
 // left in memory: every filter form — the single-value equalities the archive
 // pushes into its key prefix and the ones it can only decide per key — is
 // answered by the archive alone.
@@ -254,7 +254,7 @@ func TestListRuns_FiltersReachTheArchiveAsKeyPredicates(t *testing.T) {
 		orkstackv1.Status_STATUS_FAILED,
 		orkstackv1.Status_STATUS_SUCCEEDED,
 	} {
-		id := first.submit(t, "hello-ork")
+		id := first.submit(t, "hello_ork")
 		first.finish(t, id, status, start.Add(time.Duration(i+1)*time.Hour))
 		ids = append(ids, id)
 	}
@@ -282,7 +282,7 @@ func TestListRuns_FiltersReachTheArchiveAsKeyPredicates(t *testing.T) {
 		},
 		{
 			name: "orkflow only",
-			req:  &orkstackv1.ListRunsRequest{Filters: filters(t, "orkflow_name=hello-ork")},
+			req:  &orkstackv1.ListRunsRequest{Filters: filters(t, "orkflow_name=hello_ork")},
 			want: []string{ids[2], ids[1], ids[0]},
 		},
 		{
@@ -292,12 +292,12 @@ func TestListRuns_FiltersReachTheArchiveAsKeyPredicates(t *testing.T) {
 		},
 		{
 			name: "orkflow and status",
-			req:  &orkstackv1.ListRunsRequest{Filters: filters(t, "orkflow_name=hello-ork", "status=FAILED")},
+			req:  &orkstackv1.ListRunsRequest{Filters: filters(t, "orkflow_name=hello_ork", "status=FAILED")},
 			want: []string{ids[1]},
 		},
 		{
 			name: "another orkflow matches nothing",
-			req:  &orkstackv1.ListRunsRequest{Filters: filters(t, "orkflow_name=not-applied")},
+			req:  &orkstackv1.ListRunsRequest{Filters: filters(t, "orkflow_name=not_applied")},
 			want: nil,
 		},
 		{
@@ -328,12 +328,12 @@ func TestListRuns_MergesLiveAndArchivedRunsNewestFirst(t *testing.T) {
 
 	first := boot(t, archive, "a", clock(start, time.Minute))
 	first.apply(t, helloYAML(t))
-	archived := first.submit(t, "hello-ork")
+	archived := first.submit(t, "hello_ork")
 	first.finish(t, archived, orkstackv1.Status_STATUS_SUCCEEDED, start.Add(time.Hour))
 
 	second := boot(t, archive, "b", clock(start.Add(24*time.Hour), time.Minute))
 	second.apply(t, helloYAML(t))
-	live := second.submit(t, "hello-ork")
+	live := second.submit(t, "hello_ork")
 
 	all := second.list(t, &orkstackv1.ListRunsRequest{})
 	if got := listedIDs(all); !sameIDs(got, live, archived) {
@@ -356,12 +356,12 @@ func TestGetRun_PrefersTheLiveSnapshotOverTheArchive(t *testing.T) {
 
 	harness := boot(t, archive, "a", clock(start, time.Minute))
 	harness.apply(t, helloYAML(t))
-	runID := harness.submit(t, "hello-ork")
+	runID := harness.submit(t, "hello_ork")
 	harness.finish(t, runID, orkstackv1.Status_STATUS_SUCCEEDED, start.Add(time.Hour))
 
 	// A later live update the archive will never see.
 	harness.runs.Apply(&orkstackv1.Run{
-		Id: runID, OrkflowName: "hello-ork", Status: orkstackv1.Status_STATUS_CANCELED,
+		Id: runID, OrkflowName: "hello_ork", Status: orkstackv1.Status_STATUS_CANCELED,
 	})
 	run, err := harness.get(t, runID)
 	must.OKf(t, err, "GetRun")
@@ -390,7 +390,7 @@ func TestSubmitRun_StarterFailureIsArchived(t *testing.T) {
 	first.apply(t, helloYAML(t))
 	first.starter.err = serviceerror.NewFailedPrecondition("temporal is down")
 	if _, err := first.svc.SubmitRun(context.Background(),
-		connect.NewRequest(&orkstackv1.SubmitRunRequest{OrkflowName: "hello-ork"})); err == nil {
+		connect.NewRequest(&orkstackv1.SubmitRunRequest{OrkflowName: "hello_ork"})); err == nil {
 		t.Fatal("SubmitRun succeeded despite a failing starter")
 	}
 
@@ -410,7 +410,7 @@ func TestListRuns_WithoutAnArchiveIsUnchanged(t *testing.T) {
 	runs := engine.NewRunStore()
 	svc := api.NewService(api.Config{Runs: runs, Starter: &fakeStarter{}})
 	runs.Save(&orkstackv1.Run{
-		Id: "ork-1", OrkflowName: "hello-ork", Status: orkstackv1.Status_STATUS_SUCCEEDED,
+		Id: "ork-1", OrkflowName: "hello_ork", Status: orkstackv1.Status_STATUS_SUCCEEDED,
 	})
 	resp, err := svc.ListRuns(context.Background(),
 		connect.NewRequest(&orkstackv1.ListRunsRequest{Filters: filters(t, "status=SUCCEEDED")}))
@@ -454,7 +454,7 @@ func TestStreamEvents_ReplaysAnArchivedRunAfterRestart(t *testing.T) {
 
 	first := boot(t, archive, "a", clock(start, time.Minute))
 	first.apply(t, helloYAML(t))
-	runID := first.submit(t, "hello-ork")
+	runID := first.submit(t, "hello_ork")
 	first.finish(t, runID, orkstackv1.Status_STATUS_SUCCEEDED, start.Add(time.Hour))
 
 	second := boot(t, archive, "b", clock(start.Add(24*time.Hour), time.Minute))
@@ -520,7 +520,7 @@ func TestWebSocketBridge_ReplaysAnArchivedRunAfterRestart(t *testing.T) {
 
 	first := boot(t, archive, "a", clock(start, time.Minute))
 	first.apply(t, helloYAML(t))
-	runID := first.submit(t, "hello-ork")
+	runID := first.submit(t, "hello_ork")
 	first.finish(t, runID, orkstackv1.Status_STATUS_SUCCEEDED, start.Add(time.Hour))
 
 	second := boot(t, archive, "b", clock(start.Add(24*time.Hour), time.Minute))

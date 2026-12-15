@@ -151,10 +151,10 @@ func TestSimulate_AssumeFailedAgreesWithARunWhereThatTaskFails(t *testing.T) {
 		assumed map[string]map[string]any
 		fail    []string
 	}{
-		{"join-fail, deploy", compile(t, joinFailDocument), nil, nil, []string{"deploy"}},
-		{"branch-and-recover, deploy", compileFixture(t, "branch-and-recover.ork.yaml"),
+		{"join_fail, deploy", compile(t, joinFailDocument), nil, nil, []string{"deploy"}},
+		{"branch_and_recover, deploy", compileFixture(t, "branch_and_recover.ork.yaml"),
 			map[string]any{"route": "full"}, map[string]map[string]any{"decide": {"value": "full"}}, []string{"deploy"}},
-		{"branch-and-recover, deploy and rollback", compileFixture(t, "branch-and-recover.ork.yaml"),
+		{"branch_and_recover, deploy and rollback", compileFixture(t, "branch_and_recover.ork.yaml"),
 			map[string]any{"route": "canary"}, map[string]map[string]any{"decide": {"value": "canary"}},
 			[]string{"deploy", "rollback"}},
 		{"escalate, rollback never runs", compile(t, escalateDocument), nil, nil, []string{"rollback"}},
@@ -215,7 +215,7 @@ func TestSimulate_AHandlersBrokenConditionAfterFailsAtCutsNothing(t *testing.T) 
 	wf := compile(t, `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: two-fails
+name: two_fails
 inputs:
   a: {type: string}
   b: {type: number}
@@ -257,7 +257,7 @@ tasks:
 func TestSimulate_NoAssumptionIsProtoEqualToBefore(t *testing.T) {
 	docs := []*orkstackv1.Orkflow{
 		compile(t, diamondDocument), compile(t, wavesDocument), compile(t, smokeDocument),
-		compileExample(t, "http-post.ork.yaml"), compileFixture(t, "cached-pipeline.ork.yaml"),
+		compileExample(t, "http_post.ork.yaml"), compileFixture(t, "cached_pipeline.ork.yaml"),
 	}
 	for _, wf := range docs {
 		withNil := simulateAssuming(t, wf, nil, nil, nil)

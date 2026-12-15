@@ -43,7 +43,7 @@ func TestSettings_BootParsersAcceptThem(t *testing.T) {
 // TestDocs_Parse: every Orkflow a stack's callers create compiles, and every
 // source document they create parses.
 func TestDocs_Parse(t *testing.T) {
-	for name, doc := range map[string]string{"on-message": EchoOrkflowYAML("on-message"), "on-order": OrderOrkflowYAML} {
+	for name, doc := range map[string]string{"on_message": EchoOrkflowYAML("on_message"), "on_order": OrderOrkflowYAML} {
 		if _, err := dsl.Compile([]byte(doc)); err != nil {
 			t.Errorf("Orkflow %s: %v", name, err)
 		}
@@ -51,7 +51,7 @@ func TestDocs_Parse(t *testing.T) {
 	const image = "localhost:5001/orkstack-test/service-bash:dev"
 	for name, keys := range map[string]string{"orders": "instances: 1\n", "mapped": MappedSourceKeys,
 		"broken": BehaviourKeys(1, "fatal,reach:127.0.0.1:9;10.0.0.1:80"), "spare": PoolKeys(1, SparePool)} {
-		if _, err := automation.ParseEventSourceFile([]byte(SourceDocYAML(name, "on-message", image, keys))); err != nil {
+		if _, err := automation.ParseEventSourceFile([]byte(SourceDocYAML(name, "on_message", image, keys))); err != nil {
 			t.Errorf("source %s: %v", name, err)
 		}
 	}

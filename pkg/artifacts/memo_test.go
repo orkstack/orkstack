@@ -43,8 +43,8 @@ func TestMemoKey_Layout(t *testing.T) {
 		ref  MemoRef
 		want string
 	}{
-		{MemoRef{MemoScopeRef{Namespace: "ml", Orkflow: "cached-pipeline", TaskID: "featurize"}, memoHex('a')},
-			"metadata/memo/ml/orkflow/cached-pipeline/featurize/" + memoHex('a') + ".json"},
+		{MemoRef{MemoScopeRef{Namespace: "ml", Orkflow: "cached_pipeline", TaskID: "featurize"}, memoHex('a')},
+			"metadata/memo/ml/orkflow/cached_pipeline/featurize/" + memoHex('a') + ".json"},
 		{MemoRef{MemoScopeRef{Namespace: "ml", NamespaceScoped: true, TaskID: "toolchain"}, memoHex('b')},
 			"metadata/memo/ml/namespace/toolchain/" + memoHex('b') + ".json"},
 		{MemoRef{MemoScopeRef{Namespace: "", Orkflow: "p", TaskID: "t"}, memoHex('0')},
@@ -84,7 +84,7 @@ func TestMemoKey_RefusesInvalidCoordinates(t *testing.T) {
 
 func TestParseMemoKey_RoundTripAndForeignKeys(t *testing.T) {
 	for _, ref := range []MemoRef{
-		{MemoScopeRef{Namespace: "ml", Orkflow: "cached-pipeline", TaskID: "featurize"}, memoHex('a')},
+		{MemoScopeRef{Namespace: "ml", Orkflow: "cached_pipeline", TaskID: "featurize"}, memoHex('a')},
 		{MemoScopeRef{Namespace: "default", NamespaceScoped: true, TaskID: "toolchain"}, memoHex('f')},
 	} {
 		key, err := MemoKey(ref)

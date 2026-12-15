@@ -34,9 +34,9 @@
 
 	interface Props {
 		testid: string;
-		/** "order-saga @ 0.4.2 · 6 tasks" */
+		/** "order_saga @ 0.4.2 · 6 tasks" */
 		caption: string;
-		/** The part of the caption that may be shortened to fit ("order-saga"); the rest is kept whole. */
+		/** The part of the caption that may be shortened to fit ("order_saga"); the rest is kept whole. */
 		captionLead?: string;
 		/** The tabs, when there is more than the DAG; with none the frame shows only the DAG. */
 		views?: { id: DrawingView; label: string; testid: string }[];
@@ -46,7 +46,7 @@
 		tasks: Task[] | null;
 		/** Why the definition could not be read (the run page's NOTE). */
 		unavailable?: string;
-		/** "order-saga@0.4.2": what the NOTEs name. */
+		/** "order_saga@0.4.2": what the NOTEs name. */
 		orkflowLabel: string;
 		/** Which page it is on: the testids of its DAG and its NOTEs follow. */
 		on?: 'orkflow' | 'run';

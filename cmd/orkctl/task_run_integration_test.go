@@ -43,7 +43,7 @@ import (
 // produce a run, and the BUILT orkctl replays one of its tasks on this
 // machine's container runtime, through the Orker's own dispatcher.
 
-// taskRunFixtureDoc is task-run-fixture: `produce` writes payload.txt holding
+// taskRunFixtureDoc is task_run_fixture: `produce` writes payload.txt holding
 // a random marker and reports the run's `target` input as its value; `consume`
 // prints its config.json and task.json between marker lines, then exits 1
 // unless the upstream value equals `expect` and the staged artifact holds the
@@ -153,11 +153,11 @@ func keptSession(t *testing.T, stdout string) string {
 	return match[1]
 }
 
-// failedFixtureRun applies task-run-fixture and runs it to its failure at
+// failedFixtureRun applies task_run_fixture and runs it to its failure at
 // consume; it returns the orkflow name, the marker and the finished run.
 func (s *taskRunStack) failedFixtureRun() (string, string, *orkstackv1.Run) {
 	s.t.Helper()
-	name := fmt.Sprintf("task-run-fixture-%d-%d", os.Getpid(), time.Now().UnixNano())
+	name := fmt.Sprintf("task_run_fixture_%d_%d", os.Getpid(), time.Now().UnixNano())
 	marker := fmt.Sprintf("marker-%d", time.Now().UnixNano())
 	s.apply(taskRunFixtureDoc(name, marker, true))
 	runID := s.submit(name, "--input", "target=staging", "--input", "expect=prod")
@@ -445,7 +445,7 @@ func TestIntegration_TaskRunRunsAFileNeverApplied(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Minute)
 	defer cancel()
 	s := newTaskRunStack(ctx, t)
-	name := fmt.Sprintf("task-run-unapplied-%d", time.Now().UnixNano())
+	name := fmt.Sprintf("task_run_unapplied_%d", time.Now().UnixNano())
 	doc := filepath.Join(t.TempDir(), "unapplied.ork.yaml")
 	if err := os.WriteFile(doc, []byte(fmt.Sprintf(`apiVersion: orkstack/v1
 kind: Orkflow
@@ -506,7 +506,7 @@ func TestIntegration_TaskRunSecretIsExplicitAndNeverKept(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Minute)
 	defer cancel()
 	s := newTaskRunStack(ctx, t)
-	name := fmt.Sprintf("task-run-secret-%d-%d", os.Getpid(), time.Now().UnixNano())
+	name := fmt.Sprintf("task_run_secret_%d_%d", os.Getpid(), time.Now().UnixNano())
 	s.apply(fmt.Sprintf(`apiVersion: orkstack/v1
 kind: Orkflow
 name: %s
@@ -570,7 +570,7 @@ func TestIntegration_TaskRunInterruptStopsTheContainer(t *testing.T) {
 	doc := filepath.Join(t.TempDir(), "interrupt.ork.yaml")
 	if err := os.WriteFile(doc, []byte(fmt.Sprintf(`apiVersion: orkstack/v1
 kind: Orkflow
-name: task-run-interrupt-%d
+name: task_run_interrupt_%d
 version: "0.1.0"
 tasks:
   - id: looper
@@ -780,7 +780,7 @@ func TestIntegration_TaskRunTouchesOnlyItsOwnContainers(t *testing.T) {
 	doc := filepath.Join(t.TempDir(), "owners.ork.yaml")
 	if err := os.WriteFile(doc, []byte(fmt.Sprintf(`apiVersion: orkstack/v1
 kind: Orkflow
-name: task-run-owners-%d
+name: task_run_owners_%d
 version: "0.1.0"
 tasks:
   - id: looper
@@ -949,7 +949,7 @@ func TestIntegration_TaskRunReplaysALocalBackendRun(t *testing.T) {
 	sessions := filepath.Join(bindableOrkerWorkRoot(t), "task-run-sessions")
 	must.OK(t, os.MkdirAll(sessions, 0o755))
 
-	name := fmt.Sprintf("task-run-local-%d-%d", os.Getpid(), time.Now().UnixNano())
+	name := fmt.Sprintf("task_run_local_%d_%d", os.Getpid(), time.Now().UnixNano())
 	marker := fmt.Sprintf("marker-%d", time.Now().UnixNano())
 	doc := filepath.Join(t.TempDir(), "fixture.ork.yaml")
 	must.OK(t, os.WriteFile(doc, []byte(taskRunFixtureDoc(name, marker, true)), 0o644))

@@ -24,7 +24,7 @@ func (allCapable) MissingCapability(context.Context, string, engine.CapabilitySc
 func pauseCLIFixture(t *testing.T) *fixture {
 	t.Helper()
 	f := newFixtureWith(t, func(cfg *api.Config) { cfg.Capabilities = allCapable{} })
-	f.runs.Save(&orkstackv1.Run{Id: "ork-r", Status: orkstackv1.Status_STATUS_RUNNING, Pausable: true, OrkflowName: "hello-ork"})
+	f.runs.Save(&orkstackv1.Run{Id: "ork-r", Status: orkstackv1.Status_STATUS_RUNNING, Pausable: true, OrkflowName: "hello_ork"})
 	f.publish("ork-r", orkstackv1.EventType_EVENT_TYPE_RUN_CREATED, orkstackv1.Status_STATUS_PENDING, "created")
 	f.publish("ork-r", orkstackv1.EventType_EVENT_TYPE_RUN_STARTED, orkstackv1.Status_STATUS_RUNNING, "started")
 	return f

@@ -514,7 +514,10 @@ func setupAccess(ctx context.Context, c authConfig, logger *slog.Logger, storeCf
 	policies := api.NewPolicyCache(documents, api.PolicyCacheOptions{Configured: configured, Refresh: c.policyRefresh,
 		StaleLimit: staleLimitOption(c.policyStaleLimit), Logger: logger,
 		OnRead:       func(outcome string) { metrics.CountPolicyRefresh(context.Background(), outcome) },
-		OnUnexpected: func() { metrics.CountDocumentUnexpected(context.Background()) }})
+		OnUnexpected: func() { metrics.CountDocumentUnexpected(context.Background()) },
+		OnUncompilable: func(reason, document string) {
+			metrics.CountDocumentUncompilable(context.Background(), reason, document)
+		}})
 	if err := metrics.WatchPolicy(func() (int64, float64) {
 		st := policies.State()
 		return st.Revision, st.Age.Seconds()
@@ -601,11 +604,10 @@ func signinsFrom(ctx context.Context, c authConfig, keys map[string]jwt.KeySourc
 	s := &authn.Signins{Issuers: c.issuers, Keys: keys, Sealer: sealer, Records: records, PublicURL: public,
 		Settings: c.signin, Leeway: c.clockSkew, Secret: signinSecret, Logger: logger,
 		Disabled: func(ctx context.Context, id string) (bool, error) {
-			p, err := policies.Policy(ctx)
-			if err != nil {
-				return false, err // a sign-in is then refused for now, and nothing ends
-			}
-			return p.Disabled(id), nil
+			// One snapshot: a configured admin is answered even where no copy
+			// of the document may be served, and a principal only a closed
+			// policy refuses is an error (paused, never ended).
+			return policies.DisabledID(ctx, id)
 		},
 		OnEvent: func(ctx context.Context, e authn.SigninEvent) {
 			at := time.Now().UTC()

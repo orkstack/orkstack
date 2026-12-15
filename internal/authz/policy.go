@@ -12,6 +12,7 @@ import (
 	orkstackv1 "github.com/orkstack/orkstack/gen/go/orkstack/v1"
 	"github.com/orkstack/orkstack/internal/dsl"
 	"github.com/orkstack/orkstack/internal/jwt"
+	"github.com/orkstack/orkstack/pkg/names"
 )
 
 // The access document's bounds (docs/ACCESS.md, "The access document").
@@ -131,7 +132,7 @@ func ParseScope(s string) (Scope, error) {
 		return Scope{Kind: ScopeDeployment}, nil
 	case strings.HasPrefix(s, "namespace:"):
 		ns := strings.TrimPrefix(s, "namespace:")
-		if err := dsl.ValidSlug("namespace", ns); err != nil {
+		if err := dsl.ValidNamespace(ns); err != nil {
 			return Scope{}, fmt.Errorf("scope %q: %w", s, err)
 		}
 		return Scope{Kind: ScopeNamespace, Namespace: ns}, nil
@@ -140,7 +141,7 @@ func ParseScope(s string) (Scope, error) {
 		if !ok {
 			return Scope{}, fmt.Errorf("scope %q: an Orkflow scope is orkflow:<namespace>/<name>", s)
 		}
-		if err := dsl.ValidSlug("namespace", ns); err != nil {
+		if err := dsl.ValidNamespace(ns); err != nil {
 			return Scope{}, fmt.Errorf("scope %q: %w", s, err)
 		}
 		if err := dsl.ValidSlug("orkflow name", name); err != nil {
@@ -149,7 +150,7 @@ func ParseScope(s string) (Scope, error) {
 		return Scope{Kind: ScopeOrkflow, Namespace: ns, Orkflow: name}, nil
 	case strings.HasPrefix(s, "pool:"):
 		pool := strings.TrimPrefix(s, "pool:")
-		if err := dsl.ValidSlug("pool", pool); err != nil {
+		if err := names.CheckPool(pool); err != nil {
 			return Scope{}, fmt.Errorf("scope %q: %w", s, err)
 		}
 		return Scope{Kind: ScopePool, Pool: pool}, nil
@@ -412,12 +413,7 @@ func (s Selector) ClaimsReliedOn() []string {
 	return out
 }
 
-func validIssuerName(name string) error {
-	if len(name) > maxIssuerNameBytes {
-		return fmt.Errorf("issuer name %q is longer than %d bytes", name, maxIssuerNameBytes)
-	}
-	return dsl.ValidSlug("issuer", name)
-}
+func validIssuerName(name string) error { return ValidIssuerName(name) }
 
 func printable(s string) bool {
 	if !utf8.ValidString(s) {
@@ -479,6 +475,10 @@ type Policy struct {
 	// configOnly is a policy past its document's stale limit: only the
 	// principals configuration names are served, catalog.read included.
 	configOnly bool
+	// failClosed is a policy whose stored document could not be read at all:
+	// nobody can be said not to be disabled, so every principal but a
+	// configured admin is. See Restricted.
+	failClosed bool
 	// attestation is auth.orker_attestation, read from configuration's
 	// attested bindings: off when there are none.
 	attestation AttestationMode
@@ -511,11 +511,56 @@ func (p *Policy) Bindings() []Binding {
 // disabled whatever configuration grants it.
 func (p *Policy) ConfigurationOnly() *Policy {
 	return &Policy{Revision: p.Revision, ReadAt: p.ReadAt, roles: map[string]map[Permission]bool{},
-		configured: slices.Clone(p.configured), disabled: p.disabled, configOnly: true, attestation: p.attestation}
+		configured: slices.Clone(p.configured), disabled: p.disabled, configOnly: true, failClosed: p.failClosed,
+		attestation: p.attestation}
 }
 
+// Restricted is the policy with more principals disabled than its document
+// says, for a stored document this release cannot compile (an earlier
+// release's names, say). extraDisabled are the ids that document's
+// `disabled` list holds, read without compiling it: they are ids, not role
+// or scope names, so they stay true whatever else is wrong with it. With
+// failClosed the document could not be read at all, so nobody can be said
+// not to be in its list: every principal but a configured admin
+// (auth.admins, break-glass) is then disabled. That is the narrowest
+// refusal that cannot be bypassed: configuration's administrators keep
+// reading and administering everything else. Replacing the stored document
+// is a write the API still refuses while the head cannot be used; that way
+// back is not decided yet.
+func (p *Policy) Restricted(extraDisabled []string, failClosed bool) *Policy {
+	out := *p
+	out.disabled = make(map[string]bool, len(p.disabled)+len(extraDisabled))
+	for id := range p.disabled {
+		out.disabled[id] = true
+	}
+	for _, id := range extraDisabled {
+		if id != "" {
+			out.disabled[id] = true
+		}
+	}
+	out.failClosed = p.failClosed || failClosed
+	return &out
+}
+
+// FailClosed reports a policy whose stored document could not be read.
+func (p *Policy) FailClosed() bool { return p.failClosed }
+
 // Disabled reports whether id is under `disabled`.
-func (p *Policy) Disabled(id string) bool { return p.disabled[id] }
+func (p *Policy) Disabled(id string) bool {
+	return p.disabled[id] || (p.failClosed && !p.configuredAdminID(id))
+}
+
+// configuredAdminID is configuredAdmin for a caller known by its id alone
+// (a sign-in, a recorded binder): the user and service account selectors
+// of auth.admins match from the id; a group or claims selector cannot, so
+// such an admin is refused by id while the document cannot be read.
+func (p *Policy) configuredAdminID(id string) bool {
+	sub := &Subject{ID: id}
+	if parts := strings.SplitN(id, ":", 3); len(parts) == 3 && parts[0] == "user" {
+		sub.Kind, sub.Issuer = "user", parts[1]
+	}
+	return p.configuredAdmin(sub)
+}
 
 // DisabledOrkerPrefix begins a disabled entry that names an Orker id rather
 // than a principal: orker:<id> refuses every principal whose credential
@@ -532,6 +577,9 @@ func (p *Policy) DisabledSubject(sub *Subject) bool {
 		return false
 	}
 	if p.disabled[sub.ID] {
+		return true
+	}
+	if p.failClosed && !p.configuredAdmin(sub) {
 		return true
 	}
 	if sub.Attestor != "" {
@@ -714,7 +762,7 @@ func CompileConfiguration(c Configuration) ([]Binding, error) {
 		if err != nil {
 			return nil, fmt.Errorf("auth.orkers[%d]: %w", i, err)
 		}
-		if err := dsl.ValidSlug("pool", o.Pool); err != nil {
+		if err := names.CheckPool(o.Pool); err != nil {
 			return nil, fmt.Errorf("auth.orkers[%d]: %w", i, err)
 		}
 		if seenOrker[o] {
@@ -842,7 +890,13 @@ func compileBinding(b *orkstackv1.Binding, p *Policy) (Binding, error) {
 		return Binding{}, err
 	}
 	if _, ok := p.RolePermissions(b.GetRole()); !ok {
-		return Binding{}, fmt.Errorf("binding %q names role %q, which is neither built in nor declared", b.GetName(), b.GetRole())
+		hint := ""
+		if snake := strings.ReplaceAll(b.GetRole(), "-", "_"); snake != b.GetRole() {
+			if _, ok := p.RolePermissions(snake); ok {
+				hint = ": write it " + snake
+			}
+		}
+		return Binding{}, fmt.Errorf("binding %q names role %q, which is neither built in nor declared%s", b.GetName(), b.GetRole(), hint)
 	}
 	scope, err := ParseScope(b.GetScope())
 	if err != nil {
@@ -906,7 +960,7 @@ func (p *Policy) ServiceAccount(name string) (ServiceAccount, bool) {
 
 func compileServiceAccount(sa *orkstackv1.ServiceAccount) (ServiceAccount, error) {
 	out := ServiceAccount{Name: sa.GetName(), OrkerID: sa.GetOrkerId(), Keys: jwt.Static{}}
-	if err := dsl.ValidSlug("service account name", sa.GetName()); err != nil {
+	if err := ValidServiceAccountName(sa.GetName()); err != nil {
 		return out, err
 	}
 	if sa.GetName() == BreakGlassAccount {

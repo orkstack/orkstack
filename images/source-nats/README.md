@@ -12,7 +12,7 @@ the public ABI: the two mounts and nothing of OrkStack's code. Its source is
 apiVersion: orkstack/v1
 kind: EventSource
 name: orders
-orkflow: on-order
+orkflow: on_order
 uses: ghcr.io/orkstack/source-nats:0.4
 with:
   url: nats://nats.example:4222

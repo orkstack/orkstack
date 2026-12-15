@@ -276,10 +276,13 @@ is created and before it starts:
   `apply-cuda-memory-limits` and every other subcommand are refused. The binary
   must be root's in root's directories and its SHA-256 a row of the table
   compiled from NVIDIA's signed repository at or above toolkit 1.19.1; another
-  build disables that profile alone. Env is `NVIDIA_VISIBLE_DEVICES=void` and
-  library directories only. Mounts are read-only, nosuid, nodev regular files
+  build disables that profile alone. Env is library directories and
+  `NVIDIA_VISIBLE_DEVICES=void` only, and the spec's own env must set the
+  latter, so that an image's value selects no device; a spec without it is
+  refused `CDI_EDIT_REFUSED`. Mounts are read-only, nosuid, nodev regular files
   under compiled roots, each file and every directory above it root's and not
-  writable by others, plus `/dev/null` at the placeholder path; never a socket,
+  writable by others, and `/dev/null` at the placeholder path where the
+  generator writes one (toolkit 1.20.3 writes none); never a socket,
   a device or a directory. The engine's default runtime must be runc or crun by
   name and by binary, and the engine's CDI directories must all be audited.
 - **NVIDIA residual limits.** The Orker hashes the hook binary and never runs

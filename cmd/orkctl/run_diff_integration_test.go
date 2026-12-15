@@ -82,7 +82,7 @@ func newDiffStack(ctx context.Context, t *testing.T) (*timingStack, string) {
 	t.Helper()
 	s := newTimingStack(ctx, t, 2)
 	s.startOrker()
-	name := fmt.Sprintf("run-diff-%d-%d", os.Getpid(), time.Now().UnixNano())
+	name := fmt.Sprintf("run_diff_%d_%d", os.Getpid(), time.Now().UnixNano())
 	s.apply(runDiffOrkflow(name))
 	awaitOrkflowVisible(ctx, t, s.replicas[1].flows, name)
 	return s, name
@@ -257,7 +257,7 @@ func TestIntegration_RunDiffIsAnsweredByTheReplicaThatStartedNeitherRun(t *testi
 	}
 
 	// Another namespace: the ids exist, but not in it.
-	other := fmt.Sprintf("diff-other-%d", time.Now().UnixNano()%1_000_000_000)
+	other := fmt.Sprintf("diff_other_%d", time.Now().UnixNano()%1_000_000_000)
 	s.mustCLI(1, "namespace", "create", other)
 	// A defer, not t.Cleanup: it must run while the stack's context is live.
 	defer func() { _, _, _ = s.cli(1, "namespace", "delete", other, "--yes") }()

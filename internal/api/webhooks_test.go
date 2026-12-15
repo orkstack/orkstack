@@ -247,7 +247,7 @@ func TestWebhookNotifier_PostsASignedPayloadNamingTheRunAndItsStatus(t *testing.
 	must.OKf(t, err, "build input")
 	run := &orkstackv1.Run{
 		Id:             "ork-1755302400123456789-1",
-		OrkflowName:    "hello-ork",
+		OrkflowName:    "hello_ork",
 		OrkflowVersion: "0.1.0",
 		Status:         orkstackv1.Status_STATUS_SUCCEEDED,
 		Input:          &orkstackv1.Payload{Data: input},
@@ -296,8 +296,8 @@ func TestWebhookNotifier_PostsASignedPayloadNamingTheRunAndItsStatus(t *testing.
 	if payload.RunID != run.GetId() {
 		t.Errorf("runId = %q, want %q", payload.RunID, run.GetId())
 	}
-	if payload.OrkflowName != "hello-ork" {
-		t.Errorf("orkflowName = %q, want hello-ork", payload.OrkflowName)
+	if payload.OrkflowName != "hello_ork" {
+		t.Errorf("orkflowName = %q, want hello_ork", payload.OrkflowName)
 	}
 	if payload.Status != "SUCCEEDED" {
 		t.Errorf("status = %q, want SUCCEEDED without its proto prefix", payload.Status)
@@ -360,7 +360,7 @@ func TestSubmitRun_AnnouncesARunThatNeverReachedTemporal(t *testing.T) {
 		t.Fatalf("Apply: %v", err)
 	}
 	if _, err := fixture.runClient().SubmitRun(ctx,
-		connect.NewRequest(&orkstackv1.SubmitRunRequest{OrkflowName: "hello-ork"})); err == nil {
+		connect.NewRequest(&orkstackv1.SubmitRunRequest{OrkflowName: "hello_ork"})); err == nil {
 		t.Fatal("SubmitRun succeeded even though the starter failed")
 	}
 

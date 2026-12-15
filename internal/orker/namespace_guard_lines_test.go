@@ -65,14 +65,14 @@ func countedIndex(t *testing.T, rig *linesRig, served []string, in *orkstackv1.I
 // retried, before it reads the source or writes or reads an index.
 func TestIndexEachLines_RefusesANamespaceItDoesNotServe(t *testing.T) {
 	for _, tc := range []struct{ name, ns string }{
-		{"another namespace", "team-b"},
+		{"another namespace", "team_b"},
 		{"the default namespace when the list does not name it", ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			rig := newLinesRig(t, fiveRows)
 			in := rig.input(1, 10)
 			in.Namespace = tc.ns
-			_, ranges, indexes, err := countedIndex(t, rig, []string{"team-a"}, in)
+			_, ranges, indexes, err := countedIndex(t, rig, []string{"team_a"}, in)
 			if err == nil {
 				t.Fatal("IndexEachLines succeeded for a namespace this Orker does not serve")
 			}
@@ -98,9 +98,9 @@ func TestIndexEachLines_ServesItsOwnNamespace(t *testing.T) {
 		served []string
 		ns     string
 	}{
-		{"a namespace the list names", []string{"team-a"}, "team-a"},
+		{"a namespace the list names", []string{"team_a"}, "team_a"},
 		{"the default namespace when the list names it", []string{"default"}, ""},
-		{"any namespace when the list is unset", nil, "team-z"},
+		{"any namespace when the list is unset", nil, "team_z"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			rig := newLinesRig(t, fiveRows)
@@ -147,18 +147,18 @@ func lineIndexURIOf(t *testing.T, root string, ref artifacts.EachLinesIndexRef) 
 func TestExecute_RefusesALineIndexThatIsNotItsOwn(t *testing.T) {
 	const run = "ork-ns-lines"
 	sum := strings.Repeat("a", 64)
-	own := artifacts.EachLinesIndexRef{Namespace: "team-a", RunID: run, Task: "work", SourceSHA256: sum, Format: "jsonl"}
+	own := artifacts.EachLinesIndexRef{Namespace: "team_a", RunID: run, Task: "work", SourceSHA256: sum, Format: "jsonl"}
 	with := func(change func(*artifacts.EachLinesIndexRef)) string {
 		ref := own
 		change(&ref)
 		return lineIndexURIOf(t, cacheRoot, ref)
 	}
-	commitKey, err := artifacts.CommitKey("team-a", run, "work")
+	commitKey, err := artifacts.CommitKey("team_a", run, "work")
 	must.OK(t, err)
 	ownKey, err := artifacts.EachLinesIndexKey(own)
 	must.OK(t, err)
 	for _, tc := range []struct{ name, uri string }{
-		{"an index of another namespace", with(func(r *artifacts.EachLinesIndexRef) { r.Namespace = "team-b" })},
+		{"an index of another namespace", with(func(r *artifacts.EachLinesIndexRef) { r.Namespace = "team_b" })},
 		{"an index of another run", with(func(r *artifacts.EachLinesIndexRef) { r.RunID = "ork-other" })},
 		{"an index of another task", with(func(r *artifacts.EachLinesIndexRef) { r.Task = "other" })},
 		{"an index of another source", with(func(r *artifacts.EachLinesIndexRef) { r.SourceSHA256 = strings.Repeat("b", 64) })},
@@ -180,11 +180,11 @@ func TestExecute_RefusesALineIndexThatIsNotItsOwn(t *testing.T) {
 			h.dispatcher.Commits = commits
 			h.dispatcher.EachIndexes = indexes
 			h.dispatcher.Store = ranges
-			h.dispatcher.Namespaces = serving(t, "team-a")
+			h.dispatcher.Namespaces = serving(t, "team_a")
 			h.dispatcher.CommitRoot = cacheRoot
 			pulls, creates := h.runtime.counts()
 
-			_, err := h.dispatcher.Execute(context.Background(), lineItemInput(t, "team-a", run, sum, tc.uri))
+			_, err := h.dispatcher.Execute(context.Background(), lineItemInput(t, "team_a", run, sum, tc.uri))
 
 			failure := failureOf(err)
 			if failure == nil || failure.Reason != ReasonNamespaceNotServed {

@@ -20,8 +20,8 @@ const EveryNamespace = "*"
 // spelling of ParseShare's shapes; ParseShare is the rule, and it also bounds
 // each slug at MaxSlug bytes.
 var (
-	shareNamespacePattern = regexp.MustCompile(`^(\*|[a-z][a-z0-9-]*)$`)
-	shareOrkflowPattern   = regexp.MustCompile(`^[a-z][a-z0-9-]*/[a-z][a-z0-9-]*$`)
+	shareNamespacePattern = regexp.MustCompile(`^(\*|` + namespaceBody + `)$`)
+	shareOrkflowPattern   = regexp.MustCompile(`^` + namespaceBody + `/[a-z][a-z0-9_]*$`)
 )
 
 // ShareKind is what one shared_with entry admits.
@@ -68,8 +68,8 @@ func (e *shareFieldError) Error() string { return e.err.Error() }
 func (e *shareFieldError) Unwrap() error { return e.err }
 
 // ParseShare parses one shared_with entry. Exactly one of namespace and
-// orkflow is set; a namespace is "*" or a slug, and an orkflow is
-// "<namespace>/<name>" with both halves slugs — "*" never appears inside one.
+// orkflow is set; a namespace is "*" or a dotted namespace, and an orkflow is
+// "<namespace>/<name>" with a namespace and a name — "*" never appears inside one.
 func ParseShare(entry *orkstackv1.OrkflowShare) (Share, error) {
 	ns, ork := entry.GetNamespace(), entry.GetOrkflow()
 	if (ns == "") == (ork == "") {
@@ -81,7 +81,7 @@ func ParseShare(entry *orkstackv1.OrkflowShare) (Share, error) {
 		if ns == EveryNamespace {
 			return Share{Kind: ShareEveryNamespace}, nil
 		}
-		if err := checkSlug("namespace", ns); err != nil {
+		if err := ValidNamespace(ns); err != nil {
 			return Share{}, &shareFieldError{key: "namespace", err: fmt.Errorf(
 				"shared_with namespace: %w; write a namespace, or \"*\" for every namespace", err)}
 		}
@@ -93,7 +93,7 @@ func ParseShare(entry *orkstackv1.OrkflowShare) (Share, error) {
 			"shared_with orkflow %q is not <namespace>/<name>: it names one Orkflow of another namespace; "+
 				"to share with every Orkflow of a namespace write namespace: <namespace>", ork)}
 	}
-	if err := checkSlug("namespace", owner); err != nil {
+	if err := ValidNamespace(owner); err != nil {
 		return Share{}, &shareFieldError{key: "orkflow", err: fmt.Errorf("shared_with orkflow %q: %w", ork, err)}
 	}
 	if err := checkSlug("orkflow name", name); err != nil {

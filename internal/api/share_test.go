@@ -340,14 +340,14 @@ func TestCreateTrigger_ATargetInAnotherNamespaceIsRefused(t *testing.T) {
 
 func TestSubmitRun_RunAgainOfASharedChildIsRefused(t *testing.T) {
 	h := newOriginHarness(t)
-	h.reader.setRun(&orkstackv1.Run{Id: "ork-shared", Namespace: "default", OrkflowName: "hello-ork",
+	h.reader.setRun(&orkstackv1.Run{Id: "ork-shared", Namespace: "default", OrkflowName: "hello_ork",
 		OrkflowNamespace: "platform", Status: orkstackv1.Status_STATUS_SUCCEEDED, Origin: &orkstackv1.RunOrigin{
 			Kind: orkstackv1.RunOriginKind_RUN_ORIGIN_KIND_PARENT_RUN, Id: "ork-parent", RootRunId: "ork-root",
 		}})
 	readsBefore := h.orkflows.reads()
-	_, err := h.submit(&orkstackv1.SubmitRunRequest{OrkflowName: "hello-ork", SourceRunId: "ork-shared"}, "")
+	_, err := h.submit(&orkstackv1.SubmitRunRequest{OrkflowName: "hello_ork", SourceRunId: "ork-shared"}, "")
 	requireRefusal(t, err, connect.CodeFailedPrecondition, authz.ReasonSharedNotRoot,
-		`"platform/hello-ork"`, "ork-root")
+		`"platform/hello_ork"`, "ork-root")
 	if h.orkflows.reads() != readsBefore {
 		t.Fatal("a refused run again read the orkflow store")
 	}

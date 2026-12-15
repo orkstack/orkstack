@@ -25,7 +25,7 @@ settings:
   run_retention: 168h
 
 schedules:
-  nightly-reconcile:
+  nightly_reconcile:
     orkflow: reconcile
     cron: "0 2 * * *"
     timezone: Europe/Lisbon
@@ -34,17 +34,29 @@ schedules:
       mode: full
 
 triggers:
-  github-deploy:
+  github_deploy:
     orkflow: deploy
     description: GitHub Actions deploy hook
 
 webhooks:
-  etl-loader:
+  etl_loader:
     url: https://hooks.acme.dev/etl
-    orkflow: nightly-etl
+    orkflow: nightly_etl
     events: [TASK_SUCCEEDED, RUN_FAILED]
     secret_env: ETL_WEBHOOK_SECRET
 `
+
+func TestParse_DottedNamespace(t *testing.T) {
+	doc := mustParse(t, "apiVersion: orkstack/v1\nkind: Automation\nnamespace: team_a.prod\n")
+	if doc.Namespace != "team_a.prod" {
+		t.Fatalf("namespace = %q", doc.Namespace)
+	}
+	for _, ns := range []string{"team_a..prod", "team_a.", ".team_a", "team-a.prod"} {
+		if _, issues := Parse([]byte("apiVersion: orkstack/v1\nkind: Automation\nnamespace: " + ns + "\n")); len(issues) == 0 {
+			t.Errorf("namespace %q must be refused", ns)
+		}
+	}
+}
 
 const header = "apiVersion: orkstack/v1\nkind: Automation\nnamespace: payments\n"
 
@@ -88,17 +100,17 @@ func TestParse_AcceptsTheSummaryDocument(t *testing.T) {
 	if got := doc.Settings.Values.GetRunRetention().AsDuration().String(); got != "168h0m0s" {
 		t.Errorf("run_retention = %s", got)
 	}
-	s := doc.Schedules["nightly-reconcile"]
+	s := doc.Schedules["nightly_reconcile"]
 	if s.Orkflow != "reconcile" || s.Version != "" || len(s.Spec.GetCron()) != 1 || s.Spec.GetCron()[0] != "0 2 * * *" ||
 		s.Spec.GetTimezone() != "Europe/Lisbon" || s.Spec.GetOverlap() != orkstackv1.OverlapPolicy_OVERLAP_POLICY_SKIP ||
 		s.Input.GetData().GetFields()["mode"].GetStringValue() != "full" {
 		t.Errorf("schedule = %+v", s)
 	}
-	if tr := doc.Triggers["github-deploy"]; tr.Orkflow != "deploy" || tr.Description != "GitHub Actions deploy hook" {
+	if tr := doc.Triggers["github_deploy"]; tr.Orkflow != "deploy" || tr.Description != "GitHub Actions deploy hook" {
 		t.Errorf("trigger = %+v", tr)
 	}
-	w := doc.Webhooks["etl-loader"]
-	if w.URL != "https://hooks.acme.dev/etl" || w.Orkflow != "nightly-etl" || w.SecretEnv != "ETL_WEBHOOK_SECRET" ||
+	w := doc.Webhooks["etl_loader"]
+	if w.URL != "https://hooks.acme.dev/etl" || w.Orkflow != "nightly_etl" || w.SecretEnv != "ETL_WEBHOOK_SECRET" ||
 		len(w.Events) != 2 || w.Events[0] != webhooks.EventTaskSucceeded || w.Events[1] != webhooks.EventRunFailed {
 		t.Errorf("webhook = %+v (events in lifecycle order)", w)
 	}

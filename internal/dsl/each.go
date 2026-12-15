@@ -10,6 +10,7 @@ import (
 	"google.golang.org/protobuf/types/known/structpb"
 
 	orkstackv1 "github.com/orkstack/orkstack/gen/go/orkstack/v1"
+	"github.com/orkstack/orkstack/pkg/names"
 )
 
 // MaxEachItems is the built-in maximum of rule 21's per-task and summed
@@ -28,7 +29,7 @@ const DefaultEachAs = "item"
 const maxEachAsBytes = 64
 
 // eachAsPattern is rule 20's shape: a Go template field name, so no "-".
-var eachAsPattern = regexp.MustCompile(`^[a-z][a-z0-9_]*$`)
+var eachAsPattern = regexp.MustCompile(names.Pattern)
 
 // eachDocument is one fan-out's declaration. KnownFields(true) applies, so a
 // misspelled key inside `each:` is refused.
@@ -386,10 +387,10 @@ func validateEach(wf *orkstackv1.Orkflow, byID map[string]*orkstackv1.Task, clos
 		case len(as) > maxEachAsBytes:
 			return validationError(at("each.as"), fmt.Errorf(
 				"task %q: each.as of %d bytes exceeds the %d-byte limit", id, len(as), maxEachAsBytes))
-		case !eachAsPattern.MatchString(as):
+		case !names.Is(as):
 			return validationError(at("each.as"), fmt.Errorf(
-				"task %q: each.as %q must match %s — it is a template field name, so .each.%s must parse",
-				id, as, eachAsPattern, as))
+				"task %q: each.as: %w — it is a template field name, so .each.<as> must parse",
+				id, names.Check("template field name", as)))
 		case as == "index" || as == "count":
 			return validationError(at("each.as"), fmt.Errorf(
 				"task %q: each.as %q is reserved — .each.index and .each.count are the item's position", id, as))

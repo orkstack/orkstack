@@ -188,7 +188,7 @@ func TestConcurrencyLimits_ReadEveryKeyTheListAnswers(t *testing.T) {
 		"db:prod",
 		strings.Repeat("k", dsl.ConcurrencyKeyMaxBytes),
 		engine.DefaultRunConcurrencyKey("default", "migrate"),
-		engine.DefaultRunConcurrencyKey("platform", "shared-migrate"), // a shared Orkflow, composed here
+		engine.DefaultRunConcurrencyKey("platform", "shared_migrate"), // a shared Orkflow, composed here
 		engine.DefaultRunConcurrencyKey(longest, longest),
 	}
 	reader := &fakeConcReader{}
@@ -233,7 +233,7 @@ func TestConcurrencyLimits_ReadEveryKeyTheListAnswers(t *testing.T) {
 	}
 	for _, unused := range []string{
 		engine.DefaultRunConcurrencyKey("payments", "migrate"), // another namespace's Orkflow's own key
-		engine.DefaultRunConcurrencyKey("default", "never-run"),
+		engine.DefaultRunConcurrencyKey("default", "never_run"),
 		"ork:task:payments/migrate:apply",
 		"db:staging",
 	} {

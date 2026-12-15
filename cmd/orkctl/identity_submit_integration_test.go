@@ -378,7 +378,7 @@ func TestIntegration_IdentitySubmit(t *testing.T) {
           - b
           - c
       filter: '$vars.parts'
-`+holdsToken("each-of", "    needs:\n      - list\n    each:\n      over: '{{ .tasks.list.output.result }}'\n      as: part\n      max_items: 3\n"))
+`+holdsToken("each_of", "    needs:\n      - list\n    each:\n      over: '{{ .tasks.list.output.result }}'\n      as: part\n      max_items: 3\n"))
 		run := s.run("default", "spread")
 		s.succeeded(run)
 		var items []int32
@@ -392,7 +392,7 @@ func TestIntegration_IdentitySubmit(t *testing.T) {
 			t.Fatalf("tokens were issued for items %v, want one each for 0, 1 and 2", items)
 		}
 		if got := s.recorded(artifacts.AttestedPrefix, "default", run.GetId()); !slices.Equal(got,
-			[]string{"each-of/00000/commit.json", "each-of/00001/commit.json", "each-of/00002/commit.json", "list/commit.json"}) {
+			[]string{"each_of/00000/commit.json", "each_of/00001/commit.json", "each_of/00002/commit.json", "list/commit.json"}) {
 			t.Fatalf("the engine recorded %v", got)
 		}
 	})

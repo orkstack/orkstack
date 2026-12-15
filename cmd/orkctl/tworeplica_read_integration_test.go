@@ -78,7 +78,7 @@ func TestIntegration_SecondReplicaServesARunItNeverStarted(t *testing.T) {
 	replicaA.awaitReady(ctx, t)
 	replicaB.awaitReady(ctx, t)
 
-	orkflowName := fmt.Sprintf("tworeplica-%d-%d", os.Getpid(), time.Now().UnixNano())
+	orkflowName := fmt.Sprintf("tworeplica_%d_%d", os.Getpid(), time.Now().UnixNano())
 	if _, err := replicaA.flows.ApplyOrkflow(ctx, connect.NewRequest(&orkstackv1.ApplyOrkflowRequest{
 		Yaml: twoReplicaOrkflowYAML(orkflowName),
 	})); err != nil {
@@ -595,7 +595,7 @@ func writeTwoReplicaTranscript(
 // command A prints, run on B, continues the same listing — the token binds
 // the namespace and the canonical filter set, never a replica.
 //
-// The namespace holds three finished runs of deploy-service, submitted to A
+// The namespace holds three finished runs of deploy_service, submitted to A
 // and executed by a real Orker, and two runs of another Orkflow only the
 // archive holds (finished before this test, as an expired run's would be),
 // so every filter is answered by both halves of ListRuns.
@@ -618,7 +618,7 @@ func TestTwoReplicas_RunListFiltersAnswerIdentically(t *testing.T) {
 		id := fmt.Sprintf("ork-%d-archived-%d", time.Now().UnixNano(), i)
 		created := at.Add(time.Duration(i) * time.Minute)
 		if err := engine.NewRunArchiver(archive).Archive(ctx, &orkstackv1.Run{
-			Id: id, Namespace: s.namespace, OrkflowName: "build-web", OrkflowVersion: "0.1.0", Status: status,
+			Id: id, Namespace: s.namespace, OrkflowName: "build_web", OrkflowVersion: "0.1.0", Status: status,
 			CreatedAt: timestamppb.New(created), StartedAt: timestamppb.New(created), FinishedAt: timestamppb.New(created.Add(time.Second)),
 			Origin: &orkstackv1.RunOrigin{Kind: orkstackv1.RunOriginKind_RUN_ORIGIN_KIND_SUBMIT},
 		}, nil); err != nil {
@@ -662,7 +662,7 @@ func TestTwoReplicas_RunListFiltersAnswerIdentically(t *testing.T) {
 		t.Fatalf("orkflow_name^build on B = %v, want the two archived runs %v", ids, archived)
 	}
 
-	// Page through deploy-service one run at a time, alternating replicas:
+	// Page through deploy_service one run at a time, alternating replicas:
 	// each page's printed command, with its token, is run on the other one.
 	filterArgs := []string{"--filter", "orkflow_name=" + s.orkflow, "--filter", "status=SUCCEEDED"}
 	replicas := []*engineReplica{s.a, s.b}

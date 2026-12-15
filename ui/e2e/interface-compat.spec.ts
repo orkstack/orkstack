@@ -50,13 +50,13 @@ const ENGINE = 'http://127.0.0.1:18307';
 const UI_ORIGIN = ENGINE;
 
 const TEMPORAL_NAMESPACE = temporalNamespace('interface-compat');
-const NS = 'interface-compat';
+const NS = 'interface_compat';
 const STAMP = Date.now().toString(36);
-const BLOCK = `release-block-${STAMP}`;
-const CHECKOUT = `checkout-${STAMP}`;
-const PLAIN = `plain-${STAMP}`;
-const TRIGGER = `ci-${STAMP}`;
-const SCHEDULE = `nightly-${STAMP}`;
+const BLOCK = `release_block_${STAMP}`;
+const CHECKOUT = `checkout_${STAMP}`;
+const PLAIN = `plain_${STAMP}`;
+const TRIGGER = `ci_${STAMP}`;
+const SCHEDULE = `nightly_${STAMP}`;
 
 const PROOF_DIR = process.env.ORK_PROOF_DIR
 	? path.join(process.env.ORK_PROOF_DIR, 'interface-compat')

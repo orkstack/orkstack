@@ -26,7 +26,7 @@ import (
 func canceledByDocument(task string) string {
 	return `apiVersion: orkstack/v1
 kind: Orkflow
-name: canceled-by
+name: canceled_by
 version: "1.0.0"
 tasks:
   - id: ` + task + `

@@ -185,12 +185,12 @@ test('a composed task plans as one RUNS row with the CLI detail', async () => {
 	const plan = create(PlanRunResponseSchema, {
 		tasks: [
 			task('release', PlanOutcome.RUNS, 2, {
-				orkflow: create(OrkflowRefSchema, { name: 'release-block', version: '2.1.0' })
+				orkflow: create(OrkflowRefSchema, { name: 'release_block', version: '2.1.0' })
 			})
 		]
 	});
 	expect(planDetail(plan.tasks[0], plan)).toBe(
-		'orkflow release-block@2.1.0 as a child run (not planned: orkctl run plan release-block --version 2.1.0)'
+		'orkflow release_block@2.1.0 as a child run (not planned: orkctl run plan release_block --version 2.1.0)'
 	);
 });
 

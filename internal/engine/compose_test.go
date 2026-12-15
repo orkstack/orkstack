@@ -254,7 +254,7 @@ tasks:
     uses: shell
     with: { op: eval, command: ["true"] }
   - id: release
-    uses: orkflow:release-block@2.1.0
+    uses: orkflow:release_block@2.1.0
     needs: [build]
     with:
       image: '{{ .tasks.build.output.value }}'
@@ -268,7 +268,7 @@ tasks:
 const composedChildDocument = `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: release-block
+name: release_block
 version: "2.1.0"
 inputs:
   image: { type: string, required: true }
@@ -364,7 +364,7 @@ func TestRunWorkflow_ComposedTaskStartsOneChildRun(t *testing.T) {
 		types = append(types, e.GetType().String()+"|"+e.GetMessage())
 	}
 	want := []string{
-		"EVENT_TYPE_TASK_SCHEDULED|child run requested for orkflow release-block@2.1.0",
+		"EVENT_TYPE_TASK_SCHEDULED|child run requested for orkflow release_block@2.1.0",
 		"EVENT_TYPE_TASK_STARTED|child run " + cp.RunID + " started",
 		"EVENT_TYPE_TASK_SUCCEEDED|child run " + cp.RunID + " succeeded",
 	}
@@ -372,7 +372,7 @@ func TestRunWorkflow_ComposedTaskStartsOneChildRun(t *testing.T) {
 		t.Fatalf("events:\n%s\nwant\n%s", strings.Join(types, "\n"), strings.Join(want, "\n"))
 	}
 	scheduled := taskRunOfRun(h.snapshotAt(t, orkstackv1.EventType_EVENT_TYPE_TASK_SCHEDULED, "release"), "release")
-	if scheduled.GetChild().GetRunId() != "" || scheduled.GetChild().GetOrkflowName() != "release-block" {
+	if scheduled.GetChild().GetRunId() != "" || scheduled.GetChild().GetOrkflowName() != "release_block" {
 		t.Fatalf("TASK_SCHEDULED child = %v", scheduled.GetChild())
 	}
 	started := taskRunOfRun(h.snapshotAt(t, orkstackv1.EventType_EVENT_TYPE_TASK_STARTED, "release"), "release")
@@ -563,7 +563,7 @@ func TestRunWorkflow_ChildFailureCarriesTheChildsCategory(t *testing.T) {
 				t.Fatalf("release row error = %v (status %v)", row.GetError(), row.GetStatus())
 			}
 			cp := plan.Children["release"]
-			want := fmt.Sprintf("child run %s (release-block@2.1.0) failed: ", cp.RunID)
+			want := fmt.Sprintf("child run %s (release_block@2.1.0) failed: ", cp.RunID)
 			if !strings.HasPrefix(row.GetError().GetMessage(), want) || !strings.Contains(row.GetError().GetMessage(), tc.inner) {
 				t.Fatalf("message = %q", row.GetError().GetMessage())
 			}
@@ -602,7 +602,7 @@ func TestRunWorkflow_ChildCanceledOnItsOwnCancelsTheParent(t *testing.T) {
 		row.GetError().GetCategory() != orkstackv1.FailureCategory_FAILURE_CATEGORY_CANCELLED {
 		t.Fatalf("release row = %v", row)
 	}
-	want := fmt.Sprintf("child run %s (release-block@2.1.0) was canceled", cp.RunID)
+	want := fmt.Sprintf("child run %s (release_block@2.1.0) was canceled", cp.RunID)
 	if run.GetStatus() != orkstackv1.Status_STATUS_CANCELED || run.GetError().GetCode() != "RUN_CANCELED" ||
 		run.GetError().GetMessage() != want {
 		t.Fatalf("run = %v / %v", run.GetStatus(), run.GetError())
@@ -639,7 +639,7 @@ func TestRunWorkflow_ChildStartRefusedIsChildStartFailed(t *testing.T) {
 		row.GetChild().GetRunId() != "" {
 		t.Fatalf("again row = %v", row)
 	}
-	if !strings.Contains(row.GetError().GetMessage(), "child run "+cp.RunID+" of orkflow release-block@2.1.0 could not be started") {
+	if !strings.Contains(row.GetError().GetMessage(), "child run "+cp.RunID+" of orkflow release_block@2.1.0 could not be started") {
 		t.Fatalf("message = %q", row.GetError().GetMessage())
 	}
 }
@@ -1170,28 +1170,28 @@ func TestRunWorkflow_SiblingFailureCancelsTheRunningChild(t *testing.T) {
 const composedOnlyDocument = `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: composed-only
+name: composed_only
 tasks:
   - id: release
-    uses: orkflow:release-block@2.1.0
+    uses: orkflow:release_block@2.1.0
 `
 
 const mixedComposedDocument = `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: mixed-composed
+name: mixed_composed
 tasks:
   - id: crunch
     uses: shell
     pool: gpu
     with: {command: "echo crunch"}
   - id: release
-    uses: orkflow:release-block@2.1.0
+    uses: orkflow:release_block@2.1.0
     needs: [crunch]
 `
 
 func TestPoolResolverPlan_SkipsComposedTasks(t *testing.T) {
-	t.Run("a composed-only definition plans with empty routes and no probe", func(t *testing.T) {
+	t.Run("a composed_only definition plans with empty routes and no probe", func(t *testing.T) {
 		resolver := &engine.PoolResolver{Probe: failingProbe{t}}
 		planned, plan, err := resolver.Plan(context.Background(), nil, compile(t, composedOnlyDocument), false)
 		must.OKf(t, err, "Plan")
@@ -1212,19 +1212,19 @@ func TestPoolResolverPlan_SkipsComposedTasks(t *testing.T) {
 func TestCheckAllowedPools_SkipsComposedTasks(t *testing.T) {
 	ns := &orkstackv1.Namespace{Name: "payments", AllowedPools: []string{"batch"}}
 	resolver := &engine.PoolResolver{}
-	must.OKf(t, resolver.CheckAllowedPools(ns, compile(t, composedOnlyDocument)), "CheckAllowedPools refused a composed-only orkflow")
+	must.OKf(t, resolver.CheckAllowedPools(ns, compile(t, composedOnlyDocument)), "CheckAllowedPools refused a composed_only orkflow")
 }
 
 const simulateComposedDocument = `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: plan-composed
+name: plan_composed
 tasks:
   - id: build
     uses: shell
     with: {command: "echo"}
   - id: release
-    uses: orkflow:release-block@2.1.0
+    uses: orkflow:release_block@2.1.0
     needs: [build]
   - id: announce
     uses: shell
@@ -1238,7 +1238,7 @@ func TestSimulate_ComposedTaskIsOnePlanTaskAndStubsItsOutputs(t *testing.T) {
 	plan := simulate(t, wf, nil, assumedPayloads(t, map[string]map[string]any{"release": {"digest": "go"}}))
 	release := planTaskOf(t, plan, "release")
 	if release.GetOutcome() != orkstackv1.PlanOutcome_PLAN_OUTCOME_RUNS || release.GetWave() != 2 ||
-		release.GetOrkflow().GetName() != "release-block" || release.GetOrkflow().GetVersion() != "2.1.0" {
+		release.GetOrkflow().GetName() != "release_block" || release.GetOrkflow().GetVersion() != "2.1.0" {
 		t.Fatalf("release = %v", release)
 	}
 	if planTaskOf(t, plan, "announce").GetOutcome() != orkstackv1.PlanOutcome_PLAN_OUTCOME_RUNS {

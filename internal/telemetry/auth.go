@@ -28,6 +28,9 @@ const (
 	AuthPolicyAgeMetric          = "ork.auth.policy.age"
 	AuthPolicyRefreshMetric      = "ork.auth.policy.refresh"
 	AuthDocumentUnexpectedMetric = "ork.auth.document.unexpected"
+	// Each read of an access document head this release cannot use, by
+	// reason (does_not_compile, unreadable, unread) and the document's location.
+	AuthDocumentUncompilableMetric = "ork.auth.document.uncompilable"
 )
 
 // AuthInstruments counts authentication and authorization on the process's
@@ -43,6 +46,7 @@ type AuthInstruments struct {
 	refresh       metric.Int64Counter
 	unexpected    metric.Int64Counter
 	unattested    metric.Int64Counter
+	uncompilable  metric.Int64Counter
 	meter         metric.Meter
 }
 
@@ -59,7 +63,7 @@ func NewAuthInstruments(p *Providers) (*AuthInstruments, error) {
 		return meter.Int64Counter(name, metric.WithDescription(description), metric.WithUnit(unit))
 	}
 	a := AuthInstruments{meter: meter}
-	var errs [9]error
+	var errs [10]error
 	a.requests, errs[0] = counter(AuthRequestsMetric, "Requests that presented a credential, by method and outcome (authenticated, refused, unavailable).", "{request}")
 	a.decisions, errs[1] = counter(AuthDecisionsMetric, "Authorization decisions, by permission and decision (allowed, denied, would-deny).", "{decision}")
 	a.streamsClosed, errs[2] = counter(AuthStreamsClosedMetric, "Open streams and sockets closed by a re-check, by reason (denied, disabled, unavailable, expired).", "{stream}")
@@ -70,6 +74,7 @@ func NewAuthInstruments(p *Providers) (*AuthInstruments, error) {
 	a.refresh, errs[6] = counter(AuthPolicyRefreshMetric, "Reads of the access document, by outcome (unchanged, changed, failed).", "{read}")
 	a.unexpected, errs[7] = counter(AuthDocumentUnexpectedMetric, "Access document heads found written around the API, or gone.", "{event}")
 	a.unattested, errs[8] = counter(AuthOrkerUnattestedMetric, "Orker-only permissions granted under auth.orker_attestation observe that enforce would refuse, by pool and permission.", "{decision}")
+	a.uncompilable, errs[9] = counter(AuthDocumentUncompilableMetric, "Reads of an access document this release cannot compile or decode, or that no read ever found (reason does_not_compile, unreadable or unread), by reason and document: principals it disables stay disabled and, when it cannot be decoded or read, only configuration's admins are served.", "{read}")
 	if err := errors.Join(errs[:]...); err != nil {
 		return nil, err
 	}
@@ -172,6 +177,15 @@ func (a *AuthInstruments) CountDocumentUnexpected(ctx context.Context) {
 		return
 	}
 	a.unexpected.Add(ctx, 1)
+}
+
+// CountDocumentUncompilable counts one read of an access document head that
+// does not compile or decode.
+func (a *AuthInstruments) CountDocumentUncompilable(ctx context.Context, reason, document string) {
+	if a == nil {
+		return
+	}
+	a.uncompilable.Add(ctx, 1, metric.WithAttributes(attribute.String("reason", reason), attribute.String("document", document)))
 }
 
 // Annotate sets a request's span attributes: the principal's kind, the

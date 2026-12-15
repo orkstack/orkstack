@@ -35,7 +35,7 @@ import (
 // the each-items-10k capability.
 const capsFanOut = `apiVersion: orkstack/v1
 kind: Orkflow
-name: caps-wide
+name: caps_wide
 version: "1.0.0"
 inputs:
   parts: {type: array}
@@ -183,7 +183,7 @@ func TestIntegration_EngineIdentityAdvertisesCapabilities(t *testing.T) {
 		must.OK(t, err)
 		input := &orkstackv1.Payload{Data: data}
 		resp, err := svc.SubmitRun(ctx, connect.NewRequest(&orkstackv1.SubmitRunRequest{
-			OrkflowName: "caps-wide", Input: input}))
+			OrkflowName: "caps_wide", Input: input}))
 		if err != nil {
 			return nil, err
 		}
@@ -218,7 +218,7 @@ func TestIntegration_EngineIdentityAdvertisesCapabilities(t *testing.T) {
 	if !strings.Contains(logs.String(), lackingIdentity) {
 		t.Fatalf("the engine's warning does not name the identity:\n%s", logs.String())
 	}
-	note("$ submit caps-wide (5000 items) while %s polls", lackingIdentity)
+	note("$ submit caps_wide (5000 items) while %s polls", lackingIdentity)
 	note("  %v", err)
 
 	older.Stop()
@@ -247,7 +247,7 @@ func TestIntegration_EngineIdentityAdvertisesCapabilities(t *testing.T) {
 	defer func() {
 		_ = control.TerminateWorkflow(context.Background(), accepted.GetRun().GetId(), "", "test cleanup")
 	}()
-	note("$ submit caps-wide (5000 items) again")
+	note("$ submit caps_wide (5000 items) again")
 	note("  accepted: run %s", accepted.GetRun().GetId())
 	proof.Write(t, "ork", "engine-capabilities.txt", []byte(transcript.String()))
 }

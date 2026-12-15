@@ -1,9 +1,9 @@
 Filters (--filter FIELD OP VALUE, repeatable; every filter must hold):
   FIELD               OPERATORS       VALUES
-  name                = != =a,b ~ ^   a name (a-z, 0-9, -; at most 200 bytes) or empty
+  name                = != =a,b ~ ^   a namespace (names joined by '.', as team_a.prod; each a-z, 0-9, _ and starting with a letter; at most 200 bytes) or empty
   description         = != =a,b ~ ^   text
   labels.KEY          = != =a,b ~ ^   text
-  default_pool        = != =a,b ~ ^   a name (a-z, 0-9, -; at most 200 bytes) or empty
+  default_pool        = != =a,b ~ ^   a name (a-z, 0-9, _; starts with a letter; no dot; at most 200 bytes) or empty
   hold.reason         = != =a,b ~ ^   text
   require_signed_by   = != =a,b ~ ^   text
   telemetry.sink      = != =a,b ~ ^   text

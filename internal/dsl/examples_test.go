@@ -92,7 +92,7 @@ func orkflowExamples(t *testing.T) []string {
 // customImageRecipe is the one shipped Orkflow that is not an example of the
 // gallery: it runs images a reader builds, so it lives beside their build, and
 // the rules about what an example asks of a reader do not hold it.
-const customImageRecipe = "../../examples/custom-image/custom-image.ork.yaml"
+const customImageRecipe = "../../examples/custom-image/custom_image.ork.yaml"
 
 // shippedOrkflows is every Orkflow a reader is pointed at, sorted by file name:
 // the gallery's and the recipe.
@@ -530,21 +530,21 @@ func TestExamples_AreIndexed(t *testing.T) {
 // An example of the gallery asks nothing of a reader: they apply it, submit it
 // with no inputs, and see its stated result (examples/README.md, "What these
 // are"). composesFirst is the only exception among them, and each one's header
-// and both examples tables state what it asks. customImageRecipe is the other
+// and the examples table state what it asks. customImageRecipe is the other
 // stated exception, and it is not in the gallery at all.
 var (
 	// composesFirst names each example that composes a block a reader must
 	// store first, and that block.
 	composesFirst = map[string]string{
-		"approval-gate":      "notify-block",
-		"hand-off-artifacts": "checksum-block",
-		"order-saga":         "notify-block",
+		"approval_gate":      "notify_block",
+		"hand_off_artifacts": "checksum_block",
+		"order_saga":         "notify_block",
 	}
 	// startedByAParent names each block that takes a file, and the example
 	// that composes it. An input of `type: artifact` has no default and no
 	// client may supply one (ARTIFACT_INPUT_UNSUPPORTED), so a reader runs
-	// such a block only through its composer, and both tables say so.
-	startedByAParent = map[string]string{"checksum-block": "hand-off-artifacts"}
+	// such a block only through its composer, and examples/README.md says so.
+	startedByAParent = map[string]string{"checksum_block": "hand_off_artifacts"}
 	// defaultHosts are the only hosts an example may name.
 	defaultHosts = map[string]bool{"httpbin.org": true, "github.com": true}
 )
@@ -577,25 +577,25 @@ func exampleURLs(t *testing.T, value *structpb.Value, into map[string]bool) {
 // needsTheStack names each example that needs what the local stack (`make
 // up`, the quickstart) sets up beyond an Orker, and what that is.
 var needsTheStack = map[string]string{
-	"secret-on-memory": "the local stack's `EXAMPLE_SECRET`",
-	"encrypted-run":    "`make up` with `IDENTITY=1` (the default) or the quickstart, and the `encrypted` namespace",
+	"secret_on_memory": "the local stack's `EXAMPLE_SECRET`",
+	"encrypted_run":    "`make up` with `IDENTITY=1` (the default) or the quickstart, and the `encrypted` namespace",
 	// The provider examples read what the stack seeds at Moto and Vault,
 	// through the grants of the namespace providers.
-	"secrets-from-aws":   providersNeed,
-	"aws-credentials":    providersNeed,
-	"secrets-from-vault": providersNeed,
-	"vault-credentials":  providersNeed,
+	"secrets_from_aws":   providersNeed,
+	"aws_credentials":    providersNeed,
+	"secrets_from_vault": providersNeed,
+	"vault_credentials":  providersNeed,
 	// The one example that asks a step of its reader: a ciphertext is bound
 	// to a key Moto makes anew at every start.
-	"secrets-from-kms": "`make up` with `IDENTITY=1` (the default) or the quickstart, the `providers` namespace, and a ciphertext you make (its header)",
+	"secrets_from_kms": "`make up` with `IDENTITY=1` (the default) or the quickstart, the `providers` namespace, and a ciphertext you make (its header)",
 }
 
 // providersNeed is what the provider examples need: the stack's providers and
 // the namespace examples/automation/providers.ork.yaml declares.
 const providersNeed = "`make up` with `IDENTITY=1` (the default) or the quickstart, and the `providers` namespace"
 
-// exampleNeeds is what a reader needs for a compiled example, in the words both
-// examples tables use.
+// exampleNeeds is what a reader needs for a compiled example, in the words the
+// examples table uses.
 func exampleNeeds(name string, hosts map[string]bool) string {
 	var needs []string
 	if what, ok := needsTheStack[name]; ok {
@@ -629,11 +629,14 @@ func needsColumn(t *testing.T, path string) map[string]string {
 	raw, err := os.ReadFile(path)
 	must.OK(t, err)
 	cells := map[string]string{}
-	row := regexp.MustCompile(`^\| \[([a-z0-9-]+)\]\([^)]*\) \|.*\| ([^|]+) \|$`)
+	row := regexp.MustCompile(`^\| \[([a-z0-9_]+)\]\([^)]*\) \|.*\| ([^|]+) \|$`)
 	for _, line := range strings.Split(string(raw), "\n") {
 		if m := row.FindStringSubmatch(line); m != nil {
 			cells[m[1]] = m[2]
 		}
+	}
+	if len(cells) == 0 {
+		t.Fatalf("%s: no table row links a name matching [a-z0-9_]+; the row pattern misses the document", path)
 	}
 	return cells
 }
@@ -646,11 +649,8 @@ func needsColumn(t *testing.T, path string) map[string]string {
 // repository's tests (their twin of this check): a change to it is a change to
 // a contract with them.
 func TestExamples_AskNothingOfAReader(t *testing.T) {
-	const sitePath = "../../site/content/examples.md"
-	readmeNeeds, siteNeeds := needsColumn(t, readmePath), needsColumn(t, sitePath)
+	readmeNeeds := needsColumn(t, readmePath)
 	readme, err := os.ReadFile(readmePath)
-	must.OK(t, err)
-	site, err := os.ReadFile(sitePath)
 	must.OK(t, err)
 	composing, pinned := map[string]string{}, false
 	for _, path := range orkflowExamples(t) {
@@ -708,13 +708,10 @@ func TestExamples_AskNothingOfAReader(t *testing.T) {
 		if got := readmeNeeds[name]; got != want {
 			t.Errorf("examples/README.md says %s needs %q, want %q", name, got, want)
 		}
-		if got := siteNeeds[name]; got != want {
-			t.Errorf("site/content/examples.md says %s needs %q, want %q", name, got, want)
-		}
 
 		// A composing example states the two commands wherever a reader
 		// meets it: its header, its description (the gallery's card) and the
-		// section both tables point to.
+		// section examples/README.md's table points to.
 		if block, ok := composesFirst[name]; ok {
 			source, err := os.ReadFile(path)
 			must.OK(t, err)
@@ -727,9 +724,6 @@ func TestExamples_AskNothingOfAReader(t *testing.T) {
 				}
 				if !bytes.Contains(readme, []byte(command)) {
 					t.Errorf("examples/README.md does not state %q", command)
-				}
-				if !bytes.Contains(site, []byte(command)) {
-					t.Errorf("site/content/examples.md does not state %q", command)
 				}
 			}
 		}
@@ -752,23 +746,21 @@ func TestExamples_AskNothingOfAReader(t *testing.T) {
 		"an orkctl on your own machine",
 		"orkctl activity build examples/custom-image --tag 127.0.0.1:5002/orkstack-examples/custom-image:dev",
 		"orkctl activity build examples/custom-image-shell --tag 127.0.0.1:5002/orkstack-examples/custom-image-shell:dev",
-		"orkctl orkflow create examples/custom-image/custom-image.ork.yaml",
+		"orkctl orkflow create examples/custom-image/custom_image.ork.yaml",
 	} {
 		if !bytes.Contains(recipe, []byte(step)) {
 			t.Errorf("the custom-image recipe's header does not state %q", step)
 		}
 	}
 	for _, doc := range []string{
-		readmePath, guidePath, sitePath,
+		readmePath, guidePath,
 		"../../docs/ACTIVITY_IMAGES.md",
 		"../../examples/custom-image/README.md",
 		"../../examples/custom-image-shell/README.md",
-		"../../site/content/how-to/build-an-activity-image.md",
-		"../../site/content/tutorials/first-activity.md",
 	} {
 		raw, err := os.ReadFile(doc)
 		must.OK(t, err)
-		if !bytes.Contains(raw, []byte("custom-image/custom-image.ork.yaml")) {
+		if !bytes.Contains(raw, []byte("custom-image/custom_image.ork.yaml")) {
 			t.Errorf("%s teaches building an image and does not link the recipe", doc)
 		}
 	}

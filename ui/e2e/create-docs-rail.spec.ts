@@ -40,7 +40,7 @@ const ENGINE = 'http://127.0.0.1:18645';
 // The engine serves the UI (harness.ts uiEnv), so the page's origin is its own.
 const UI = ENGINE;
 const TEMPORAL_NAMESPACE = temporalNamespace('create-docs-rail');
-const NS = `create-docs-rail-${Date.now().toString(36)}`;
+const NS = `create_docs_rail_${Date.now().toString(36)}`;
 const proof = proofOut(
 	process.env.ORK_PROOF_DIR ? path.join(process.env.ORK_PROOF_DIR, 'create-docs-rail') : path.join(uiDir, 'test-results', 'create-docs-rail')
 );
@@ -54,7 +54,7 @@ const shot = (page: Page, name: string) => page.screenshot({ path: proof(name), 
 const DOC = [
 	'apiVersion: orkstack/v1',
 	'kind: Orkflow',
-	'name: create-docs-rail',
+	'name: create_docs_rail',
 	'version: "0.1.0"',
 	'tasks:',
 	'  - id: fetch',
@@ -149,7 +149,7 @@ test('the docs rail beside the Create editor shows the activity of the task at t
 	await shot(page, 'create-docs-shell-1440.png');
 
 	// Outside every task, once the rail has followed the caret there: it asks for one.
-	await caretOn(page, 'name: create-docs-rail');
+	await caretOn(page, 'name: create_docs_rail');
 	await expect(page.getByTestId('editor-docs-empty')).toBeVisible();
 	await expect(rail(page)).not.toContainText('convert uses shell');
 
@@ -191,7 +191,7 @@ test('a task that runs no activity says so, and a half-typed one that it names n
 	const kinds = [
 		'apiVersion: orkstack/v1',
 		'kind: Orkflow',
-		'name: create-docs-kinds',
+		'name: create_docs_kinds',
 		'version: "0.1.0"',
 		'tasks:',
 		'  - id: approve',
@@ -201,7 +201,7 @@ test('a task that runs no activity says so, and a half-typed one that it names n
 		'    sleep:',
 		'      seconds: 5',
 		'  - id: notify',
-		'    uses: orkflow:notify-block@0.2.1',
+		'    uses: orkflow:notify_block@0.2.1',
 		'  - id: draft',
 		'    with:',
 		'      url: https://example.com',
@@ -215,7 +215,7 @@ test('a task that runs no activity says so, and a half-typed one that it names n
 	for (const [line, kind, words] of [
 		['timeout_seconds: 60', 'await', 'approve waits to be resolved from outside the run, so it runs no activity.'],
 		['seconds: 5', 'sleep', 'pause sleeps for a set time, so it runs no activity.'],
-		['uses: orkflow:notify-block@0.2.1', 'orkflow', 'notify starts a child run of notify-block@0.2.1, so it runs no activity of its own.'],
+		['uses: orkflow:notify_block@0.2.1', 'orkflow', 'notify starts a child run of notify_block@0.2.1, so it runs no activity of its own.'],
 		['url: https://example.com', 'activity', 'draft names no activity yet: its uses: says which one runs it.']
 	] as const) {
 		await caretOn(page, line);

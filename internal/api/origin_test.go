@@ -105,7 +105,7 @@ func (h *originHarness) submit(msg *orkstackv1.SubmitRunRequest, principal strin
 func TestSubmitRun_RecordsSubmitOriginWithReferenceAndPrincipal(t *testing.T) {
 	h := newOriginHarness(t)
 	const ref = "https://github.com/acme/svc/actions/runs/123"
-	run, err := h.submit(&orkstackv1.SubmitRunRequest{OrkflowName: "hello-ork", OriginReference: ref}, "ci-github")
+	run, err := h.submit(&orkstackv1.SubmitRunRequest{OrkflowName: "hello_ork", OriginReference: ref}, "ci-github")
 	must.OKf(t, err, "SubmitRun")
 	want := &orkstackv1.RunOrigin{
 		Kind: orkstackv1.RunOriginKind_RUN_ORIGIN_KIND_SUBMIT, Reference: ref, Principal: "ci-github",
@@ -121,7 +121,7 @@ func TestSubmitRun_RecordsSubmitOriginWithReferenceAndPrincipal(t *testing.T) {
 
 func TestSubmitRun_NoPrincipalRecordsEmptyNotUnattributed(t *testing.T) {
 	h := newOriginHarness(t)
-	run, err := h.submit(&orkstackv1.SubmitRunRequest{OrkflowName: "hello-ork"}, "")
+	run, err := h.submit(&orkstackv1.SubmitRunRequest{OrkflowName: "hello_ork"}, "")
 	must.OKf(t, err, "SubmitRun")
 	if got := run.GetOrigin().GetPrincipal(); got != "" {
 		t.Fatalf("principal = %q, want empty: no header means no assertion, never a word standing in for one", got)
@@ -140,7 +140,7 @@ func TestSubmitRun_ReferenceIsValidatedNotSanitized(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			h := newOriginHarness(t)
-			_, err := h.submit(&orkstackv1.SubmitRunRequest{OrkflowName: "hello-ork", OriginReference: ref}, "")
+			_, err := h.submit(&orkstackv1.SubmitRunRequest{OrkflowName: "hello_ork", OriginReference: ref}, "")
 			if connect.CodeOf(err) != connect.CodeInvalidArgument {
 				t.Fatalf("SubmitRun = %v, want InvalidArgument", err)
 			}
@@ -159,7 +159,7 @@ func TestSubmitRun_ReferenceIsValidatedNotSanitized(t *testing.T) {
 	t.Run("256 bytes of UTF-8 verbatim", func(t *testing.T) {
 		h := newOriginHarness(t)
 		ref := strings.Repeat("é", 128) // 256 bytes
-		run, err := h.submit(&orkstackv1.SubmitRunRequest{OrkflowName: "hello-ork", OriginReference: ref}, "")
+		run, err := h.submit(&orkstackv1.SubmitRunRequest{OrkflowName: "hello_ork", OriginReference: ref}, "")
 		must.OKf(t, err, "SubmitRun")
 		if run.GetOrigin().GetReference() != ref {
 			t.Fatalf("reference = %q, want it verbatim", run.GetOrigin().GetReference())
@@ -169,7 +169,7 @@ func TestSubmitRun_ReferenceIsValidatedNotSanitized(t *testing.T) {
 	t.Run("an over-long reference is refused before the source run is read", func(t *testing.T) {
 		h := newOriginHarness(t)
 		_, err := h.submit(&orkstackv1.SubmitRunRequest{
-			OrkflowName: "hello-ork", OriginReference: strings.Repeat("a", 257), SourceRunId: "ork-nowhere",
+			OrkflowName: "hello_ork", OriginReference: strings.Repeat("a", 257), SourceRunId: "ork-nowhere",
 		}, "")
 		if connect.CodeOf(err) != connect.CodeInvalidArgument || !strings.Contains(err.Error(), "origin reference") {
 			t.Fatalf("SubmitRun = %v, want InvalidArgument naming the reference, not NotFound", err)
@@ -183,7 +183,7 @@ func TestSubmitRun_ReferenceIsValidatedNotSanitized(t *testing.T) {
 func TestSubmitRun_PrincipalAndDescriptionAreBoundedByTruncation(t *testing.T) {
 	h := newOriginHarness(t)
 	long := strings.Repeat("p", 400)
-	run, err := h.submit(&orkstackv1.SubmitRunRequest{OrkflowName: "hello-ork"}, long)
+	run, err := h.submit(&orkstackv1.SubmitRunRequest{OrkflowName: "hello_ork"}, long)
 	must.OKf(t, err, "SubmitRun with a 400-byte principal")
 	got := run.GetOrigin().GetPrincipal()
 	if len(got) > 256 || !strings.HasSuffix(got, artifacts.AttemptTruncationMarker) {
@@ -195,7 +195,7 @@ func TestSubmitRun_PrincipalAndDescriptionAreBoundedByTruncation(t *testing.T) {
 	f := newFixture(t)
 	f.applyHello(t)
 	trigger, secret := f.createTrigger(t, &orkstackv1.CreateTriggerRequest{
-		OrkflowName: "hello-ork", Description: strings.Repeat("d", 300),
+		OrkflowName: "hello_ork", Description: strings.Repeat("d", 300),
 	})
 	status, body := f.invoke(t, trigger.GetId(), bearer(secret), `{}`, nil)
 	if status != http.StatusCreated {
@@ -209,12 +209,12 @@ func TestSubmitRun_PrincipalAndDescriptionAreBoundedByTruncation(t *testing.T) {
 
 func TestSubmitRun_RunAgainRecordsSourceRunAndChecksIt(t *testing.T) {
 	h := newOriginHarness(t)
-	h.reader.setRun(&orkstackv1.Run{Id: "ork-source", Namespace: "default", OrkflowName: "hello-ork",
+	h.reader.setRun(&orkstackv1.Run{Id: "ork-source", Namespace: "default", OrkflowName: "hello_ork",
 		Status: orkstackv1.Status_STATUS_SUCCEEDED})
-	h.reader.setRun(&orkstackv1.Run{Id: "ork-billing", Namespace: "billing", OrkflowName: "hello-ork",
+	h.reader.setRun(&orkstackv1.Run{Id: "ork-billing", Namespace: "billing", OrkflowName: "hello_ork",
 		Status: orkstackv1.Status_STATUS_SUCCEEDED})
 
-	run, err := h.submit(&orkstackv1.SubmitRunRequest{OrkflowName: "hello-ork", SourceRunId: "ork-source", OriginReference: "INC-9"}, "ops")
+	run, err := h.submit(&orkstackv1.SubmitRunRequest{OrkflowName: "hello_ork", SourceRunId: "ork-source", OriginReference: "INC-9"}, "ops")
 	must.OKf(t, err, "run again")
 	want := &orkstackv1.RunOrigin{
 		Kind: orkstackv1.RunOriginKind_RUN_ORIGIN_KIND_RUN_AGAIN, Id: "ork-source", Reference: "INC-9", Principal: "ops",
@@ -230,7 +230,7 @@ func TestSubmitRun_RunAgainRecordsSourceRunAndChecksIt(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			startedBefore, readsBefore := len(h.starter.startedRuns()), h.orkflows.reads()
 			runsBefore := len(h.runs.List(engine.ListFilter{}))
-			_, err := h.submit(&orkstackv1.SubmitRunRequest{OrkflowName: "hello-ork", SourceRunId: source}, "")
+			_, err := h.submit(&orkstackv1.SubmitRunRequest{OrkflowName: "hello_ork", SourceRunId: source}, "")
 			if connect.CodeOf(err) != connect.CodeNotFound || !strings.Contains(err.Error(), source) {
 				t.Fatalf("run again of %s = %v, want NotFound naming it", source, err)
 			}
@@ -257,7 +257,7 @@ func TestSubmitRun_RunAgainOfARunWhoseArchiveLostItsInputIsRefused(t *testing.T)
 	must.OKf(t, err, "NewStruct")
 	input := &orkstackv1.Payload{Data: data}
 	mk := func(id string) *orkstackv1.Run {
-		return &orkstackv1.Run{Id: id, Namespace: "default", OrkflowName: "hello-ork", OrkflowVersion: "1",
+		return &orkstackv1.Run{Id: id, Namespace: "default", OrkflowName: "hello_ork", OrkflowVersion: "1",
 			Status: orkstackv1.Status_STATUS_SUCCEEDED, Input: input,
 			TaskRuns: []*orkstackv1.TaskRun{{TaskId: "a", Status: orkstackv1.Status_STATUS_SUCCEEDED}}}
 	}
@@ -283,7 +283,7 @@ func TestSubmitRun_RunAgainOfARunWhoseArchiveLostItsInputIsRefused(t *testing.T)
 	}
 
 	startedBefore, runsBefore := len(h.starter.startedRuns()), len(h.runs.List(engine.ListFilter{}))
-	_, err = h.submit(&orkstackv1.SubmitRunRequest{OrkflowName: "hello-ork", SourceRunId: "ork-no-input"}, "")
+	_, err = h.submit(&orkstackv1.SubmitRunRequest{OrkflowName: "hello_ork", SourceRunId: "ork-no-input"}, "")
 	if connect.CodeOf(err) != connect.CodeFailedPrecondition ||
 		!strings.Contains(err.Error(), "ork-no-input") || !strings.Contains(err.Error(), "input") {
 		t.Fatalf("run again of a run archived without its input = %v, want FailedPrecondition naming the run and its input", err)
@@ -293,11 +293,11 @@ func TestSubmitRun_RunAgainOfARunWhoseArchiveLostItsInputIsRefused(t *testing.T)
 	}
 
 	// A caller who sends the input itself loses nothing: it is run again.
-	if _, err := h.submit(&orkstackv1.SubmitRunRequest{OrkflowName: "hello-ork", SourceRunId: "ork-no-input", Input: input}, ""); err != nil {
+	if _, err := h.submit(&orkstackv1.SubmitRunRequest{OrkflowName: "hello_ork", SourceRunId: "ork-no-input", Input: input}, ""); err != nil {
 		t.Fatalf("run again of a run archived without its input, with an input sent = %v, want it started", err)
 	}
 
-	if _, err := h.submit(&orkstackv1.SubmitRunRequest{OrkflowName: "hello-ork", SourceRunId: "ork-rows-only"}, ""); err != nil {
+	if _, err := h.submit(&orkstackv1.SubmitRunRequest{OrkflowName: "hello_ork", SourceRunId: "ork-rows-only"}, ""); err != nil {
 		t.Fatalf("run again of a run archived without its task rows only = %v, want it started", err)
 	}
 }
@@ -306,11 +306,11 @@ func TestSubmitRun_RunAgainOfARunWhoseArchiveLostItsInputIsRefused(t *testing.T)
 // and starts no chain of its source's: it holds no root.
 func TestSubmitRun_RunAgainOfAChildIsANewTopLevelRun(t *testing.T) {
 	h := newOriginHarness(t)
-	h.reader.setRun(&orkstackv1.Run{Id: "ork-leaf", Namespace: "default", OrkflowName: "hello-ork",
+	h.reader.setRun(&orkstackv1.Run{Id: "ork-leaf", Namespace: "default", OrkflowName: "hello_ork",
 		Status: orkstackv1.Status_STATUS_SUCCEEDED, Origin: &orkstackv1.RunOrigin{
 			Kind: orkstackv1.RunOriginKind_RUN_ORIGIN_KIND_PARENT_RUN, Id: "ork-mid", RootRunId: "ork-root",
 		}})
-	run, err := h.submit(&orkstackv1.SubmitRunRequest{OrkflowName: "hello-ork", SourceRunId: "ork-leaf"}, "")
+	run, err := h.submit(&orkstackv1.SubmitRunRequest{OrkflowName: "hello_ork", SourceRunId: "ork-leaf"}, "")
 	must.OKf(t, err, "run again")
 	want := &orkstackv1.RunOrigin{Kind: orkstackv1.RunOriginKind_RUN_ORIGIN_KIND_RUN_AGAIN, Id: "ork-leaf"}
 	if !proto.Equal(run.GetOrigin(), want) {
@@ -333,12 +333,12 @@ func TestSubmitRun_RequestCannotClaimAKind(t *testing.T) {
 		}
 	}
 	h := newOriginHarness(t)
-	h.reader.setRun(&orkstackv1.Run{Id: "ork-source", Namespace: "default", OrkflowName: "hello-ork"})
+	h.reader.setRun(&orkstackv1.Run{Id: "ork-source", Namespace: "default", OrkflowName: "hello_ork"})
 	for _, msg := range []*orkstackv1.SubmitRunRequest{
-		{OrkflowName: "hello-ork"},
-		{OrkflowName: "hello-ork", OriginReference: "trigger:trg-x"},
-		{OrkflowName: "hello-ork", SourceRunId: "ork-source"},
-		{OrkflowName: "hello-ork", IdempotencyKey: "k"},
+		{OrkflowName: "hello_ork"},
+		{OrkflowName: "hello_ork", OriginReference: "trigger:trg-x"},
+		{OrkflowName: "hello_ork", SourceRunId: "ork-source"},
+		{OrkflowName: "hello_ork", IdempotencyKey: "k"},
 	} {
 		run, err := h.submit(msg, "")
 		must.OKf(t, err, "SubmitRun(%v)", msg)
@@ -352,9 +352,9 @@ func TestSubmitRun_RequestCannotClaimAKind(t *testing.T) {
 
 func TestSubmitRun_KeyedRepeatReturnsTheFirstOrigin(t *testing.T) {
 	h := newOriginHarness(t)
-	first, err := h.submit(&orkstackv1.SubmitRunRequest{OrkflowName: "hello-ork", IdempotencyKey: "nightly", OriginReference: "first"}, "")
+	first, err := h.submit(&orkstackv1.SubmitRunRequest{OrkflowName: "hello_ork", IdempotencyKey: "nightly", OriginReference: "first"}, "")
 	must.OKf(t, err, "first submit")
-	second, err := h.submit(&orkstackv1.SubmitRunRequest{OrkflowName: "hello-ork", IdempotencyKey: "nightly", OriginReference: "second"}, "")
+	second, err := h.submit(&orkstackv1.SubmitRunRequest{OrkflowName: "hello_ork", IdempotencyKey: "nightly", OriginReference: "second"}, "")
 	must.OKf(t, err, "keyed repeat")
 	if second.GetId() != first.GetId() {
 		t.Fatalf("keyed repeat answered %s, want %s", second.GetId(), first.GetId())
@@ -372,7 +372,7 @@ func TestSubmitRun_KeyedRepeatReturnsTheFirstOrigin(t *testing.T) {
 func TestSubmitRun_FailedStartArchivesTheOrigin(t *testing.T) {
 	h := newOriginHarness(t)
 	h.starter.err = serviceerror.NewFailedPrecondition("temporal is down")
-	_, err := h.submit(&orkstackv1.SubmitRunRequest{OrkflowName: "hello-ork", OriginReference: "INC-7"}, "ops")
+	_, err := h.submit(&orkstackv1.SubmitRunRequest{OrkflowName: "hello_ork", OriginReference: "INC-7"}, "ops")
 	if err == nil {
 		t.Fatal("SubmitRun succeeded against a failing starter")
 	}
@@ -421,7 +421,7 @@ func TestTriggerInvoke_RecordsTriggerOriginFromRecordAndHeader(t *testing.T) {
 	f := newFixture(t)
 	f.applyHello(t)
 	trigger, secret := f.createTrigger(t, &orkstackv1.CreateTriggerRequest{
-		OrkflowName: "hello-ork", Description: "GitHub deploy hook",
+		OrkflowName: "hello_ork", Description: "GitHub deploy hook",
 	})
 	const ref = "https://github.com/acme/svc/actions/runs/123"
 	// A body key named like the header is input data, never the reference.
@@ -449,7 +449,7 @@ func TestTriggerInvoke_RecordsTriggerOriginFromRecordAndHeader(t *testing.T) {
 func TestTriggerInvoke_MalformedReferenceIs400AndStartsNothing(t *testing.T) {
 	f := newFixture(t)
 	f.applyHello(t)
-	trigger, secret := f.createTrigger(t, &orkstackv1.CreateTriggerRequest{OrkflowName: "hello-ork"})
+	trigger, secret := f.createTrigger(t, &orkstackv1.CreateTriggerRequest{OrkflowName: "hello_ork"})
 	status, body := f.invoke(t, trigger.GetId(), bearer(secret), `{}`,
 		map[string]string{api.OriginReferenceHeader: strings.Repeat("r", 257)})
 	if status != http.StatusBadRequest || triggerErrorCode(t, body) != "invalid_argument" {
@@ -468,7 +468,7 @@ func TestTriggerInvoke_MalformedReferenceIs400AndStartsNothing(t *testing.T) {
 func TestTriggerInvoke_UnauthenticatedNeverReachesTheReference(t *testing.T) {
 	f := newFixture(t)
 	f.applyHello(t)
-	trigger, _ := f.createTrigger(t, &orkstackv1.CreateTriggerRequest{OrkflowName: "hello-ork"})
+	trigger, _ := f.createTrigger(t, &orkstackv1.CreateTriggerRequest{OrkflowName: "hello_ork"})
 	status, body := f.invoke(t, trigger.GetId(), bearer("wrong"), `{}`,
 		map[string]string{api.OriginReferenceHeader: strings.Repeat("r", 257)})
 	if status != http.StatusUnauthorized {
@@ -483,7 +483,7 @@ func TestListRuns_OriginFilterMergesLiveAndArchive(t *testing.T) {
 	}
 	run := func(id string, minute int, status orkstackv1.Status, origin *orkstackv1.RunOrigin) *orkstackv1.Run {
 		return &orkstackv1.Run{
-			Id: id, Namespace: "default", OrkflowName: "hello-ork", OrkflowVersion: "0.2.0",
+			Id: id, Namespace: "default", OrkflowName: "hello_ork", OrkflowVersion: "0.2.0",
 			Status: status, CreatedAt: timestamppb.New(at.Add(time.Duration(minute) * time.Minute)), Origin: origin,
 		}
 	}
@@ -544,7 +544,7 @@ func TestListRuns_RootFilterMergesLiveAndArchive(t *testing.T) {
 		if parent == "" {
 			origin = &orkstackv1.RunOrigin{Kind: orkstackv1.RunOriginKind_RUN_ORIGIN_KIND_SUBMIT}
 		}
-		return &orkstackv1.Run{Id: id, Namespace: "default", OrkflowName: "hello-ork", OrkflowVersion: "0.2.0",
+		return &orkstackv1.Run{Id: id, Namespace: "default", OrkflowName: "hello_ork", OrkflowVersion: "0.2.0",
 			Status: status, CreatedAt: timestamppb.New(at.Add(time.Duration(minute) * time.Minute)), Origin: origin}
 	}
 	archiver := newArchiver(t)
@@ -680,7 +680,7 @@ func TestWebhookPayload_EmbeddedRunCarriesOrigin(t *testing.T) {
 		t.Fatalf("Register: %v", err)
 	}
 	run := &orkstackv1.Run{
-		Id: "ork-1", OrkflowName: "hello-ork", Status: orkstackv1.Status_STATUS_SUCCEEDED,
+		Id: "ork-1", OrkflowName: "hello_ork", Status: orkstackv1.Status_STATUS_SUCCEEDED,
 		Origin: &orkstackv1.RunOrigin{Kind: orkstackv1.RunOriginKind_RUN_ORIGIN_KIND_TRIGGER, Id: "trg-1", Reference: "https://ci.example/1"},
 	}
 	f.adapter.NotifyRunEvent(context.Background(), &orkstackv1.Event{

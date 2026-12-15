@@ -57,7 +57,7 @@ func TestIntegration_TwoStartsOfARunIDFarApartYieldOneRun(t *testing.T) {
 	header := func(name string) string {
 		return "apiVersion: orkstack/v1\nkind: Orkflow\nname: " + name + "\nversion: \"1\"\ntasks:\n"
 	}
-	apply(header("held-open") + "  - id: pause\n    sleep:\n      seconds: 120\n")
+	apply(header("held_open") + "  - id: pause\n    sleep:\n      seconds: 120\n")
 	apply(header("quick") + "  - id: pause\n    sleep:\n      seconds: 1\n")
 	submit := func(name string) string {
 		resp, err := svc.SubmitRun(ctx, connect.NewRequest(&orkstackv1.SubmitRunRequest{OrkflowName: name}))
@@ -70,7 +70,7 @@ func TestIntegration_TwoStartsOfARunIDFarApartYieldOneRun(t *testing.T) {
 		return d.GetWorkflowExecutionInfo().GetExecution().GetRunId(), d.GetWorkflowExecutionInfo().GetStatus()
 	}
 
-	id := submit("held-open")
+	id := submit("held_open")
 	started := time.Now()
 	first, _ := execution(id)
 

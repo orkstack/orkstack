@@ -11,7 +11,7 @@ import (
 // JoinPolicy's defined values.
 func TestValidate_Rule37_RefusesAnUndefinedCompiledJoin(t *testing.T) {
 	wf := &orkstackv1.Orkflow{
-		Name: "hand-built",
+		Name: "hand_built",
 		Tasks: []*orkstackv1.Task{
 			{Id: "a", Uses: "shell"},
 			{Id: "b", Uses: "shell", Needs: []string{"a"}, Join: orkstackv1.JoinPolicy(9)},

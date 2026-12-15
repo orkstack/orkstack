@@ -61,8 +61,8 @@ const UI_ORIGIN = ENGINE;
 
 const TEMPORAL_NAMESPACE = temporalNamespace('run-capacity');
 const STAMP = Date.now().toString(36);
-const HOLD = `capacity-hold-${STAMP}`;
-const WAIT = `capacity-wait-${STAMP}`;
+const HOLD = `capacity_hold_${STAMP}`;
+const WAIT = `capacity_wait_${STAMP}`;
 const CAP_ORKER = 'orker-e2e-cap';
 const SLOTS_ORKER = 'orker-e2e-slots';
 
@@ -109,7 +109,7 @@ version: "0.1.0"
 description: Saturates pool cap by capacity and pool slots by its one slot.
 
 tasks:
-  - id: hold-cap
+  - id: hold_cap
     uses: shell
     pool: cap
     timeout_seconds: 600
@@ -119,7 +119,7 @@ tasks:
     with:
       op: exec
       command: ${holding}
-  - id: hold-slots
+  - id: hold_slots
     uses: shell
     pool: slots
     timeout_seconds: 600
@@ -138,7 +138,7 @@ version: "0.1.0"
 description: One task on each saturated pool.
 
 tasks:
-  - id: wait-cap
+  - id: wait_cap
     uses: shell
     pool: cap
     timeout_seconds: 120
@@ -147,7 +147,7 @@ tasks:
     with:
       op: exec
       command: ["echo", "ran on cap"]
-  - id: wait-slots
+  - id: wait_slots
     uses: shell
     pool: slots
     timeout_seconds: 120
@@ -245,10 +245,10 @@ test('a task waiting on a pool at its capacity says so; one waiting on a busy po
 	note(`submitted ${hold}; waiting until both of its tasks are running`);
 	await waitFor(
 		'both hold tasks started',
-		async () => (await startedTasks(hold)).join(',') === 'hold-cap,hold-slots',
+		async () => (await startedTasks(hold)).join(',') === 'hold_cap,hold_slots',
 		120_000
 	);
-	note(`${hold}: hold-cap and hold-slots are running`);
+	note(`${hold}: hold_cap and hold_slots are running`);
 
 	const waiting = (await rpc<{ run: { id: string } }>('RunService/SubmitRun', { orkflowName: WAIT })).run.id;
 	note(`submitted ${waiting} with both pools saturated`);
@@ -256,25 +256,25 @@ test('a task waiting on a pool at its capacity says so; one waiting on a busy po
 
 	// C1 — the pool at its capacity. The live facts are the selected task's,
 	// in the Item card: one task at a time.
-	await selectTask(page, 'wait-cap');
-	const cap = page.getByTestId('task-wait-cap-live');
+	await selectTask(page, 'wait_cap');
+	const cap = page.getByTestId('task-wait_cap-live');
 	await expect(cap).toHaveAttribute('data-live', 'capacity', { timeout: 60_000 });
 	await expect(cap).toContainText('Waiting for capacity · every Orker of pool cap is full (reserved 1/1 cpu)');
 	await cap.hover();
 	const capTip = page.getByRole('tooltip');
 	await expect(capTip).toHaveText(/^No orker of pool cap has room for another task/);
-	note(`C1 task-wait-cap-live data-live=capacity text="${await cap.innerText()}"`);
+	note(`C1 task-wait_cap-live data-live=capacity text="${await cap.innerText()}"`);
 	note(`C1 tooltip="${await capTip.innerText()}"`);
 
 	// C2 — the control, from the same answer: busy, but not by a capacity.
-	await selectTask(page, 'wait-slots');
-	const slots = page.getByTestId('task-wait-slots-live');
+	await selectTask(page, 'wait_slots');
+	const slots = page.getByTestId('task-wait_slots-live');
 	await expect(slots).toHaveAttribute('data-live', 'waiting');
 	// (The UI now words both "Waiting for capacity"; only a pool at its
 	// declared capacity says which Orkers are full and what stands reserved.)
 	await expect(slots).toContainText('Waiting for capacity');
 	await expect(slots).not.toContainText('every Orker of pool');
-	note(`C2 task-wait-slots-live data-live=waiting text="${await slots.innerText()}"`);
+	note(`C2 task-wait_slots-live data-live=waiting text="${await slots.innerText()}"`);
 	await shot(page, 'capacity-waiting.png');
 	await page.emulateMedia({ colorScheme: 'dark' });
 	await shot(page, 'capacity-waiting-dark.png');
@@ -284,15 +284,15 @@ test('a task waiting on a pool at its capacity says so; one waiting on a busy po
 	const args = ['--server', ENGINE, '--namespace', 'default', 'run', 'inspect', waiting];
 	const out = execFileSync(orkctl, args, { cwd: repoRoot, encoding: 'utf8' });
 	note(`$ orkctl ${args.join(' ')}\n${out}`);
-	expect(out).toContain('wait-cap: waiting for capacity for');
+	expect(out).toContain('wait_cap: waiting for capacity for');
 	expect(out).toContain('every orker of pool cap is full (reserved 1/1 cpu)');
-	expect(out).toContain('wait-slots: waiting for an orker on pool slots for');
+	expect(out).toContain('wait_slots: waiting for an orker on pool slots for');
 
 	// C4 — the capacity frees and the waiting tasks run.
 	await rpc('RunService/CancelRun', { runId: hold, reason: 'run-page-capacity e2e: free both pools' });
 	note(`cancelled ${hold}`);
 	await expect(page.getByTestId('run-status')).toHaveText('Succeeded', { timeout: 180_000 });
-	await expect(page.getByTestId('task-wait-cap-live')).toHaveCount(0);
+	await expect(page.getByTestId('task-wait_cap-live')).toHaveCount(0);
 	note(`C4 ${waiting} SUCCEEDED once ${hold}'s containers were removed`);
 	await shot(page, 'capacity-freed.png');
 });

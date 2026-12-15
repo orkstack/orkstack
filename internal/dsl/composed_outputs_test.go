@@ -94,7 +94,9 @@ func TestCompile_ArtifactOutputsStrictYAML(t *testing.T) {
 		{"a failure handler", "  model:\n    artifact: cleanup/x\n", "outputs.model",
 			`outputs.model: task "cleanup" has join: any_failed, so it is always skipped when the run succeeds`},
 		{"name grammar", "  Model:\n    artifact: fit/x\n", "outputs.Model",
-			`outputs.Model: an output name is a template field name`},
+			`outputs.Model: output name "Model" is not a name`},
+		{"name offers the snake spelling", "  my-model:\n    artifact: fit/x\n", "outputs.my-model",
+			`outputs.my-model: output name "my-model" is not a name (^[a-z][a-z0-9_]*$, at most 128 bytes): write it my_model`},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

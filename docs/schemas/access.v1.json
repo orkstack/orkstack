@@ -9,7 +9,7 @@
         "name": {
           "description": "the binding's name, unique among bindings",
           "maxLength": 200,
-          "pattern": "^[a-z][a-z0-9-]*$",
+          "pattern": "^[a-z][a-z0-9_]*$",
           "type": "string"
         },
         "orker_ids_any": {
@@ -47,7 +47,7 @@
         "name": {
           "description": "the role's name, unique among roles",
           "maxLength": 200,
-          "pattern": "^[a-z][a-z0-9-]*$",
+          "pattern": "^[a-z][a-z0-9_]*$",
           "type": "string"
         },
         "permissions": {

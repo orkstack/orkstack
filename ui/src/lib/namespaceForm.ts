@@ -2,7 +2,7 @@
 // namespace's own page: how a stored field reads, and what a form's text sends.
 import type { Duration } from '@bufbuild/protobuf/wkt';
 import { durationFromMs } from '@bufbuild/protobuf/wkt';
-import { shellWord } from './flakes';
+import { cliLine } from './runDetail';
 import type { Budget, NamespaceHold } from './gen/orkstack/v1/namespace_pb';
 import { TaskLogExport } from './gen/orkstack/v1/telemetry_pb';
 import { parseAttributeLines } from './namespaceRules';
@@ -86,17 +86,29 @@ export function budgetRequest(cpu: string, gib: string, periodHours: string, enf
 	};
 }
 
+// namespaceGetCommand is the CLI form of the namespace page. The name comes
+// from the page's ?name=, so it is quoted for the shell like any other value.
+export function namespaceGetCommand(name: string): string {
+	return cliLine(['orkctl', 'namespace', 'get'], [name]);
+}
+
 // budgetCommand is the `orkctl namespace update` an edit's save performs
 // for the budget: the four flags, or --clear-budget when both amounts are
 // blank.
 export function budgetCommand(name: string, cpu: string, gib: string, periodHours: string, enforce: boolean): string {
-	if (cpu.trim() === '' && gib.trim() === '') return `orkctl namespace update ${shellWord(name)} --clear-budget`;
-	const parts = ['orkctl', 'namespace', 'update', shellWord(name)];
-	parts.push('--budget-cpu-seconds', cpu.trim() === '' ? '0' : cpu.trim());
-	parts.push('--budget-gib-seconds', gib.trim() === '' ? '0' : gib.trim());
-	parts.push('--budget-period', `${periodHours.trim() || 'H'}h`);
-	parts.push(`--budget-enforce=${enforce}`);
-	return parts.join(' ');
+	const head = ['orkctl', 'namespace', 'update'];
+	if (cpu.trim() === '' && gib.trim() === '') return cliLine(head, [name], ['--clear-budget']);
+	return cliLine(head, [name], [
+		'--budget-cpu-seconds', cpu.trim() === '' ? '0' : cpu.trim(),
+		'--budget-gib-seconds', gib.trim() === '' ? '0' : gib.trim(),
+		'--budget-period', `${periodHours.trim() || 'H'}h`,
+		`--budget-enforce=${enforce}`
+	]);
+}
+
+// holdCommand is the `orkctl namespace update --hold` a hold's confirmation performs.
+export function holdCommand(name: string, reason: string): string {
+	return cliLine(['orkctl', 'namespace', 'update'], [name], ['--hold', reason.trim() === '' ? 'REASON' : reason]);
 }
 
 export function budgetPeriodHours(b: Budget | undefined): string {

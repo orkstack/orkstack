@@ -76,8 +76,8 @@ func newEventSourceStack(t *testing.T, name string, spec sourceStackSpec) *event
 // the Orker.
 func TestIntegration_EventSourceStack_OneMessageOneRun(t *testing.T) {
 	s := newEventSourceStack(t, "smoke", sourceStackSpec{})
-	s.ApplyEcho("on-message")
-	id := s.CreateSource("orders", "on-message", "instances: 1\n")
+	s.ApplyEcho("on_message")
+	id := s.CreateSource("orders", "on_message", "instances: 1\n")
 	c := s.AwaitContainers(id, 1)[0]
 	s.Publish(c, "m1", "hello")
 	r := s.AwaitReceipt("orders", "one ACCEPTED receipt", func(r *orkstackv1.Receipt) bool {
@@ -124,14 +124,14 @@ func isSourceHostRow(o *orkstackv1.Orker) bool { return o.GetServiceHost() != ni
 // the first probe's stages took, at INFO (docs/DEPLOY.md, "Source hosts").
 func TestIntegration_EventSourceStack_AnInstanceWaitsForTheFirstProbe(t *testing.T) {
 	s := newEventSourceStack(t, "first-probe", sourceStackSpec{orkers: []sourcestack.OrkerSpec{{Name: "orker-a", NoWait: true}}})
-	s.ApplyEcho("on-message")
+	s.ApplyEcho("on_message")
 	// The control: the only host has not yet been let host when the source is
 	// written, or the case proves nothing.
 	row := s.AwaitOrker("orker-a", "reporting itself a source host", isSourceHostRow)
 	if row.GetServiceHost().GetFit() {
 		t.Fatal("orker-a's first reach probe answered before the source was written; the case proves nothing")
 	}
-	if _, stderr, code := s.SourceCLI("create", "orders", "on-message", "instances: 1\n", "--no-wait"); code != 0 {
+	if _, stderr, code := s.SourceCLI("create", "orders", "on_message", "instances: 1\n", "--no-wait"); code != 0 {
 		t.Fatalf("create: exit %d: %s", code, stderr)
 	}
 	if row = s.AwaitOrker("orker-a", "reporting itself a source host", isSourceHostRow); row.GetServiceHost().GetFit() {

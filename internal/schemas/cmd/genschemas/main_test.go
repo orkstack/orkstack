@@ -20,8 +20,8 @@ func TestGenschemas_WritesTheCommittedSchemas(t *testing.T) {
 	var out bytes.Buffer
 	must.OK(t, generate(root, dest, &out))
 	written := strings.Fields(out.String())
-	if len(written) != 20 {
-		t.Fatalf("wrote %v, want the seven schemas, the UI's copies of the two kinds', the webhook event lists and the ten Dockerfiles", written)
+	if len(written) != 21 {
+		t.Fatalf("wrote %v, want the seven schemas, the UI's copies of the two kinds', the webhook event lists, the UI's name rules and the ten Dockerfiles", written)
 	}
 	for _, path := range written {
 		got, err := os.ReadFile(filepath.Join(dest, path))

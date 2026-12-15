@@ -18,10 +18,10 @@ func TestParseOrkflowUses(t *testing.T) {
 	accepted := []struct {
 		uses, namespace, name, version string
 	}{
-		{"orkflow:release-block@2.1.0", "", "release-block", "2.1.0"},
+		{"orkflow:release_block@2.1.0", "", "release_block", "2.1.0"},
 		{"orkflow:x@" + hex64, "", "x", hex64},
 		{"orkflow:x@" + long, "", "x", long},
-		{"orkflow:team-a/deploy@1.2.3", "team-a", "deploy", "1.2.3"},
+		{"orkflow:team_a/deploy@1.2.3", "team_a", "deploy", "1.2.3"},
 		{"orkflow:default/x@1", "default", "x", "1"},
 	}
 	for _, tc := range accepted {
@@ -39,9 +39,9 @@ func TestParseOrkflowUses(t *testing.T) {
 	refused := []struct {
 		uses, want string
 	}{
-		{"orkflow:release-block", "orkctl orkflow versions release-block"},
+		{"orkflow:release_block", "orkctl orkflow versions release_block"},
 		{"orkflow:@1", "names no orkflow"},
-		{"orkflow:Release@1", "not a slug"},
+		{"orkflow:Release@1", "not a name"},
 		{"orkflow:x@1/2", "must match"},
 		{"orkflow:x@a@b", "must match"},
 		{"orkflow:x@-1", "must match"},
@@ -50,7 +50,7 @@ func TestParseOrkflowUses(t *testing.T) {
 		{"orkflow:/x@1", "names no namespace"},
 		{"orkflow:a/@1", "names no orkflow"},
 		{"orkflow:Team/x@1", "namespace"},
-		{"orkflow:a/b/c@1", "not a slug"},
+		{"orkflow:a/b/c@1", "not a name"},
 	}
 	for _, tc := range refused {
 		_, ok, err := dsl.ParseOrkflowUses(tc.uses)
@@ -65,13 +65,13 @@ func TestParseOrkflowUses(t *testing.T) {
 }
 
 func TestParseOrkflowUses_AQualifiedRefWithNoVersionNamesItsNamespace(t *testing.T) {
-	_, ok, err := dsl.ParseOrkflowUses("orkflow:team-a/deploy")
+	_, ok, err := dsl.ParseOrkflowUses("orkflow:team_a/deploy")
 	var missing *dsl.ComposeVersionRequiredError
-	if !ok || !errors.As(err, &missing) || missing.Name != "deploy" || missing.Namespace != "team-a" {
-		t.Fatalf("ParseOrkflowUses = %v, %v; want *ComposeVersionRequiredError for team-a/deploy", ok, err)
+	if !ok || !errors.As(err, &missing) || missing.Name != "deploy" || missing.Namespace != "team_a" {
+		t.Fatalf("ParseOrkflowUses = %v, %v; want *ComposeVersionRequiredError for team_a/deploy", ok, err)
 	}
-	if !strings.Contains(err.Error(), "orkctl orkflow versions deploy -n team-a") {
-		t.Fatalf("message %q does not say how to list team-a's versions", err)
+	if !strings.Contains(err.Error(), "orkctl orkflow versions deploy -n team_a") {
+		t.Fatalf("message %q does not say how to list team_a's versions", err)
 	}
 }
 
@@ -79,49 +79,49 @@ func TestCompile_AQualifiedUsesRecordsTheOwnerNamespace(t *testing.T) {
 	wf, err := dsl.Compile([]byte(`
 apiVersion: orkstack/v1
 kind: Orkflow
-namespace: team-b
+namespace: team_b
 name: release
 tasks:
   - id: deploy
-    uses: orkflow:team-a/deploy@1.2.3
+    uses: orkflow:team_a/deploy@1.2.3
 `))
 	if err != nil {
 		t.Fatal(err)
 	}
 	ref := wf.GetTasks()[0].GetOrkflow()
-	if ref.GetNamespace() != "team-a" || ref.GetName() != "deploy" || ref.GetVersion() != "1.2.3" {
+	if ref.GetNamespace() != "team_a" || ref.GetName() != "deploy" || ref.GetVersion() != "1.2.3" {
 		t.Fatalf("compiled ref = %v", ref)
 	}
-	if got := dsl.ComposedLabel(ref); got != "team-a/deploy@1.2.3" {
+	if got := dsl.ComposedLabel(ref); got != "team_a/deploy@1.2.3" {
 		t.Fatalf("ComposedLabel = %q", got)
 	}
 }
 
 func TestParseOrkflowUses_RequiresOnePinnedVersion(t *testing.T) {
-	for _, uses := range []string{"orkflow:release-block", "orkflow:release-block@"} {
+	for _, uses := range []string{"orkflow:release_block", "orkflow:release_block@"} {
 		_, ok, err := dsl.ParseOrkflowUses(uses)
 		var missing *dsl.ComposeVersionRequiredError
-		if !ok || !errors.As(err, &missing) || missing.Name != "release-block" {
+		if !ok || !errors.As(err, &missing) || missing.Name != "release_block" {
 			t.Fatalf("ParseOrkflowUses(%q) = %v, %v; want *ComposeVersionRequiredError", uses, ok, err)
 		}
 	}
 	_, err := dsl.Compile([]byte(`
 apiVersion: orkstack/v1
 kind: Orkflow
-namespace: team-a
+namespace: team_a
 name: caller
 tasks:
   - id: release
-    uses: orkflow:release-block
+    uses: orkflow:release_block
 `))
 	var missing *dsl.ComposeVersionRequiredError
 	if !errors.As(err, &missing) {
 		t.Fatalf("Compile = %v; want *ComposeVersionRequiredError", err)
 	}
-	if missing.TaskIndex != 0 || missing.TaskID != "release" || missing.Namespace != "team-a" {
+	if missing.TaskIndex != 0 || missing.TaskID != "release" || missing.Namespace != "team_a" {
 		t.Fatalf("error = %+v", missing)
 	}
-	want := `task "release": uses: orkflow:release-block needs a version — a composed task pins one immutable version and never follows a pointer; list them with orkctl orkflow versions release-block`
+	want := `task "release": uses: orkflow:release_block needs a version — a composed task pins one immutable version and never follows a pointer; list them with orkctl orkflow versions release_block`
 	if err.Error() != want {
 		t.Fatalf("error = %q\nwant  %q", err.Error(), want)
 	}
@@ -134,7 +134,7 @@ tasks:
 const composedCaller = `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: composed-release
+name: composed_release
 version: "0.1.0"
 inputs:
   image: { type: string, default: "ghcr.io/acme/app:1.4" }
@@ -145,7 +145,7 @@ tasks:
     uses: shell
     with: { op: eval, command: ["true"] }
   - id: release
-    uses: orkflow:release-block@0.1.0
+    uses: orkflow:release_block@0.1.0
     needs: [build]
     with:
       image: '{{ .tasks.build.output.value }}'
@@ -161,7 +161,7 @@ func TestCompile_ComposedTaskCompiles(t *testing.T) {
 	must.OKf(t, err, "Compile")
 	release := wf.GetTasks()[1]
 	ref := release.GetOrkflow()
-	if ref.GetName() != "release-block" || ref.GetVersion() != "0.1.0" || ref.GetDefinitionDigest() != "" {
+	if ref.GetName() != "release_block" || ref.GetVersion() != "0.1.0" || ref.GetDefinitionDigest() != "" {
 		t.Fatalf("orkflow = %v", ref)
 	}
 	if release.GetTimeoutSeconds() != 0 || release.GetImage() != nil {
@@ -173,7 +173,7 @@ func TestCompile_ComposedTaskCompiles(t *testing.T) {
 	if got := wf.GetOutputs()["digest"]; got != "{{ .tasks.release.output.digest }}" {
 		t.Fatalf("outputs = %v", wf.GetOutputs())
 	}
-	if release.GetUses() != "orkflow:release-block@0.1.0" {
+	if release.GetUses() != "orkflow:release_block@0.1.0" {
 		t.Fatalf("uses = %q", release.GetUses())
 	}
 }
@@ -205,11 +205,11 @@ kind: Orkflow
 name: caller
 tasks:
   - id: release
-    uses: orkflow:release-block@2.1.0
+    uses: orkflow:release_block@2.1.0
     ` + line + `
 `))
 			want := `task "release": a composed task takes only id, needs, condition, join, uses and with; "` + key +
-				`" does not apply (it runs orkflow release-block@2.1.0 as a child run, whose own tasks declare where and how they run)`
+				`" does not apply (it runs orkflow release_block@2.1.0 as a child run, whose own tasks declare where and how they run)`
 			if err == nil || err.Error() != want {
 				t.Fatalf("error = %v\nwant %s", err, want)
 			}
@@ -226,7 +226,7 @@ kind: Orkflow
 name: caller
 tasks:
   - id: release
-    uses: orkflow:release-block@2.1.0
+    uses: orkflow:release_block@2.1.0
     run_as_orker_user: false
 `)); err != nil {
 			t.Fatalf("refused: %v", err)
@@ -255,7 +255,7 @@ tasks:
     uses: shell
     with: { op: eval, command: ["true"] }
   - id: release
-    uses: orkflow:release-block@2.1.0
+    uses: orkflow:release_block@2.1.0
     needs: [build]
 ` + withLine
 	}
@@ -342,7 +342,7 @@ tasks:
 		err := compileErr(t, doc("  "+key+": x\n"))
 		var verr *dsl.ValidationError
 		if err == nil || !errors.As(err, &verr) || verr.Field != "outputs."+key ||
-			!strings.Contains(err.Error(), "an output name is a template field name") {
+			!strings.Contains(err.Error(), "is not a name") {
 			t.Errorf("key %q: error = %v", key, err)
 		}
 	}
@@ -369,7 +369,7 @@ kind: Orkflow
 name: caller
 tasks:
   - id: release
-    uses: orkflow:release-block@2.1.0
+    uses: orkflow:release_block@2.1.0
   - id: fan
     uses: shell
     needs: [release]
@@ -427,11 +427,11 @@ func TestRenderValues(t *testing.T) {
 func TestReferencedUpstreamIn(t *testing.T) {
 	got, err := dsl.ReferencedUpstreamIn(map[string]any{
 		"a": "{{ .tasks.build.output.v }}",
-		"b": []any{`{{ index .tasks "sign-it" "output" "x" }}`, "{{ $.tasks.build.output.w }}"},
+		"b": []any{`{{ index .tasks "sign_it" "output" "x" }}`, "{{ $.tasks.build.output.w }}"},
 		"c": "plain",
 	})
 	must.OK(t, err)
-	if !reflect.DeepEqual(got, []string{"build", "sign-it"}) {
+	if !reflect.DeepEqual(got, []string{"build", "sign_it"}) {
 		t.Fatalf("got %v", got)
 	}
 	_, err = dsl.ReferencedUpstreamIn(map[string]any{"a": `{{ index .tasks .inputs.t "output" }}`})
@@ -455,7 +455,7 @@ outputs:
   z: '{{ .tasks.release.output.digest }}'
 tasks:
   - id: release
-    uses: orkflow:release-block@2.1.0
+    uses: orkflow:release_block@2.1.0
   - id: use
     uses: shell
     needs: [release]

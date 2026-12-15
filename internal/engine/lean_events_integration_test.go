@@ -32,7 +32,7 @@ const leanFanOutItems = 200
 const leanFanOutDocument = `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: lean-fan
+name: lean_fan
 tasks:
   - id: list
     uses: shell

@@ -20,8 +20,8 @@ func TestOrkflowVersionRule_RegistryAndCompilerAgree(t *testing.T) {
 		strings.Repeat("v", maxOrkflowComponent+1),
 	}
 	for _, version := range corpus {
-		_, storeErr := OrkflowKey("default", "release-block", version)
-		_, ok, parseErr := dsl.ParseOrkflowUses("orkflow:release-block@" + version)
+		_, storeErr := OrkflowKey("default", "release_block", version)
+		_, ok, parseErr := dsl.ParseOrkflowUses("orkflow:release_block@" + version)
 		if !ok {
 			t.Fatalf("ParseOrkflowUses did not take %q as a composition", version)
 		}

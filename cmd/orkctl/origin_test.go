@@ -34,7 +34,7 @@ func TestOriginKindSlug_MatchesTheEnum(t *testing.T) {
 func TestRunSubmit_SendsOriginRef(t *testing.T) {
 	f := newFixture(t)
 	f.applyExample().requireExit(t, exitOK)
-	out := f.run("--json", "run", "submit", "hello-ork", "--origin-ref", "https://ci.example/jobs/7").requireExit(t, exitOK)
+	out := f.run("--json", "run", "submit", "hello_ork", "--origin-ref", "https://ci.example/jobs/7").requireExit(t, exitOK)
 	var response struct {
 		Run struct {
 			Origin map[string]string `json:"origin"`
@@ -47,7 +47,7 @@ func TestRunSubmit_SendsOriginRef(t *testing.T) {
 		t.Fatalf("submitted origin = %v", response.Run.Origin)
 	}
 
-	refused := f.run("run", "submit", "hello-ork", "--origin-ref", strings.Repeat("x", 257))
+	refused := f.run("run", "submit", "hello_ork", "--origin-ref", strings.Repeat("x", 257))
 	if refused.code == exitOK || !strings.Contains(refused.stderr, "256") {
 		t.Fatalf("an over-long reference = exit %d, stderr %q; want the server's refusal naming 256", refused.code, refused.stderr)
 	}
@@ -56,7 +56,7 @@ func TestRunSubmit_SendsOriginRef(t *testing.T) {
 func TestRunAgain_SendsSourceRunIdAndOriginRef(t *testing.T) {
 	f := newFixture(t)
 	f.applyExample().requireExit(t, exitOK)
-	f.run("run", "submit", "hello-ork", "--idempotency-key", "k").requireExit(t, exitOK)
+	f.run("run", "submit", "hello_ork", "--idempotency-key", "k").requireExit(t, exitOK)
 
 	dry := f.run("run", "again", "run-001", "--origin-ref", "INC-4412", "--dry-run").requireExit(t, exitOK)
 	var request map[string]any
@@ -93,16 +93,16 @@ func seedOriginRuns(f *fixture) {
 		return timestamppb.New(fixedNow.Add(time.Duration(minute) * time.Minute))
 	}
 	for i, run := range []*orkstackv1.Run{
-		{Id: "run-legacy", OrkflowName: "hello-ork", OrkflowVersion: "0.2.0"},
-		{Id: "run-submit", OrkflowName: "hello-ork", OrkflowVersion: "0.2.0",
+		{Id: "run-legacy", OrkflowName: "hello_ork", OrkflowVersion: "0.2.0"},
+		{Id: "run-submit", OrkflowName: "hello_ork", OrkflowVersion: "0.2.0",
 			Origin: &orkstackv1.RunOrigin{Kind: orkstackv1.RunOriginKind_RUN_ORIGIN_KIND_SUBMIT}},
-		{Id: "run-trigger", OrkflowName: "hello-ork", OrkflowVersion: "0.2.0",
+		{Id: "run-trigger", OrkflowName: "hello_ork", OrkflowVersion: "0.2.0",
 			Origin: &orkstackv1.RunOrigin{
 				Kind: orkstackv1.RunOriginKind_RUN_ORIGIN_KIND_TRIGGER, Id: "trg-4a1c0e2b7d3f8156",
 				Reference: "https://github.com/acme/svc/actions/runs/123", Description: "GitHub deploy hook",
 				Principal: "ci-github",
 			}},
-		{Id: "run-again", OrkflowName: "hello-ork", OrkflowVersion: "0.2.0",
+		{Id: "run-again", OrkflowName: "hello_ork", OrkflowVersion: "0.2.0",
 			Origin: &orkstackv1.RunOrigin{Kind: orkstackv1.RunOriginKind_RUN_ORIGIN_KIND_RUN_AGAIN, Id: "run-submit"}},
 	} {
 		run.Namespace = "default"

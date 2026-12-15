@@ -105,14 +105,14 @@ const TEMPORAL_NAMESPACE = `ork-ui-admin-${STAMP}`;
 // built by `docker build` and pulled by digest.
 const IMAGE = process.env.ORK_TEST_CONTAINER_IMAGE ?? activityRef('shell');
 
-const OPS_NS = `admin-ops-${STAMP}`;
-const HOLDS_NS = `admin-holds-${STAMP}`;
-const HOLDS_ORKFLOW = `admin-holds-orkflow-${STAMP}`;
-const LABELLED_NS = `admin-labelled-${STAMP}`;
-const LABEL_CONFLICT_NS = `admin-label-conflict-${STAMP}`;
-const DOOMED_NS = `admin-doomed-${STAMP}`;
-const DELETED_DURING_CONFLICT_NS = `admin-deleted-during-conflict-${STAMP}`;
-const GUARDED_NS = `admin-guarded-${STAMP}`;
+const OPS_NS = `admin_ops_${STAMP}`;
+const HOLDS_NS = `admin_holds_${STAMP}`;
+const HOLDS_ORKFLOW = `admin_holds_orkflow_${STAMP}`;
+const LABELLED_NS = `admin_labelled_${STAMP}`;
+const LABEL_CONFLICT_NS = `admin_label_conflict_${STAMP}`;
+const DOOMED_NS = `admin_doomed_${STAMP}`;
+const DELETED_DURING_CONFLICT_NS = `admin_deleted_during_conflict_${STAMP}`;
+const GUARDED_NS = `admin_guarded_${STAMP}`;
 // This run's own bucket (see the topology note above): created fresh by
 // test/tools/bucket-ensure before either binary boots, and never
 // shared with another run of this spec.

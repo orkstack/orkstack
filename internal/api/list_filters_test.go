@@ -56,18 +56,18 @@ func orkflowNames(list []*orkstackv1.Orkflow) string {
 func TestListOrkflows_FiltersBeforePagingAndBindsTheToken(t *testing.T) {
 	svc, _ := pagedService(t)
 	for i, team := range []string{"payments", "search", "payments", "payments", "search", "payments"} {
-		mustApply(t, svc, orkflowYAML(fmt.Sprintf("flow-%d", i), team), "")
+		mustApply(t, svc, orkflowYAML(fmt.Sprintf("flow_%d", i), team), "")
 	}
 	first := listOrkflowsPage(t, svc, 2, "", "labels.team=payments")
-	if got := orkflowNames(first.GetOrkflows()); got != "flow-0,flow-2" || first.GetNextPageToken() == "" {
-		t.Fatalf("first page = %s (token %q), want flow-0,flow-2 and a token", got, first.GetNextPageToken())
+	if got := orkflowNames(first.GetOrkflows()); got != "flow_0,flow_2" || first.GetNextPageToken() == "" {
+		t.Fatalf("first page = %s (token %q), want flow_0,flow_2 and a token", got, first.GetNextPageToken())
 	}
 	second := listOrkflowsPage(t, svc, 2, first.GetNextPageToken(), "labels.team=payments")
-	if got := orkflowNames(second.GetOrkflows()); got != "flow-3,flow-5" || second.GetNextPageToken() != "" {
-		t.Fatalf("second page = %s (token %q), want flow-3,flow-5 and no token", got, second.GetNextPageToken())
+	if got := orkflowNames(second.GetOrkflows()); got != "flow_3,flow_5" || second.GetNextPageToken() != "" {
+		t.Fatalf("second page = %s (token %q), want flow_3,flow_5 and no token", got, second.GetNextPageToken())
 	}
-	if got := orkflowNames(listOrkflowsPage(t, svc, 0, "", "name^flow-", "description~flow-4").GetOrkflows()); got != "flow-4" {
-		t.Fatalf("name^flow- description~flow-4 = %s", got)
+	if got := orkflowNames(listOrkflowsPage(t, svc, 0, "", "name^flow_", "description~flow_4").GetOrkflows()); got != "flow_4" {
+		t.Fatalf("name^flow_ description~flow_4 = %s", got)
 	}
 	_, err := svc.ListOrkflows(context.Background(), connect.NewRequest(&orkstackv1.ListOrkflowsRequest{
 		PageSize: 2, PageToken: first.GetNextPageToken(), Filters: filters(t, "labels.team=search"),
@@ -80,7 +80,7 @@ func TestListOrkflows_FiltersBeforePagingAndBindsTheToken(t *testing.T) {
 func TestListOrkflows_FilteredPastTheDefaultPageHasAToken(t *testing.T) {
 	svc, _ := pagedService(t)
 	for i := range engine.DefaultRunPageSize + 1 {
-		mustApply(t, svc, orkflowYAML(fmt.Sprintf("flow-%03d", i), "payments"), "")
+		mustApply(t, svc, orkflowYAML(fmt.Sprintf("flow_%03d", i), "payments"), "")
 	}
 	mustApply(t, svc, orkflowYAML("other", "search"), "")
 	page := listOrkflowsPage(t, svc, 0, "", "labels.team=payments")
@@ -89,8 +89,8 @@ func TestListOrkflows_FilteredPastTheDefaultPageHasAToken(t *testing.T) {
 			len(page.GetOrkflows()), page.GetNextPageToken(), engine.DefaultRunPageSize)
 	}
 	rest := listOrkflowsPage(t, svc, 0, page.GetNextPageToken(), "labels.team=payments")
-	if got := orkflowNames(rest.GetOrkflows()); got != "flow-200" || rest.GetNextPageToken() != "" {
-		t.Fatalf("second page = %s (token %q), want flow-200 alone", got, rest.GetNextPageToken())
+	if got := orkflowNames(rest.GetOrkflows()); got != "flow_200" || rest.GetNextPageToken() != "" {
+		t.Fatalf("second page = %s (token %q), want flow_200 alone", got, rest.GetNextPageToken())
 	}
 }
 
@@ -99,7 +99,7 @@ func TestListOrkflows_FilteredPastTheDefaultPageHasAToken(t *testing.T) {
 // listed version was applied.
 func TestListOrkflows_TimeFilters(t *testing.T) {
 	store := engine.NewMemoryOrkflowStore()
-	for name, day := range map[string]int{"flow-a": 1, "flow-b": 10, "flow-c": 15} {
+	for name, day := range map[string]int{"flow_a": 1, "flow_b": 10, "flow_c": 15} {
 		wf := &orkstackv1.Orkflow{
 			Name: name, Version: "1.0.0",
 			CreatedAt: timestamppb.New(time.Date(2026, time.March, day, 12, 0, 0, 0, time.UTC)),
@@ -116,9 +116,9 @@ func TestListOrkflows_TimeFilters(t *testing.T) {
 		texts []string
 		want  string
 	}{
-		{[]string{"created_at>=2026-03-10T12:00:00Z"}, "flow-b,flow-c"},
-		{[]string{"created_at<2026-03-10T12:00:00Z"}, "flow-a"},
-		{[]string{"created_at>=2026-03-02T00:00:00Z", "created_at<2026-03-15T00:00:00Z"}, "flow-b"},
+		{[]string{"created_at>=2026-03-10T12:00:00Z"}, "flow_b,flow_c"},
+		{[]string{"created_at<2026-03-10T12:00:00Z"}, "flow_a"},
+		{[]string{"created_at>=2026-03-02T00:00:00Z", "created_at<2026-03-15T00:00:00Z"}, "flow_b"},
 	} {
 		if got := orkflowNames(listOrkflowsPage(t, svc, 0, "", tc.texts...).GetOrkflows()); got != tc.want {
 			t.Errorf("%q = %s, want %s", tc.texts, got, tc.want)
@@ -131,7 +131,7 @@ func TestListWebhooks_FiltersAndEmptyNamespaceSelectsDeploymentWide(t *testing.T
 	ctx := context.Background()
 	for _, req := range []*orkstackv1.RegisterWebhookRequest{
 		{Url: "https://everything.example.test/hook"},
-		{Url: "https://pay.example.test/hook", Namespace: "payments", Name: "pay-hook"},
+		{Url: "https://pay.example.test/hook", Namespace: "payments", Name: "pay_hook"},
 		{Url: "https://search.example.test/hook", Namespace: "search", OrkflowName: "index"},
 	} {
 		if _, err := f.webhookClient().RegisterWebhook(ctx, connect.NewRequest(req)); err != nil {
@@ -159,7 +159,7 @@ func TestListWebhooks_FiltersAndEmptyNamespaceSelectsDeploymentWide(t *testing.T
 		{[]string{"namespace=payments"}, "pay"},
 		{[]string{"url~search"}, "search"},
 		{[]string{"orkflow_name=index"}, "search"},
-		{[]string{"name=pay-hook"}, "pay"},
+		{[]string{"name=pay_hook"}, "pay"},
 		{[]string{"name="}, "everything,search"},
 		{[]string{"namespace=payments", "url~search"}, ""},
 	} {
@@ -176,11 +176,11 @@ func TestListTriggers_FiltersWithinTheNamespace(t *testing.T) {
 	ctx := context.Background()
 	mustApply(t, f.svc, helloYAML(t), "")
 	mustApply(t, f.svc, helloYAML(t), "payments")
-	mustApply(t, f.svc, orkflowYAML("other-ork", "x"), "")
-	f.createTrigger(t, &orkstackv1.CreateTriggerRequest{OrkflowName: "hello-ork", Name: "hello-a", Description: "first"})
-	f.createTrigger(t, &orkstackv1.CreateTriggerRequest{OrkflowName: "hello-ork", Name: "hello-b", OrkflowVersion: "0.2.0"})
-	f.createTrigger(t, &orkstackv1.CreateTriggerRequest{OrkflowName: "other-ork", Name: "other-a"})
-	f.createTrigger(t, &orkstackv1.CreateTriggerRequest{Namespace: "payments", OrkflowName: "hello-ork", Name: "hello-a"})
+	mustApply(t, f.svc, orkflowYAML("other_ork", "x"), "")
+	f.createTrigger(t, &orkstackv1.CreateTriggerRequest{OrkflowName: "hello_ork", Name: "hello_a", Description: "first"})
+	f.createTrigger(t, &orkstackv1.CreateTriggerRequest{OrkflowName: "hello_ork", Name: "hello_b", OrkflowVersion: "0.2.0"})
+	f.createTrigger(t, &orkstackv1.CreateTriggerRequest{OrkflowName: "other_ork", Name: "other_a"})
+	f.createTrigger(t, &orkstackv1.CreateTriggerRequest{Namespace: "payments", OrkflowName: "hello_ork", Name: "hello_a"})
 	names := func(namespace string, texts ...string) string {
 		t.Helper()
 		resp, err := f.triggerClient().ListTriggers(ctx, connect.NewRequest(&orkstackv1.ListTriggersRequest{
@@ -198,13 +198,13 @@ func TestListTriggers_FiltersWithinTheNamespace(t *testing.T) {
 		texts     []string
 		want      string
 	}{
-		{"", []string{"orkflow_name=hello-ork"}, "default/hello-a,default/hello-b"},
-		{"", []string{"orkflow_name!=hello-ork"}, "default/other-a"},
-		{"", []string{"orkflow_name=hello-ork", "orkflow_version="}, "default/hello-a"},
-		{"", []string{"name^hello", "description~first"}, "default/hello-a"},
+		{"", []string{"orkflow_name=hello_ork"}, "default/hello_a,default/hello_b"},
+		{"", []string{"orkflow_name!=hello_ork"}, "default/other_a"},
+		{"", []string{"orkflow_name=hello_ork", "orkflow_version="}, "default/hello_a"},
+		{"", []string{"name^hello", "description~first"}, "default/hello_a"},
 		{"", []string{"orkflow_name="}, ""},
-		{"payments", []string{"orkflow_name=hello-ork"}, "payments/hello-a"},
-		{"payments", []string{"name=hello-b"}, ""},
+		{"payments", []string{"orkflow_name=hello_ork"}, "payments/hello_a"},
+		{"payments", []string{"name=hello_b"}, ""},
 	} {
 		if got := names(tc.namespace, tc.texts...); got != tc.want {
 			t.Errorf("namespace %q %q = %q, want %q", tc.namespace, tc.texts, got, tc.want)
@@ -240,7 +240,7 @@ func TestListSchedules_IdentityFiltersSkipDescribe(t *testing.T) {
 		t.Fatalf("name=bravo described %d schedules; want only the one it returns", h.schedules.described)
 	}
 	h.schedules.described = 0
-	if got := scheduleNames(listSchedules(t, h, "name^c", "orkflow_name=hello-ork")); got != "charlie" || h.schedules.described != 1 {
+	if got := scheduleNames(listSchedules(t, h, "name^c", "orkflow_name=hello_ork")); got != "charlie" || h.schedules.described != 1 {
 		t.Fatalf("name^c = %s with %d describes; want charlie and 1", got, h.schedules.described)
 	}
 	// A filter on a described field reads every identity-matching schedule.
@@ -254,7 +254,7 @@ func TestListSchedules_UnavailableRowKeptUnderPaused(t *testing.T) {
 	h := newScheduleHarness(t)
 	h.mustCreate(t, "nightly")
 	h.schedules.extra = []engine.ScheduleView{
-		{ID: "sch-0000000000000001", Name: "broken", Namespace: "default", OrkflowName: "hello-ork", Unavailable: "cluster busy"},
+		{ID: "sch-0000000000000001", Name: "broken", Namespace: "default", OrkflowName: "hello_ork", Unavailable: "cluster busy"},
 	}
 	// nightly is measured and not paused; broken was not measured, so it is
 	// kept under every filter on a field it could not report.

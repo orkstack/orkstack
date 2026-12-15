@@ -467,7 +467,7 @@ func TestExportRunEvidence_ItemMembers(t *testing.T) {
 const eachValidateDoc = `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: fan-validate
+name: fan_validate
 inputs:
   parts: {type: array}
 tasks:
@@ -521,7 +521,7 @@ func TestSubmitRun_LoweredCapIsFailedPreconditionAndMintsNothing(t *testing.T) {
 		t.Fatalf("Apply under the default cap: %v", err)
 	}
 	lowered := api.NewService(api.Config{Orkflows: orkflows, Starter: starter, EachMaxItems: 200})
-	_, err := lowered.SubmitRun(context.Background(), connect.NewRequest(&orkstackv1.SubmitRunRequest{OrkflowName: "fan-validate"}))
+	_, err := lowered.SubmitRun(context.Background(), connect.NewRequest(&orkstackv1.SubmitRunRequest{OrkflowName: "fan_validate"}))
 	if connect.CodeOf(err) != connect.CodeFailedPrecondition || !strings.Contains(err.Error(), "ORK_EACH_MAX_ITEMS was lowered after version") {
 		t.Fatalf("submit = %v", err)
 	}
@@ -539,7 +539,7 @@ func TestSubmitRun_PoolWithoutEachSupportIsFailedPrecondition(t *testing.T) {
 	doc := `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: fan-gpu
+name: fan_gpu
 inputs:
   parts: {type: array}
 tasks:
@@ -551,7 +551,7 @@ tasks:
 	if _, err := svc.ApplyOrkflow(context.Background(), connect.NewRequest(&orkstackv1.ApplyOrkflowRequest{Yaml: doc})); err != nil {
 		t.Fatalf("Apply: %v", err)
 	}
-	_, err := svc.SubmitRun(context.Background(), connect.NewRequest(&orkstackv1.SubmitRunRequest{OrkflowName: "fan-gpu", AllowEmptyPool: true}))
+	_, err := svc.SubmitRun(context.Background(), connect.NewRequest(&orkstackv1.SubmitRunRequest{OrkflowName: "fan_gpu", AllowEmptyPool: true}))
 	if connect.CodeOf(err) != connect.CodeFailedPrecondition || !strings.Contains(err.Error(), "predates fan-out (each:) support") {
 		t.Fatalf("submit = %v", err)
 	}

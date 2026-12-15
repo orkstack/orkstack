@@ -53,24 +53,24 @@ func TestCreateTrigger_NameIsValidatedAndUnique(t *testing.T) {
 	f := newFixture(t)
 	f.applyHello(t)
 	ctx := context.Background()
-	created, _ := f.createTrigger(t, &orkstackv1.CreateTriggerRequest{OrkflowName: "hello-ork", Name: "github-deploy"})
-	if created.GetName() != "github-deploy" {
+	created, _ := f.createTrigger(t, &orkstackv1.CreateTriggerRequest{OrkflowName: "hello_ork", Name: "github_deploy"})
+	if created.GetName() != "github_deploy" {
 		t.Fatalf("created name = %q", created.GetName())
 	}
 	_, err := f.triggerClient().CreateTrigger(ctx, connect.NewRequest(&orkstackv1.CreateTriggerRequest{
-		OrkflowName: "hello-ork", Name: "github-deploy",
+		OrkflowName: "hello_ork", Name: "github_deploy",
 	}))
-	if connectCode(err) != connect.CodeAlreadyExists || !strings.Contains(err.Error(), `trigger name "github-deploy" is already in use in namespace "default"`) {
+	if connectCode(err) != connect.CodeAlreadyExists || !strings.Contains(err.Error(), `trigger name "github_deploy" is already in use in namespace "default"`) {
 		t.Fatalf("second create = %v, want AlreadyExists naming the name", err)
 	}
 	_, err = f.triggerClient().CreateTrigger(ctx, connect.NewRequest(&orkstackv1.CreateTriggerRequest{
-		OrkflowName: "hello-ork", Name: "Not-A-Slug",
+		OrkflowName: "hello_ork", Name: "Not-A-Slug",
 	}))
 	if connectCode(err) != connect.CodeInvalidArgument {
 		t.Fatalf("bad name = %v, want InvalidArgument", err)
 	}
 	listed, err := f.triggerClient().ListTriggers(ctx, connect.NewRequest(&orkstackv1.ListTriggersRequest{}))
-	if err != nil || len(listed.Msg.GetTriggers()) != 1 || listed.Msg.GetTriggers()[0].GetName() != "github-deploy" {
+	if err != nil || len(listed.Msg.GetTriggers()) != 1 || listed.Msg.GetTriggers()[0].GetName() != "github_deploy" {
 		t.Fatalf("list = %v, %v; want the one named trigger", listed, err)
 	}
 }
@@ -79,14 +79,14 @@ func TestUpdateTrigger_InPlaceKeepsTokenAndURL(t *testing.T) {
 	f := newFixture(t)
 	f.applyHello(t)
 	f.applyHelloVersion(t, "0.3.0")
-	created, token := f.createTrigger(t, &orkstackv1.CreateTriggerRequest{OrkflowName: "hello-ork"})
+	created, token := f.createTrigger(t, &orkstackv1.CreateTriggerRequest{OrkflowName: "hello_ork"})
 	updated, err := f.triggerClient().UpdateTrigger(context.Background(), connect.NewRequest(&orkstackv1.UpdateTriggerRequest{
-		Id: created.GetId(), Name: "github-deploy", OrkflowVersion: "0.3.0", Description: "GitHub Actions deploy hook",
+		Id: created.GetId(), Name: "github_deploy", OrkflowVersion: "0.3.0", Description: "GitHub Actions deploy hook",
 	}))
 	must.OKf(t, err, "UpdateTrigger")
 	got := updated.Msg.GetTrigger()
-	if got.GetId() != created.GetId() || got.GetName() != "github-deploy" || got.GetOrkflowVersion() != "0.3.0" ||
-		got.GetOrkflowName() != "hello-ork" || got.GetDescription() != "GitHub Actions deploy hook" {
+	if got.GetId() != created.GetId() || got.GetName() != "github_deploy" || got.GetOrkflowVersion() != "0.3.0" ||
+		got.GetOrkflowName() != "hello_ork" || got.GetDescription() != "GitHub Actions deploy hook" {
 		t.Fatalf("updated = %v", got)
 	}
 	status, body := f.invoke(t, created.GetId(), bearer(token), `{}`, nil)
@@ -101,7 +101,7 @@ func TestUpdateTrigger_InPlaceKeepsTokenAndURL(t *testing.T) {
 func TestUpdateTrigger_PinnedVersionMustExist(t *testing.T) {
 	f := newFixture(t)
 	f.applyHello(t)
-	created, _ := f.createTrigger(t, &orkstackv1.CreateTriggerRequest{OrkflowName: "hello-ork", Description: "kept"})
+	created, _ := f.createTrigger(t, &orkstackv1.CreateTriggerRequest{OrkflowName: "hello_ork", Description: "kept"})
 	_, err := f.triggerClient().UpdateTrigger(context.Background(), connect.NewRequest(&orkstackv1.UpdateTriggerRequest{
 		Id: created.GetId(), OrkflowVersion: "9.9.9", Description: "should not land",
 	}))
@@ -119,7 +119,7 @@ func TestUpdateTrigger_OtherNamespaceIsNotFound(t *testing.T) {
 		cfg.Namespaces = newFakeRegistry(&orkstackv1.Namespace{Name: "billing"})
 	})
 	f.applyHello(t)
-	created, _ := f.createTrigger(t, &orkstackv1.CreateTriggerRequest{OrkflowName: "hello-ork"})
+	created, _ := f.createTrigger(t, &orkstackv1.CreateTriggerRequest{OrkflowName: "hello_ork"})
 	_, err := f.triggerClient().UpdateTrigger(context.Background(), connect.NewRequest(&orkstackv1.UpdateTriggerRequest{
 		Id: created.GetId(), Namespace: "billing", Name: "stolen",
 	}))
@@ -147,25 +147,25 @@ func TestRegisterWebhook_NameRequiresNamespaceAndIsUnique(t *testing.T) {
 	f := newFixture(t)
 	ctx := context.Background()
 	_, err := f.webhookClient().RegisterWebhook(ctx, connect.NewRequest(&orkstackv1.RegisterWebhookRequest{
-		Url: "https://example.test/hook", Name: "etl-loader",
+		Url: "https://example.test/hook", Name: "etl_loader",
 	}))
 	if connectCode(err) != connect.CodeInvalidArgument || !strings.Contains(err.Error(), "a name requires a namespace scope") {
 		t.Fatalf("a deployment-wide named register = %v, want InvalidArgument", err)
 	}
 	registered, err := f.webhookClient().RegisterWebhook(ctx, connect.NewRequest(&orkstackv1.RegisterWebhookRequest{
-		Url: "https://example.test/hook", Namespace: "payments", Name: "etl-loader",
+		Url: "https://example.test/hook", Namespace: "payments", Name: "etl_loader",
 	}))
-	if err != nil || registered.Msg.GetWebhook().GetName() != "etl-loader" {
+	if err != nil || registered.Msg.GetWebhook().GetName() != "etl_loader" {
 		t.Fatalf("RegisterWebhook = %v, %v", registered, err)
 	}
 	_, err = f.webhookClient().RegisterWebhook(ctx, connect.NewRequest(&orkstackv1.RegisterWebhookRequest{
-		Url: "https://example.test/other", Namespace: "payments", Name: "etl-loader",
+		Url: "https://example.test/other", Namespace: "payments", Name: "etl_loader",
 	}))
 	if connectCode(err) != connect.CodeAlreadyExists {
 		t.Fatalf("a second register of the name = %v, want AlreadyExists", err)
 	}
 	listed, err := f.webhookClient().ListWebhooks(ctx, connect.NewRequest(&orkstackv1.ListWebhooksRequest{}))
-	if err != nil || len(listed.Msg.GetWebhooks()) != 1 || listed.Msg.GetWebhooks()[0].GetName() != "etl-loader" {
+	if err != nil || len(listed.Msg.GetWebhooks()) != 1 || listed.Msg.GetWebhooks()[0].GetName() != "etl_loader" {
 		t.Fatalf("list = %v, %v", listed, err)
 	}
 }
@@ -220,7 +220,7 @@ func TestUpdateWebhook_KeepsSecretAndValidatesLikeRegister(t *testing.T) {
 		"bad url":          {Id: id, Url: "ftp://nope"},
 		"task_log":         {Id: id, Url: d.server.URL, Events: []orkstackv1.EventType{orkstackv1.EventType_EVENT_TYPE_TASK_LOG}},
 		"task w/o event":   {Id: id, Url: d.server.URL, Namespace: "payments", TaskId: "extract"},
-		"name w/o a scope": {Id: id, Url: d.server.URL, Name: "etl-loader"},
+		"name w/o a scope": {Id: id, Url: d.server.URL, Name: "etl_loader"},
 	} {
 		if _, err := f.webhookClient().UpdateWebhook(ctx, connect.NewRequest(req)); connectCode(err) != connect.CodeInvalidArgument {
 			t.Errorf("%s: UpdateWebhook = %v, want InvalidArgument", name, err)
@@ -233,11 +233,11 @@ func TestUpdateWebhook_KeepsSecretAndValidatesLikeRegister(t *testing.T) {
 	}
 
 	updated, err := f.webhookClient().UpdateWebhook(ctx, connect.NewRequest(&orkstackv1.UpdateWebhookRequest{
-		Id: id, Name: "etl-loader", Url: d.server.URL + "/second", Namespace: "payments", OrkflowName: "nightly-etl",
+		Id: id, Name: "etl_loader", Url: d.server.URL + "/second", Namespace: "payments", OrkflowName: "nightly_etl",
 		Events: []orkstackv1.EventType{orkstackv1.EventType_EVENT_TYPE_RUN_FAILED},
 	}))
 	must.OKf(t, err, "UpdateWebhook")
-	if updated.Msg.GetWebhook().GetId() != id || updated.Msg.GetWebhook().GetName() != "etl-loader" {
+	if updated.Msg.GetWebhook().GetId() != id || updated.Msg.GetWebhook().GetName() != "etl_loader" {
 		t.Fatalf("updated = %v", updated.Msg.GetWebhook())
 	}
 	raw, _ := stablejson.Marshal(updated.Msg)
@@ -247,7 +247,7 @@ func TestUpdateWebhook_KeepsSecretAndValidatesLikeRegister(t *testing.T) {
 
 	d.adapter.NotifyRunEvent(ctx, &orkstackv1.Event{
 		RunId: "ork-1-1", Type: orkstackv1.EventType_EVENT_TYPE_RUN_FAILED, Status: orkstackv1.Status_STATUS_FAILED,
-	}, &orkstackv1.Run{Id: "ork-1-1", Namespace: "payments", OrkflowName: "nightly-etl", Status: orkstackv1.Status_STATUS_FAILED})
+	}, &orkstackv1.Run{Id: "ork-1-1", Namespace: "payments", OrkflowName: "nightly_etl", Status: orkstackv1.Status_STATUS_FAILED})
 	select {
 	case post := <-d.posts:
 		if post.path != "/second" {
@@ -264,13 +264,13 @@ func TestUpdateWebhook_KeepsSecretAndValidatesLikeRegister(t *testing.T) {
 func TestLegacyWebhookAdapter_AcceptsAndReturnsName(t *testing.T) {
 	f := newFixture(t)
 	status, body := f.webhookJSON(t, http.MethodPost, api.WebhookCollectionPath, map[string]any{
-		"url": "https://example.test/legacy", "namespace": "payments", "name": "etl-loader",
+		"url": "https://example.test/legacy", "namespace": "payments", "name": "etl_loader",
 	})
-	if status != http.StatusCreated || !strings.Contains(string(body), `"name":"etl-loader"`) {
+	if status != http.StatusCreated || !strings.Contains(string(body), `"name":"etl_loader"`) {
 		t.Fatalf("POST = %d %s, want 201 carrying the name", status, body)
 	}
 	status, body = f.webhookJSON(t, http.MethodGet, api.WebhookCollectionPath, nil)
-	if status != http.StatusOK || !strings.Contains(string(body), `"name":"etl-loader"`) {
+	if status != http.StatusOK || !strings.Contains(string(body), `"name":"etl_loader"`) {
 		t.Fatalf("GET = %d %s, want the name", status, body)
 	}
 	status, body = f.webhookJSON(t, http.MethodPost, api.WebhookCollectionPath, map[string]any{
@@ -294,7 +294,7 @@ func TestAudit_UpdateTriggerAndUpdateWebhookNeverRecordASecret(t *testing.T) {
 	}
 	triggersClient := orkstackv1connect.NewTriggerServiceClient(f.server.Client(), f.server.URL)
 	webhooksClient := orkstackv1connect.NewWebhookServiceClient(f.server.Client(), f.server.URL)
-	trigger, err := triggersClient.CreateTrigger(ctx, connect.NewRequest(&orkstackv1.CreateTriggerRequest{OrkflowName: "hello-ork", Name: "deploy-hook"}))
+	trigger, err := triggersClient.CreateTrigger(ctx, connect.NewRequest(&orkstackv1.CreateTriggerRequest{OrkflowName: "hello_ork", Name: "deploy_hook"}))
 	must.OKf(t, err, "CreateTrigger")
 	const requestSecret = "whsec-update-test-9a8b7c"
 	hook, err := webhooksClient.RegisterWebhook(ctx, connect.NewRequest(&orkstackv1.RegisterWebhookRequest{
@@ -302,13 +302,13 @@ func TestAudit_UpdateTriggerAndUpdateWebhookNeverRecordASecret(t *testing.T) {
 	}))
 	must.OKf(t, err, "RegisterWebhook")
 	if _, err := triggersClient.UpdateTrigger(ctx, connect.NewRequest(&orkstackv1.UpdateTriggerRequest{
-		Id: trigger.Msg.GetTrigger().GetId(), Name: "github-deploy", Description: "hook",
+		Id: trigger.Msg.GetTrigger().GetId(), Name: "github_deploy", Description: "hook",
 	})); err != nil {
 		t.Fatalf("UpdateTrigger: %v", err)
 	}
 	if _, err := webhooksClient.UpdateWebhook(ctx, connect.NewRequest(&orkstackv1.UpdateWebhookRequest{
-		Id: hook.Msg.GetWebhook().GetId(), Name: "etl-loader", Url: "https://hooks.example.test/b",
-		Namespace: "payments", OrkflowName: "nightly-etl",
+		Id: hook.Msg.GetWebhook().GetId(), Name: "etl_loader", Url: "https://hooks.example.test/b",
+		Namespace: "payments", OrkflowName: "nightly_etl",
 	})); err != nil {
 		t.Fatalf("UpdateWebhook: %v", err)
 	}
@@ -320,10 +320,10 @@ func TestAudit_UpdateTriggerAndUpdateWebhookNeverRecordASecret(t *testing.T) {
 		}
 	}
 	want := map[string]string{
-		"trigger.create":   "hello-ork@current name=deploy-hook",
-		"trigger.update":   `name=github-deploy current description="hook"`,
+		"trigger.create":   "hello_ork@current name=deploy_hook",
+		"trigger.update":   `name=github_deploy current description="hook"`,
 		"webhook.register": "url=https://hooks.example.test/a events=all scope=payments/*/* name=etl",
-		"webhook.update":   "name=etl-loader url=https://hooks.example.test/b events=all scope=payments/nightly-etl/*",
+		"webhook.update":   "name=etl_loader url=https://hooks.example.test/b events=all scope=payments/nightly_etl/*",
 	}
 	for _, rec := range f.records(t) {
 		if detail, ok := want[rec.GetAction()]; ok {

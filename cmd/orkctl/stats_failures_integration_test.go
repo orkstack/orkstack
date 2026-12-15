@@ -84,7 +84,7 @@ func seedFailureCorpus(ctx context.Context, t *testing.T, replicas int) *failure
 	a := corpus.replicas[0]
 
 	stamp := time.Now().UnixNano()
-	corpus.namespace = fmt.Sprintf("fp-%d-%d", os.Getpid(), stamp%1_000_000_000)
+	corpus.namespace = fmt.Sprintf("fp_%d_%d", os.Getpid(), stamp%1_000_000_000)
 	namespaces := orkstackv1connect.NewNamespaceServiceClient(h2cClient(t), "http://"+a.addr)
 	if _, err := namespaces.CreateNamespace(ctx, connect.NewRequest(&orkstackv1.CreateNamespaceRequest{
 		Namespace: &orkstackv1.Namespace{Name: corpus.namespace},
@@ -101,10 +101,10 @@ func seedFailureCorpus(ctx context.Context, t *testing.T, replicas int) *failure
 			t.Fatalf("ApplyOrkflow in %s: %v\n%s", corpus.namespace, err, yaml)
 		}
 	}
-	apply(fingerprintOrkflowYAML("fp-exit", "shell", `["sh", "-c", "exit 1"]`))
-	apply(fingerprintOrkflowYAML("fp-dir-artifact", "shell", `["sh", "-c", "mkdir -p /orkstack/output/artifacts/workspace"]`))
-	apply(fingerprintOrkflowYAML("fp-pull", unpullable, `["sh", "-c", "exit 0"]`))
-	apply(fingerprintOrkflowYAML("fp-ok", "shell", `["sh", "-c", "exit 0"]`))
+	apply(fingerprintOrkflowYAML("fp_exit", "shell", `["sh", "-c", "exit 1"]`))
+	apply(fingerprintOrkflowYAML("fp_dir_artifact", "shell", `["sh", "-c", "mkdir -p /orkstack/output/artifacts/workspace"]`))
+	apply(fingerprintOrkflowYAML("fp_pull", unpullable, `["sh", "-c", "exit 0"]`))
+	apply(fingerprintOrkflowYAML("fp_ok", "shell", `["sh", "-c", "exit 0"]`))
 
 	corpus.since = time.Now().Add(-time.Minute).UTC().Truncate(time.Second)
 	submit := func(orkflow string) string {
@@ -115,10 +115,10 @@ func seedFailureCorpus(ctx context.Context, t *testing.T, replicas int) *failure
 		must.OKf(t, err, "SubmitRun %s", orkflow)
 		return submitted.Msg.GetRun().GetId()
 	}
-	corpus.exitRuns = []string{submit("fp-exit"), submit("fp-exit"), submit("fp-exit")}
-	corpus.missingRuns = []string{submit("fp-dir-artifact"), submit("fp-dir-artifact")}
-	corpus.pullRuns = []string{submit("fp-pull")}
-	corpus.succeeded = []string{submit("fp-ok")}
+	corpus.exitRuns = []string{submit("fp_exit"), submit("fp_exit"), submit("fp_exit")}
+	corpus.missingRuns = []string{submit("fp_dir_artifact"), submit("fp_dir_artifact")}
+	corpus.pullRuns = []string{submit("fp_pull")}
+	corpus.succeeded = []string{submit("fp_ok")}
 
 	for _, id := range append(append(append(append([]string(nil), corpus.exitRuns...), corpus.missingRuns...),
 		corpus.pullRuns...), corpus.succeeded...) {
@@ -384,9 +384,9 @@ func TestIntegration_FailureBreakdownGroupsRealFailuresAndReconcilesWithStats(t 
 		orkflow  string
 		runs     []string
 	}{
-		{"CONTAINER_EXIT_NONZERO", orkstackv1.FailureCategory_FAILURE_CATEGORY_ACTIVITY_FAILED, "fp-exit", corpus.exitRuns},
-		{"ARTIFACT_NOT_A_FILE", orkstackv1.FailureCategory_FAILURE_CATEGORY_CONTRACT_VIOLATION, "fp-dir-artifact", corpus.missingRuns},
-		{"IMAGE_PULL_FAILED", orkstackv1.FailureCategory_FAILURE_CATEGORY_INFRASTRUCTURE_ERROR, "fp-pull", corpus.pullRuns},
+		{"CONTAINER_EXIT_NONZERO", orkstackv1.FailureCategory_FAILURE_CATEGORY_ACTIVITY_FAILED, "fp_exit", corpus.exitRuns},
+		{"ARTIFACT_NOT_A_FILE", orkstackv1.FailureCategory_FAILURE_CATEGORY_CONTRACT_VIOLATION, "fp_dir_artifact", corpus.missingRuns},
+		{"IMAGE_PULL_FAILED", orkstackv1.FailureCategory_FAILURE_CATEGORY_INFRASTRUCTURE_ERROR, "fp_pull", corpus.pullRuns},
 	} {
 		group := groupWithCode(t, byDefault, want.code)
 		if group.GetCategory() != want.category || group.GetOrkflowName() != want.orkflow ||

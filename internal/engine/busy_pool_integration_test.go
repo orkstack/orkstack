@@ -38,14 +38,14 @@ kind: Orkflow
 name: __NAME__
 version: 0.1.0
 tasks:
-  - id: hold-a
+  - id: hold_a
     uses: __IMAGE__
     pool: __POOL__
     run_as_orker_user: true
     network: none
     timeout_seconds: 600
     command: ["/bin/sh", "-c", "sleep __HOLD_SECONDS__ && printf '{}' > /orkstack/output/values.json"]
-  - id: hold-b
+  - id: hold_b
     uses: __IMAGE__
     pool: __POOL__
     run_as_orker_user: true
@@ -56,7 +56,7 @@ tasks:
 
 func TestIntegration_ASaturatedPoolIsLiveAtSubmitAndAnswersItsProbes(t *testing.T) {
 	ctx := cordonContext(t, 12*time.Minute)
-	pool := fmt.Sprintf("busy-%d", time.Now().UnixNano()%1_000_000)
+	pool := fmt.Sprintf("busy_%d", time.Now().UnixNano()%1_000_000)
 	d := newCordonDeployment(t, ctx, "busy", pool)
 	d.transcript.section("two Orkers of one pool, one slot each, neither hosts pins")
 	a := d.orker("orker-busy-a-"+d.token, pool, pinOrkerConfig{maxConcurrent: 1, hostsNoPins: true})
@@ -66,11 +66,11 @@ func TestIntegration_ASaturatedPoolIsLiveAtSubmitAndAnswersItsProbes(t *testing.
 	d.awaitFleet(orkersWhere("pool", pool), time.Minute, "both Orkers listed",
 		func(rows []*orkstackv1.Orker) bool { return len(rows) == 2 })
 
-	d.storeOrkflow("hold-"+d.token, pool, busyHoldYAML, busyHoldSeconds)
-	d.storeOrkflow("echo-"+d.token, pool, cordonEchoYAML, 0)
-	d.storeOrkflow("pinned-"+d.token, pool, cordonQuickPinYAML, 0)
+	d.storeOrkflow("hold_"+d.token, pool, busyHoldYAML, busyHoldSeconds)
+	d.storeOrkflow("echo_"+d.token, pool, cordonEchoYAML, 0)
+	d.storeOrkflow("pinned_"+d.token, pool, cordonQuickPinYAML, 0)
 
-	holdID := d.submit("hold-" + d.token)
+	holdID := d.submit("hold_" + d.token)
 	d.awaitFleet(orkersWhere("pool", pool), 2*time.Minute, "both Orkers running a hold",
 		func(rows []*orkstackv1.Orker) bool {
 			return len(rows) == 2 && rows[0].GetRunningTasks() == 1 && rows[1].GetRunningTasks() == 1
@@ -116,7 +116,7 @@ func TestIntegration_ASaturatedPoolIsLiveAtSubmitAndAnswersItsProbes(t *testing.
 		}
 	}
 	hold := d.getRun(holdID)
-	for _, id := range []string{"hold-a", "hold-b"} {
+	for _, id := range []string{"hold_a", "hold_b"} {
 		if tr := pinTaskRun(t, hold, id); tr.GetStatus() != orkstackv1.Status_STATUS_RUNNING || tr.GetError() != nil {
 			t.Fatalf("hold task %s is %v (%v) while its Orker holds the slot; want RUNNING",
 				id, tr.GetStatus(), tr.GetError())
@@ -124,7 +124,7 @@ func TestIntegration_ASaturatedPoolIsLiveAtSubmitAndAnswersItsProbes(t *testing.
 	}
 
 	// 1. A plain submit is accepted: the pool is busy, not empty.
-	echoID := d.submit("echo-" + d.token)
+	echoID := d.submit("echo_" + d.token)
 	d.transcript.line("plain run %s accepted onto the busy pool", echoID)
 
 	// 2. A pinned submit has its probe answered on the Orkers' own channels,
@@ -136,7 +136,7 @@ func TestIntegration_ASaturatedPoolIsLiveAtSubmitAndAnswersItsProbes(t *testing.
 	reader := engine.NewTemporalRunReader(d.temporal)
 	before := d.awaitListed(reader, echoID)
 	_, refused := d.runs.SubmitRun(ctx, connect.NewRequest(&orkstackv1.SubmitRunRequest{
-		OrkflowName: "pinned-" + d.token, Namespace: d.orkNS}))
+		OrkflowName: "pinned_" + d.token, Namespace: d.orkNS}))
 	d.transcript.line("pinned submit: %v", refused)
 	if connect.CodeOf(refused) != connect.CodeFailedPrecondition ||
 		!strings.Contains(refused.Error(), "none of them hosts pins") {

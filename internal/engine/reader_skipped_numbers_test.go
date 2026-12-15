@@ -25,7 +25,7 @@ import (
 // RUN_SUCCEEDED at the last of them.
 func skippedRun(t *testing.T, runID string, sequences ...int64) ([]*historypb.HistoryEvent, *countingSnapshotStore) {
 	t.Helper()
-	wf := &orkstackv1.Orkflow{Name: "hello-ork", Version: "0.1.0"}
+	wf := &orkstackv1.Orkflow{Name: "hello_ork", Version: "0.1.0"}
 	store := &countingSnapshotStore{objects: map[string][]byte{}}
 	events := []*historypb.HistoryEvent{startedEvent(t, runID, wf)}
 	for i, sequence := range sequences {

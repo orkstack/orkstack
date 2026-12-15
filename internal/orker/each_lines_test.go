@@ -342,7 +342,7 @@ func TestExecute_LinesFailures(t *testing.T) {
 		t.Fatal(err)
 	}
 	batchedIn := rig.input(2, 10)
-	batchedIn.TaskId = "convert-batched" // one task has one batch size
+	batchedIn.TaskId = "convert_batched" // one task has one batch size
 	batched, err := rig.index(t, batchedIn)
 	if err != nil {
 		t.Fatal(err)

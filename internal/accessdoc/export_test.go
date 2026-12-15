@@ -13,7 +13,7 @@ import (
 func storedDoc() *orkstackv1.AccessDocument {
 	return &orkstackv1.AccessDocument{
 		SchemaVersion: 1, Revision: 7, Etag: "e1",
-		Roles: []*orkstackv1.Role{{Name: "release-manager", Description: "Promote: and roll back", Permissions: []string{"orkflow.read", "orkflow.promote"}}},
+		Roles: []*orkstackv1.Role{{Name: "release_manager", Description: "Promote: and roll back", Permissions: []string{"orkflow.read", "orkflow.promote"}}},
 		Bindings: []*orkstackv1.Binding{
 			{Name: "devs", Role: "developer", Scope: "namespace:payments", Subjects: []string{"group:corp:payments-eng"}, ScopeId: "ns-1"},
 			{Name: "gpu", Role: "orker", Scope: "pool:gpu", Subjects: []string{"cert:spiffe://acme.dev/orker/gpu-*"}, OrkerIdsAny: true},

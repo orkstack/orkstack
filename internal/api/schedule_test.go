@@ -274,7 +274,7 @@ func (h *scheduleHarness) create(req *orkstackv1.CreateScheduleRequest) (*orksta
 
 func (h *scheduleHarness) mustCreate(t *testing.T, name string) *orkstackv1.Schedule {
 	t.Helper()
-	s, err := h.create(&orkstackv1.CreateScheduleRequest{Name: name, OrkflowName: "hello-ork", Spec: dailySpec()})
+	s, err := h.create(&orkstackv1.CreateScheduleRequest{Name: name, OrkflowName: "hello_ork", Spec: dailySpec()})
 	must.OKf(t, err, "CreateSchedule(%s)", name)
 	return s
 }
@@ -340,11 +340,11 @@ func TestCreateSchedule_ResolvesNamespaceAndOrkflowBeforeTheCluster(t *testing.T
 		code connect.Code
 		want string
 	}{
-		"unknown namespace": {&orkstackv1.CreateScheduleRequest{Name: "s", Namespace: "nowhere", OrkflowName: "hello-ork", Spec: dailySpec()},
+		"unknown namespace": {&orkstackv1.CreateScheduleRequest{Name: "s", Namespace: "nowhere", OrkflowName: "hello_ork", Spec: dailySpec()},
 			connect.CodeNotFound, "nowhere"},
 		"unknown orkflow": {&orkstackv1.CreateScheduleRequest{Name: "s", OrkflowName: "missing", Spec: dailySpec()},
 			connect.CodeNotFound, `orkflow "missing"`},
-		"unknown pinned version": {&orkstackv1.CreateScheduleRequest{Name: "s", OrkflowName: "hello-ork", OrkflowVersion: "9.9.9", Spec: dailySpec()},
+		"unknown pinned version": {&orkstackv1.CreateScheduleRequest{Name: "s", OrkflowName: "hello_ork", OrkflowVersion: "9.9.9", Spec: dailySpec()},
 			connect.CodeNotFound, `version "9.9.9"`},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -360,7 +360,7 @@ func TestCreateSchedule_ResolvesNamespaceAndOrkflowBeforeTheCluster(t *testing.T
 
 	input, _ := structpb.NewStruct(map[string]any{"url": "https://example.test"})
 	s, err := h.create(&orkstackv1.CreateScheduleRequest{
-		Name: "nightly", OrkflowName: "hello-ork", OrkflowVersion: "0.2.0", Description: "Nightly",
+		Name: "nightly", OrkflowName: "hello_ork", OrkflowVersion: "0.2.0", Description: "Nightly",
 		Input: &orkstackv1.Payload{Data: input}, Spec: dailySpec(), Paused: true,
 	})
 	must.OKf(t, err, "CreateSchedule")
@@ -371,7 +371,7 @@ func TestCreateSchedule_ResolvesNamespaceAndOrkflowBeforeTheCluster(t *testing.T
 	if !schedules.ValidID(rec.GetScheduleId()) || s.GetId() != rec.GetScheduleId() {
 		t.Fatalf("id %q (response %q) is not a fresh sch- id", rec.GetScheduleId(), s.GetId())
 	}
-	if rec.GetNamespace() != "default" || rec.GetName() != "nightly" || rec.GetOrkflowName() != "hello-ork" ||
+	if rec.GetNamespace() != "default" || rec.GetName() != "nightly" || rec.GetOrkflowName() != "hello_ork" ||
 		rec.GetOrkflowVersion() != "0.2.0" || rec.GetDescription() != "Nightly" ||
 		!proto.Equal(rec.GetInput(), &orkstackv1.Payload{Data: input}) {
 		t.Fatalf("record = %v", rec)
@@ -383,7 +383,7 @@ func TestCreateSchedule_ResolvesNamespaceAndOrkflowBeforeTheCluster(t *testing.T
 
 func TestCreateAndUpdateSchedule_RecordUnspecifiedOverlapAsSkip(t *testing.T) {
 	h := newScheduleHarness(t)
-	req := &orkstackv1.CreateScheduleRequest{Name: "nightly", OrkflowName: "hello-ork", Spec: dailySpec()}
+	req := &orkstackv1.CreateScheduleRequest{Name: "nightly", OrkflowName: "hello_ork", Spec: dailySpec()}
 	s, err := h.create(req)
 	must.OK(t, err)
 	if h.schedules.created[0].GetSpec().GetOverlap() != orkstackv1.OverlapPolicy_OVERLAP_POLICY_SKIP ||
@@ -394,7 +394,7 @@ func TestCreateAndUpdateSchedule_RecordUnspecifiedOverlapAsSkip(t *testing.T) {
 		t.Fatalf("the request message was mutated")
 	}
 
-	all, err := h.create(&orkstackv1.CreateScheduleRequest{Name: "all", OrkflowName: "hello-ork",
+	all, err := h.create(&orkstackv1.CreateScheduleRequest{Name: "all", OrkflowName: "hello_ork",
 		Spec: &orkstackv1.ScheduleSpec{Cron: []string{"@hourly"}, Overlap: orkstackv1.OverlapPolicy_OVERLAP_POLICY_ALLOW_ALL}})
 	if err != nil || all.GetSpec().GetOverlap() != orkstackv1.OverlapPolicy_OVERLAP_POLICY_ALLOW_ALL {
 		t.Fatalf("ALLOW_ALL create = %v, %v", all, err)
@@ -415,7 +415,7 @@ func TestCreateAndUpdateSchedule_RecordUnspecifiedOverlapAsSkip(t *testing.T) {
 func TestCreateSchedule_DuplicateNameIsAlreadyExists(t *testing.T) {
 	h := newScheduleHarness(t)
 	h.mustCreate(t, "nightly")
-	_, err := h.create(&orkstackv1.CreateScheduleRequest{Name: "nightly", OrkflowName: "hello-ork", Spec: dailySpec()})
+	_, err := h.create(&orkstackv1.CreateScheduleRequest{Name: "nightly", OrkflowName: "hello_ork", Spec: dailySpec()})
 	if connect.CodeOf(err) != connect.CodeAlreadyExists || !strings.Contains(err.Error(), `"nightly"`) ||
 		!strings.Contains(err.Error(), `"default"`) {
 		t.Fatalf("duplicate create = %v, want AlreadyExists naming name and namespace", err)
@@ -426,7 +426,7 @@ func TestCreateSchedule_ClusterRefusalIsInvalidArgumentVerbatim(t *testing.T) {
 	h := newScheduleHarness(t)
 	const msg = `invalid cron string: "0 2 * *"`
 	h.schedules.err = fmt.Errorf("%w: %s", engine.ErrScheduleSpecRefused, msg)
-	_, err := h.create(&orkstackv1.CreateScheduleRequest{Name: "s", OrkflowName: "hello-ork",
+	_, err := h.create(&orkstackv1.CreateScheduleRequest{Name: "s", OrkflowName: "hello_ork",
 		Spec: &orkstackv1.ScheduleSpec{Cron: []string{"0 2 * *"}}})
 	if connect.CodeOf(err) != connect.CodeInvalidArgument || !strings.Contains(err.Error(), msg) {
 		t.Fatalf("cluster refusal = %v, want InvalidArgument quoting %q", err, msg)
@@ -436,12 +436,12 @@ func TestCreateSchedule_ClusterRefusalIsInvalidArgumentVerbatim(t *testing.T) {
 func TestCreateSchedule_DescriptionAndNameAreValidatedNotSanitized(t *testing.T) {
 	h := newScheduleHarness(t)
 	for name, req := range map[string]*orkstackv1.CreateScheduleRequest{
-		"no name":         {OrkflowName: "hello-ork", Spec: dailySpec()},
-		"uppercase name":  {Name: "Nightly", OrkflowName: "hello-ork", Spec: dailySpec()},
-		"name with slash": {Name: "a/b", OrkflowName: "hello-ork", Spec: dailySpec()},
-		"long name":       {Name: "a" + strings.Repeat("b", 200), OrkflowName: "hello-ork", Spec: dailySpec()},
-		"control char":    {Name: "ok", OrkflowName: "hello-ork", Spec: dailySpec(), Description: "line\nbreak"},
-		"long desc":       {Name: "ok", OrkflowName: "hello-ork", Spec: dailySpec(), Description: strings.Repeat("x", 257)},
+		"no name":         {OrkflowName: "hello_ork", Spec: dailySpec()},
+		"uppercase name":  {Name: "Nightly", OrkflowName: "hello_ork", Spec: dailySpec()},
+		"name with slash": {Name: "a/b", OrkflowName: "hello_ork", Spec: dailySpec()},
+		"long name":       {Name: "a" + strings.Repeat("b", 200), OrkflowName: "hello_ork", Spec: dailySpec()},
+		"control char":    {Name: "ok", OrkflowName: "hello_ork", Spec: dailySpec(), Description: "line\nbreak"},
+		"long desc":       {Name: "ok", OrkflowName: "hello_ork", Spec: dailySpec(), Description: strings.Repeat("x", 257)},
 	} {
 		t.Run(name, func(t *testing.T) {
 			_, err := h.create(req)
@@ -473,10 +473,10 @@ func TestListSchedules_NarrowsByOrkflowAndCarriesUnavailableRows(t *testing.T) {
 	h := newScheduleHarness(t)
 	h.mustCreate(t, "nightly")
 	h.schedules.extra = []engine.ScheduleView{
-		{ID: "sch-0000000000000001", Name: "broken", Namespace: "default", OrkflowName: "hello-ork", Unavailable: "cluster busy"},
+		{ID: "sch-0000000000000001", Name: "broken", Namespace: "default", OrkflowName: "hello_ork", Unavailable: "cluster busy"},
 		{ID: "sch-0000000000000002", Name: "etl", Namespace: "default", OrkflowName: "etl", Unavailable: "x"},
 	}
-	resp, err := h.svc.ListSchedules(context.Background(), connect.NewRequest(&orkstackv1.ListSchedulesRequest{Filters: filters(t, "orkflow_name=hello-ork")}))
+	resp, err := h.svc.ListSchedules(context.Background(), connect.NewRequest(&orkstackv1.ListSchedulesRequest{Filters: filters(t, "orkflow_name=hello_ork")}))
 	must.OK(t, err)
 	rows := resp.Msg.GetSchedules()
 	if len(rows) != 2 {
@@ -489,7 +489,7 @@ func TestListSchedules_NarrowsByOrkflowAndCarriesUnavailableRows(t *testing.T) {
 		}
 	}
 	if broken == nil || broken.GetUnavailableReason() != "cluster busy" || broken.GetId() == "" ||
-		broken.GetOrkflowName() != "hello-ork" || broken.GetSpec() != nil || broken.GetCreatedAt() != nil || broken.GetPaused() {
+		broken.GetOrkflowName() != "hello_ork" || broken.GetSpec() != nil || broken.GetCreatedAt() != nil || broken.GetPaused() {
 		t.Fatalf("unavailable row = %v, want identity and reason only", broken)
 	}
 	h.schedules.listErr = serviceerror.NewUnavailable("cluster down")
@@ -502,7 +502,7 @@ func TestListSchedules_NarrowsByOrkflowAndCarriesUnavailableRows(t *testing.T) {
 func TestUpdateSchedule_ReplacesMutableFieldsOnly(t *testing.T) {
 	h := newScheduleHarness(t)
 	input, _ := structpb.NewStruct(map[string]any{"url": "x"})
-	if _, err := h.create(&orkstackv1.CreateScheduleRequest{Name: "nightly", OrkflowName: "hello-ork", OrkflowVersion: "0.2.0",
+	if _, err := h.create(&orkstackv1.CreateScheduleRequest{Name: "nightly", OrkflowName: "hello_ork", OrkflowVersion: "0.2.0",
 		Description: "old", Input: &orkstackv1.Payload{Data: input}, Spec: dailySpec()}); err != nil {
 		t.Fatal(err)
 	}
@@ -703,7 +703,7 @@ func (f fixedIndexes) IndexAnswers() (bool, bool) { return f.ns, f.origin }
 
 func scheduleRec(version string) *orkstackv1.ScheduleRecord {
 	return &orkstackv1.ScheduleRecord{ScheduleId: "sch-4a1c0e2b7d3f8156", Name: "nightly", Namespace: "default",
-		OrkflowName: "hello-ork", OrkflowVersion: version, Spec: dailySpec()}
+		OrkflowName: "hello_ork", OrkflowVersion: version, Spec: dailySpec()}
 }
 
 func TestPrepareScheduledRun_UsesPrepareAndRecordsScheduleOrigin(t *testing.T) {
@@ -785,7 +785,7 @@ func TestPrepareScheduledRun_RefusalIsNonRetryableAndOutageIsRetryable(t *testin
 	acts := api.NewScheduleActivities(h.svc, fixedIndexes{}, hourlyMatcher{})
 	for name, rec := range map[string]*orkstackv1.ScheduleRecord{
 		"unknown version (NotFound)": scheduleRec("9.9.9"),
-		"unknown namespace":          {ScheduleId: "sch-1", Name: "n", Namespace: "nowhere", OrkflowName: "hello-ork"},
+		"unknown namespace":          {ScheduleId: "sch-1", Name: "n", Namespace: "nowhere", OrkflowName: "hello_ork"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			_, err := acts.PrepareScheduledRun(context.Background(), rec, time.Now(), time.Now())
@@ -847,14 +847,14 @@ func TestPrepareScheduledRun_OversizedPreparationIsRefused(t *testing.T) {
 func TestDeleteOrkflow_RefusedWhileAScheduleNamesIt(t *testing.T) {
 	h := newScheduleHarness(t)
 	h.mustCreate(t, "nightly")
-	_, err := h.svc.DeleteOrkflow(context.Background(), connect.NewRequest(&orkstackv1.DeleteOrkflowRequest{Name: "hello-ork"}))
+	_, err := h.svc.DeleteOrkflow(context.Background(), connect.NewRequest(&orkstackv1.DeleteOrkflowRequest{Name: "hello_ork"}))
 	if connect.CodeOf(err) != connect.CodeFailedPrecondition || !strings.Contains(err.Error(), "1 schedule(s) name it (nightly)") {
 		t.Fatalf("DeleteOrkflow = %v, want FailedPrecondition naming the schedule", err)
 	}
 	if _, err := h.svc.DeleteSchedule(context.Background(), connect.NewRequest(&orkstackv1.DeleteScheduleRequest{Name: "nightly"})); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := h.svc.DeleteOrkflow(context.Background(), connect.NewRequest(&orkstackv1.DeleteOrkflowRequest{Name: "hello-ork"})); err != nil {
+	if _, err := h.svc.DeleteOrkflow(context.Background(), connect.NewRequest(&orkstackv1.DeleteOrkflowRequest{Name: "hello_ork"})); err != nil {
 		t.Fatalf("DeleteOrkflow after the schedule is gone: %v", err)
 	}
 }
@@ -862,11 +862,11 @@ func TestDeleteOrkflow_RefusedWhileAScheduleNamesIt(t *testing.T) {
 func TestDeleteOrkflow_ScheduleListUnavailableRefuses(t *testing.T) {
 	h := newScheduleHarness(t)
 	h.schedules.listErr = serviceerror.NewUnavailable("cluster down")
-	_, err := h.svc.DeleteOrkflow(context.Background(), connect.NewRequest(&orkstackv1.DeleteOrkflowRequest{Name: "hello-ork"}))
+	_, err := h.svc.DeleteOrkflow(context.Background(), connect.NewRequest(&orkstackv1.DeleteOrkflowRequest{Name: "hello_ork"}))
 	if connect.CodeOf(err) != connect.CodeUnavailable || !strings.Contains(err.Error(), "has schedules") {
 		t.Fatalf("DeleteOrkflow = %v, want Unavailable", err)
 	}
-	if _, getErr := h.svc.GetOrkflow(context.Background(), connect.NewRequest(&orkstackv1.GetOrkflowRequest{Name: "hello-ork"})); getErr != nil {
+	if _, getErr := h.svc.GetOrkflow(context.Background(), connect.NewRequest(&orkstackv1.GetOrkflowRequest{Name: "hello_ork"})); getErr != nil {
 		t.Fatalf("the orkflow was deleted: %v", getErr)
 	}
 }
@@ -888,7 +888,7 @@ func TestAuditInterceptor_RecordsScheduleCreateWithoutInput(t *testing.T) {
 	client := orkstackv1connect.NewScheduleServiceClient(server.Client(), server.URL)
 	input, _ := structpb.NewStruct(map[string]any{"token": "SECRET-INPUT-VALUE"})
 	created, err := client.CreateSchedule(context.Background(), connect.NewRequest(&orkstackv1.CreateScheduleRequest{
-		Name: "nightly", OrkflowName: "hello-ork", Input: &orkstackv1.Payload{Data: input},
+		Name: "nightly", OrkflowName: "hello_ork", Input: &orkstackv1.Payload{Data: input},
 		Spec: &orkstackv1.ScheduleSpec{Cron: []string{"0 2 * * *"}, Timezone: "Europe/Lisbon"}, Paused: true,
 	}))
 	must.OK(t, err)
@@ -900,7 +900,7 @@ func TestAuditInterceptor_RecordsScheduleCreateWithoutInput(t *testing.T) {
 	if rec.GetAction() != "schedule.create" || rec.GetTarget() != created.Msg.GetSchedule().GetId() || rec.GetNamespace() != "default" {
 		t.Fatalf("record = %v", rec)
 	}
-	for _, want := range []string{"name=nightly", "hello-ork@current", "cron=[0 2 * * *]", "timezone=Europe/Lisbon", "overlap=skip", "paused=true"} {
+	for _, want := range []string{"name=nightly", "hello_ork@current", "cron=[0 2 * * *]", "timezone=Europe/Lisbon", "overlap=skip", "paused=true"} {
 		if !strings.Contains(rec.GetDetail(), want) {
 			t.Errorf("detail %q lacks %q", rec.GetDetail(), want)
 		}

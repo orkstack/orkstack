@@ -57,7 +57,7 @@ func (f *fakeForceCancels) Status(_ context.Context, namespace, runID, requestID
 	return f.status, f.err
 }
 
-// forceCancelFixture is a service holding one running run of hello-ork.
+// forceCancelFixture is a service holding one running run of hello_ork.
 func forceCancelFixture(t *testing.T, fc *fakeForceCancels) *fixture {
 	t.Helper()
 	f := newFixtureWith(t, func(cfg *api.Config) {
@@ -70,7 +70,7 @@ func forceCancelFixture(t *testing.T, fc *fakeForceCancels) *fixture {
 }
 
 func saveForceCancelRun(f *fixture, status orkstackv1.Status, code string) {
-	run := &orkstackv1.Run{Id: "ork-r", Status: status, OrkflowName: "hello-ork"}
+	run := &orkstackv1.Run{Id: "ork-r", Status: status, OrkflowName: "hello_ork"}
 	if code != "" {
 		run.Error = &orkstackv1.Error{Code: code}
 	}
@@ -239,7 +239,7 @@ func TestAudit_AForceCancel(t *testing.T) {
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			f := newAuditFixture(t, auditOptions{forceCancels: &fakeForceCancels{answer: tt.answer, err: tt.err}})
-			f.runs.Save(&orkstackv1.Run{Id: "ork-r", Status: orkstackv1.Status_STATUS_RUNNING, OrkflowName: "hello-ork"})
+			f.runs.Save(&orkstackv1.Run{Id: "ork-r", Status: orkstackv1.Status_STATUS_RUNNING, OrkflowName: "hello_ork"})
 			runs := orkstackv1connect.NewRunServiceClient(f.server.Client(), f.server.URL)
 			_, _ = runs.ForceCancelRun(context.Background(), connect.NewRequest(&orkstackv1.ForceCancelRunRequest{RunId: "ork-r", Reason: "stuck"}))
 			got := f.records(t)
@@ -251,7 +251,7 @@ func TestAudit_AForceCancel(t *testing.T) {
 	}
 	for action, req := range map[string]*orkstackv1.ForceCancelRunRequest{"": {RunId: "ork-r", Preview: true}, "run.cancel.force.stopped": {RunId: "ork-r", Stop: true}} {
 		f := newAuditFixture(t, auditOptions{forceCancels: &fakeForceCancels{}})
-		f.runs.Save(&orkstackv1.Run{Id: "ork-r", Status: orkstackv1.Status_STATUS_RUNNING, OrkflowName: "hello-ork"})
+		f.runs.Save(&orkstackv1.Run{Id: "ork-r", Status: orkstackv1.Status_STATUS_RUNNING, OrkflowName: "hello_ork"})
 		_, err := orkstackv1connect.NewRunServiceClient(f.server.Client(), f.server.URL).ForceCancelRun(context.Background(), connect.NewRequest(req))
 		must.OK(t, err)
 		got := f.records(t)

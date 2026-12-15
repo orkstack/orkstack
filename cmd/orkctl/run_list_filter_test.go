@@ -15,11 +15,11 @@ import (
 func seedFilterRuns(f *fixture) {
 	base := time.Date(2026, 10, 1, 9, 0, 0, 0, time.UTC)
 	for i, run := range []*orkstackv1.Run{
-		{Id: "run-a", OrkflowName: "deploy-api", Status: orkstackv1.Status_STATUS_SUCCEEDED},
-		{Id: "run-b", OrkflowName: "deploy-api", Status: orkstackv1.Status_STATUS_FAILED},
+		{Id: "run-a", OrkflowName: "deploy_api", Status: orkstackv1.Status_STATUS_SUCCEEDED},
+		{Id: "run-b", OrkflowName: "deploy_api", Status: orkstackv1.Status_STATUS_FAILED},
 		{Id: "run-c", OrkflowName: "build-web", Status: orkstackv1.Status_STATUS_FAILED},
-		{Id: "run-d", OrkflowName: "deploy-api", Status: orkstackv1.Status_STATUS_CANCELED},
-		{Id: "run-e", OrkflowName: "deploy-api", Status: orkstackv1.Status_STATUS_FAILED},
+		{Id: "run-d", OrkflowName: "deploy_api", Status: orkstackv1.Status_STATUS_CANCELED},
+		{Id: "run-e", OrkflowName: "deploy_api", Status: orkstackv1.Status_STATUS_FAILED},
 	} {
 		at := timestamppb.New(base.Add(time.Duration(i) * time.Minute))
 		run.Namespace, run.OrkflowVersion = "default", "1.0.0"
@@ -54,25 +54,25 @@ func TestRunList_FilteredGolden(t *testing.T) {
 func TestRunList_PrintsANextPageLineWithItsFilters(t *testing.T) {
 	f := newFixture(t)
 	seedFilterRuns(f)
-	first := f.run("run", "list", "--filter", "orkflow_name=deploy-api", "--filter", "status!=SUCCEEDED", "--limit", "2").requireExit(t, exitOK)
+	first := f.run("run", "list", "--filter", "orkflow_name=deploy_api", "--filter", "status!=SUCCEEDED", "--limit", "2").requireExit(t, exitOK)
 	requireGolden(t, "run-list-next-page.golden", first.stdout)
 	idx := strings.Index(first.stdout, "Next page: ")
 	if idx < 0 {
 		t.Fatalf("no next-page line:\n%s", first.stdout)
 	}
 	line := strings.TrimSpace(first.stdout[idx+len("Next page: "):])
-	const prefix = "orkctl run list --filter 'orkflow_name=deploy-api' --filter 'status!=SUCCEEDED' --limit 2 --page-token "
+	const prefix = "orkctl run list --filter 'orkflow_name=deploy_api' --filter 'status!=SUCCEEDED' --limit 2 --page-token "
 	if !strings.HasPrefix(line, prefix) {
 		t.Fatalf("next-page line = %q, want it to start %q", line, prefix)
 	}
 	token := strings.TrimPrefix(line, prefix)
-	second := f.run("run", "list", "--filter", "orkflow_name=deploy-api", "--filter", "status!=SUCCEEDED", "--limit", "2", "--page-token", token).requireExit(t, exitOK)
+	second := f.run("run", "list", "--filter", "orkflow_name=deploy_api", "--filter", "status!=SUCCEEDED", "--limit", "2", "--page-token", token).requireExit(t, exitOK)
 	second.requireContains(t, "run-b")
 	if strings.Contains(second.stdout, "Next page") || strings.Contains(second.stdout, "run-e") || strings.Contains(second.stdout, "run-a") {
 		t.Fatalf("second page:\n%s", second.stdout)
 	}
 	// The token is bound to its filters: another set is refused, verbatim.
-	other := f.run("run", "list", "--filter", "orkflow_name=deploy-api", "--limit", "2", "--page-token", token)
+	other := f.run("run", "list", "--filter", "orkflow_name=deploy_api", "--limit", "2", "--page-token", token)
 	if other.code == exitOK || !strings.Contains(other.stderr, "page_token was issued for other filters; drop it and list from the first page") {
 		t.Fatalf("a token under other filters = exit %d, stderr %q", other.code, other.stderr)
 	}

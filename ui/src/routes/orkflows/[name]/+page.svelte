@@ -31,7 +31,7 @@
 	import { orkflowPageCommands } from '#lib/palette/orkflowPage.ts';
 	import { listHref, runWindowFilters } from '#lib/browsing.ts';
 	import { NAMESPACE_PARAM, namespaceLabel, withNamespace } from '#lib/namespace.ts';
-	import { shellQuote } from '#lib/runDetail.ts';
+	import { orkflowCliCommands } from '#lib/cliCommands.ts';
 	import { fmtTimestamp } from '#lib/status.ts';
 	import { activityLabel, shortDigest } from '#lib/activity.ts';
 	import { cacheSpecLabel } from '#lib/cache.ts';
@@ -101,13 +101,9 @@
 	let versionCli = $state<CliCommand[]>([]);
 	let callersCli = $state('');
 	const cli = $derived.by<CliCommand[]>(() => {
-		const base = `orkctl -n ${shellQuote(namespaceLabel(data.namespace))}`;
-		if (data.tab === 'overview') return [{ label: 'This Orkflow', command: `${base} orkflow get ${data.name}` }];
-		if (data.tab === 'schedules') return [{ label: 'Its schedules', command: `${base} schedule list -F orkflow_name=${data.name}` }];
-		if (data.tab === 'triggers') return [{ label: 'Its triggers', command: `${base} trigger list -F orkflow_name=${data.name}` }];
-		if (data.tab !== 'versions') return [];
+		if (data.tab !== 'versions') return orkflowCliCommands(data.namespace, data.name, data.tab);
 		return [
-			{ label: 'Its versions', command: `${base} orkflow versions ${data.name}` },
+			...orkflowCliCommands(data.namespace, data.name, 'versions'),
 			...versionCli,
 			...(callersCli ? [{ label: 'What calls it', command: callersCli }] : [])
 		];

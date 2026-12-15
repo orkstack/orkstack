@@ -18,8 +18,6 @@ import (
 const (
 	searchAttrSource = "internal/task/searchattr.go"
 	searchAttrBoot   = "cmd/ork/main.go"
-	// searchAttrSitePage is the site's how-to that repeats the commands.
-	searchAttrSitePage = "site/content/how-to/temporal-search-attributes.md"
 )
 
 // registeredSearchAttributes is every custom search attribute the engine
@@ -165,8 +163,8 @@ func markedBlock(t *testing.T, doc, name string) string {
 // search attributes the engine registers, each with the type it registers it
 // under and a boot log key the engine logs, and its by-hand commands, for a
 // self-hosted cluster and for Temporal Cloud, add exactly those attributes
-// with those types, as do the site how-to's. An attribute added to the code and not to the doc, or
-// one the doc keeps after the code dropped it, fails here.
+// with those types. An attribute added to the code and not to the doc, or one
+// the doc keeps after the code dropped it, fails here.
 // The shape of the document this test reads is also read by the site
 // repository's tests (their twin of this check): a change to it is a change to
 // a contract with them.
@@ -206,17 +204,6 @@ func TestDeployDoc_SearchAttributesTableMatchesTheCode(t *testing.T) {
 	}
 	if !maps.Equal(selfHosted, want) {
 		t.Errorf("docs/DEPLOY.md's self-hosted commands add %v; %s registers %v", sortedPairs(selfHosted), searchAttrSource, sortedPairs(want))
-	}
-
-	page := readFile(t, filepath.Join(root, filepath.FromSlash(searchAttrSitePage)))
-	site := map[string]string{}
-	for _, line := range strings.Split(page, "\n") {
-		if m := searchAttrSelfHost.FindStringSubmatch(line); m != nil {
-			site[m[1]] = m[2]
-		}
-	}
-	if !maps.Equal(site, want) {
-		t.Errorf("%s's commands add %v; %s registers %v", searchAttrSitePage, sortedPairs(site), searchAttrSource, sortedPairs(want))
 	}
 
 	cloud := map[string]string{}

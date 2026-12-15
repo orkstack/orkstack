@@ -91,7 +91,7 @@ func TestRecordStore_ListPayloadKeys(t *testing.T) {
 	t0 := time.Unix(1700000000, 0)
 	a, b := testPayloadKey("pk_01jc9abcdefghjkmnpqrstvwxa", t0), testPayloadKey("pk_01jc9abcdefghjkmnpqrstvwxb", t0.Add(time.Hour))
 	other := testPayloadKey("pk_01jc9abcdefghjkmnpqrstvwxc", t0)
-	other.Namespace = "payments-eu"
+	other.Namespace = "payments_eu"
 	for _, r := range []PayloadKeyRecord{b, a, other} {
 		if err := store.WritePayloadKey(ctx, r); err != nil {
 			t.Fatal(err)
@@ -294,7 +294,7 @@ func TestRecordStore_CountPayloadKeys(t *testing.T) {
 	}
 	t0 := time.Unix(1700000000, 0)
 	a, other := testPayloadKey("pk_01jc9abcdefghjkmnpqrstvwxa", t0), testPayloadKey("pk_01jc9abcdefghjkmnpqrstvwxb", t0)
-	other.Namespace = "payments-eu"
+	other.Namespace = "payments_eu"
 	for _, r := range []PayloadKeyRecord{a, other} {
 		if err := store.WritePayloadKey(ctx, r); err != nil {
 			t.Fatal(err)

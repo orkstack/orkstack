@@ -3,7 +3,9 @@
 // (lib/listFilter.ts; docs/UI_CLI_PARITY.md "Filtering lists"). These are its
 // pure pieces.
 import { listHref } from './browsing';
+import { leavesRoute } from './dirtyGuard';
 import { FilterOperator, filterOf } from './listFilter';
+import { NAMESPACE_SHOW_PATH } from './namespace';
 
 /**
  * Where the page goes after a create: the filter `name=<created>` on a first
@@ -30,14 +32,40 @@ export function namespacesEmptyState(view: { filtered: boolean; page: number; co
 	return null;
 }
 
+/** The namespace a page address names, or '' when it names none. */
+export function namespaceShowName(url: { searchParams: { get(name: string): string | null } }): string {
+	return url.searchParams.get('name') ?? '';
+}
+
 /**
  * A namespace's own page, carrying the list's address (paging, filters) in
- * `from`, so leaving it lands where the reader was.
+ * `from`, so leaving it lands where the reader was. A namespace may be dotted
+ * (`team_a.prod`) or end like a file (`a.json`), so it is a query value and
+ * never a path segment.
  */
 export function namespacePageHref(name: string, listSearch: string, namespace: string): string {
-	const params = new URLSearchParams({ ns: namespace || 'default' });
+	const params = new URLSearchParams({ name, ns: namespace || 'default' });
 	if (listSearch) params.set('from', listSearch);
-	return `/admin/namespaces/${encodeURIComponent(name)}?${params.toString()}`;
+	return `${NAMESPACE_SHOW_PATH}?${params.toString()}`;
+}
+
+/**
+ * True when a navigation takes the reader off the namespace page they are on:
+ * another route, the document, or another namespace's `?name=`. The picker
+ * and a refresh of `?ns=` keep the name and are staying.
+ */
+export function leavesNamespacePage(navigation: Parameters<typeof leavesRoute>[0], current: string): boolean {
+	return leavesRoute(navigation) || (navigation.to ? namespaceShowName(navigation.to.url) !== current : true);
+}
+
+/** The breadcrumb that replaces the page's `show` segment: the namespace, its link keeping `name`. */
+export function namespaceCrumb(pathname: string, search: { get(name: string): string | null }, link: (path: string) => string): { label: string; href: string } | null {
+	if (pathname !== NAMESPACE_SHOW_PATH) return null;
+	const name = namespaceShowName({ searchParams: search });
+	if (!name) return null;
+	const href = new URL(link(NAMESPACE_SHOW_PATH), 'http://x.invalid');
+	href.searchParams.set('name', name);
+	return { label: name, href: href.pathname + href.search };
 }
 
 /** Where a namespace's page returns to: the list it came from, else this namespace's row. */

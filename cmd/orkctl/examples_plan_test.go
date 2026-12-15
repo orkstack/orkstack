@@ -21,6 +21,7 @@ import (
 	"github.com/orkstack/orkstack/internal/testsupport/must"
 	"github.com/orkstack/orkstack/internal/testsupport/webhooktest"
 	"github.com/orkstack/orkstack/pkg/artifacts"
+	"github.com/orkstack/orkstack/pkg/names"
 	"github.com/orkstack/orkstack/pkg/webhooks"
 )
 
@@ -43,7 +44,9 @@ const stackProviders = `providers:
 `
 
 // planLine is a documented plan line: `orkctl [-n <namespace>] run plan -f …`.
-var planLine = regexp.MustCompile(`^orkctl (-n [a-z][a-z0-9-]* )?run plan -f `)
+// The namespace is read with the namespace rule (it may hold dots), from
+// pkg/names without its anchors.
+var planLine = regexp.MustCompile(`^orkctl (-n ` + strings.TrimSuffix(strings.TrimPrefix(names.NamespacePattern, "^"), "$") + ` )?run plan -f `)
 
 // examplesFixture is a fixture as a reader's stack is for the examples: it
 // declares the stack's providers and keeps identity policies, and holds each
@@ -230,14 +233,19 @@ func TestExamples_PlanWithNoInputs(t *testing.T) {
 	sort.Strings(paths)
 	f := examplesFixture(t, paths)
 	createComposedExamples(t, f, paths)
+	named := 0
 	for _, path := range paths {
 		args := []string{"run", "plan", "--file", path}
 		if ns := planNamespace(t, path); ns != "" {
+			named++
 			args = append([]string{"-n", ns}, args...)
 		}
 		if out := f.run(args...); out.code != exitOK {
 			t.Errorf("%s: a plan with no inputs exits %d\nstdout:\n%s\nstderr:\n%s", filepath.Base(path), out.code, out.stdout, out.stderr)
 		}
+	}
+	if named == 0 {
+		t.Error("no example header has a `-n <namespace>` plan line; planLine matches none")
 	}
 }
 
@@ -278,10 +286,22 @@ func TestExamples_DocumentedPlansHold(t *testing.T) {
 			perExample[strings.TrimSuffix(file, ".ork.yaml")]++
 		}
 	}
-	for _, name := range []string{"decide-and-route", "inputs-and-escaping", "order-saga", "approval-gate"} {
+	for _, name := range []string{"decide_and_route", "inputs_and_escaping", "order_saga", "approval_gate"} {
 		if perExample[name] == 0 {
 			t.Errorf("%s has no plan line that held; want at least one", name)
 		}
 	}
 	t.Logf("plan lines held per example: %v", perExample)
+}
+
+// A plan line names a dotted namespace with the namespace rule, and a name
+// with a dot elsewhere is no namespace.
+func TestPlanLine_ReadsADottedNamespace(t *testing.T) {
+	m := planLine.FindStringSubmatch("orkctl -n team_a.prod run plan -f examples/x.ork.yaml")
+	if m == nil || strings.TrimSpace(strings.TrimPrefix(m[1], "-n ")) != "team_a.prod" {
+		t.Fatalf("a dotted namespace in a plan line = %q", m)
+	}
+	if planLine.MatchString("orkctl -n team_a..prod run plan -f x") {
+		t.Error("an empty segment is no namespace")
+	}
 }

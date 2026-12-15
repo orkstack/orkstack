@@ -38,7 +38,7 @@ func TestIntegration_S3OrkflowStore_AnySourceChangeIsRefused(t *testing.T) {
 	prefix := artifacts.OrkflowPrefix + "/" + artifacts.DefaultNamespace + "/" + name + "/"
 	t.Cleanup(func() { deleteByPrefix(t, context.Background(), raw, cfg.S3Bucket, prefix) })
 
-	const body = "name: " + "header-store" + "\nversion: \"0.1.0\"\ntasks: []\n"
+	const body = "name: " + "header_store" + "\nversion: \"0.1.0\"\ntasks: []\n"
 	stored := testOrkflow(t, name, "0.1.0", time.Now().UTC().Truncate(time.Millisecond))
 	stored.SourceYaml = dsl.OrkflowHeader + body
 	if _, created, err := store.Put(ctx, stored, artifacts.NoHeadExpectation()); err != nil || !created {

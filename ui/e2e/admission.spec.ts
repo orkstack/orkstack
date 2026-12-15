@@ -63,9 +63,9 @@ const ENGINE = 'http://127.0.0.1:18095';
 const UI_ORIGIN = ENGINE;
 const STAMP = Date.now().toString(36);
 const TEMPORAL_NAMESPACE = `ork-ui-admission-${STAMP}`;
-const NS = `admission-${STAMP}`;
+const NS = `admission_${STAMP}`;
 const FAST = 'reconcile';
-const SLOW = 'reconcile-slow';
+const SLOW = 'reconcile_slow';
 const REASON = 'partner CI loop, INC-4412';
 const PROOF_DIR = process.env.ORK_PROOF_DIR
 	? path.join(process.env.ORK_PROOF_DIR, 'admission')

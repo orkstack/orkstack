@@ -36,7 +36,7 @@ tasks:
 const sleepingSiblingDocument = `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: sleeping-sibling
+name: sleeping_sibling
 tasks:
   - id: a
     uses: shell
@@ -53,7 +53,7 @@ tasks:
 const sleepingSkippedDocument = `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: sleeping-skipped
+name: sleeping_skipped
 inputs:
   gate: {type: boolean, default: false}
 tasks:
@@ -69,7 +69,7 @@ tasks:
 const sleepingHandlerDocument = `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: sleeping-handler
+name: sleeping_handler
 tasks:
   - id: deploy
     uses: shell
@@ -88,7 +88,7 @@ tasks:
 const sleepOnlyDocument = `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: sleep-only
+name: sleep_only
 tasks:
   - id: first
     sleep: {seconds: 60}
@@ -101,7 +101,7 @@ tasks:
 const sleepingBesideDocument = `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: sleeping-beside
+name: sleeping_beside
 tasks:
   - id: a
     uses: shell
@@ -339,10 +339,10 @@ func TestRunWorkflow_CancelDuringASleepingHandlerCancelsIt(t *testing.T) {
 
 func TestRunWorkflow_SleepOnlyOrkflowSucceeds(t *testing.T) {
 	h := newHarness(t, nil, func(in *orkstackv1.ExecuteTaskInput) (*orkstackv1.ExecuteTaskResult, error) {
-		t.Errorf("ExecuteTask called for %q in a sleep-only orkflow", in.TaskId)
+		t.Errorf("ExecuteTask called for %q in a sleep_only orkflow", in.TaskId)
 		return okTask(in)
 	})
-	// No route at all: a sleep-only orkflow plans with empty Routes.
+	// No route at all: a sleep_only orkflow plans with empty Routes.
 	h.env.ExecuteWorkflow(engine.RunWorkflow, "run-sleep-only", compile(t, sleepOnlyDocument), payload(t, nil),
 		engine.RunPlan{Namespace: "default", Routes: map[string]string{}}, (*orkstackv1.RunContinuation)(nil))
 	must.OKf(t, h.env.GetWorkflowError(), "workflow error")
@@ -404,7 +404,7 @@ func TestRunWorkflow_NoSleepNoSleepState(t *testing.T) {
 const sleepAcrossDocument = `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: sleep-across
+name: sleep_across
 tasks:
   - id: nap
     needs: []

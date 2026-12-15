@@ -76,7 +76,7 @@ func TestTriggerInvoke_EveryAnswerIsCountedOnceWithItsOutcome(t *testing.T) {
 		cfg.TriggerMetrics = telemetry.NewTriggerMetrics(p, nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	})
 	f.applyHello(t)
-	trigger, secret := f.createTrigger(t, &orkstackv1.CreateTriggerRequest{OrkflowName: "hello-ork"})
+	trigger, secret := f.createTrigger(t, &orkstackv1.CreateTriggerRequest{OrkflowName: "hello_ork"})
 
 	for _, c := range []struct {
 		id     string

@@ -73,7 +73,7 @@ func input(t *testing.T, v string) *orkstackv1.Payload {
 func TestSchedule_BinderFollowsWhatIsSubmitted(t *testing.T) {
 	h := newBindingHarness(t)
 	created, err := h.svc.CreateSchedule(as("user:corp:alice"), connect.NewRequest(&orkstackv1.CreateScheduleRequest{
-		Name: "nightly", OrkflowName: "hello-ork", Spec: dailySpec(), Input: input(t, "a")}))
+		Name: "nightly", OrkflowName: "hello_ork", Spec: dailySpec(), Input: input(t, "a")}))
 	must.OK(t, err)
 	id := created.Msg.GetSchedule().GetId()
 	if c := created.Msg.GetSchedule().GetConsented(); c.GetDigest() != consent.Empty() || c.GetAt() == nil {
@@ -144,7 +144,7 @@ func TestSchedule_BinderFollowsWhatIsSubmitted(t *testing.T) {
 // the binder is the header's principal, never marked verified.
 func TestSchedule_AnAssertedCallerIsRecordedAsAsserted(t *testing.T) {
 	h := newBindingHarness(t)
-	req := connect.NewRequest(&orkstackv1.CreateScheduleRequest{Name: "nightly", OrkflowName: "hello-ork", Spec: dailySpec()})
+	req := connect.NewRequest(&orkstackv1.CreateScheduleRequest{Name: "nightly", OrkflowName: "hello_ork", Spec: dailySpec()})
 	req.Header().Set(authn.PrincipalHeader, "gateway-says-alice")
 	created, err := h.svc.CreateSchedule(context.Background(), req)
 	must.OK(t, err)
@@ -173,7 +173,7 @@ func TestSchedule_ARecordThatCannotBeWrittenRefusesTheSave(t *testing.T) {
 	})
 	h.apply(t, helloYAML(t))
 	_, err := h.svc.CreateSchedule(as("user:corp:alice"), connect.NewRequest(&orkstackv1.CreateScheduleRequest{
-		Name: "nightly", OrkflowName: "hello-ork", Spec: dailySpec()}))
+		Name: "nightly", OrkflowName: "hello_ork", Spec: dailySpec()}))
 	if connect.CodeOf(err) != connect.CodeUnavailable {
 		t.Fatalf("create with an unwritable record = %v, want unavailable", err)
 	}
@@ -190,7 +190,7 @@ func TestTrigger_BinderFollowsTheVersionItStarts(t *testing.T) {
 	svc := api.NewService(api.Config{Orkflows: engine.NewMemoryOrkflowStore(), Namespaces: newFakeRegistry(), Triggers: store})
 	_, err := svc.ApplyOrkflow(context.Background(), connect.NewRequest(&orkstackv1.ApplyOrkflowRequest{Yaml: helloYAML(t)}))
 	must.OK(t, err)
-	created, err := svc.CreateTrigger(as("user:corp:alice"), connect.NewRequest(&orkstackv1.CreateTriggerRequest{OrkflowName: "hello-ork"}))
+	created, err := svc.CreateTrigger(as("user:corp:alice"), connect.NewRequest(&orkstackv1.CreateTriggerRequest{OrkflowName: "hello_ork"}))
 	must.OK(t, err)
 	id := created.Msg.GetTrigger().GetId()
 	if created.Msg.GetTrigger().GetConsented().GetDigest() != consent.Empty() || created.Msg.GetTrigger().GetAsksFor().GetDigest() != consent.Empty() {
@@ -233,7 +233,7 @@ func TestTrigger_BinderFollowsTheVersionItStarts(t *testing.T) {
 func TestSchedule_AFailedDeleteKeepsTheRecord(t *testing.T) {
 	h := newBindingHarness(t)
 	created, err := h.svc.CreateSchedule(as("user:corp:alice"), connect.NewRequest(&orkstackv1.CreateScheduleRequest{
-		Name: "nightly", OrkflowName: "hello-ork", Spec: dailySpec()}))
+		Name: "nightly", OrkflowName: "hello_ork", Spec: dailySpec()}))
 	must.OK(t, err)
 	h.schedules.deleteErr = errors.New("cluster unreachable")
 	if _, err := h.svc.DeleteSchedule(context.Background(), connect.NewRequest(&orkstackv1.DeleteScheduleRequest{Name: "nightly"})); err == nil {
@@ -251,7 +251,7 @@ func TestSchedule_AFailedDeleteKeepsTheRecord(t *testing.T) {
 func TestSchedule_ARefusedUpdateLeavesNoEntry(t *testing.T) {
 	h := newBindingHarness(t)
 	created, err := h.svc.CreateSchedule(as("user:corp:alice"), connect.NewRequest(&orkstackv1.CreateScheduleRequest{
-		Name: "nightly", OrkflowName: "hello-ork", Spec: dailySpec()}))
+		Name: "nightly", OrkflowName: "hello_ork", Spec: dailySpec()}))
 	must.OK(t, err)
 	h.schedules.updateErr = engine.ErrScheduleSpecRefused
 	for _, who := range []string{"a", "b", "c", "d", "e"} {
@@ -299,7 +299,7 @@ func TestSchedule_ATrimPutsBackTheEntryOfWhatTheClusterHolds(t *testing.T) {
 	})
 	h.apply(t, helloYAML(t))
 	created, err := h.svc.CreateSchedule(as("user:corp:alice"), connect.NewRequest(&orkstackv1.CreateScheduleRequest{
-		Name: "nightly", OrkflowName: "hello-ork", Spec: dailySpec()}))
+		Name: "nightly", OrkflowName: "hello_ork", Spec: dailySpec()}))
 	must.OK(t, err)
 	doc, err := store.Get(context.Background(), "default", created.Msg.GetSchedule().GetId())
 	must.OK(t, err)
@@ -315,7 +315,7 @@ func TestSchedule_ATrimPutsBackTheEntryOfWhatTheClusterHolds(t *testing.T) {
 func TestSchedule_ARefusedSaveOfTheSameSubmissionKeepsTheBinder(t *testing.T) {
 	h := newBindingHarness(t)
 	created, err := h.svc.CreateSchedule(as("user:corp:alice"), connect.NewRequest(&orkstackv1.CreateScheduleRequest{
-		Name: "nightly", OrkflowName: "hello-ork", Spec: dailySpec()}))
+		Name: "nightly", OrkflowName: "hello_ork", Spec: dailySpec()}))
 	must.OK(t, err)
 	h.schedules.updateErr = engine.ErrScheduleSpecRefused
 	if _, err := h.svc.UpdateSchedule(as("user:corp:bob"), connect.NewRequest(&orkstackv1.UpdateScheduleRequest{
@@ -333,7 +333,7 @@ func TestSchedule_ARefusedSaveOfTheSameSubmissionKeepsTheBinder(t *testing.T) {
 func TestSchedule_ARefusedRebindNamesNobodyNew(t *testing.T) {
 	h := newBindingHarness(t)
 	created, err := h.svc.CreateSchedule(as("user:corp:alice"), connect.NewRequest(&orkstackv1.CreateScheduleRequest{
-		Name: "nightly", OrkflowName: "hello-ork", Spec: dailySpec()}))
+		Name: "nightly", OrkflowName: "hello_ork", Spec: dailySpec()}))
 	must.OK(t, err)
 	h.schedules.updateErr = engine.ErrScheduleSpecRefused
 	if _, err := h.svc.UpdateSchedule(as("user:corp:bob"), connect.NewRequest(&orkstackv1.UpdateScheduleRequest{
@@ -351,7 +351,7 @@ func TestSchedule_ARefusedRebindNamesNobodyNew(t *testing.T) {
 // is refused.
 func TestSchedule_ABinderIsRecordedClean(t *testing.T) {
 	h := newBindingHarness(t)
-	req := connect.NewRequest(&orkstackv1.CreateScheduleRequest{Name: "nightly", OrkflowName: "hello-ork", Spec: dailySpec()})
+	req := connect.NewRequest(&orkstackv1.CreateScheduleRequest{Name: "nightly", OrkflowName: "hello_ork", Spec: dailySpec()})
 	req.Header().Set(authn.PrincipalHeader, "eve\x1b[31m\u202eadmin")
 	created, err := h.svc.CreateSchedule(context.Background(), req)
 	must.OK(t, err)

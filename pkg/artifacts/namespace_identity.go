@@ -5,14 +5,15 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"fmt"
-	"regexp"
 	"strings"
 	"time"
 	"unicode"
 	"unicode/utf8"
 
 	orkstackv1 "github.com/orkstack/orkstack/gen/go/orkstack/v1"
+	"github.com/orkstack/orkstack/internal/provider"
 	"github.com/orkstack/orkstack/internal/stablejson"
+	"github.com/orkstack/orkstack/pkg/names"
 )
 
 // A namespace's identity policy (docs/TASK_IDENTITY.md): the audiences its
@@ -23,7 +24,7 @@ import (
 // again starts with none. Each change is written against the generation the
 // writer read, with an immutable revision written before the swap:
 //
-//	metadata/identity/namespaces/{namespace}.json                      (its "policy" member)
+//	metadata/identity/namespaces/{namespace}/record.json               (its "policy" member)
 //	metadata/identity/namespaces/{namespace}/revisions/{gen:012}-{sha256}.json
 const (
 	// MaxGrants is the most grants one namespace holds.
@@ -68,8 +69,6 @@ var (
 	// a format this release does not read. It is never read as "no
 	// policy", and never written over.
 	ErrPolicyUnreadable = errors.New("the namespace's identity policy is unreadable")
-
-	grantNamePattern = regexp.MustCompile(`^[a-z][a-z0-9-]{0,62}$`)
 )
 
 // NamespacePolicy is one namespace's identity policy. Generation, ChangedBy
@@ -388,7 +387,7 @@ func checkPolicy(p NamespacePolicy) string {
 	if p.AttemptsExtra != nil && (*p.AttemptsExtra < 0 || *p.AttemptsExtra > MaxAttemptsExtra) {
 		return fmt.Sprintf("attempts_extra %d is not 0 to %d", *p.AttemptsExtra, MaxAttemptsExtra)
 	}
-	if k := p.PayloadKey; k != nil && (!slug(k.Provider) || !text(k.Principal) || !plainText(k.Principal, false) ||
+	if k := p.PayloadKey; k != nil && (provider.ValidName(k.Provider) != nil || !text(k.Principal) || !plainText(k.Principal, false) ||
 		!text(k.Key) || !plainText(k.Key, false)) {
 		return "payload_key needs a provider, a principal and a key"
 	}
@@ -399,10 +398,10 @@ func checkPolicy(p NamespacePolicy) string {
 		return "no grants is written as none"
 	}
 	for name, g := range p.Grants {
-		if !grantNamePattern.MatchString(name) {
-			return fmt.Sprintf("grant name %q must match %s", name, grantNamePattern)
+		if err := names.CheckN("grant name", name, 63); err != nil {
+			return err.Error()
 		}
-		if !slug(g.Provider) || !text(g.Principal) || !plainText(g.Principal, false) {
+		if provider.ValidName(g.Provider) != nil || !text(g.Principal) || !plainText(g.Principal, false) {
 			return fmt.Sprintf("grant %q needs a provider and a principal", name)
 		}
 		if len(g.Orkflows) == 0 && len(g.EventSources) == 0 {
@@ -457,7 +456,8 @@ func checkGrantEventSources(grant string, entries []GrantEventSource) string {
 }
 
 // grantOrkflow says whether s is an Orkflow a grant may list: "*", a name
-// of the namespace, or <owner>/<name> of a shared one.
+// of the namespace, or <owner>/<name> of a shared one, whose owner is a
+// namespace (it may hold dots) and whose name is a name.
 func grantOrkflow(s string) bool {
 	if s == "*" {
 		return true
@@ -466,14 +466,12 @@ func grantOrkflow(s string) bool {
 	if !shared {
 		return slug(s)
 	}
-	return slug(owner) && slug(name)
+	return names.IsNamespace(owner) && slug(name)
 }
 
-// slug is the rule every OrkStack name is held to: ^[a-z][a-z0-9-]*$, at
-// most 200 bytes.
-func slug(s string) bool {
-	return len(s) <= maxPoolName && namespaceNamePattern.MatchString(s)
-}
+// slug is the rule every OrkStack name is held to (pkg/names). A namespace is
+// not a slug here: it is checked with names.IsNamespace.
+func slug(s string) bool { return names.Is(s) }
 
 // distinct says why values are not each ok and named once, or "".
 func distinct(what string, values []string, ok func(string) bool) string {

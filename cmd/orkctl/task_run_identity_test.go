@@ -44,7 +44,7 @@ func identityFixture(t *testing.T) (*taskRunFixture, string) {
 	for _, task := range wf.GetTasks() {
 		if task.GetId() == "consume" {
 			task.Identities = []*orkstackv1.IdentityRef{{Name: "aws", Audience: "sts.amazonaws.com"}, {Name: "gcp", Audience: "//iam"}}
-			task.Credentials = []*orkstackv1.CredentialRef{{Name: "db", Grant: "vault-app"}}
+			task.Credentials = []*orkstackv1.CredentialRef{{Name: "db", Grant: "vault_app"}}
 		}
 	}
 	if _, _, err := fx.orkflows.Put(context.Background(), wf, artifacts.NoHeadExpectation()); err != nil {

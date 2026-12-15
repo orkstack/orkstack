@@ -38,7 +38,7 @@ func wsBridge(t *testing.T, allowed []string) (*httptest.Server, string) {
 	runID := "ork-1-1"
 	runs.Save(&orkstackv1.Run{
 		Id:             runID,
-		OrkflowName:    "hello-ork",
+		OrkflowName:    "hello_ork",
 		OrkflowVersion: "0.1.0",
 		Status:         orkstackv1.Status_STATUS_SUCCEEDED,
 	})
@@ -168,7 +168,7 @@ func TestWebSocketBridge_RefusalIsLoggedThroughTheInjectedLogger(t *testing.T) {
 	runID := "ork-logger-1"
 	runs.Save(&orkstackv1.Run{
 		Id:             runID,
-		OrkflowName:    "hello-ork",
+		OrkflowName:    "hello_ork",
 		OrkflowVersion: "0.1.0",
 		Status:         orkstackv1.Status_STATUS_SUCCEEDED,
 	})

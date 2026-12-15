@@ -1,4 +1,5 @@
 import type { Duration, Timestamp } from '@bufbuild/protobuf/wkt';
+import { cliLine } from './runDetail';
 import { FailureCategory } from './gen/orkstack/v1/common_pb';
 import { FailureGroupBy, StatsBucketWidth, type FailureGroup, type GetFailureBreakdownResponse, type GetStatsResponse } from './gen/orkstack/v1/stats_pb';
 import type { StatsClient } from './clients/stats';
@@ -255,4 +256,9 @@ export function weekStats(stats: Pick<StatsClient, 'getStats'>, namespace: strin
 /** "1 run", "2 runs". */
 export function runCount(n: number | bigint): string {
 	return `${n} ${n === 1 || n === 1n ? 'run' : 'runs'}`;
+}
+
+/** The `orkctl stats failures` line a failure-fingerprint panel shows for its choices. */
+export function failureFingerprintsCli(namespace: string, since: string, groupBy: string[]): string {
+	return cliLine(['orkctl', '-n', namespace, 'stats', 'failures'], [], ['-s', since, '-g', groupBy.join(',')]);
 }

@@ -16,7 +16,7 @@ const (
 	refusedRoutePlainDocument = `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: refused-route
+name: refused_route
 version: "1.0.0"
 tasks:
   - id: crunch
@@ -31,7 +31,7 @@ tasks:
 	refusedRoutePinnedDocument = `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: refused-route-pin
+name: refused_route_pin
 version: "1.0.0"
 pins:
   build: {}
@@ -53,7 +53,7 @@ tasks:
 	refusedRouteHandlerDocument = `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: refused-route-handler
+name: refused_route_handler
 version: "1.0.0"
 tasks:
   - id: crunch

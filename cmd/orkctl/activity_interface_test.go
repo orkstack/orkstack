@@ -504,15 +504,15 @@ func TestOrkflowValidate_ExitStatusFollowsSeverity(t *testing.T) {
 // until then, and the version that landed afterwards.
 func TestOrkflowValidate_SaysAnUncreatedDocumentHasNoVersionYet(t *testing.T) {
 	f := interfaceFixture(t, stubResolver{fileReference: fileResolution(t)})
-	path := writeDocument(t, "apiVersion: orkstack/v1\nkind: Orkflow\nname: unpinned-doc\ntasks:\n  - id: one\n    uses: file\n    with:\n      op: copy\n      src: a\n")
+	path := writeDocument(t, "apiVersion: orkstack/v1\nkind: Orkflow\nname: unpinned_doc\ntasks:\n  - id: one\n    uses: file\n    with:\n      op: copy\n      src: a\n")
 
 	before := f.run("orkflow", "validate", path).requireExit(t, exitOK)
-	if want := "Valid orkflow unpinned-doc (new version, assigned when created)\n"; before.stdout != want {
+	if want := "Valid orkflow unpinned_doc (new version, assigned when created)\n"; before.stdout != want {
 		t.Fatalf("before apply: %q, want %q", before.stdout, want)
 	}
 	f.run("orkflow", "create", path).requireExit(t, exitOK)
 	after := f.run("orkflow", "validate", path).requireExit(t, exitOK)
-	if !regexp.MustCompile(`^Valid orkflow unpinned-doc \(version [0-7][0-9a-hjkmnp-tv-z]{25}\)\n$`).MatchString(after.stdout) {
+	if !regexp.MustCompile(`^Valid orkflow unpinned_doc \(version [0-7][0-9a-hjkmnp-tv-z]{25}\)\n$`).MatchString(after.stdout) {
 		t.Fatalf("after apply: %q, want the minted version", after.stdout)
 	}
 }

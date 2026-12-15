@@ -58,7 +58,7 @@ export type Trigger = Message<"orkstack.v1.Trigger"> & {
 
   /**
    * name is the operator's handle for this trigger: a slug
-   * (^[a-z][a-z0-9-]*$, at most 200 bytes), unique among the named triggers
+   * (^[a-z][a-z0-9_]*$, at most 200 bytes), unique among the named triggers
    * of its namespace. Empty means unnamed, which every trigger created before
    * this field existed is; an unnamed trigger is outside every automation
    * document. The name is not part of the invoke URL and never selects what

@@ -5,10 +5,10 @@ Created:      2026-01-02T03:04:05Z
 
 TASK     USES                         NEEDS  TIMEOUT
 build    shell                        -      300s
-release  orkflow:release-block@2.1.0  build  -
+release  orkflow:release_block@2.1.0  build  -
 
 COMPOSED  ORKFLOW              DIGEST
-release   release-block@2.1.0  sha256:4296f8d2ce59…1f4650
+release   release_block@2.1.0  sha256:e94f54eeef47…d1c76c
 
 OUTPUT  TEMPLATE
 digest  {{ .tasks.release.output.digest }}

@@ -160,14 +160,14 @@ func TestIncarnation_RefusesBadNamesAndForeignRecords(t *testing.T) {
 	if _, err := s.EnsureOrkflowID(ctx, "payments", "../x", time.Time{}); err == nil {
 		t.Error("an invalid Orkflow name built a key")
 	}
-	d.objects[IncarnationPrefix+"/namespaces/payments.json"] = []byte(`{"v":1,"kind":"namespace","name":"orders","id":"ns_x","boundTo":"2026-11-15T12:00:00Z"}`)
+	d.objects[namespaceRecordKey("payments")] = []byte(`{"v":1,"kind":"namespace","name":"orders","id":"ns_x","boundTo":"2026-11-15T12:00:00Z"}`)
 	if _, _, err := s.NamespaceID(ctx, "payments", time.Time{}); err == nil || !strings.Contains(err.Error(), "names") {
 		t.Fatalf("a foreign record read as %v", err)
 	}
 	if _, err := s.EnsureNamespaceID(ctx, "payments", time.Time{}); err == nil {
 		t.Fatal("Ensure replaced a foreign record")
 	}
-	d.objects[IncarnationPrefix+"/namespaces/payments.json"] = []byte(`not json`)
+	d.objects[namespaceRecordKey("payments")] = []byte(`not json`)
 	if _, _, err := s.NamespaceID(ctx, "payments", time.Time{}); err == nil {
 		t.Fatal("an undecodable record read as no record")
 	}

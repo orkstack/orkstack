@@ -22,7 +22,7 @@ Temporal Schedule  ──fires──>  ScheduleFireWorkflow (engine, ork-tasks)
 
 ## Vocabulary
 
-- **Schedule** — the user-facing object: a name (a slug, unique within its
+- **Schedule** — the user-facing object: a name (a snake_case name, unique within its
   namespace), a namespace, an Orkflow, an optional version pin, an input, a
   description and a schedule spec.
 - **Schedule spec** — *when*: cron expressions and/or an interval, a time

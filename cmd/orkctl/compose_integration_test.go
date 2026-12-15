@@ -26,20 +26,20 @@ import (
 // applies the two examples into it, child first.
 func composedNamespace(t *testing.T, server string) string {
 	t.Helper()
-	ns := fmt.Sprintf("compose-%d-%d", os.Getpid(), time.Now().UnixNano()%1_000_000_000)
+	ns := fmt.Sprintf("compose_%d_%d", os.Getpid(), time.Now().UnixNano()%1_000_000_000)
 	planCLI(t, server, "namespace", "create", ns).requireExit(t, exitOK)
 	root := repoRoot(t)
-	for _, file := range []string{"release-block.ork.yaml", "composed-release.ork.yaml"} {
+	for _, file := range []string{"release_block.ork.yaml", "composed_release.ork.yaml"} {
 		planCLI(t, server, "-n", ns, "orkflow", "create", filepath.Join(root, orkflowFixtures, file)).requireExit(t, exitOK)
 	}
 	return ns
 }
 
-// submitComposed submits composed-release and waits for it.
+// submitComposed submits composed_release and waits for it.
 func submitComposed(t *testing.T, server, ns string) string {
 	t.Helper()
 	submitted := &orkstackv1.SubmitRunResponse{}
-	raw := planCLI(t, server, "-n", ns, "run", "submit", "composed-release", "--json").requireExit(t, exitOK).stdout
+	raw := planCLI(t, server, "-n", ns, "run", "submit", "composed_release", "--json").requireExit(t, exitOK).stdout
 	if err := api.UnmarshalJSON([]byte(raw), submitted); err != nil {
 		t.Fatalf("decode submit JSON: %v\n%s", err, raw)
 	}
@@ -73,7 +73,7 @@ func TestIntegration_CLIComposedTreeAndChildren(t *testing.T) {
 	childID := childRunOf(t, server, ns, runID)
 
 	tree := planCLI(t, server, "-n", ns, "run", "get", runID, "--tree").requireExit(t, exitOK)
-	tree.requireContains(t, "release → "+childID+"  release-block@0.1.0  SUCCEEDED", "  sign ", "  publish ")
+	tree.requireContains(t, "release → "+childID+"  release_block@0.1.0  SUCCEEDED", "  sign ", "  publish ")
 	children := planCLI(t, server, "-n", ns, "run", "list", "--filter", "origin.kind=PARENT_RUN", "--filter", "origin.id="+runID).requireExit(t, exitOK)
 	rows := 0
 	for _, line := range strings.Split(strings.TrimSpace(children.stdout), "\n") {
@@ -98,15 +98,15 @@ func TestIntegration_CLIComposedTreeAndChildren(t *testing.T) {
 		tree.stdout, runID, children.stdout, refused.stderr, childID, logs.stdout)))
 }
 
-// chainTopDocument composes the shipped composed-release, itself composing
-// release-block, so a submitted run is the top of a three-level chain.
+// chainTopDocument composes the shipped composed_release, itself composing
+// release_block, so a submitted run is the top of a three-level chain.
 const chainTopDocument = `apiVersion: orkstack/v1
 kind: Orkflow
-name: chain-top
+name: chain_top
 version: "1.0.0"
 tasks:
   - id: release
-    uses: orkflow:composed-release@0.1.0
+    uses: orkflow:composed_release@0.1.0
 `
 
 // TestIntegration_CLIChainNamesItsRoot is the chain through the real API and
@@ -122,12 +122,12 @@ func TestIntegration_CLIChainNamesItsRoot(t *testing.T) {
 	serverA := "http://" + cluster.a.addr
 	serverB := "http://" + cluster.b.addr
 	ns := composedNamespace(t, serverA)
-	document := filepath.Join(t.TempDir(), "chain-top.ork.yaml")
+	document := filepath.Join(t.TempDir(), "chain_top.ork.yaml")
 	must.OK(t, os.WriteFile(document, []byte(chainTopDocument), 0o644))
 	planCLI(t, serverA, "-n", ns, "orkflow", "create", document).requireExit(t, exitOK)
 
 	submitted := &orkstackv1.SubmitRunResponse{}
-	raw := planCLI(t, serverA, "-n", ns, "run", "submit", "chain-top", "--json").requireExit(t, exitOK).stdout
+	raw := planCLI(t, serverA, "-n", ns, "run", "submit", "chain_top", "--json").requireExit(t, exitOK).stdout
 	if err := api.UnmarshalJSON([]byte(raw), submitted); err != nil {
 		t.Fatalf("decode submit JSON: %v\n%s", err, raw)
 	}
@@ -216,7 +216,7 @@ func TestIntegration_ComposedRunReadsOnASecondReplica(t *testing.T) {
 	childID := childRunOf(t, serverA, ns, runID)
 
 	tree := planCLI(t, serverB, "-n", ns, "run", "get", runID, "--tree").requireExit(t, exitOK)
-	tree.requireContains(t, "release → "+childID+"  release-block@0.1.0  SUCCEEDED")
+	tree.requireContains(t, "release → "+childID+"  release_block@0.1.0  SUCCEEDED")
 	children := planCLI(t, serverB, "-n", ns, "run", "list", "--filter", "origin.kind=PARENT_RUN", "--filter", "origin.id="+runID).requireExit(t, exitOK)
 	if !strings.Contains(children.stdout, childID) {
 		t.Fatalf("replica B's children list lacks %s:\n%s", childID, children.stdout)

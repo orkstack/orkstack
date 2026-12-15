@@ -85,7 +85,7 @@ func TestIntegrationGPU_ProbeAndBindOnOneUnit(t *testing.T) {
 		t.Fatal("no grant was asked while the probe's container ran, so nothing shows the probe held the unit")
 	}
 
-	next, done := g.poll(t, g.task(t, "after-probe", 1))
+	next, done := g.poll(t, g.task(t, "after_probe", 1))
 	defer done()
 	if err := g.c.bind(next); err != nil {
 		t.Fatalf("bind once the probe ended: %v", err)
@@ -148,7 +148,7 @@ func TestIntegrationGPU_UnitHealthExclusion(t *testing.T) {
 		if g.s.unavailableFor(gpuHostProfile, below) {
 			t.Fatal("UNITS_BELOW_CEILING is named while unit 1 alone meets max_gpu 1")
 		}
-		excluded, done := g.poll(t, g.task(t, "while-out", 1))
+		excluded, done := g.poll(t, g.task(t, "while_out", 1))
 		if err := g.c.bind(excluded); err != nil {
 			t.Fatalf("bind while unit 0 is out: %v", err)
 		}

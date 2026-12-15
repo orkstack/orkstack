@@ -76,7 +76,7 @@ func testOrkflow(t *testing.T, name, version string, appliedAt time.Time) *orkst
 // the shared dev bucket never collide.
 func testOrkflowName(t *testing.T) string {
 	t.Helper()
-	return "m75-" + uniqueToken(t)
+	return "m75_" + uniqueToken(t)
 }
 
 // sortedKeys is every key under one prefix, in a stable order, so an assertion
@@ -307,7 +307,7 @@ func TestS3OrkflowStore_ReportsAMissingOrkflowAsNotFound(t *testing.T) {
 	if _, err := store.Get(ctx, artifacts.DefaultNamespace, "../../etc/passwd", "0.1.0"); !errors.Is(err, artifacts.ErrInvalidOrkflow) {
 		t.Errorf("Get(traversal) = %v, want ErrInvalidOrkflow", err)
 	}
-	if _, _, err := store.Put(ctx, &orkstackv1.Orkflow{Name: "no-version"}, artifacts.NoHeadExpectation()); !errors.Is(err, artifacts.ErrInvalidOrkflow) {
+	if _, _, err := store.Put(ctx, &orkstackv1.Orkflow{Name: "no_version"}, artifacts.NoHeadExpectation()); !errors.Is(err, artifacts.ErrInvalidOrkflow) {
 		t.Errorf("Put(no version) = %v, want ErrInvalidOrkflow", err)
 	}
 }
@@ -321,7 +321,7 @@ func TestOrkflowStore_TwoNamespacesHoldTheSameNameIndependently(t *testing.T) {
 	raw := newRawS3Client(t, cfg)
 	name := testOrkflowName(t)
 	token := uniqueToken(t)
-	nsA, nsB := "iso-a-"+token, "iso-b-"+token
+	nsA, nsB := "iso_a_"+token, "iso_b_"+token
 	t.Cleanup(func() {
 		for _, namespace := range []string{nsA, nsB} {
 			deleteByPrefix(t, context.Background(), raw, cfg.S3Bucket,
@@ -367,7 +367,7 @@ func TestOrkflowStore_TwoNamespacesHoldTheSameNameIndependently(t *testing.T) {
 			t.Errorf("List(%s) = %v, want its one document", tc.namespace, listed)
 		}
 	}
-	if _, err := store.Get(ctx, "iso-empty-"+token, name, ""); !errors.Is(err, artifacts.ErrNotFound) {
+	if _, err := store.Get(ctx, "iso_empty_"+token, name, ""); !errors.Is(err, artifacts.ErrNotFound) {
 		t.Errorf("Get from an unused namespace = %v, want ErrNotFound", err)
 	}
 }
@@ -523,7 +523,7 @@ func TestS3OrkflowStore_DeleteRemovesEveryVersionAndPointerWithoutCrossingNamesp
 	ctx := context.Background()
 	raw := newRawS3Client(t, cfg)
 	name := testOrkflowName(t)
-	namespace := "payments-" + uniqueToken(t)
+	namespace := "payments_" + uniqueToken(t)
 	defaultPrefix := artifacts.OrkflowPrefix + "/" + artifacts.DefaultNamespace + "/" + name + "/"
 	otherPrefix := artifacts.OrkflowPrefix + "/" + namespace + "/" + name + "/"
 	t.Cleanup(func() {

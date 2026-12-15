@@ -81,7 +81,7 @@ func startTLSStack(t *testing.T, frontAddr string, engineTLS, orkerTLS []string)
 		return runBinary(ctx, t, orkctl, root, full...)
 	}
 	waitForEngine(t, s.engine, s.cli)
-	namespace := fmt.Sprintf("tls-%d-%d", os.Getpid(), time.Now().UnixNano())
+	namespace := fmt.Sprintf("tls_%d_%d", os.Getpid(), time.Now().UnixNano())
 	if _, stderr, code := s.cli("namespace", "create", namespace); code != 0 {
 		t.Fatalf("namespace create: %d %s", code, stderr)
 	}
@@ -203,7 +203,7 @@ func TestIntegration_ARunCompletesOverMutualTLS(t *testing.T) {
 	orkerTLS, _, _ := mtlsFiles(t, dir, "orker", serverCA, orkerLeaf)
 	s := startTLSStack(t, front.Addr, engineTLS, orkerTLS)
 
-	runID := s.submit("over-mtls", "echo over mutual TLS")
+	runID := s.submit("over_mtls", "echo over mutual TLS")
 	if got := s.until(runID, "SUCCEEDED", "FAILED", "CANCELED"); !strings.Contains(got, "SUCCEEDED") {
 		t.Fatalf("run %s ended %s", runID, got)
 	}
@@ -242,7 +242,7 @@ func TestIntegration_ClientCertificateReplacedMidRun(t *testing.T) {
 	orkerTLS, orkerCert, orkerKey := mtlsFiles(t, dir, "orker", serverCA, oldOrker)
 	s := startTLSStack(t, front.Addr, engineTLS, orkerTLS)
 
-	runID := s.submit("cert-rotation", "sleep 20; echo done")
+	runID := s.submit("cert_rotation", "sleep 20; echo done")
 	s.until(runID, "RUNNING")
 
 	newEngine := clientCA.Issue(t, testpki.LeafOptions{Name: "ork-2", Client: true})
@@ -294,7 +294,7 @@ func TestIntegration_APIKeyReplacedMidRun(t *testing.T) {
 		[]string{"ORK_TEMPORAL_TLS_CA_FILE=" + ca, "ORK_TEMPORAL_API_KEY_FILE=" + engineKey},
 		[]string{"ORK_TEMPORAL_TLS_CA_FILE=" + ca, "ORK_TEMPORAL_API_KEY_FILE=" + orkerKey})
 
-	runID := s.submit("key-rotation", "sleep 20; echo done")
+	runID := s.submit("key_rotation", "sleep 20; echo done")
 	s.until(runID, "RUNNING")
 	front.SetKeys(engineOld, orkerOld, engineNew, orkerNew)
 	replace(t, engineKey, []byte(engineNew+"\n"))

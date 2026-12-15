@@ -38,6 +38,10 @@ func removalRunID(name string) string {
 	return fmt.Sprintf("ork-removal-%d-%s", os.Getpid(), name)
 }
 
+// taskIDOf is a test's label as a task id: an Orkflow's task ids are snake_case
+// names, while a case's label may be written with hyphens.
+func taskIDOf(label string) string { return strings.ReplaceAll(label, "-", "_") }
+
 // removalInput is baseInput under a run id of its own.
 func removalInput(t *testing.T, name string, command ...string) *orkstackv1.ExecuteTaskInput {
 	t.Helper()
@@ -230,7 +234,7 @@ func TestIntegration_ContainerRemoval_HoweverAnAttemptEnds(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			witness := witnessRuntime(t, real)
 			dispatcher.Runtime = witness
-			in := removalInput(t, tt.name, "/bin/sh", "-c", tt.command)
+			in := removalInput(t, taskIDOf(tt.name), "/bin/sh", "-c", tt.command)
 			in.CancellationGracePeriodSeconds = 1
 			if tt.timeout > 0 {
 				in.TimeoutSeconds = tt.timeout
@@ -308,7 +312,7 @@ func TestIntegration_ContainerRemoval_ACommitHitAndAMemoHitStartNoContainer(t *t
 	t.Run("commit-hit", func(t *testing.T) {
 		witness := witnessRuntime(t, real)
 		dispatcher.Runtime = witness
-		in := removalInput(t, "commit-hit", "/bin/sh", "-c", command)
+		in := removalInput(t, "commit_hit", "/bin/sh", "-c", command)
 		in.CommitUri = "mem://commits/" + in.GetRunId() + "/commit.json"
 		if _, err := dispatcher.Execute(ctx, in); err != nil {
 			t.Fatalf("first attempt: %v", err)
@@ -609,7 +613,7 @@ func TestIntegration_ContainerRemoval_AKilledOrkersContainerRunsUntilItsReplacem
 			defer cancel()
 			id := proof.OrkerID("removal-killed-" + tt.name)
 			workRoot := removalWorkRoot(t, "removal-killed")
-			in := removalInput(t, "killed-"+tt.name, "/bin/sh", "-c", `while :; do echo tick; sleep 1; done`)
+			in := removalInput(t, taskIDOf("killed-"+tt.name), "/bin/sh", "-c", `while :; do echo tick; sleep 1; done`)
 			in.TimeoutSeconds = 2
 			container, kill := startHeldOrker(ctx, t, id, workRoot, in)
 
@@ -801,7 +805,7 @@ func TestIntegration_ContainerRemoval_ABootReapTheDaemonRefusesIsTriedAgain(t *t
 	defer cancel()
 	id := proof.OrkerID("removal-boot-refused")
 	workRoot := removalWorkRoot(t, "removal-boot-refused")
-	in := removalInput(t, "boot-refused", "/bin/sh", "-c", `while :; do echo tick; sleep 1; done`)
+	in := removalInput(t, "boot_refused", "/bin/sh", "-c", `while :; do echo tick; sleep 1; done`)
 	_, kill := startHeldOrker(ctx, t, id, workRoot, in)
 	kill()
 

@@ -226,7 +226,7 @@ func TestValidate_AncestryThatFitsIsAccepted(t *testing.T) {
 // then a task z needing both last links with join (default when empty).
 func twoChainsDocument(n int, join string) string {
 	var b strings.Builder
-	b.WriteString("apiVersion: orkstack/v1\nkind: Orkflow\nname: two-chains\ntasks:\n")
+	b.WriteString("apiVersion: orkstack/v1\nkind: Orkflow\nname: two_chains\ntasks:\n")
 	for _, lane := range []string{"a", "b"} {
 		for i := range n {
 			need := ""

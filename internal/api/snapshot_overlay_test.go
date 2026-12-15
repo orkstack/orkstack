@@ -60,8 +60,8 @@ func TestPinRunTreeLimits_SmallTreeSkipsTheOverlayCheck(t *testing.T) {
 		caps := &fakeCapabilities{err: errors.New("never asked")}
 		svc, starter := overlayService(t, true, caps, nil)
 		// 1 task + 255 items = 256 rows: exactly the floor, not over it.
-		must.OK(t, applyDoc(t, svc, fanOutDoc("at-floor", 255, 1)))
-		must.OK(t, submitName(svc, "at-floor"))
+		must.OK(t, applyDoc(t, svc, fanOutDoc("at_floor", 255, 1)))
+		must.OK(t, submitName(svc, "at_floor"))
 		if plan := lastPlan(t, starter); plan.SnapshotOverlay != nil || caps.questions() != 0 {
 			t.Fatalf("policy %+v after %d questions, want none and none", plan.SnapshotOverlay, caps.questions())
 		}
@@ -71,8 +71,8 @@ func TestPinRunTreeLimits_SmallTreeSkipsTheOverlayCheck(t *testing.T) {
 		f := newComposeFixture(t, func(cfg *api.Config) {
 			cfg.SnapshotOverlays, cfg.Capabilities = true, caps
 		})
-		f.mustApply(t, strings.Replace(fanOutDoc("release-block", 299, 1), "name: release-block\n",
-			"name: release-block\nversion: \"2.1.0\"\n", 1))
+		f.mustApply(t, strings.Replace(fanOutDoc("release_block", 299, 1), "name: release_block\n",
+			"name: release_block\nversion: \"2.1.0\"\n", 1))
 		f.mustApply(t, composeParentYAMLWithout(t))
 		if _, err := f.submit("deploy"); err != nil {
 			t.Fatal(err)

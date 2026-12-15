@@ -237,7 +237,7 @@ func TestIntegration_RecordConcurrencyRunHistories(t *testing.T) {
 	// granted: a free key grants at once; the run runs and releases.
 	t.Run("granted", func(t *testing.T) {
 		id := runID("g")
-		start(t, id, concurrencyDocument("conc-granted", "a"), concurrencyRunPlan(s, "granted", 60, time.Minute, nil, nil))
+		start(t, id, concurrencyDocument("conc_granted", "a"), concurrencyRunPlan(s, "granted", 60, time.Minute, nil, nil))
 		must.OKf(t, end(id), "run %s", id)
 		files[concurrencyRunFixture("granted")] = recorded{s.history(id, ""), id}
 	})
@@ -246,9 +246,9 @@ func TestIntegration_RecordConcurrencyRunHistories(t *testing.T) {
 	// a holder and starts on its grant signal.
 	t.Run("queued", func(t *testing.T) {
 		h, q := runID("qh"), runID("q")
-		start(t, h, concurrencyDocument("conc-queued", "hold"), concurrencyRunPlan(s, "queued", 60, time.Minute, nil, nil))
+		start(t, h, concurrencyDocument("conc_queued", "hold"), concurrencyRunPlan(s, "queued", 60, time.Minute, nil, nil))
 		waitFor(t, h+" holding", func() bool { return holds.holding(h) })
-		start(t, q, concurrencyDocument("conc-queued", "a"), concurrencyRunPlan(s, "queued", 60, time.Minute, nil, nil))
+		start(t, q, concurrencyDocument("conc_queued", "a"), concurrencyRunPlan(s, "queued", 60, time.Minute, nil, nil))
 		waitFor(t, q+" queued", func() bool { return queued(q) })
 		holds.let(h)
 		must.OKf(t, end(h), "run %s", h)
@@ -260,9 +260,9 @@ func TestIntegration_RecordConcurrencyRunHistories(t *testing.T) {
 	// grant.
 	t.Run("requeued", func(t *testing.T) {
 		h, q := runID("rh"), runID("r")
-		start(t, h, concurrencyDocument("conc-requeued", "hold"), concurrencyRunPlan(s, "requeued", 60, time.Minute, nil, nil))
+		start(t, h, concurrencyDocument("conc_requeued", "hold"), concurrencyRunPlan(s, "requeued", 60, time.Minute, nil, nil))
 		waitFor(t, h+" holding", func() bool { return holds.holding(h) })
-		start(t, q, concurrencyDocument("conc-requeued", "a"), concurrencyRunPlan(s, "requeued", 60, 2*time.Second, nil, nil))
+		start(t, q, concurrencyDocument("conc_requeued", "a"), concurrencyRunPlan(s, "requeued", 60, 2*time.Second, nil, nil))
 		waitFor(t, q+"'s re-assert", func() bool { return acquires(q) >= 2 })
 		holds.let(h)
 		must.OKf(t, end(h), "run %s", h)
@@ -274,9 +274,9 @@ func TestIntegration_RecordConcurrencyRunHistories(t *testing.T) {
 	// canceled, and it releases.
 	t.Run("queue-canceled", func(t *testing.T) {
 		h, q := runID("ch"), runID("c")
-		start(t, h, concurrencyDocument("conc-canceled", "hold"), concurrencyRunPlan(s, "canceled", 60, time.Minute, nil, nil))
+		start(t, h, concurrencyDocument("conc_canceled", "hold"), concurrencyRunPlan(s, "canceled", 60, time.Minute, nil, nil))
 		waitFor(t, h+" holding", func() bool { return holds.holding(h) })
-		start(t, q, concurrencyDocument("conc-canceled", "a"), concurrencyRunPlan(s, "canceled", 60, time.Minute, nil, nil))
+		start(t, q, concurrencyDocument("conc_canceled", "a"), concurrencyRunPlan(s, "canceled", 60, time.Minute, nil, nil))
 		waitFor(t, q+" queued", func() bool { return queued(q) })
 		must.OKf(t, s.starter.CancelRun(ctx, q, engine.CancelRequest{}), "CancelRun %s", q)
 		var canceled *temporal.CanceledError
@@ -292,9 +292,9 @@ func TestIntegration_RecordConcurrencyRunHistories(t *testing.T) {
 	// RUN_QUEUE_TIMEOUT.
 	t.Run("queue-timeout", func(t *testing.T) {
 		h, q := runID("th"), runID("t")
-		start(t, h, concurrencyDocument("conc-timeout", "hold"), concurrencyRunPlan(s, "timeout", 60, time.Minute, nil, nil))
+		start(t, h, concurrencyDocument("conc_timeout", "hold"), concurrencyRunPlan(s, "timeout", 60, time.Minute, nil, nil))
 		waitFor(t, h+" holding", func() bool { return holds.holding(h) })
-		start(t, q, concurrencyDocument("conc-timeout", "a"), concurrencyRunPlan(s, "timeout", 3, time.Minute, nil, nil))
+		start(t, q, concurrencyDocument("conc_timeout", "a"), concurrencyRunPlan(s, "timeout", 3, time.Minute, nil, nil))
 		wantCode(t, q, engine.RunQueueTimeoutCode, end(q))
 		holds.let(h)
 		must.OKf(t, end(h), "run %s", h)
@@ -313,7 +313,7 @@ func TestIntegration_RecordConcurrencyRunHistories(t *testing.T) {
 			g.RebuildPageTimeout, g.RebuildTimeout = time.Nanosecond, time.Millisecond
 			g.RebuildBackoffMin, g.RebuildBackoffMax = 30*time.Second, 30*time.Second
 		}
-		start(t, q, concurrencyDocument("conc-rebuilding", "a"), concurrencyRunPlan(s, "rebuilding", 3, time.Minute, nil, failing))
+		start(t, q, concurrencyDocument("conc_rebuilding", "a"), concurrencyRunPlan(s, "rebuilding", 3, time.Minute, nil, failing))
 		wantCode(t, q, engine.RunConcurrencyUnavailableCode, end(q))
 		files[concurrencyRunFixture("queue-timeout-rebuilding")] = recorded{s.history(q, ""), q}
 	})
@@ -324,7 +324,7 @@ func TestIntegration_RecordConcurrencyRunHistories(t *testing.T) {
 	t.Run("holds-across-continue", func(t *testing.T) {
 		id := runID("hc")
 		budget := engine.DefaultContinuationBudget(60, 1<<20, 3*time.Minute)
-		start(t, id, concurrencyDocument("conc-continue", "c1", "c2", "c3", "c4", "c5", "c6", "c7", "c8"),
+		start(t, id, concurrencyDocument("conc_continue", "c1", "c2", "c3", "c4", "c5", "c6", "c7", "c8"),
 			concurrencyRunPlan(s, "continue", 60, time.Minute, &budget, nil))
 		must.OKf(t, end(id), "run %s", id)
 		// The first generation, which switches holding the slot, and the
@@ -344,7 +344,7 @@ func TestIntegration_RecordConcurrencyRunHistories(t *testing.T) {
 	t.Run("continue-gate-rebuild", func(t *testing.T) {
 		id, q := runID("cr"), runID("crq")
 		budget := engine.DefaultContinuationBudget(60, 1<<20, 3*time.Minute)
-		start(t, id, concurrencyDocument("conc-rebuild", "c1", "c2", "c3", "c4", "c5", "c6", "c7", "c8", "hold"),
+		start(t, id, concurrencyDocument("conc_rebuild", "c1", "c2", "c3", "c4", "c5", "c6", "c7", "c8", "hold"),
 			concurrencyRunPlan(s, "rebuild", 60, time.Minute, &budget, nil))
 		waitFor(t, id+" holding after it carried on", func() bool { return holds.holding(id) && len(chain(t, id)) >= 2 })
 		gate := engine.GateID("default", "", "rebuild")
@@ -352,7 +352,7 @@ func TestIntegration_RecordConcurrencyRunHistories(t *testing.T) {
 		// the gate is lost, so its rebuild finds them.
 		waitFor(t, id+" indexed under the gate", func() bool { return indexedUnder(t, s, gate) >= 1 })
 		must.OKf(t, s.client.TerminateWorkflow(ctx, gate, "", "the gate is lost"), "terminate gate %s", gate)
-		start(t, q, concurrencyDocument("conc-rebuild", "a"), concurrencyRunPlan(s, "rebuild", 60, time.Minute, nil, nil))
+		start(t, q, concurrencyDocument("conc_rebuild", "a"), concurrencyRunPlan(s, "rebuild", 60, time.Minute, nil, nil))
 		waitFor(t, q+" queued behind the restored holder", func() bool { return queued(q) })
 		holds.let(id)
 		must.OKf(t, end(id), "run %s", id)
@@ -367,11 +367,11 @@ func TestIntegration_RecordConcurrencyRunHistories(t *testing.T) {
 	t.Run("emit-failure-releases", func(t *testing.T) {
 		id, next := runID("e"), runID("en")
 		failStarted.Store(id, true)
-		start(t, id, concurrencyDocument("conc-emit", "a"), concurrencyRunPlan(s, "emit", 60, time.Minute, nil, nil))
+		start(t, id, concurrencyDocument("conc_emit", "a"), concurrencyRunPlan(s, "emit", 60, time.Minute, nil, nil))
 		if err := end(id); err == nil {
 			t.Fatalf("run %s succeeded; its RUN_STARTED snapshot write fails", id)
 		}
-		start(t, next, concurrencyDocument("conc-emit", "a"), concurrencyRunPlan(s, "emit", 60, time.Minute, nil, nil))
+		start(t, next, concurrencyDocument("conc_emit", "a"), concurrencyRunPlan(s, "emit", 60, time.Minute, nil, nil))
 		must.OKf(t, end(next), "run %s after the failed one released", next)
 		if queued(next) {
 			t.Fatalf("run %s waited; the failed run did not release its slot", next)

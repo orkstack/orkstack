@@ -86,9 +86,9 @@ func TestIntegration_EachLinesTamperedSourceFails(t *testing.T) {
 			Body: bytes.NewReader(tampered)})
 		return err
 	}}
-	e.startLinesOrker("lines-t1", tap)
+	e.startLinesOrker("lines_t1", tap)
 	runID := fmt.Sprintf("ork-lines-t1-%d", time.Now().UnixNano())
-	e.startLines(runID, e.linesDefinition("lines-t1", rowsOf(5), 1, `printf '{}' > /orkstack/output/values.json`))
+	e.startLines(runID, e.linesDefinition("lines_t1", rowsOf(5), 1, `printf '{}' > /orkstack/output/values.json`))
 	run := e.wait(runID)
 	node := taskRunNamed(run, "convert")
 	if run.GetStatus() != orkstackv1.Status_STATUS_FAILED || node.GetError().GetCode() != eachlines.ReasonExpansionFailed ||
@@ -114,8 +114,8 @@ func TestIntegration_EachLinesStoreOutageAtExpansion(t *testing.T) {
 		failing int32 // how many index attempts the outage spans
 		want    orkstackv1.Status
 	}{
-		{"the store comes back", "lines-o1", 2, orkstackv1.Status_STATUS_SUCCEEDED},
-		{"the store stays down", "lines-o2", engine.DefaultEachIndexMaxAttempts, orkstackv1.Status_STATUS_FAILED},
+		{"the store comes back", "lines_o1", 2, orkstackv1.Status_STATUS_SUCCEEDED},
+		{"the store stays down", "lines_o2", engine.DefaultEachIndexMaxAttempts, orkstackv1.Status_STATUS_FAILED},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			e := startEachE2E(t, true)
@@ -169,9 +169,9 @@ func TestIntegration_EachLinesStoreOutageAtItem(t *testing.T) {
 			return failed
 		}}
 	}
-	e.startLinesOrker("lines-oi", tap)
+	e.startLinesOrker("lines_oi", tap)
 	runID := fmt.Sprintf("ork-lines-oi-%d", time.Now().UnixNano())
-	wf := e.linesDefinition("lines-oi", rowsOf(5), 1, `printf '{}' > /orkstack/output/values.json`)
+	wf := e.linesDefinition("lines_oi", rowsOf(5), 1, `printf '{}' > /orkstack/output/values.json`)
 	wf.Tasks[1].Retry = &orkstackv1.RetryPolicy{MaximumAttempts: 3, InitialIntervalSeconds: 1}
 	e.startLines(runID, wf)
 	run := e.wait(runID)
@@ -219,9 +219,9 @@ func TestIntegration_EachLinesOrkerKilledAfterCommit(t *testing.T) {
 		}
 		return result, err
 	}}
-	w, _ := e.startLinesOrker("lines-a1", first)
+	w, _ := e.startLinesOrker("lines_a1", first)
 	runID := fmt.Sprintf("ork-lines-a1-%d", time.Now().UnixNano())
-	wf := e.linesDefinition("lines-a1", rowsOf(3), 1, `printf '{}' > /orkstack/output/values.json`)
+	wf := e.linesDefinition("lines_a1", rowsOf(3), 1, `printf '{}' > /orkstack/output/values.json`)
 	wf.Tasks[1].Each.MaxParallel = 1
 	// The dying Orker's attempt reports its own cancel as it goes: the
 	// retry that adopts the commit is the task's own second attempt.
@@ -286,7 +286,7 @@ func TestIntegration_EachLinesCachedProducerMemoHit(t *testing.T) {
 	must.OKf(t, err, "open memo store")
 	tap := &linesTap{memos: memos}
 	e.startLinesOrker("lines-m1", tap)
-	wf := e.linesDefinition(fmt.Sprintf("lines-m1-%d", time.Now().UnixNano()), rowsOf(5), 1, `printf '{}' > /orkstack/output/values.json`)
+	wf := e.linesDefinition(fmt.Sprintf("lines_m1_%d", time.Now().UnixNano()), rowsOf(5), 1, `printf '{}' > /orkstack/output/values.json`)
 	wf.Tasks[0].Image.IndexDigest = digestOf(e.alpine)
 	wf.Tasks[0].Cache = &orkstackv1.CacheSpec{Scope: orkstackv1.CacheScope_CACHE_SCOPE_ORKFLOW}
 	start := func(label string) *orkstackv1.Run {
@@ -328,7 +328,7 @@ func TestIntegration_EachLinesProducerBuildsTheIndex(t *testing.T) {
 	e.startLinesOrker("lines-p1", tap)
 	convert := `n=$(sed -n 's/.*"n": *"\([0-9]*\)".*/\1/p' /orkstack/input/config.json) && ` +
 		`printf '{"n":%s}' "$n" > /orkstack/output/values.json`
-	wf := e.linesDefinition(fmt.Sprintf("lines-p1-%d", time.Now().UnixNano()), rowsOf(5), 1, convert)
+	wf := e.linesDefinition(fmt.Sprintf("lines_p1_%d", time.Now().UnixNano()), rowsOf(5), 1, convert)
 	wf.Tasks[0].Image.IndexDigest = digestOf(e.alpine)
 	wf.Tasks[0].Cache = &orkstackv1.CacheSpec{Scope: orkstackv1.CacheScope_CACHE_SCOPE_ORKFLOW}
 	start := func(label string) *orkstackv1.Run {

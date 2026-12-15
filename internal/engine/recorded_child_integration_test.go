@@ -257,7 +257,7 @@ func TestIntegration_ARecordedChild(t *testing.T) {
 			w.RegisterActivityWithOptions(values.RecordComposed, activity.RegisterOptions{Name: engine.ActivityRecordComposed})
 		}}
 	})
-	doc := recordedChildDocument("soak-recorded")
+	doc := recordedChildDocument("soak_recorded")
 	compiled, err := dsl.Compile([]byte(doc))
 	must.OK(t, err)
 	var ids []string
@@ -282,7 +282,7 @@ tasks:
         - echo
         - ok
   - id: sub
-    uses: orkflow:soak-recorded@1.0.0
+    uses: orkflow:soak_recorded@1.0.0
     needs:
       - first
 `)

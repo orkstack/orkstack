@@ -274,7 +274,7 @@ func purges(t *testing.T, s *EventSourceInstanceStore) {
 	kept = nil
 	of(other)
 	put(tombstoneKey(id))
-	put(SourceAdmissionKey("other-team", id, digest, "sv-0123456789abcdefghjkmnpqrs"))
+	put(SourceAdmissionKey("other_team", id, digest, "sv-0123456789abcdefghjkmnpqrs"))
 	put(LogPrefix+"/"+id+"-2/_source/00001/1", nil)
 	put(LogPrefix+"/ork-0/"+id+"/1", nil)
 	put(ReceiptKey(ReceiptKeyParts{Namespace: "team", SourceID: id, Taken: time.Unix(1, 0), Outcome: ReceiptAccepted, Identity: "x"}))

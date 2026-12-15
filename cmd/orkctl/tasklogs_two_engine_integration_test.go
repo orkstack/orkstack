@@ -68,7 +68,7 @@ func TestIntegration_SecondReplicaFollowsATaskLogWhileTheRunIsStillRunning(t *te
 	replicaA.awaitReady(ctx, t)
 	replicaB.awaitReady(ctx, t)
 
-	orkflowName := fmt.Sprintf("tasklogs-%d-%d", os.Getpid(), time.Now().UnixNano())
+	orkflowName := fmt.Sprintf("tasklogs_%d_%d", os.Getpid(), time.Now().UnixNano())
 	if _, err := replicaA.flows.ApplyOrkflow(ctx, connect.NewRequest(&orkstackv1.ApplyOrkflowRequest{
 		Yaml: slowEmittingOrkflowYAML(orkflowName),
 	})); err != nil {
@@ -253,7 +253,7 @@ func TestIntegration_TaskLogBytesNeverEnterRunHistory(t *testing.T) {
 	tag := fmt.Sprintf("%d-%d", os.Getpid(), stamp)
 	headMarker := "ORKHEAD" + tag
 	tailMarker := "ORKTAIL" + tag
-	orkflowName := fmt.Sprintf("logmarker-%s", tag)
+	orkflowName := fmt.Sprintf("logmarker_%s", strings.ReplaceAll(tag, "-", "_"))
 	if _, err := engine.flows.ApplyOrkflow(ctx, connect.NewRequest(&orkstackv1.ApplyOrkflowRequest{
 		Yaml: markerOrkflowYAML(orkflowName, tag),
 	})); err != nil {

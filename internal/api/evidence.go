@@ -19,6 +19,7 @@ import (
 	"github.com/orkstack/orkstack/internal/enumname"
 	"github.com/orkstack/orkstack/internal/evidence"
 	"github.com/orkstack/orkstack/pkg/artifacts"
+	"github.com/orkstack/orkstack/pkg/names"
 )
 
 // RunBodyReader is the archive's raw half: the JSONL body as stored.
@@ -691,20 +692,9 @@ func refNamed(refs []*orkstackv1.ArtifactRef, name string) *orkstackv1.ArtifactR
 	return nil
 }
 
-// evidenceTaskID holds a task id to the DSL slug rule before it becomes a tar
-// path segment.
-func evidenceTaskID(id string) bool {
-	if id == "" || len(id) > 200 || id[0] < 'a' || id[0] > 'z' {
-		return false
-	}
-	for i := 0; i < len(id); i++ {
-		c := id[i]
-		if (c < 'a' || c > 'z') && (c < '0' || c > '9') && c != '-' {
-			return false
-		}
-	}
-	return true
-}
+// evidenceTaskID holds a task id to the name rule (pkg/names) before it
+// becomes a tar path segment.
+func evidenceTaskID(id string) bool { return names.Is(id) }
 
 // shortStatus is a Status in the short dialect of docs/JSON.md.
 func shortStatus(status orkstackv1.Status) string {

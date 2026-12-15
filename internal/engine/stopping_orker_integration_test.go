@@ -89,14 +89,14 @@ func awaitRunningOn(d *cordonDeployment, o *pinOrker, runID string) {
 func TestIntegration_KilledBeforeTheGraceEndsIsLostWhileStopping(t *testing.T) {
 	ctx := cordonContext(t, 15*time.Minute)
 	token := fmt.Sprintf("%d", time.Now().UnixNano()%1_000_000)
-	poolKilled, poolFits := "lwskill-"+token, "lwsfit-"+token
+	poolKilled, poolFits := "lwskill_"+token, "lwsfit_"+token
 	d := newCordonDeployment(t, ctx, "lostwhilestopping", poolKilled, poolFits)
-	d.storeOrkflow("killed-"+d.token, poolKilled, stoppingWorkYAML, 25)
-	d.storeOrkflow("fits-"+d.token, poolFits, stoppingWorkYAML, 25)
+	d.storeOrkflow("killed_"+d.token, poolKilled, stoppingWorkYAML, 25)
+	d.storeOrkflow("fits_"+d.token, poolFits, stoppingWorkYAML, 25)
 
 	t.Run("an Orker killed before its grace ends", func(t *testing.T) {
 		a, logsA := stoppingOrker(d, "orker-lws-a-"+d.token, poolKilled)
-		runID := d.submit("killed-" + d.token)
+		runID := d.submit("killed_" + d.token)
 		awaitRunningOn(d, a, runID)
 
 		before := time.Now()
@@ -136,7 +136,7 @@ func TestIntegration_KilledBeforeTheGraceEndsIsLostWhileStopping(t *testing.T) {
 
 	t.Run("a stop that fits hands the task back with no loss", func(t *testing.T) {
 		a, _ := stoppingOrker(d, "orker-lws-fa-"+d.token, poolFits)
-		runID := d.submit("fits-" + d.token)
+		runID := d.submit("fits_" + d.token)
 		awaitRunningOn(d, a, runID)
 		b, _ := stoppingOrker(d, "orker-lws-fb-"+d.token, poolFits)
 		d.transcript.line("fit: B %s started beside A %s, which holds the task", b.id, a.id)
@@ -182,15 +182,15 @@ func TestIntegration_KilledBeforeTheGraceEndsIsLostWhileStopping(t *testing.T) {
 // with nobody polling.
 func TestIntegration_StoppingOrkerHeartbeatsAcrossALongGrace(t *testing.T) {
 	ctx := cordonContext(t, 10*time.Minute)
-	pool := fmt.Sprintf("stopbeat-%d", time.Now().UnixNano()%1_000_000)
+	pool := fmt.Sprintf("stopbeat_%d", time.Now().UnixNano()%1_000_000)
 	d := newCordonDeployment(t, ctx, "stopbeat", pool)
 	const hold = 80 // more than two heartbeat timeouts, inside the grace below
 	grace := 4 * task.HeartbeatTimeout
-	d.storeOrkflow("long-"+d.token, pool, stoppingWorkYAML, hold)
-	d.storeOrkflow("quick-"+d.token, pool, cordonEchoYAML, 0)
+	d.storeOrkflow("long_"+d.token, pool, stoppingWorkYAML, hold)
+	d.storeOrkflow("quick_"+d.token, pool, cordonEchoYAML, 0)
 
 	a, _ := stoppingOrker(d, "orker-sb-a-"+d.token, pool)
-	long := d.submit("long-" + d.token)
+	long := d.submit("long_" + d.token)
 	awaitRunningOn(d, a, long)
 	// The stop begins as soon as the task runs, so the task's hold is counted
 	// from the stop, give or take the time awaitRunningOn takes: B is started
@@ -216,7 +216,7 @@ func TestIntegration_StoppingOrkerHeartbeatsAcrossALongGrace(t *testing.T) {
 	// Which Orker runs it is not asserted: a stopping Orker asks for no new
 	// work, but a poll it had open when its stop began may still deliver a
 	// task, which it then runs in flight (AGENTS.md §3.3).
-	quick := d.submit("quick-" + d.token)
+	quick := d.submit("quick_" + d.token)
 	second := d.await(quick)
 	if second.GetStatus() != orkstackv1.Status_STATUS_SUCCEEDED {
 		t.Fatalf("a new task submitted while A stops ended %v, want SUCCEEDED", second.GetStatus())

@@ -34,7 +34,7 @@ func TestRunWorkflow_AFailedTaskIsRecordedInItsOwnWordsWithoutTheClustersWrapper
 	const document = `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: own-words
+name: own_words
 tasks:
   - id: doomed
     uses: shell

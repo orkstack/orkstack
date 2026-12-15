@@ -106,26 +106,26 @@ test('artifactContentTypeLabel says when no content type was recorded', () => {
 });
 
 test("a task's commands in the run's one icon name its namespace, its attempts and the earlier attempt's log", () => {
-	const commands = taskCommands({ namespace: 'team-a', runId: 'ork-1', taskId: 'build', attempt: 2, canLog: true, failed: true, running: false, attempts: 2, timed: true });
+	const commands = taskCommands({ namespace: 'team_a', runId: 'ork-1', taskId: 'build', attempt: 2, canLog: true, failed: true, running: false, attempts: 2, timed: true });
 	expect(commands.map((c) => c.label)).toEqual(['Its log', "The earlier attempt's log", 'Run it here, on your machine', 'Its attempts and cache key', 'Where its time went']);
-	for (const c of commands) expect(c.command.startsWith('orkctl -n team-a '), c.label).toBe(true);
+	for (const c of commands) expect(c.command.startsWith('orkctl -n team_a '), c.label).toBe(true);
 	const byLabel = Object.fromEntries(commands.map((c) => [c.label, c.command]));
-	expect(byLabel['Its log']).toBe('orkctl -n team-a run logs ork-1 -t build --attempt 2');
-	expect(byLabel["The earlier attempt's log"]).toBe('orkctl -n team-a run logs ork-1 -t build --attempt 1');
-	expect(byLabel['Its attempts and cache key']).toBe('orkctl -n team-a run attempts ork-1 -t build');
+	expect(byLabel['Its log']).toBe('orkctl -n team_a run logs ork-1 -t build --attempt 2');
+	expect(byLabel["The earlier attempt's log"]).toBe('orkctl -n team_a run logs ork-1 -t build --attempt 1');
+	expect(byLabel['Its attempts and cache key']).toBe('orkctl -n team_a run attempts ork-1 -t build');
 	// One attempt: no earlier log. A task that never started: no log, no replay.
-	expect(taskCommands({ namespace: 'team-a', runId: 'ork-1', taskId: 'build', attempt: 1, canLog: true, attempts: 1 }).map((c) => c.label)).toEqual(['Its log', 'Its attempts and cache key']);
+	expect(taskCommands({ namespace: 'team_a', runId: 'ork-1', taskId: 'build', attempt: 1, canLog: true, attempts: 1 }).map((c) => c.label)).toEqual(['Its log', 'Its attempts and cache key']);
 	expect(taskCommands({ namespace: '', runId: 'ork-1', taskId: 'wait', attempt: 0, canLog: false, failed: true, attempts: 0 })).toEqual([]);
 });
 
 test("an item's commands carry --item, the earlier attempt's included", () => {
-	const commands = taskCommands({ namespace: 'team-a', runId: 'ork-1', taskId: 'render', item: 3, attempt: 2, canLog: true, attempts: 2 });
+	const commands = taskCommands({ namespace: 'team_a', runId: 'ork-1', taskId: 'render', item: 3, attempt: 2, canLog: true, attempts: 2 });
 	expect(commands.map((c) => c.label)).toEqual(["This item's logs", "The earlier attempt's log", "This item's artifacts", "This item's attempts"]);
 	for (const c of commands) {
-		expect(c.command.startsWith('orkctl -n team-a run '), c.label).toBe(true);
+		expect(c.command.startsWith('orkctl -n team_a run '), c.label).toBe(true);
 		expect(c.command, c.label).toContain(' -t render --item 3');
 	}
-	expect(commands[1].command).toBe('orkctl -n team-a run logs ork-1 -t render --item 3 --attempt 1');
+	expect(commands[1].command).toBe('orkctl -n team_a run logs ork-1 -t render --item 3 --attempt 1');
 });
 
 test("an item's commands quote every argument: a quote in a task id cannot become shell syntax", () => {

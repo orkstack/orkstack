@@ -178,7 +178,7 @@ func TestIntegration_ARuntimeThatWentAwayIsAnInterruption(t *testing.T) {
 	// the attempt ended and the run id its containers are labelled with.
 	attempt := func(t *testing.T, name string, stop func(container string)) (string, error) {
 		t.Helper()
-		in := baseInput(t, "went-away", "/bin/sh", "-c", ticking)
+		in := baseInput(t, "went_away", "/bin/sh", "-c", ticking)
 		in.RunId = removalRunID("went-away-" + name)
 		in.CommitUri = "mem://commits/" + in.GetRunId() + "/commit.json"
 		in.IdempotencyKey = "default/" + in.GetRunId() + "/went-away"

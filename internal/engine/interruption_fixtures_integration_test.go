@@ -51,7 +51,7 @@ const (
 const interruptionFixtureDocument = `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: interruption-fixture
+name: interruption_fixture
 tasks:
   - id: work
     uses: shell
@@ -64,7 +64,7 @@ tasks:
 const interruptionItemsDocument = `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: interruption-items
+name: interruption_items
 inputs:
   parts: {type: array}
 tasks:

@@ -59,7 +59,7 @@ scanTest('every shipped document validates against the dispatcher and its kind',
 		expectValid(`examples/${file}`, Bun.YAML.parse(read(`examples/${file}`)), 'orkflow.v1.json');
 		count++;
 	}
-	expectValid('the custom-image recipe', Bun.YAML.parse(read('examples/custom-image/custom-image.ork.yaml')), 'orkflow.v1.json');
+	expectValid('the custom-image recipe', Bun.YAML.parse(read('examples/custom-image/custom_image.ork.yaml')), 'orkflow.v1.json');
 	count++;
 	for (const file of listDir(`${repo}/internal/dsl/testdata/orkflows`).filter((f) => f.endsWith('.ork.yaml')).sort()) {
 		expectValid(`internal/dsl/testdata/orkflows/${file}`, Bun.YAML.parse(read(`internal/dsl/testdata/orkflows/${file}`)), 'orkflow.v1.json');
@@ -173,7 +173,7 @@ scanTest('every shipped activity interface validates, and the schema refuses wha
 
 test('an event source document validates against its schema and the dispatcher', () => {
 	const doc = Bun.YAML.parse(
-		`apiVersion: ${API_VERSION}\nkind: EventSource\nnamespace: payments\nname: orders\norkflow: handle-order\n` +
+		`apiVersion: ${API_VERSION}\nkind: EventSource\nnamespace: payments\nname: orders\norkflow: handle_order\n` +
 			'uses: ghcr.io/acme/source:1\nwith:\n  stream: ORDERS\nformat: json\nmatch:\n  - pointer: /kind\n    equals: created\n'
 	);
 	expectValid('an event source document', doc, 'eventsource.v1.json');

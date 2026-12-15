@@ -247,7 +247,7 @@ func TestCLIReference_NamesEveryRunnableCommand(t *testing.T) {
 
 // TestDocs_EveryOrkctlInvocationResolves reads every orkctl invocation a
 // tracked document writes as a code span or a line of a code fence — the
-// repository's markdown, the site's pages and the example Orkflows' comment
+// repository's markdown and the example Orkflows' comment
 // headers — and resolves its command path in the real Cobra tree, tolerating
 // flags and placeholders. A long flag that has a shorthand is refused: a
 // printed command uses the shorthand (-n, not --namespace), and the long form
@@ -255,7 +255,7 @@ func TestCLIReference_NamesEveryRunnableCommand(t *testing.T) {
 func TestDocs_EveryOrkctlInvocationResolves(t *testing.T) {
 	root, _ := newRootCommand()
 	files := []string{"../../README.md", "../../CONTRIBUTING.md", "../../AGENTS.md", "../../ARCHITECTURE.md"}
-	for _, dir := range []string{"../../docs", "../../deploy", "../../examples", "../../site/content"} {
+	for _, dir := range []string{"../../docs", "../../deploy", "../../examples"} {
 		err := filepathWalkMarkdown(dir, func(path string) { files = append(files, path) })
 		must.OK(t, err)
 	}

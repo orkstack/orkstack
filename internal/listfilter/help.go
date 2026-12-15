@@ -78,7 +78,9 @@ func valuesHelp(f *Field) string {
 	}
 	switch f.ValueRule {
 	case orkstackv1.FilterValueRule_FILTER_VALUE_RULE_NAME:
-		return "a name (a-z, 0-9, -; at most 200 bytes) or empty"
+		return "a name (a-z, 0-9, _; starts with a letter; no dot; at most 200 bytes) or empty"
+	case orkstackv1.FilterValueRule_FILTER_VALUE_RULE_NAMESPACE:
+		return "a namespace (names joined by '.', as team_a.prod; each a-z, 0-9, _ and starting with a letter; at most 200 bytes) or empty"
 	case orkstackv1.FilterValueRule_FILTER_VALUE_RULE_ORKER_ID:
 		return "an Orker id"
 	}

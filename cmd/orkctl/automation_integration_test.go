@@ -34,7 +34,7 @@ import (
 // automationStack is the origin stack — two real `ork` replicas and one
 // Orker on the Bash fixture, a private Temporal namespace, the shared MinIO
 // bucket, an OrkStack namespace of the test's own holding the orkflow
-// deploy-service — plus a directory for documents and a webhook receiver.
+// deploy_service — plus a directory for documents and a webhook receiver.
 type automationStack struct {
 	*originStack
 	dir      string
@@ -229,7 +229,7 @@ func (s *automationStack) summaryDoc() string {
 	return s.doc(fmt.Sprintf(`settings:
   run_retention: 24h
 schedules:
-  nightly-reconcile:
+  nightly_reconcile:
     orkflow: %[1]s
     cron: "0 2 * * *"
     timezone: Europe/Lisbon
@@ -237,11 +237,11 @@ schedules:
     input:
       mode: full
 triggers:
-  github-deploy:
+  github_deploy:
     orkflow: %[1]s
     description: GitHub Actions deploy hook
 webhooks:
-  etl-loader:
+  etl_loader:
     url: %[2]s/etl
     orkflow: %[1]s
     events: [RUN_SUCCEEDED, RUN_FAILED]
@@ -262,10 +262,10 @@ func TestIntegration_ApplyAutomationCreatesAndReapplyIsANoOp(t *testing.T) {
 			t.Fatalf("first apply step %d = %v %s", result.GetStep(), result.GetOutcome(), result.GetError())
 		}
 	}
-	if trigger := s.triggerByName(t, s.b, "github-deploy"); trigger == nil {
+	if trigger := s.triggerByName(t, s.b, "github_deploy"); trigger == nil {
 		t.Fatal("the applied trigger does not list by name on replica B")
 	}
-	s.cli(t, s.b, exitOK, "schedule", "get", "nightly-reconcile")
+	s.cli(t, s.b, exitOK, "schedule", "get", "nightly_reconcile")
 
 	for round := 1; round <= 2; round++ {
 		again := s.applyReport(t, s.b, exitOK, doc)
@@ -337,9 +337,9 @@ func TestIntegration_ApplyTriggerTokenIsShownOnceAndInvokes(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Minute)
 	defer cancel()
 	s := newAutomationStack(ctx, t, "token")
-	doc := s.write(t, "automation.ork.yaml", s.doc(fmt.Sprintf("triggers:\n  github-deploy:\n    orkflow: %s\n", s.orkflow)))
+	doc := s.write(t, "automation.ork.yaml", s.doc(fmt.Sprintf("triggers:\n  github_deploy:\n    orkflow: %s\n", s.orkflow)))
 	report := s.applyReport(t, s.a, exitOK, doc)
-	id, token := disclosed(t, report, "github-deploy")
+	id, token := disclosed(t, report, "github_deploy")
 	status, _ := s.invoke(ctx, t, s.b, id, token)
 	if status != http.StatusCreated {
 		t.Fatalf("invoke with the apply's token = %d, want 201", status)
@@ -355,12 +355,12 @@ func TestIntegration_TriggerTokenSurvivesInPlaceUpdateByApply(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Minute)
 	defer cancel()
 	s := newAutomationStack(ctx, t, "inplace")
-	report := s.applyReport(t, s.a, exitOK, s.write(t, "v1.ork.yaml", s.doc(fmt.Sprintf("triggers:\n  github-deploy:\n    orkflow: %s\n", s.orkflow))))
-	id, token := disclosed(t, report, "github-deploy")
+	report := s.applyReport(t, s.a, exitOK, s.write(t, "v1.ork.yaml", s.doc(fmt.Sprintf("triggers:\n  github_deploy:\n    orkflow: %s\n", s.orkflow))))
+	id, token := disclosed(t, report, "github_deploy")
 	second := strings.Replace(originOrkflowYAML(s.orkflow), `version: "0.1.0"`, `version: "0.2.0"`, 1)
 	s.cli(t, s.a, exitOK, "orkflow", "create", s.write(t, "deploy.ork.yaml", second))
 	updated := s.applyReport(t, s.b, exitOK, s.write(t, "v2.ork.yaml",
-		s.doc(fmt.Sprintf("triggers:\n  github-deploy:\n    orkflow: %s\n    version: 0.2.0\n    description: pinned\n", s.orkflow))))
+		s.doc(fmt.Sprintf("triggers:\n  github_deploy:\n    orkflow: %s\n    version: 0.2.0\n    description: pinned\n", s.orkflow))))
 	step := updated.GetAutomation()[0].GetPlan().GetSteps()[0]
 	if step.GetAction() != orkstackv1.AutomationAction_AUTOMATION_ACTION_UPDATE || step.GetId() != id {
 		t.Fatalf("the version change planned %v on %s, want an in-place UPDATE of %s", step.GetAction(), step.GetId(), id)
@@ -385,10 +385,10 @@ func TestIntegration_WebhookUpdateKeepsItsSecret(t *testing.T) {
 	const secret = "pre-shared-etl-secret"
 	t.Setenv("ETL_WEBHOOK_SECRET", secret)
 	entry := func(orkflow string) string {
-		return s.doc(fmt.Sprintf("webhooks:\n  etl-loader:\n    url: %s/etl\n    orkflow: %s\n    events: [RUN_SUCCEEDED]\n    secret_env: ETL_WEBHOOK_SECRET\n",
+		return s.doc(fmt.Sprintf("webhooks:\n  etl_loader:\n    url: %s/etl\n    orkflow: %s\n    events: [RUN_SUCCEEDED]\n    secret_env: ETL_WEBHOOK_SECRET\n",
 			s.receiver.server.URL, orkflow))
 	}
-	s.cli(t, s.a, exitOK, "automation", "apply", s.write(t, "v1.ork.yaml", entry("other-orkflow")))
+	s.cli(t, s.a, exitOK, "automation", "apply", s.write(t, "v1.ork.yaml", entry("other_orkflow")))
 	report := s.applyReport(t, s.b, exitOK, s.write(t, "v2.ork.yaml", entry(s.orkflow)))
 	if step := report.GetAutomation()[0].GetPlan().GetSteps()[0]; step.GetAction() != orkstackv1.AutomationAction_AUTOMATION_ACTION_UPDATE {
 		t.Fatalf("the scope change planned %v, want UPDATE", step.GetAction())
@@ -407,11 +407,11 @@ func TestIntegration_ApplyPruneDeletesOnlyNamedUndeclaredObjects(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Minute)
 	defer cancel()
 	s := newAutomationStack(ctx, t, "prune")
-	s.cli(t, s.a, exitOK, "trigger", "create", "--orkflow", s.orkflow, "--name", "manual-hook")
+	s.cli(t, s.a, exitOK, "trigger", "create", "--orkflow", s.orkflow, "--name", "manual_hook")
 	var unnamed orkstackv1.CreateTriggerResponse
 	must.OK(t, api.UnmarshalJSON([]byte(s.cli(t, s.a, exitOK, "--json", "trigger", "create", "--orkflow", s.orkflow)), &unnamed))
-	s.cli(t, s.a, exitOK, "webhook", "create", s.receiver.server.URL+"/named", "--name", "old-hook")
-	s.cli(t, s.a, exitOK, "schedule", "create", "old-schedule", "--orkflow", s.orkflow, "--cron", "0 4 * * *")
+	s.cli(t, s.a, exitOK, "webhook", "create", s.receiver.server.URL+"/named", "--name", "old_hook")
+	s.cli(t, s.a, exitOK, "schedule", "create", "old_schedule", "--orkflow", s.orkflow, "--cron", "0 4 * * *")
 	var wide struct {
 		Webhook struct {
 			ID string `json:"id"`
@@ -431,12 +431,12 @@ func TestIntegration_ApplyPruneDeletesOnlyNamedUndeclaredObjects(t *testing.T) {
 
 	doc := s.write(t, "automation.ork.yaml", s.doc("schedules: {}\ntriggers: {}\nwebhooks: {}\n"))
 	out := s.cli(t, s.a, exitOK, "automation", "apply", doc, "--prune")
-	for _, fragment := range []string{"- schedule   old-schedule", "- trigger    manual-hook", "- webhook    old-hook"} {
+	for _, fragment := range []string{"- schedule   old_schedule", "- trigger    manual_hook", "- webhook    old_hook"} {
 		if !strings.Contains(out, fragment) {
 			t.Fatalf("the --prune output does not name %q:\n%s", fragment, out)
 		}
 	}
-	if s.triggerByName(t, s.b, "manual-hook") != nil {
+	if s.triggerByName(t, s.b, "manual_hook") != nil {
 		t.Fatal("the named undeclared trigger survived --prune")
 	}
 	status, _ := s.invoke(ctx, t, s.b, unnamed.GetTrigger().GetId(), unnamed.GetSecret())
@@ -454,9 +454,9 @@ func TestIntegration_ApplyOmittedSectionIsUntouchedByPrune(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Minute)
 	defer cancel()
 	s := newAutomationStack(ctx, t, "omitted")
-	s.cli(t, s.a, exitOK, "trigger", "create", "--orkflow", s.orkflow, "--name", "kept-hook")
+	s.cli(t, s.a, exitOK, "trigger", "create", "--orkflow", s.orkflow, "--name", "kept_hook")
 	s.cli(t, s.a, exitOK, "automation", "apply", s.write(t, "automation.ork.yaml", s.doc("schedules: {}\n")), "--prune")
-	if s.triggerByName(t, s.b, "kept-hook") == nil {
+	if s.triggerByName(t, s.b, "kept_hook") == nil {
 		t.Fatal("--prune of a document without a triggers section deleted a trigger")
 	}
 	proof.Write(t, "orkctl", "automation-omitted-section.txt", []byte(s.transcript.String()))
@@ -466,9 +466,9 @@ func TestIntegration_ExportThenCheckIsClean(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Minute)
 	defer cancel()
 	s := newAutomationStack(ctx, t, "export")
-	s.cli(t, s.a, exitOK, "trigger", "create", "--orkflow", s.orkflow, "--name", "hand-made", "--description", "by hand")
-	s.cli(t, s.a, exitOK, "schedule", "create", "hand-schedule", "--orkflow", s.orkflow, "--interval", "1h", "--paused")
-	s.cli(t, s.a, exitOK, "webhook", "create", s.receiver.server.URL+"/x", "--name", "hand-hook", "--event", "RUN_FAILED")
+	s.cli(t, s.a, exitOK, "trigger", "create", "--orkflow", s.orkflow, "--name", "hand_made", "--description", "by hand")
+	s.cli(t, s.a, exitOK, "schedule", "create", "hand_schedule", "--orkflow", s.orkflow, "--interval", "1h", "--paused")
+	s.cli(t, s.a, exitOK, "webhook", "create", s.receiver.server.URL+"/x", "--name", "hand_hook", "--event", "RUN_FAILED")
 	exported := s.cli(t, s.b, exitOK, "automation", "export")
 	s.cli(t, s.a, exitOK, "automation", "apply", s.write(t, "exported.ork.yaml", exported), "--check")
 	t.Logf("EVIDENCE export_then_check_exit=0")
@@ -496,10 +496,10 @@ func TestIntegration_ExportAdoptsHandMadeObjectsWithoutReissuingSecrets(t *testi
 			t.Fatalf("the export does not name %q:\n%s", fragment, first)
 		}
 	}
-	s.cli(t, s.a, exitOK, "trigger", "update", created.GetTrigger().GetId(), "--name", "adopted-hook")
-	s.cli(t, s.a, exitOK, "webhook", "update", hook.Webhook.ID, "--name", "adopted-webhook")
+	s.cli(t, s.a, exitOK, "trigger", "update", created.GetTrigger().GetId(), "--name", "adopted_hook")
+	s.cli(t, s.a, exitOK, "webhook", "update", hook.Webhook.ID, "--name", "adopted_webhook")
 	second := s.cli(t, s.b, exitOK, "automation", "export")
-	if !strings.Contains(second, "adopted-hook:") || !strings.Contains(second, "adopted-webhook:") {
+	if !strings.Contains(second, "adopted_hook:") || !strings.Contains(second, "adopted_webhook:") {
 		t.Fatalf("the adopted objects are not entries:\n%s", second)
 	}
 	s.cli(t, s.a, exitOK, "automation", "apply", s.write(t, "adopted.ork.yaml", second), "--check")
@@ -520,15 +520,15 @@ func TestIntegration_ApplyExpectPlanRefusesAfterDrift(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Minute)
 	defer cancel()
 	s := newAutomationStack(ctx, t, "expect")
-	doc := s.write(t, "automation.ork.yaml", s.doc(fmt.Sprintf("triggers:\n  github-deploy:\n    orkflow: %s\n", s.orkflow)))
+	doc := s.write(t, "automation.ork.yaml", s.doc(fmt.Sprintf("triggers:\n  github_deploy:\n    orkflow: %s\n", s.orkflow)))
 	reviewed := s.applyReport(t, s.a, exitOK, doc, "--dry-run", "--prune").GetAutomation()[0].GetPlan().GetPlanDigest()
-	s.cli(t, s.b, exitOK, "trigger", "create", "--orkflow", s.orkflow, "--name", "between-review-and-merge")
+	s.cli(t, s.b, exitOK, "trigger", "create", "--orkflow", s.orkflow, "--name", "between_review_and_merge")
 	out := s.cli(t, s.a, exitError, "automation", "apply", doc, "--prune", "--expect-plan", reviewed)
-	if !strings.Contains(out, "the plan differs from the one reviewed") || !strings.Contains(out, "between-review-and-merge") {
+	if !strings.Contains(out, "the plan differs from the one reviewed") || !strings.Contains(out, "between_review_and_merge") {
 		t.Fatalf("the refusal does not print the new plan:\n%s", out)
 	}
-	if s.triggerByName(t, s.b, "between-review-and-merge") == nil {
-		t.Fatal("the hand-made trigger was deleted by a refused apply")
+	if s.triggerByName(t, s.b, "between_review_and_merge") == nil {
+		t.Fatal("the hand_made trigger was deleted by a refused apply")
 	}
 	t.Logf("EVIDENCE expect_plan_refused=true hand_made_trigger_kept=true")
 	proof.Write(t, "orkctl", "automation-expect-plan.txt", []byte(s.transcript.String()))
@@ -539,7 +539,7 @@ func TestIntegration_ApplyPartialFailureReportsAndReapplyConverges(t *testing.T)
 	defer cancel()
 	s := newAutomationStack(ctx, t, "partial")
 	body := func(cron string) string {
-		return s.doc(fmt.Sprintf("schedules:\n  a-first:\n    orkflow: %[1]s\n    cron: \"0 1 * * *\"\n  b-second:\n    orkflow: %[1]s\n    cron: %q\n"+
+		return s.doc(fmt.Sprintf("schedules:\n  a_first:\n    orkflow: %[1]s\n    cron: \"0 1 * * *\"\n  b_second:\n    orkflow: %[1]s\n    cron: %q\n"+
 			"triggers:\n  later:\n    orkflow: %[1]s\n", s.orkflow, cron))
 	}
 	report := s.applyReport(t, s.a, exitError, s.write(t, "broken.ork.yaml", body("61 25 * * *")))
@@ -556,8 +556,8 @@ func TestIntegration_ApplyPartialFailureReportsAndReapplyConverges(t *testing.T)
 	for _, result := range fixed.GetAutomation()[0].GetResults() {
 		created = append(created, fixed.GetAutomation()[0].GetPlan().GetSteps()[result.GetStep()].GetName())
 	}
-	if strings.Join(created, ",") != "b-second,later" {
-		t.Fatalf("the re-apply created %v, want only b-second and later", created)
+	if strings.Join(created, ",") != "b_second,later" {
+		t.Fatalf("the re-apply created %v, want only b_second and later", created)
 	}
 	proof.Write(t, "orkctl", "automation-partial-failure.txt", []byte(s.transcript.String()))
 }
@@ -587,13 +587,13 @@ func TestIntegration_CheckDetectsDrift(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Minute)
 	defer cancel()
 	s := newAutomationStack(ctx, t, "drift")
-	doc := s.write(t, "automation.ork.yaml", s.doc(fmt.Sprintf("triggers:\n  github-deploy:\n    orkflow: %s\n    description: from git\n", s.orkflow)))
+	doc := s.write(t, "automation.ork.yaml", s.doc(fmt.Sprintf("triggers:\n  github_deploy:\n    orkflow: %s\n    description: from git\n", s.orkflow)))
 	s.cli(t, s.a, exitOK, "automation", "apply", doc)
 	s.cli(t, s.a, exitOK, "automation", "apply", doc, "--check")
-	trigger := s.triggerByName(t, s.a, "github-deploy")
+	trigger := s.triggerByName(t, s.a, "github_deploy")
 	s.cli(t, s.b, exitOK, "trigger", "update", trigger.GetId(), "--description", "edited by hand")
 	out := s.cli(t, s.a, exitApplyCheckChanges, "automation", "apply", doc, "--check")
-	if !strings.Contains(out, "~ trigger    github-deploy") || !strings.Contains(out, `description: "edited by hand" → "from git"`) {
+	if !strings.Contains(out, "~ trigger    github_deploy") || !strings.Contains(out, `description: "edited by hand" → "from git"`) {
 		t.Fatalf("--check does not name the drift:\n%s", out)
 	}
 	t.Logf("EVIDENCE check_exit_clean=0 check_exit_drift=%d", exitApplyCheckChanges)

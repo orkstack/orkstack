@@ -35,7 +35,7 @@ func TestIntegration_ComposedArtifactsRoundTrip(t *testing.T) {
 	fitWith, _ := structpbStruct(map[string]any{"data": `{{ artifact "_inputs/dataset" }}`})
 	inputs, _ := structpbStruct(map[string]any{"dataset": map[string]any{"type": "artifact", "required": true}})
 	child := &orkstackv1.Orkflow{
-		Name: "train-artifacts", Version: "0.1.0", Inputs: inputs,
+		Name: "train_artifacts", Version: "0.1.0", Inputs: inputs,
 		Tasks: []*orkstackv1.Task{
 			{Id: "fit", Uses: e.alpine, Image: image, With: fitWith, InputArtifacts: []string{"dataset"},
 				Command: []string{"/bin/sh", "-c", `d=$(sha256sum /orkstack/input/artifacts/_inputs/dataset | cut -d' ' -f1) && ` +
@@ -49,7 +49,7 @@ func TestIntegration_ComposedArtifactsRoundTrip(t *testing.T) {
 	}
 	stampDigest(t, child)
 	parent := &orkstackv1.Orkflow{
-		Name: "release-artifacts", Version: "0.1.0",
+		Name: "release_artifacts", Version: "0.1.0",
 		Tasks: []*orkstackv1.Task{
 			{Id: "build", Uses: e.alpine, Image: image,
 				Command: []string{"/bin/sh", "-c", fmt.Sprintf(`printf '%%s' '%s' > /orkstack/output/artifacts/dataset.tar && `+

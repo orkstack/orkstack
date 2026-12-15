@@ -14,6 +14,7 @@ import (
 	"go.yaml.in/yaml/v4"
 
 	orkstackv1 "github.com/orkstack/orkstack/gen/go/orkstack/v1"
+	"github.com/orkstack/orkstack/internal/authz"
 	"github.com/orkstack/orkstack/internal/dsl"
 )
 
@@ -180,7 +181,7 @@ func readAccount(node *yaml.Node, path string) (*orkstackv1.ServiceAccount, erro
 		return nil, err
 	}
 	sa := &orkstackv1.ServiceAccount{}
-	if sa.Name, err = f.name("service account"); err != nil {
+	if sa.Name, err = f.accountName(); err != nil {
 		return nil, err
 	}
 	if sa.Description, err = f.str("description"); err != nil {
@@ -270,7 +271,21 @@ func (f fields) str(key string) (string, error) {
 	return v.Value, nil
 }
 
-// name is the entry's name: a slug, never sanitized.
+// accountName is a service account's name: the principal-name rule
+// (authz.ValidServiceAccountName), never sanitized. A service account keeps
+// its hyphenated rule because its name is part of a principal (E158-D12).
+func (f fields) accountName() (string, error) {
+	name, err := f.str("name")
+	if err != nil {
+		return "", err
+	}
+	if err := authz.ValidServiceAccountName(name); err != nil {
+		return "", fieldError(f.node, f.path+".name", "%s.name: %v", f.path, err)
+	}
+	return name, nil
+}
+
+// name is the entry's name (pkg/names), never sanitized.
 func (f fields) name(what string) (string, error) {
 	name, err := f.str("name")
 	if err != nil {

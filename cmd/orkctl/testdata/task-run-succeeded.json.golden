@@ -2,15 +2,15 @@
   "task": "consume",
   "namespace": "default",
   "orkflow": {
-    "name": "task-run-fixture",
+    "name": "task_run_fixture",
     "version": "1",
-    "definitionDigest": "sha256:1ad23e3b02ccc87986506b618a756ab9ec8063c6bdce1e0ab71110843a8bedaa",
+    "definitionDigest": "sha256:45e498961eebcbc4b778499d5dd196d870b0e23ed03c6f6fe85833f3036c3ec5",
     "source": "run"
   },
   "sourceRun": {
     "id": "ork-1790000000000000000-4294967297",
     "orkflowVersion": "1",
-    "definitionDigest": "sha256:1ad23e3b02ccc87986506b618a756ab9ec8063c6bdce1e0ab71110843a8bedaa",
+    "definitionDigest": "sha256:45e498961eebcbc4b778499d5dd196d870b0e23ed03c6f6fe85833f3036c3ec5",
     "taskStatus": "FAILED",
     "taskError": "CONTAINER_EXIT_NONZERO: task \"consume\": the container exited 1"
   },
@@ -73,9 +73,9 @@
       "id": "local-<id>",
       "namespace": "default",
       "orkflow": {
-        "name": "task-run-fixture",
+        "name": "task_run_fixture",
         "version": "1",
-        "definitionDigest": "sha256:1ad23e3b02ccc87986506b618a756ab9ec8063c6bdce1e0ab71110843a8bedaa"
+        "definitionDigest": "sha256:45e498961eebcbc4b778499d5dd196d870b0e23ed03c6f6fe85833f3036c3ec5"
       },
       "context": "unavailable"
     },

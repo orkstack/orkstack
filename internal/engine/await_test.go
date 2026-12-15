@@ -40,7 +40,7 @@ tasks:
 const awaitedConditionDocument = `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: awaited-condition
+name: awaited_condition
 tasks:
   - id: b
     await: {timeout_seconds: 600}
@@ -54,7 +54,7 @@ tasks:
 const awaitedSiblingDocument = `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: awaited-sibling
+name: awaited_sibling
 tasks:
   - id: a
     uses: shell
@@ -71,7 +71,7 @@ tasks:
 const awaitedSkippedDocument = `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: awaited-skipped
+name: awaited_skipped
 inputs:
   gate: {type: boolean, default: false}
 tasks:
@@ -87,7 +87,7 @@ tasks:
 const awaitOnlyDocument = `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: await-only
+name: await_only
 tasks:
   - id: first
     await: {timeout_seconds: 600}
@@ -455,12 +455,12 @@ func TestRunWorkflow_SkippedAwaitNeverOpens(t *testing.T) {
 
 func TestRunWorkflow_AwaitOnlyOrkflowSucceeds(t *testing.T) {
 	h := newHarness(t, nil, func(in *orkstackv1.ExecuteTaskInput) (*orkstackv1.ExecuteTaskResult, error) {
-		t.Errorf("ExecuteTask called for %q in an await-only orkflow", in.TaskId)
+		t.Errorf("ExecuteTask called for %q in an await_only orkflow", in.TaskId)
 		return okTask(in)
 	})
 	h.signalAt(time.Minute, completion("first", `{"step":1}`, ""))
 	h.signalAt(2*time.Minute, completion("second", `{"step":2}`, ""))
-	// No route at all: an await-only orkflow plans with empty Routes.
+	// No route at all: an await_only orkflow plans with empty Routes.
 	h.env.ExecuteWorkflow(engine.RunWorkflow, "run-await-only", compile(t, awaitOnlyDocument), payload(t, nil),
 		engine.RunPlan{Namespace: "default", Routes: map[string]string{}}, (*orkstackv1.RunContinuation)(nil))
 	must.OKf(t, h.env.GetWorkflowError(), "workflow error")

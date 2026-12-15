@@ -858,7 +858,11 @@ authenticated, refused or unavailable), `ork.auth.decisions{permission,decision}
 (allowed, denied, would-deny), `ork.auth.streams_closed{reason}` (denied,
 disabled, unavailable, expired, signed_out), `ork.auth.break_glass` (page on any),
 `ork.auth.mode_record_missing`, `ork.auth.fleet_unenforced` (engines the
-last fleet check saw that do not enforce), and
+last fleet check saw that do not enforce),
+`ork.auth.document.uncompilable{reason,document}` (a read of an access
+document this release cannot compile or decode; `reason` is `does_not_compile`,
+`unreadable` or `unread`, `document` its location; alert on any, see
+[ACCESS.md](ACCESS.md#a-document-this-release-cannot-use)), and
 `ork.auth.orker_unattested{ork.pool,permission}`: under
 `auth.orker_attestation: observe`, each Orker-only permission granted that
 `enforce` would refuse, with a warning logged once per principal, pool and

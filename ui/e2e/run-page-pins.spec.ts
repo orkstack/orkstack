@@ -63,7 +63,7 @@ const TEMPORAL_NAMESPACE = temporalNamespace('run-pins');
 const IMAGE = process.env.ORK_TEST_CONTAINER_IMAGE ?? activityRef('shell');
 
 const STAMP = Date.now().toString(36);
-const PINNED_ORKFLOW = `run-page-pins-${STAMP}`;
+const PINNED_ORKFLOW = `run_page_pins_${STAMP}`;
 
 const PROOF_DIR = process.env.ORK_PROOF_DIR
 	? path.join(process.env.ORK_PROOF_DIR, 'run-page-pins')

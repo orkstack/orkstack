@@ -93,18 +93,18 @@ var _ = connect.CodeOf
 func TestNamespaceUpdate_AGrantsEventSources(t *testing.T) {
 	f := policyFixture(t)
 	f.run("namespace", "create", "payments").requireExit(t, exitOK)
-	f.run("namespace", "update", "payments", "--grant", "sqs-read=aws:arn:aws:iam::1:role/r",
-		"--grant-event-source", "sqs-read=orders:ingest").requireExit(t, exitOK)
-	g := f.getNamespace(t, "payments").GetIdentity().GetGrants()["sqs-read"]
+	f.run("namespace", "update", "payments", "--grant", "sqs_read=aws:arn:aws:iam::1:role/r",
+		"--grant-event-source", "sqs_read=orders:ingest").requireExit(t, exitOK)
+	g := f.getNamespace(t, "payments").GetIdentity().GetGrants()["sqs_read"]
 	if es := g.GetEventSources(); len(es) != 1 || es[0].GetSource() != "orders" || es[0].GetOrkflow() != "ingest" || len(g.GetOrkflows()) != 0 {
 		t.Fatalf("the grant = %v", g)
 	}
-	f.run("namespace", "get", "payments").requireContains(t, "sqs-read", "event source orders (ingest)")
+	f.run("namespace", "get", "payments").requireContains(t, "sqs_read", "event source orders (ingest)")
 	before := len(f.requests())
 	for _, bad := range [][]string{
 		{"--grant-event-source", "nobody=orders:ingest"},
-		{"--grant-event-source", "sqs-read=orders"},
-		{"--grant-event-source", "sqs-read=:ingest"},
+		{"--grant-event-source", "sqs_read=orders"},
+		{"--grant-event-source", "sqs_read=:ingest"},
 	} {
 		if r := f.run(append([]string{"namespace", "update", "payments"}, bad...)...); r.code == exitOK {
 			t.Errorf("%v succeeded", bad)

@@ -18,7 +18,7 @@ import (
 )
 
 const (
-	deleteTestName       = "hello-ork"
+	deleteTestName       = "hello_ork"
 	deleteTestNamespace  = "payments"
 	deleteNamespaceFlag  = "--namespace"
 	deleteYesFlag        = "--yes"
@@ -104,7 +104,7 @@ func TestOrkflowDelete_ConfirmedWarningNamesTheTargetAndDeletesExactlyOnce(t *te
 	requireGolden(t, "orkflow-delete-success.golden", got.stdout)
 	calls := store.deleteCalls()
 	if len(calls) != 1 || calls[0] != [2]string{deleteTestNamespace, deleteTestName} {
-		t.Fatalf("Delete calls = %v, want exactly [(payments hello-ork)]", calls)
+		t.Fatalf("Delete calls = %v, want exactly [(payments hello_ork)]", calls)
 	}
 }
 
@@ -127,7 +127,7 @@ func TestOrkflowDelete_DecliningEmptyAndClosedInputNeverDelete(t *testing.T) {
 			if calls := store.deleteCalls(); len(calls) != 0 {
 				t.Fatalf(noDeleteCallsMessage, calls)
 			}
-			if !strings.Contains(got.stderr, `Error: delete orkflow "hello-ork": cancelled`) {
+			if !strings.Contains(got.stderr, `Error: delete orkflow "hello_ork": cancelled`) {
 				t.Fatalf("stderr does not report cancellation:\n%s", got.stderr)
 			}
 		})
@@ -142,7 +142,7 @@ func TestOrkflowDelete_PipedStdinRefusesWithoutDeleting(t *testing.T) {
 	f, store := deleteFixture(t)
 	got := runConfirming(t, f.baseURL, strings.NewReader("yes\n"), false,
 		"orkflow", "delete", deleteTestName, deleteNamespaceFlag, deleteTestNamespace).requireExit(t, exitError)
-	const refusal = `refusing to delete orkflow "hello-ork" without confirmation: standard input is not a terminal; pass --yes`
+	const refusal = `refusing to delete orkflow "hello_ork" without confirmation: standard input is not a terminal; pass --yes`
 	if !strings.Contains(got.stderr, refusal) {
 		t.Fatalf("stderr does not contain %q:\n%s", refusal, got.stderr)
 	}
@@ -202,7 +202,7 @@ func TestOrkflowDelete_ServerRunRefusalPreservesTheReasonAndExitsNonZero(t *test
 	if got.code != exitError {
 		t.Fatalf("exit code = %d, want %d\nstdout:\n%s\nstderr:\n%s", got.code, exitError, got.stdout, got.stderr)
 	}
-	const reason = "cannot delete orkflow \"hello-ork\" in namespace \"default\": 1 run(s) block deletion (1 active, 0 finished within 24h0m0s)"
+	const reason = "cannot delete orkflow \"hello_ork\" in namespace \"default\": 1 run(s) block deletion (1 active, 0 finished within 24h0m0s)"
 	if !strings.Contains(got.stderr, reason) {
 		t.Fatalf("stderr does not preserve server reason %q:\n%s", reason, got.stderr)
 	}

@@ -226,7 +226,7 @@ sinks:
 func TestSetupSinksMetricsOnlySinkBootsWithGlobalLogsOn(t *testing.T) {
 	table, err := ParseSinks([]byte(`
 sinks:
-  metrics-only:
+  metrics_only:
     metrics_endpoint: http://127.0.0.1:1
 `))
 	must.OKf(t, err, "ParseSinks")
@@ -236,7 +236,7 @@ sinks:
 	sinks, err := SetupSinks(context.Background(), cfg)
 	must.OKf(t, err, "SetupSinks")
 
-	p, _ := sinks.ForNamespaced("metrics-only")
+	p, _ := sinks.ForNamespaced("metrics_only")
 	if !p.Config().MetricsEnabled() {
 		t.Error("Config().MetricsEnabled() = false, want true")
 	}
@@ -247,16 +247,16 @@ sinks:
 	status := sinks.Describe()
 	var found bool
 	for _, s := range status {
-		if s.Name != "metrics-only" {
+		if s.Name != "metrics_only" {
 			continue
 		}
 		found = true
 		if !s.Metrics || s.Logs || s.Traces {
-			t.Errorf("Describe()[metrics-only] = %+v, want {Metrics:true Logs:false Traces:false}", s)
+			t.Errorf("Describe()[metrics_only] = %+v, want {Metrics:true Logs:false Traces:false}", s)
 		}
 	}
 	if !found {
-		t.Error("Describe() has no entry for metrics-only")
+		t.Error("Describe() has no entry for metrics_only")
 	}
 }
 

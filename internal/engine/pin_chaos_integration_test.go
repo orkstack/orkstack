@@ -133,14 +133,14 @@ func newPinChaosClusterWithCreationTimeout(t *testing.T, ctx context.Context, ma
 	cfg := s3Config()
 	requireObjectStore(t, cfg)
 
-	token := fmt.Sprintf("%d-%d", os.Getpid(), time.Now().UnixNano()%1_000_000_000)
+	token := fmt.Sprintf("%d_%d", os.Getpid(), time.Now().UnixNano()%1_000_000_000)
 	c := &pinChaosCluster{
 		t:           t,
 		ctx:         ctx,
 		namespace:   pinChaosNamespace(),
 		token:       token,
-		pool:        "pinhost-" + token,
-		gatePool:    "pingate-" + token,
+		pool:        "pinhost_" + token,
+		gatePool:    "pingate_" + token,
 		orkerID:     "orker-pin-chaos-" + token,
 		hostPins:    map[string]string{},
 		gateArrived: make(chan struct{}),
@@ -155,7 +155,7 @@ func newPinChaosClusterWithCreationTimeout(t *testing.T, ctx context.Context, ma
 	if err != nil {
 		infraAbsent(t, "cannot open the namespace registry: %v", err)
 	}
-	c.orkNS = "pin-chaos-" + token
+	c.orkNS = "pin_chaos_" + token
 	if _, err := namespaceStore.Put(ctx, &orkstackv1.Namespace{
 		Name:         c.orkNS,
 		Description:  "pin chaos evidence",
@@ -613,7 +613,7 @@ func TestIntegration_APinHostLostBetweenMembersKeepsTheFirstMembersCommittedWork
 	c := newPinChaosCluster(t, ctx, 1)
 
 	image := pinnedAlpineForCommitE2E(t)
-	name := "pin-gap-" + c.token
+	name := "pin_gap_" + c.token
 	version := c.seed(name,
 		// A generous lifetime: this test is about losing the HOST, and a pin
 		// that timed out on its own clock would be PIN_TIMEOUT instead.
@@ -718,7 +718,7 @@ func TestIntegration_APinHostLostBetweenMembersKeepsTheFirstMembersCommittedWork
 	// was in flight when the host went, so `compile` is the FIRST thing to
 	// touch the dead session. The SDK settles its activity future with
 	// ErrSessionFailed straight away, collect asks pinLoss before recordFailure,
-	// and the answer is the pin's. CANCELED here would mean fail-fast reached it
+	// and the answer is the pin's. CANCELED here would mean fail_fast reached it
 	// first, which would say an operator ended the run — the reading
 	// PIN_HOST_LOST exists to prevent, because it invites retrying the task on an Orker whose
 	// /orkstack/shared is empty.
@@ -844,7 +844,7 @@ func TestIntegration_ATerminatedRunLeavesItsPinForTheLeaseSweep(t *testing.T) {
 	c := newPinChaosCluster(t, ctx, 1)
 
 	image := pinnedAlpineForCommitE2E(t)
-	name := "pin-terminated-" + c.token
+	name := "pin_terminated_" + c.token
 	version := c.seed(name,
 		[]*orkstackv1.Pin{{Name: "build", TimeoutSeconds: 600}},
 		[]*orkstackv1.Task{{
@@ -1010,7 +1010,7 @@ func TestIntegration_ASaturatedPinPoolFailsTheTriggeringTaskWithPinUnavailable(t
 	// It must outlive run B's whole creation timeout, so the container's own
 	// sleep is many times longer than creationTimeout. That sleep is the
 	// workload's test payload, not this test synchronizing by guesswork.
-	holderName := "pin-holder-" + c.token
+	holderName := "pin_holder_" + c.token
 	holderVersion := c.seed(holderName,
 		[]*orkstackv1.Pin{{Name: "hold", TimeoutSeconds: 600}},
 		[]*orkstackv1.Task{{
@@ -1053,7 +1053,7 @@ func TestIntegration_ASaturatedPinPoolFailsTheTriggeringTaskWithPinUnavailable(t
 	// the pool has a pin host at all (max_concurrent_pins > 0), which it does.
 	// Saturation is not a submit-time fact — it is a race the workflow has to
 	// lose, which is what the rest of this test measures.
-	waiterName := "pin-waiter-" + c.token
+	waiterName := "pin_waiter_" + c.token
 	waiterVersion := c.seed(waiterName,
 		[]*orkstackv1.Pin{{Name: "build", TimeoutSeconds: 900}},
 		[]*orkstackv1.Task{{

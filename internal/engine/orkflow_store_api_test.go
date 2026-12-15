@@ -123,8 +123,8 @@ func TestApplyOrkflow_WritesTheCompiledOrkflowThroughToTheStore(t *testing.T) {
 		t.Fatalf("store received %d writes, want 1", len(store.puts))
 	}
 	stored := store.puts[0]
-	if stored.GetName() != "hello-ork" || stored.GetVersion() != "0.2.0" {
-		t.Errorf("stored %s@%s, want hello-ork@0.2.0", stored.GetName(), stored.GetVersion())
+	if stored.GetName() != "hello_ork" || stored.GetVersion() != "0.2.0" {
+		t.Errorf("stored %s@%s, want hello_ork@0.2.0", stored.GetName(), stored.GetVersion())
 	}
 	if len(stored.GetTasks()) != 3 {
 		t.Errorf("stored orkflow has %d tasks, want 3", len(stored.GetTasks()))
@@ -163,13 +163,13 @@ func TestOrkflowPaths_ReportAnUnreachableStoreInsteadOfAnEmptyCatalog(t *testing
 	}
 
 	if _, err := svc.GetOrkflow(ctx, connect.NewRequest(&orkstackv1.GetOrkflowRequest{
-		Name: "hello-ork",
+		Name: "hello_ork",
 	})); connect.CodeOf(err) != connect.CodeUnavailable {
 		t.Errorf("GetOrkflow code = %v, want Unavailable", connect.CodeOf(err))
 	}
 
 	if _, err := svc.SubmitRun(ctx, connect.NewRequest(&orkstackv1.SubmitRunRequest{
-		OrkflowName: "hello-ork",
+		OrkflowName: "hello_ork",
 	})); connect.CodeOf(err) != connect.CodeUnavailable {
 		t.Errorf("SubmitRun code = %v, want Unavailable", connect.CodeOf(err))
 	}
@@ -207,7 +207,7 @@ func TestApplyOrkflow_StoresTheNamespaceTheDocumentNames(t *testing.T) {
 apiVersion: orkstack/v1
 kind: Orkflow
 namespace: payments
-name: nightly-close
+name: nightly_close
 tasks:
   - id: settle
     uses: shell
@@ -238,8 +238,8 @@ tasks:
 
 	// The default namespace, named explicitly or left out, still applies.
 	for _, accepted := range []string{
-		"apiVersion: orkstack/v1\nkind: Orkflow\nnamespace: " + artifacts.DefaultNamespace + "\nname: nightly-close\ntasks:\n  - id: settle\n    uses: shell\n",
-		"apiVersion: orkstack/v1\nkind: Orkflow\nname: nightly-close\ntasks:\n  - id: settle\n    uses: shell\n",
+		"apiVersion: orkstack/v1\nkind: Orkflow\nnamespace: " + artifacts.DefaultNamespace + "\nname: nightly_close\ntasks:\n  - id: settle\n    uses: shell\n",
+		"apiVersion: orkstack/v1\nkind: Orkflow\nname: nightly_close\ntasks:\n  - id: settle\n    uses: shell\n",
 	} {
 		if _, err := svc.ApplyOrkflow(ctx, connect.NewRequest(&orkstackv1.ApplyOrkflowRequest{
 			Yaml: accepted,

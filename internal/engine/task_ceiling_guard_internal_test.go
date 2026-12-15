@@ -106,7 +106,7 @@ func newFlatStageRun(t *testing.T, tasks int, mode string, seed uint64) *flatSta
 // newFlatStageRunAt is newFlatStageRun under an in-flight cap of width, its
 // dispatches recording d events each.
 func newFlatStageRunAt(t *testing.T, tasks int, mode string, seed uint64, width int32, d int64) *flatStageRun {
-	wf := &orkstackv1.Orkflow{Name: "flat", Version: "v1", Namespace: "team-a"}
+	wf := &orkstackv1.Orkflow{Name: "flat", Version: "v1", Namespace: "team_a"}
 	for i := range tasks {
 		wf.Tasks = append(wf.Tasks, &orkstackv1.Task{Id: fmt.Sprintf("t%d", i), Image: &orkstackv1.ImageRef{Reference: "alpine"}})
 	}

@@ -213,10 +213,10 @@ func TestPrepare_MeasuresTheStubAgainstTheStartBound(t *testing.T) {
 	must.OKf(t, submitName(onSvc, "large"), "submit with the flag on")
 	// The input bound still holds on its own.
 	inputDoc := strings.Replace(doc, "tasks:\n", "inputs:\n  blob: {type: string}\ntasks:\n", 1)
-	inputDoc = strings.Replace(inputDoc, "name: large\n", "name: large-input\n", 1)
+	inputDoc = strings.Replace(inputDoc, "name: large\n", "name: large_input\n", 1)
 	must.OK(t, applyDoc(t, onSvc, inputDoc))
 	input := &orkstackv1.Payload{Data: mustStruct(t, map[string]any{"blob": strings.Repeat("x", task.MaxActivityInputBytes+1)})}
-	_, err = onSvc.SubmitRun(context.Background(), connect.NewRequest(&orkstackv1.SubmitRunRequest{OrkflowName: "large-input", Input: input}))
+	_, err = onSvc.SubmitRun(context.Background(), connect.NewRequest(&orkstackv1.SubmitRunRequest{OrkflowName: "large_input", Input: input}))
 	if connect.CodeOf(err) != connect.CodeInvalidArgument || !strings.Contains(err.Error(), task.ReasonInputTooLarge) {
 		t.Fatalf("an oversized input beside a by-reference definition = %v, want INPUT_TOO_LARGE", err)
 	}
@@ -467,7 +467,7 @@ func byReferenceReadStart(t *testing.T, reader *fakeReader, runID string, wf *or
 // namespace is NotFound.
 func TestRunNamespaceIn_IssuesNoObjectRead(t *testing.T) {
 	f := newForeignFixture(t)
-	wf := &orkstackv1.Orkflow{Name: "hello-ork", Version: "0.1.0", Namespace: "default",
+	wf := &orkstackv1.Orkflow{Name: "hello_ork", Version: "0.1.0", Namespace: "default",
 		Tasks: []*orkstackv1.Task{{Id: "hello", Image: &orkstackv1.ImageRef{Reference: "alpine"}}}}
 	reads := byReferenceReadStart(t, f.reader, "ork-foreign-1", wf, engine.RunPlan{Namespace: "default"}, true)
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)

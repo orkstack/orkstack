@@ -52,11 +52,11 @@ const TEMPORAL_NAMESPACE = temporalNamespace('browsing');
 // contains match or of a window across the whole namespace, and the shared
 // development archive keeps every earlier execution's finished runs there, so
 // a fixed name would hand each rerun the FAILED runs of the ones before it.
-const NS = `browsing-ops-${Date.now().toString(36)}`;
-const FLOW = `browsing-${Date.now().toString(36)}`;
+const NS = `browsing_ops_${Date.now().toString(36)}`;
+const FLOW = `browsing_${Date.now().toString(36)}`;
 // A second Orkflow whose every run fails, so the status filters have more
 // than one status to choose between.
-const FAILING = `failing-${Date.now().toString(36)}`;
+const FAILING = `failing_${Date.now().toString(36)}`;
 const RUNS = 21;
 const FAILED_RUNS = 3;
 const DIR = process.env.ORK_PROOF_DIR ? path.join(process.env.ORK_PROOF_DIR, 'browsing-operations') : path.join(uiDir, 'test-results', 'browsing-operations');
@@ -288,9 +288,9 @@ test('R2: orkflow_name contains narrows, and an equals names the Orkflow in the 
 	await page.goto(`${UI}/runs?ns=${NS}&size=50`);
 	await expect(page.getByTestId('run-list')).toBeVisible();
 	await page.waitForLoadState('networkidle');
-	await addListFilter(page, 'run', { field: 'orkflow_name', op: OP.contains, value: 'failing-' });
+	await addListFilter(page, 'run', { field: 'orkflow_name', op: OP.contains, value: 'failing_' });
 	await page.getByTestId('run-filters-apply').click();
-	await expect.poll(() => urlFilters(page)).toEqual(['orkflow_name~failing-']);
+	await expect.poll(() => urlFilters(page)).toEqual(['orkflow_name~failing_']);
 	await expect(page.locator('tr[data-testid^="run-row-"]')).toHaveCount(FAILED_RUNS);
 	// A contains is not one Orkflow: the header names none and Submit offers
 	// the picker. (The button no longer changes its words to "Browse Orkflows";

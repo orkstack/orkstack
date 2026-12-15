@@ -18,7 +18,7 @@ import (
 
 const sleepingCLIYAML = `apiVersion: orkstack/v1
 kind: Orkflow
-name: sleeping-cli
+name: sleeping_cli
 version: "1.0.0"
 tasks:
   - id: deploy
@@ -52,7 +52,7 @@ func sleepCLIFixture(t *testing.T) (*fixture, *awaitReader, *orkstackv1.Run) {
 	must.OKf(t, err, "compile")
 	opened := fixedNow.Add(-5 * time.Minute)
 	run := &orkstackv1.Run{
-		Id: "ork-sleep-1", OrkflowName: "sleeping-cli", OrkflowVersion: "1.0.0",
+		Id: "ork-sleep-1", OrkflowName: "sleeping_cli", OrkflowVersion: "1.0.0",
 		Status:    orkstackv1.Status_STATUS_RUNNING,
 		CreatedAt: timestamppb.New(opened), StartedAt: timestamppb.New(opened),
 		TaskRuns: []*orkstackv1.TaskRun{
@@ -89,7 +89,7 @@ func TestRunPlanSleepGolden(t *testing.T) {
 	f := newFixture(t)
 	path := writePlanFile(t, "sleeping.ork.yaml", sleepingCLIYAML)
 	f.run("orkflow", "create", path).requireExit(t, exitOK)
-	out := f.run("run", "plan", "sleeping-cli").requireExit(t, exitOK)
+	out := f.run("run", "plan", "sleeping_cli").requireExit(t, exitOK)
 	requireGolden(t, "run-plan-sleep.golden", out.stdout)
 	if !strings.Contains(out.stdout, "sleep 15m0s") || !strings.Contains(out.stdout, "2 sleeps") {
 		t.Fatalf("run plan does not show the sleeps:\n%s", out.stdout)
@@ -100,7 +100,7 @@ func TestOrkflowGetSleepGolden(t *testing.T) {
 	f := newFixture(t)
 	path := writePlanFile(t, "sleeping.ork.yaml", sleepingCLIYAML)
 	f.run("orkflow", "create", path).requireExit(t, exitOK)
-	out := f.run("orkflow", "get", "sleeping-cli").requireExit(t, exitOK)
+	out := f.run("orkflow", "get", "sleeping_cli").requireExit(t, exitOK)
 	requireGolden(t, "orkflow-get-sleep.golden", out.stdout)
 }
 
@@ -108,8 +108,8 @@ func TestRunPlan_AssertRunsAcceptsASleep(t *testing.T) {
 	f := newFixture(t)
 	path := writePlanFile(t, "sleeping.ork.yaml", sleepingCLIYAML)
 	f.run("orkflow", "create", path).requireExit(t, exitOK)
-	f.run("run", "plan", "sleeping-cli", "--assert-runs", "soak", "--assert-runs", "promote").requireExit(t, exitOK)
-	f.run("run", "plan", "sleeping-cli", "--assert-skipped", "soak").requireExit(t, exitPlanAssertionFailed)
+	f.run("run", "plan", "sleeping_cli", "--assert-runs", "soak", "--assert-runs", "promote").requireExit(t, exitOK)
+	f.run("run", "plan", "sleeping_cli", "--assert-skipped", "soak").requireExit(t, exitPlanAssertionFailed)
 }
 
 // Nothing outside a run resolves a sleep: the door says what it is.

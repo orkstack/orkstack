@@ -184,13 +184,13 @@ func checkEachIndexStore(t *testing.T, st *artifacts.EachIndexStore, runID strin
 	}
 	// A body over the bound is never written, and an existing index over it
 	// is never read back whole.
-	if _, _, err := st.CreateIfAbsent(ctx, at("too-large"), body, int64(len(body))-1); err == nil {
+	if _, _, err := st.CreateIfAbsent(ctx, at("too_large"), body, int64(len(body))-1); err == nil {
 		t.Error("CreateIfAbsent of a body over its bound = nil error, want a refusal")
 	}
 	if _, _, err := st.CreateIfAbsent(ctx, ref, []byte("x"), int64(len(body))-1); err == nil {
 		t.Error("CreateIfAbsent that lost to an index over its bound = nil error, want a refusal")
 	}
-	missing, err := st.URI(at("never-written"))
+	missing, err := st.URI(at("never_written"))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -15,7 +15,7 @@ import {
 	type ResumeUnitRef
 } from './gen/orkstack/v1/run_service_pb';
 import { Status } from './gen/orkstack/v1/common_pb';
-import { shellQuote } from './runDetail';
+import { cliLine } from './runDetail';
 
 /** The resume cap a run is counted against (docs/RESUME.md, "Limits"). */
 export const MAX_RESUMES = 20;
@@ -291,13 +291,13 @@ export function resumeCommand(
 	accepted: ReadonlySet<Acceptance> = new Set(),
 	gapUpTo = 0n
 ): string {
-	const words = ['orkctl run resume', shellQuote(runId)];
-	if (fromTask) words.push('--from', shellQuote(fromTask));
-	if (reason) words.push('--reason', shellQuote(reason));
-	if (namespace && namespace !== 'default') words.push('-n', shellQuote(namespace));
-	if (ackUnknown) words.push('--acknowledge-unknown-attempts');
-	if (accepted.has('gap') && gapUpTo > 0n) words.push(ACCEPTANCES.gap.flag, String(gapUpTo));
-	return words.join(' ');
+	const flags: string[] = [];
+	if (fromTask) flags.push('--from', fromTask);
+	if (reason) flags.push('--reason', reason);
+	if (namespace && namespace !== 'default') flags.push('-n', namespace);
+	if (ackUnknown) flags.push('--acknowledge-unknown-attempts');
+	if (accepted.has('gap') && gapUpTo > 0n) flags.push(ACCEPTANCES.gap.flag, String(gapUpTo));
+	return cliLine(['orkctl', 'run', 'resume'], [runId], flags);
 }
 
 /**

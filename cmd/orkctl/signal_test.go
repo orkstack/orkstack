@@ -46,7 +46,7 @@ func TestInterrupt_JSONWatchStaysParseableAndExits130(t *testing.T) {
 	keepAliveOnInterrupt(t)
 	f := newFixture(t)
 	f.applyExample().requireExit(t, exitOK)
-	f.run("run", "submit", "hello-ork").requireExit(t, exitOK)
+	f.run("run", "submit", "hello_ork").requireExit(t, exitOK)
 
 	out := &liveWriter{triggers: map[string]func(){}}
 	// The first event is on stdout: the watch is streaming, and orkctl's

@@ -12,6 +12,7 @@ import (
 	"google.golang.org/protobuf/types/known/structpb"
 
 	orkstackv1 "github.com/orkstack/orkstack/gen/go/orkstack/v1"
+	"github.com/orkstack/orkstack/pkg/names"
 )
 
 // Activity interface manifests.
@@ -57,7 +58,7 @@ var typeWords = []string{"string", "number", "boolean", "object", "array"}
 var interfaceKeyPattern = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$`)
 
 // opNamePattern is docs/ACTIVITY_IMAGES.md rule 2: lowercase verbs.
-var opNamePattern = regexp.MustCompile(`^[a-z][a-z0-9_-]{0,63}$`)
+var opNamePattern = regexp.MustCompile(names.PatternN(64))
 
 // opKey is the with: key the op convention selects an operation with.
 const opKey = "op"
@@ -97,8 +98,8 @@ func validateInterface(iface *orkstackv1.ActivityInterface) error {
 	}
 	opNames := mapKeys(iface.GetOps())
 	for _, op := range opNames {
-		if !opNamePattern.MatchString(op) {
-			return fmt.Errorf("op %q is not a lowercase op name (%s)", op, opNamePattern.String())
+		if err := names.CheckN("op name", op, 64); err != nil {
+			return err
 		}
 	}
 	if err := checkFieldMap("fields", iface.GetFields()); err != nil {

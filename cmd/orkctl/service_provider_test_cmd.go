@@ -132,7 +132,7 @@ func (s *providerSuite) run(ctx context.Context) (*serviceTestReport, error) {
 		Mask:     func(text string) string { return text },
 		IsSecret: func(string) bool { return false },
 	}
-	who := provider.Attempt{Namespace: "default", RunID: "ork-service-test", TaskID: "service-test", Attempt: 1}
+	who := provider.Attempt{Namespace: "default", RunID: "ork-service-test", TaskID: "service_test", Attempt: 1}
 	session, err := p.Login(image.WithAttempt(ctx, attempt), s.principal, who, token)
 	if !s.add("login opens", err) {
 		return s.report(), nil
@@ -171,7 +171,7 @@ func (s *providerSuite) run(ctx context.Context) (*serviceTestReport, error) {
 	if !iface.Credentials {
 		s.skip("credential answers", "the interface does not declare credentials")
 	} else {
-		ref, err := p.Parse(provider.Ref{Kind: provider.KindCredential, Locator: s.locator, Name: "service-test"})
+		ref, err := p.Parse(provider.Ref{Kind: provider.KindCredential, Locator: s.locator, Name: "service_test"})
 		if err == nil {
 			bundle, err = session.Credential(ctx, ref)
 		}

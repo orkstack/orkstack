@@ -133,7 +133,7 @@ func TestIntegration_SIGTERMedOrkerRecordsTheAttemptsItStops(t *testing.T) {
 			orker := startOrkerWith(ctx, t, s.orkerPath, s.address, s.namespace, s.queue,
 				"ORK_ORKER_ID="+firstID, "ORK_ORKER_HEARTBEAT_INTERVAL=1s", "ORK_ORKER_STOP_GRACE=0s")
 			awaitActivityPoller(ctx, t, s.temporal, s.queue)
-			name := uniqueName("orker-sigterm")
+			name := uniqueName("orker_sigterm")
 			s.apply(stoppableOrkflow(name, variant.retry))
 			runID := s.submit(name)
 			t.Cleanup(func() { removeRunContainers(t, runID) })
@@ -295,7 +295,7 @@ func TestIntegration_AStoppingOrkerFinishesItsTaskWithinTheGrace(t *testing.T) {
 	first := startOrkerWith(ctx, t, s.orkerPath, s.address, s.namespace, s.queue,
 		"ORK_ORKER_ID="+firstID, "ORK_ORKER_HEARTBEAT_INTERVAL=1s", "ORK_ORKER_STOP_GRACE=10m")
 	awaitActivityPoller(ctx, t, s.temporal, s.queue)
-	name := uniqueName("orker-grace")
+	name := uniqueName("orker_grace")
 	s.apply(finishingOrkflow(name, 15))
 	runID := s.submit(name)
 	t.Cleanup(func() { removeRunContainers(t, runID) })
@@ -340,7 +340,7 @@ func TestIntegration_AStoppingOrkerFinishesItsTaskWithinTheGrace(t *testing.T) {
 	secondID := uniqueName("orker-grace-2")
 	startOrkerWith(ctx, t, s.orkerPath, s.address, s.namespace, s.queue,
 		"ORK_ORKER_ID="+secondID, "ORK_ORKER_HEARTBEAT_INTERVAL=1s", "ORK_ORKER_STOP_GRACE=0s")
-	controlName := uniqueName("orker-grace-control")
+	controlName := uniqueName("orker_grace_control")
 	s.apply(finishingOrkflow(controlName, 1))
 	onStopping, onSecond := 0, 0
 	for i := 1; i <= 6 && onSecond == 0; i++ {

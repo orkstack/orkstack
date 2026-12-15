@@ -392,7 +392,7 @@ func (s *activitySuite) input(name string, with map[string]any) (*orkstackv1.Exe
 	runID := "ork-activity-test-" + name
 	return &orkstackv1.ExecuteTaskInput{
 		RunId:                          runID,
-		OrkflowName:                    "activity-contract",
+		OrkflowName:                    "activity_contract",
 		OrkflowVersion:                 "test",
 		Namespace:                      "default",
 		Pool:                           "main",

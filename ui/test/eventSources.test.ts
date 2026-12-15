@@ -160,8 +160,8 @@ test('Releases lists a source only when something holds it off the current relea
 test('binderBindingLine names the binding, its role, scope and the subject entry that matched', () => {
 	expect(binderBindingLine(undefined)).toBe('');
 	expect(binderBindingLine(create(BindingRefSchema, {}))).toBe('');
-	expect(binderBindingLine(create(BindingRefSchema, { name: 'payments-submit', selector: 'user:alice@example.test', role: 'submitter', scope: 'namespace:payments' }))).toBe(
-		'bound through binding payments-submit: role submitter at namespace:payments, matching user:alice@example.test'
+	expect(binderBindingLine(create(BindingRefSchema, { name: 'payments_submit', selector: 'user:alice@example.test', role: 'submitter', scope: 'namespace:payments' }))).toBe(
+		'bound through binding payments_submit: role submitter at namespace:payments, matching user:alice@example.test'
 	);
 	expect(binderBindingLine(create(BindingRefSchema, { name: 'ops', role: 'admin', scope: 'deployment' }))).toBe('bound through binding ops: role admin at deployment');
 	expect(binderBindingLine(create(BindingRefSchema, { name: 'ops' }))).toBe('bound through binding ops');

@@ -288,7 +288,7 @@ func TestIntegration_TasksRunOnTheQueueTheEnginesOrkersPoll(t *testing.T) {
 		return scheduled
 	}
 
-	scheduled := runOrkflow("no pool", string(source), "hello-ork")
+	scheduled := runOrkflow("no pool", string(source), "hello_ork")
 
 	// The same pool, written out. The stream above reports an orkflow that
 	// named no pool as running on the built-in default; a document that names
@@ -299,17 +299,17 @@ func TestIntegration_TasksRunOnTheQueueTheEnginesOrkersPoll(t *testing.T) {
 	pinnedSource := fmt.Sprintf(`
 apiVersion: orkstack/v1
 kind: Orkflow
-name: pool-main-pinned
+name: pool_main_pinned
 version: "0.1.0"
 tasks:
-  - id: pinned-echo
+  - id: pinned_echo
     uses: shell
     pool: %s
     with:
       op: exec
       command: "echo pinned"
 `, task.DefaultPool)
-	pinnedScheduled := runOrkflow("pool: "+task.DefaultPool, pinnedSource, "pool-main-pinned")
+	pinnedScheduled := runOrkflow("pool: "+task.DefaultPool, pinnedSource, "pool_main_pinned")
 
 	observedMu.Lock()
 	defer observedMu.Unlock()
@@ -322,7 +322,7 @@ tasks:
 			t.Errorf("task %q ran on queue %q, want the engine's orker queue %q", taskID, queue, orkerQueue)
 		}
 	}
-	if queue := observedQueues["pinned-echo"]; queue != orkerQueue {
+	if queue := observedQueues["pinned_echo"]; queue != orkerQueue {
 		t.Errorf("`pool: %s` ran on %q, want the engine's orker queue %q. The stream tells a client "+
 			"the task ran on pool %s; resubmitting to that pool must reach these Orkers, and must not "+
 			"reach the shared queue %q",

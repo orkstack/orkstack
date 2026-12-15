@@ -1,7 +1,7 @@
 Created webhook wh-0000000000000001
 URL             https://example.test/hooks
 EVENTS          TASK_SUCCEEDED
-SCOPE           analytics/nightly-etl/extract
+SCOPE           analytics/nightly_etl/extract
 ENCRYPTED RUNS  not sent
 SECRET          fixed-secret
 

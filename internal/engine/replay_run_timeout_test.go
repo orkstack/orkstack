@@ -3,6 +3,7 @@ package engine_test
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -32,7 +33,7 @@ type runTimeoutFixture struct {
 }
 
 func (f runTimeoutFixture) path() string {
-	return "testdata/history/run-timeout-" + f.name + "-v1.json"
+	return "testdata/history/run-timeout-" + strings.ReplaceAll(f.name, "_", "-") + "-v1.json"
 }
 
 func shellTask(id string, needs ...string) *orkstackv1.Task {
@@ -61,7 +62,7 @@ var runTimeoutFixtures = []runTimeoutFixture{
 	{name: "finished-before-deadline", timeout: 600, grace: 2,
 		tasks: []*orkstackv1.Task{shellTask("a"), shellTask("b", "a")}},
 	// The operator's cancel settles the timer and wins.
-	{name: "operator-cancel", timeout: 600, grace: 2,
+	{name: "operator_cancel", timeout: 600, grace: 2,
 		tasks: []*orkstackv1.Task{shellTask("slow")}, cancelAfter: 2 * time.Second, wantCode: "CANCELED"},
 	// A definition declaring a timeout whose plan carries none.
 	{name: "definition-unsupported", timeout: 600, grace: -1,

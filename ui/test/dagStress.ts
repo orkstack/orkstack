@@ -39,8 +39,8 @@ function staged(stages: number, width: number, fanIn: number, seed: number): Str
 	for (let s = 0; s < stages; s++) {
 		for (let k = 0; k < width; k++) {
 			const needs = new Set<string>();
-			if (s > 0) while (needs.size < Math.min(fanIn, width)) needs.add(`s${s - 1}-${Math.floor(rnd() * width)}`);
-			out.push(t(`s${s}-${k}`, [...needs]));
+			if (s > 0) while (needs.size < Math.min(fanIn, width)) needs.add(`s${s - 1}_${Math.floor(rnd() * width)}`);
+			out.push(t(`s${s}_${k}`, [...needs]));
 		}
 	}
 	return out;
@@ -95,7 +95,7 @@ export const DAG_STRESS: Record<string, StressTask[]> = {
 		t('rj', ['r1', 'r2']),
 		t('bottom', ['lj', 'rj'])
 	],
-	'chain-40': range(40, (i) => t(`step-${pad(i + 1)}`, i ? [`step-${pad(i)}`] : [])),
+	'chain-40': range(40, (i) => t(`step_${pad(i + 1)}`, i ? [`step_${pad(i)}`] : [])),
 	// A saga with failure handlers and joins of every kind.
 	'joins-and-handlers': [
 		t('validate'),
@@ -123,7 +123,7 @@ export const DAG_STRESS: Record<string, StressTask[]> = {
 		t('convert', ['list'], { each: { over: 'list', maxItems: 120 } }),
 		t('merge', ['convert']),
 		t('approve', ['merge'], { await: true }),
-		t('release', ['approve'], { orkflow: { name: 'release-block', version: '2.1.0' } }),
+		t('release', ['approve'], { orkflow: { name: 'release_block', version: '2.1.0' } }),
 		t('announce', ['release'])
 	],
 	// Declared so that declaration order crosses every edge: the layout must

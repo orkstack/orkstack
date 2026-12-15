@@ -114,7 +114,7 @@ func TestIntegration_KillMidStartLeavesAReapableContainer(t *testing.T) {
 			t.Setenv(orker.DockerBinVar, gate.path)
 			id := proof.OrkerID("kill-mid-start-" + tt.name)
 			workRoot := removalWorkRoot(t, "kill-mid-start-"+tt.name)
-			in := removalInput(t, "midstart-"+tt.name, "/bin/sh", "-c", `while :; do echo tick; sleep 1; done`)
+			in := removalInput(t, taskIDOf("midstart-"+tt.name), "/bin/sh", "-c", `while :; do echo tick; sleep 1; done`)
 
 			kill, exited, output := spawnHeldOrker(t, id, workRoot, in)
 			// The start is in flight: its CLI was asked, and the container the

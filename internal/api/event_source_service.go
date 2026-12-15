@@ -30,6 +30,7 @@ import (
 	"github.com/orkstack/orkstack/internal/task"
 	"github.com/orkstack/orkstack/pkg/artifacts"
 	"github.com/orkstack/orkstack/pkg/eventsources"
+	"github.com/orkstack/orkstack/pkg/names"
 )
 
 // EventSourceService stores, reads and evaluates event sources
@@ -106,14 +107,13 @@ func sourceRefusal(code connect.Code, reason, sentence string) error {
 }
 
 // sourceNamespace is the one namespace a request is decided and acted in:
-// validated by the name rule, never folded; empty is default.
+// validated by the namespace rule, never folded; empty is default.
 func sourceNamespace(ns string) (string, error) {
 	if ns == "" {
 		return artifacts.DefaultNamespace, nil
 	}
-	if !eventsources.ValidName(ns) {
-		return "", connect.NewError(connect.CodeInvalidArgument, fmt.Errorf(
-			"namespace %q is not a namespace name (^[a-z][a-z0-9-]*$, at most %d bytes)", ns, eventsources.MaxNameBytes))
+	if err := names.CheckNamespace(ns); err != nil {
+		return "", connect.NewError(connect.CodeInvalidArgument, err)
 	}
 	return ns, nil
 }
@@ -121,9 +121,8 @@ func sourceNamespace(ns string) (string, error) {
 // sourceName validates a source's name by the name rule: a request that
 // names no source is a bad request, never a store failure.
 func sourceName(name string) error {
-	if !eventsources.ValidName(name) {
-		return connect.NewError(connect.CodeInvalidArgument, fmt.Errorf(
-			"name %q is not an event source's name (^[a-z][a-z0-9-]*$, at most %d bytes)", name, eventsources.MaxNameBytes))
+	if err := names.CheckN("event source name", name, eventsources.MaxNameBytes); err != nil {
+		return connect.NewError(connect.CodeInvalidArgument, err)
 	}
 	return nil
 }
@@ -338,10 +337,10 @@ func (s *Service) checkSourceImage(ctx context.Context, ns *orkstackv1.Namespace
 	if err := eventsources.CheckImage(img, src); err != nil {
 		return sourceError(err)
 	}
-	probe := &orkstackv1.Orkflow{Name: src.GetOrkflowName(), Tasks: []*orkstackv1.Task{{Id: "event-source", Uses: uses, Image: res.Image}}}
+	probe := &orkstackv1.Orkflow{Name: src.GetOrkflowName(), Tasks: []*orkstackv1.Task{{Id: "event_source", Uses: uses, Image: res.Image}}}
 	if err := s.checkImagePolicy(ctx, ns, sel, probe); err != nil {
 		return connect.NewError(connect.CodeOf(err), fmt.Errorf("uses: %s",
-			strings.ReplaceAll(strings.ReplaceAll(errorText(err), "tasks[0].uses", "uses"), `task "event-source": `, "")))
+			strings.ReplaceAll(strings.ReplaceAll(errorText(err), "tasks[0].uses", "uses"), `task "event_source": `, "")))
 	}
 	out.image = res.Image.GetPinned()
 	out.labels = img
@@ -363,7 +362,7 @@ func (s *Service) checkSourcePool(ns *orkstackv1.Namespace, src *orkstackv1.Even
 	if s.pools == nil {
 		return nil
 	}
-	probe := &orkstackv1.Orkflow{Tasks: []*orkstackv1.Task{{Id: "event-source", Pool: src.GetPool()}}}
+	probe := &orkstackv1.Orkflow{Tasks: []*orkstackv1.Task{{Id: "event_source", Pool: src.GetPool()}}}
 	err := s.pools.CheckAllowedPools(ns, probe)
 	var refusal *engine.PoolNotAllowedError
 	if errors.As(err, &refusal) {
@@ -372,7 +371,7 @@ func (s *Service) checkSourcePool(ns *orkstackv1.Namespace, src *orkstackv1.Even
 			refusal.Pool, ns.GetName(), strings.Join(refusal.Allowed, ", ")))
 	}
 	if err != nil {
-		return connect.NewError(connect.CodeUnavailable, fmt.Errorf("pool: %w", err))
+		return connect.NewError(connect.CodeInternal, fmt.Errorf("pool: %w", err))
 	}
 	return nil
 }
@@ -1193,9 +1192,10 @@ func (s *Service) inspectSourceImage(ctx context.Context, ns *orkstackv1.Namespa
 	if err != nil {
 		return nil, applyResolveError(err)
 	}
-	probe := &orkstackv1.Orkflow{Tasks: []*orkstackv1.Task{{Id: "event-source", Uses: reference, Image: res.Image}}}
+	probe := &orkstackv1.Orkflow{Tasks: []*orkstackv1.Task{{Id: "event_source", Uses: reference, Image: res.Image}}}
 	if err := s.checkImagePolicy(ctx, ns, sel, probe); err != nil {
-		return nil, connect.NewError(connect.CodeOf(err), fmt.Errorf("reference: %s", errorText(err)))
+		return nil, connect.NewError(connect.CodeOf(err), fmt.Errorf("reference: %s",
+			strings.ReplaceAll(strings.ReplaceAll(errorText(err), "tasks[0].uses", "reference"), `task "event_source": `, "")))
 	}
 	img, err := eventsources.ReadServiceLabels(res.ServiceLabels)
 	if err != nil {

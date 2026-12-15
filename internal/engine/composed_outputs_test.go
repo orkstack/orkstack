@@ -30,7 +30,7 @@ tasks:
 const consumingParentDocument = `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: release-model
+name: release_model
 version: "4.1.0"
 tasks:
   - id: train

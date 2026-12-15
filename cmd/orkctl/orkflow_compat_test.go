@@ -28,7 +28,7 @@ import (
 
 const compatBlock210 = `apiVersion: orkstack/v1
 kind: Orkflow
-name: release-block
+name: release_block
 version: "2.1.0"
 inputs:
   image: { type: string, required: true }
@@ -48,7 +48,7 @@ tasks:
 
 const compatBlock300 = `apiVersion: orkstack/v1
 kind: Orkflow
-name: release-block
+name: release_block
 version: "3.0.0"
 inputs:
   image: { type: string, required: true }
@@ -70,11 +70,11 @@ tasks:
 
 const compatCheckout = `apiVersion: orkstack/v1
 kind: Orkflow
-name: checkout-service
+name: checkout_service
 version: "4.2.0"
 tasks:
   - id: release
-    uses: orkflow:release-block@2.1.0
+    uses: orkflow:release_block@2.1.0
     with:
       image: ghcr.io/acme/checkout:4.2
       notes: from checkout
@@ -87,11 +87,11 @@ tasks:
 
 const compatBilling = `apiVersion: orkstack/v1
 kind: Orkflow
-name: billing-sync
+name: billing_sync
 version: "1.9.0"
 tasks:
   - id: release
-    uses: orkflow:release-block@2.1.0
+    uses: orkflow:release_block@2.1.0
     with:
       image: ghcr.io/acme/billing:1.9
   - id: report
@@ -107,21 +107,21 @@ func writeCompatDocument(t *testing.T, document string) string {
 	return path
 }
 
-// compatFixture applies release-block 2.1.0 (promoted) and 3.0.0.
+// compatFixture applies release_block 2.1.0 (promoted) and 3.0.0.
 func compatFixture(t *testing.T) *fixture {
 	t.Helper()
 	f := newFixture(t)
 	f.run("orkflow", "create", writeCompatDocument(t, compatBlock210)).requireExit(t, exitOK)
-	f.run("orkflow", "promote", "release-block", "2.1.0").requireExit(t, exitOK)
+	f.run("orkflow", "promote", "release_block", "2.1.0").requireExit(t, exitOK)
 	f.run("orkflow", "create", writeCompatDocument(t, compatBlock300)).requireExit(t, exitOK)
 	return f
 }
 
 func TestOrkflowCompat_GoldenHumanAndJSON(t *testing.T) {
 	f := compatFixture(t)
-	human := f.run("orkflow", "compat", "release-block", "2.1.0", "3.0.0").requireExit(t, exitOK)
+	human := f.run("orkflow", "compat", "release_block", "2.1.0", "3.0.0").requireExit(t, exitOK)
 	requireGolden(t, "orkflow-compat.golden", human.stdout)
-	jsonOut := f.run("--json", "orkflow", "compat", "release-block", "2.1.0", "3.0.0").requireExit(t, exitOK)
+	jsonOut := f.run("--json", "orkflow", "compat", "release_block", "2.1.0", "3.0.0").requireExit(t, exitOK)
 	requireGolden(t, "orkflow-compat.json.golden", jsonOut.stdout)
 
 	g := newFixture(t)
@@ -133,7 +133,7 @@ func TestOrkflowCompat_GoldenHumanAndJSON(t *testing.T) {
 
 func TestOrkflowCompat_ExitsZeroOnBreaking(t *testing.T) {
 	f := compatFixture(t)
-	f.run("orkflow", "compat", "release-block", "3.0.0").requireExit(t, exitOK).
+	f.run("orkflow", "compat", "release_block", "3.0.0").requireExit(t, exitOK).
 		requireContains(t, "verdict: BREAKING (2 breaking changes)", "2.1.0 → 3.0.0")
 }
 
@@ -184,12 +184,12 @@ func runAgainstOrkflows(t *testing.T, handler orkstackv1connect.OrkflowServiceHa
 
 func TestOrkflowCompat_TwoArgumentsCompareAgainstCurrent(t *testing.T) {
 	capture := &captureOrkflows{}
-	runAgainstOrkflows(t, capture, "orkflow", "compat", "release-block", "3.0.0").requireExit(t, exitOK)
-	runAgainstOrkflows(t, capture, "orkflow", "compat", "release-block", "2.1.0", "3.0.0").requireExit(t, exitOK)
+	runAgainstOrkflows(t, capture, "orkflow", "compat", "release_block", "3.0.0").requireExit(t, exitOK)
+	runAgainstOrkflows(t, capture, "orkflow", "compat", "release_block", "2.1.0", "3.0.0").requireExit(t, exitOK)
 	if len(capture.compare) != 2 {
 		t.Fatalf("requests = %d, want 2", len(capture.compare))
 	}
-	if got := capture.compare[0]; got.GetName() != "release-block" || got.GetFromVersion() != "" || got.GetToVersion() != "3.0.0" {
+	if got := capture.compare[0]; got.GetName() != "release_block" || got.GetFromVersion() != "" || got.GetToVersion() != "3.0.0" {
 		t.Fatalf("two arguments sent %v, want from \"\" to 3.0.0", got)
 	}
 	if got := capture.compare[1]; got.GetFromVersion() != "2.1.0" || got.GetToVersion() != "3.0.0" {
@@ -199,8 +199,8 @@ func TestOrkflowCompat_TwoArgumentsCompareAgainstCurrent(t *testing.T) {
 
 func TestOrkflowPromote_SendsAcknowledgeBreaking(t *testing.T) {
 	capture := &captureOrkflows{}
-	runAgainstOrkflows(t, capture, "orkflow", "promote", "release-block", "3.0.0").requireExit(t, exitOK)
-	runAgainstOrkflows(t, capture, "orkflow", "promote", "release-block", "3.0.0", "--acknowledge-breaking").requireExit(t, exitOK)
+	runAgainstOrkflows(t, capture, "orkflow", "promote", "release_block", "3.0.0").requireExit(t, exitOK)
+	runAgainstOrkflows(t, capture, "orkflow", "promote", "release_block", "3.0.0", "--acknowledge-breaking").requireExit(t, exitOK)
 	if len(capture.promote) != 2 || capture.promote[0].GetAcknowledgeBreaking() || !capture.promote[1].GetAcknowledgeBreaking() {
 		t.Fatalf("promote requests = %v, want acknowledge_breaking false then true", capture.promote)
 	}
@@ -208,16 +208,16 @@ func TestOrkflowPromote_SendsAcknowledgeBreaking(t *testing.T) {
 
 func TestOrkflowPromote_BreakingRefusalExitsNonzeroWithTheEnginesSentence(t *testing.T) {
 	f := compatFixture(t)
-	refused := f.run("orkflow", "promote", "release-block", "3.0.0").requireExit(t, exitError)
-	for _, want := range []string{"failed_precondition: promoting release-block to 3.0.0 breaks the declared interface of 2.1.0",
+	refused := f.run("orkflow", "promote", "release_block", "3.0.0").requireExit(t, exitError)
+	for _, want := range []string{"failed_precondition: promoting release_block to 3.0.0 breaks the declared interface of 2.1.0",
 		"inputs.region", "outputs.url", "--acknowledge-breaking"} {
 		if !strings.Contains(refused.stderr, want) {
 			t.Errorf("refusal stderr lacks %q:\n%s", want, refused.stderr)
 		}
 	}
-	f.run("orkflow", "versions", "release-block").requireExit(t, exitOK).requireContains(t, "Current: 2.1.0")
+	f.run("orkflow", "versions", "release_block").requireExit(t, exitOK).requireContains(t, "Current: 2.1.0")
 
-	acknowledged := f.run("orkflow", "promote", "release-block", "3.0.0", "--acknowledge-breaking").requireExit(t, exitOK)
+	acknowledged := f.run("orkflow", "promote", "release_block", "3.0.0", "--acknowledge-breaking").requireExit(t, exitOK)
 	requireGolden(t, "orkflow-promote-breaking-acknowledged.golden", acknowledged.stdout)
 }
 
@@ -228,21 +228,21 @@ func callersFixture(t *testing.T) (*fixture, *cliSchedules) {
 	schedules := &cliSchedules{records: map[string]*orkstackv1.ScheduleRecord{}}
 	f := newFixtureWith(t, func(cfg *api.Config) { cfg.Schedules = schedules })
 	f.run("orkflow", "create", writeCompatDocument(t, compatBlock210)).requireExit(t, exitOK)
-	f.run("orkflow", "promote", "release-block", "2.1.0").requireExit(t, exitOK)
+	f.run("orkflow", "promote", "release_block", "2.1.0").requireExit(t, exitOK)
 	f.run("orkflow", "create", writeCompatDocument(t, compatBilling)).requireExit(t, exitOK)
 	f.run("orkflow", "create", writeCompatDocument(t, compatCheckout)).requireExit(t, exitOK)
-	f.run("orkflow", "promote", "checkout-service", "4.2.0").requireExit(t, exitOK)
+	f.run("orkflow", "promote", "checkout_service", "4.2.0").requireExit(t, exitOK)
 	f.run("orkflow", "create", writeCompatDocument(t, compatBlock300)).requireExit(t, exitOK)
 	f.run("orkflow", "create", writeCompatDocument(t, strings.NewReplacer(`"4.2.0"`, `"4.3.0"`,
-		"release-block@2.1.0", "release-block@3.0.0", "notes: from checkout", "region: eu",
+		"release_block@2.1.0", "release_block@3.0.0", "notes: from checkout", "region: eu",
 		".tasks.release.output.url", ".tasks.release.output.sbom").Replace(compatCheckout))).requireExit(t, exitOK)
-	f.run("trigger", "create", "--orkflow", "release-block", "--name", "ci-release").requireExit(t, exitOK)
-	f.run("trigger", "create", "--orkflow", "release-block", "--name", "pinned-release", "--version", "2.1.0").
+	f.run("trigger", "create", "--orkflow", "release_block", "--name", "ci_release").requireExit(t, exitOK)
+	f.run("trigger", "create", "--orkflow", "release_block", "--name", "pinned_release", "--version", "2.1.0").
 		requireExit(t, exitOK)
 	schedules.records["default/nightly-release"] = &orkstackv1.ScheduleRecord{ScheduleId: "sch-nightly",
-		Name: "nightly-release", Namespace: "default", OrkflowName: "release-block", OrkflowVersion: "2.1.0"}
-	schedules.records["default/hourly-release"] = &orkstackv1.ScheduleRecord{ScheduleId: "sch-hourly",
-		Name: "hourly-release", Namespace: "default", OrkflowName: "release-block"}
+		Name: "nightly-release", Namespace: "default", OrkflowName: "release_block", OrkflowVersion: "2.1.0"}
+	schedules.records["default/hourly_release"] = &orkstackv1.ScheduleRecord{ScheduleId: "sch-hourly",
+		Name: "hourly_release", Namespace: "default", OrkflowName: "release_block"}
 	return f, schedules
 }
 
@@ -250,20 +250,20 @@ var triggerIDPattern = regexp.MustCompile(`trg-[0-9a-f]+`)
 
 func TestOrkflowCallers_GoldenHumanAndJSON(t *testing.T) {
 	f, _ := callersFixture(t)
-	human := f.run("orkflow", "callers", "release-block").requireExit(t, exitOK)
+	human := f.run("orkflow", "callers", "release_block").requireExit(t, exitOK)
 	requireGolden(t, "orkflow-callers.golden", human.stdout)
-	all := f.run("orkflow", "callers", "release-block", "--all-versions").requireExit(t, exitOK)
+	all := f.run("orkflow", "callers", "release_block", "--all-versions").requireExit(t, exitOK)
 	requireGolden(t, "orkflow-callers-all-versions.golden", all.stdout)
-	jsonOut := f.run("--json", "orkflow", "callers", "release-block").requireExit(t, exitOK)
+	jsonOut := f.run("--json", "orkflow", "callers", "release_block").requireExit(t, exitOK)
 	// Trigger ids are random; the shape is what the golden pins.
 	requireGolden(t, "orkflow-callers.json.golden", triggerIDPattern.ReplaceAllString(jsonOut.stdout, "trg-ID"))
 
-	empty := f.run("orkflow", "callers", "checkout-service").requireExit(t, exitOK)
+	empty := f.run("orkflow", "callers", "checkout_service").requireExit(t, exitOK)
 	requireGolden(t, "orkflow-callers-empty.golden", empty.stdout)
 
-	f.run("orkflow", "create", writeVersionedOrkflow(t, "ghost-block", "1.0.0", "ghost")).requireExit(t, exitOK)
-	f.run("trigger", "create", "--orkflow", "ghost-block", "--name", "ghost-trigger").requireExit(t, exitOK)
-	f.run("orkflow", "delete", "ghost-block", "--yes").requireExit(t, exitOK)
-	deleted := f.run("orkflow", "callers", "ghost-block").requireExit(t, exitOK)
+	f.run("orkflow", "create", writeVersionedOrkflow(t, "ghost_block", "1.0.0", "ghost")).requireExit(t, exitOK)
+	f.run("trigger", "create", "--orkflow", "ghost_block", "--name", "ghost_trigger").requireExit(t, exitOK)
+	f.run("orkflow", "delete", "ghost_block", "--yes").requireExit(t, exitOK)
+	deleted := f.run("orkflow", "callers", "ghost_block").requireExit(t, exitOK)
 	requireGolden(t, "orkflow-callers-deleted.golden", deleted.stdout)
 }

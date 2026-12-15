@@ -35,7 +35,7 @@ func retrySpacingDocument(retry string) string {
 	return fmt.Sprintf(`
 apiVersion: orkstack/v1
 kind: Orkflow
-name: retry-spacing
+name: retry_spacing
 inputs:
   parts: {type: array}
 tasks:
@@ -251,7 +251,7 @@ func TestRunWorkflow_ACarriedGenerationKeepsTheRetryDecision(t *testing.T) {
 const retryChainDocument = `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: retry-chain
+name: retry_chain
 tasks:
   - id: a
     uses: shell

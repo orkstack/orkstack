@@ -118,13 +118,13 @@ func TestBuildInstanceClaims(t *testing.T) {
 	}
 
 	grant := in
-	grant.Identity, grant.Grant, grant.TrustDomain = "grant:sqs-read", "sqs-read", "ork.acme.dev"
+	grant.Identity, grant.Grant, grant.TrustDomain = "grant:sqs_read", "sqs_read", "ork.acme.dev"
 	c, err = BuildInstanceClaims(grant)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c["sub"] != "ork:namespace:payments:event-source:orders:grant:sqs-read" ||
-		c[ClaimSPIFFEID] != "spiffe://ork.acme.dev/ork/ns/payments/event-source/orders/grant/sqs-read" || c["ork_identity"] != "grant:sqs-read" {
+	if c["sub"] != "ork:namespace:payments:event-source:orders:grant:sqs_read" ||
+		c[ClaimSPIFFEID] != "spiffe://ork.acme.dev/ork/ns/payments/event-source/orders/grant/sqs_read" || c["ork_identity"] != "grant:sqs_read" {
 		t.Fatalf("a grant's claims = %v", c)
 	}
 

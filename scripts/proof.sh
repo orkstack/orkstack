@@ -23,7 +23,7 @@
 # unit, vet-integration, this tree's activity images pushed under a tag of the
 # proof's own, every test of every integration package (as separate processes,
 # PROOF_JOBS at a time), the activity contract fixture on those images, the UI
-# type-check, unit and Playwright suites, the site's check and build, the race
+# type-check, unit and Playwright suites, the race
 # gate (the unit suites under the race detector, -short), and the
 # observability gate.
 #
@@ -302,7 +302,7 @@ if [ -n "$PART" ]; then
 	exit $?
 fi
 
-ALL_GATES="temporal binaries integration-compile lint build unit vet-integration images integration activity-fixture ui-check ui-unit site alerts race race-repeat fuzz gpu ui-e2e observability"
+ALL_GATES="temporal binaries integration-compile lint build unit vet-integration images integration activity-fixture ui-check ui-unit alerts race race-repeat fuzz gpu ui-e2e observability"
 declare -A RUN=()
 SPEC_ARGS=()
 cleanup_tmp() {
@@ -310,7 +310,7 @@ cleanup_tmp() {
 }
 trap cleanup_tmp EXIT
 
-for g in lint build unit vet-integration images integration activity-fixture ui-check ui-unit site alerts race ui-e2e observability; do RUN[$g]=1; done
+for g in lint build unit vet-integration images integration activity-fixture ui-check ui-unit alerts race ui-e2e observability; do RUN[$g]=1; done
 if [ "$TIER" = nightly ]; then
 	# The nightly tier runs the deferred tests and spec files and its two
 	# lanes, and nothing else: the integration tests
@@ -448,17 +448,11 @@ fi
 if runs race || runs race-repeat || runs unit; then
 	need "cgo for the race detector: CGO_ENABLED=1 and a C compiler on PATH (go env CC)" race_toolchain
 fi
-if runs ui-check || runs ui-unit || ui_stack || runs site; then
+if runs ui-check || runs ui-unit || ui_stack; then
 	need "bun on PATH" command -v bun
 fi
 if runs ui-check || runs ui-unit || ui_stack; then
 	need "ui/node_modules (cd ui && bun install)" test -d "$REPO/ui/node_modules"
-fi
-if runs site; then
-	# The site's scripts (docs sync, token drift check, link check) and astro
-	# itself are Node programs that bun starts.
-	need "node on PATH (the site's scripts and astro run on it)" command -v node
-	need "site/node_modules (cd site && bun install --frozen-lockfile)" test -d "$REPO/site/node_modules"
 fi
 if runs alerts; then
 	need "a docker daemon (docker info)" docker info
@@ -772,7 +766,7 @@ wait_bg() {
 }
 
 # ---- P1: the fast gates, one after another, before anything long ---------------
-# Lint, build, unit, vet, the two UI gates and the site gate run alone and in
+# Lint, build, unit, vet and the two UI gates run alone and in
 # this order, before the Temporal, the images and the binaries the long gates
 # need, and before any of them starts: a failure here is known in minutes, and
 # the proof stops with nothing long started. The unit suites also run with
@@ -794,7 +788,6 @@ if ! "$PR" touches -base "$BASE_COMMIT" -gate-files >"$DIR/lists-changed.json" 2
 	say "WARNING: the gate files this change edits could not be listed: $(cat "$DIR/lists-changed.log")"
 fi
 in_ui() { (cd "$REPO/ui" && "$@"); }
-in_site() { (cd "$REPO/site" && "$@"); }
 step lint lint.log make lint
 step build build.log go build ./...
 step unit unit.log env ORK_PROOF_DIR="$DIR/artifacts" "$PR" unit -out "$DIR" \
@@ -810,11 +803,6 @@ if [ -z "$FF_TRIGGER" ] && { runs ui-check || runs ui-unit; }; then
 fi
 step ui-check ui-check.log in_ui bun run check
 step ui-unit ui-unit.log in_ui bun test test/
-# The site renders the repository's markdown, the examples, the generated
-# defaults and API reference, and takes its style from ui/src/tokens.css; one
-# command checks it (the docs sync, the token drift check, astro check) and
-# builds it (link validation included). It needs no Temporal and no Docker.
-step site site.log in_site bash -c 'bun run check && bun run build'
 # The kit's alert rules: promtool, at the Prometheus the kit pins, checks the
 # rule files and the kit's config and runs every rule's cases (docs/RUNBOOKS.md).
 # It needs Docker and the pinned image, and no network.

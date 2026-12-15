@@ -22,7 +22,7 @@ var taskEvents = []webhooks.Event{
 
 func TestWebhook_MatchesScopeExactlyAndEmptyMeansEvery(t *testing.T) {
 	event := webhooks.EventTaskSucceeded
-	match := webhooks.Match{Event: event, Namespace: "analytics", OrkflowName: "nightly-etl", TaskID: "extract"}
+	match := webhooks.Match{Event: event, Namespace: "analytics", OrkflowName: "nightly_etl", TaskID: "extract"}
 	cases := []struct {
 		name string
 		hook webhooks.Webhook
@@ -34,38 +34,38 @@ func TestWebhook_MatchesScopeExactlyAndEmptyMeansEvery(t *testing.T) {
 		{"namespace differs", webhooks.Webhook{Events: []webhooks.Event{event}, Namespace: "payments"}, match, false},
 		{"default versus another namespace", webhooks.Webhook{Events: []webhooks.Event{event}, Namespace: "default"}, match, false},
 		{"default matches default", webhooks.Webhook{Events: []webhooks.Event{event}, Namespace: "default"},
-			webhooks.Match{Event: event, Namespace: "default", OrkflowName: "nightly-etl", TaskID: "extract"}, true},
-		{"orkflow equal", webhooks.Webhook{Events: []webhooks.Event{event}, OrkflowName: "nightly-etl"}, match, true},
-		{"orkflow alone matches in every namespace", webhooks.Webhook{Events: []webhooks.Event{event}, OrkflowName: "nightly-etl"},
-			webhooks.Match{Event: event, Namespace: "marketing", OrkflowName: "nightly-etl", TaskID: "extract"}, true},
+			webhooks.Match{Event: event, Namespace: "default", OrkflowName: "nightly_etl", TaskID: "extract"}, true},
+		{"orkflow equal", webhooks.Webhook{Events: []webhooks.Event{event}, OrkflowName: "nightly_etl"}, match, true},
+		{"orkflow alone matches in every namespace", webhooks.Webhook{Events: []webhooks.Event{event}, OrkflowName: "nightly_etl"},
+			webhooks.Match{Event: event, Namespace: "marketing", OrkflowName: "nightly_etl", TaskID: "extract"}, true},
 		{"another namespace's shared orkflow is not the namespace's own of its name",
-			webhooks.Webhook{Events: []webhooks.Event{event}, Namespace: "analytics", OrkflowName: "nightly-etl"},
-			webhooks.Match{Event: event, Namespace: "analytics", OrkflowName: "nightly-etl", OrkflowNamespace: "platform"}, false},
+			webhooks.Webhook{Events: []webhooks.Event{event}, Namespace: "analytics", OrkflowName: "nightly_etl"},
+			webhooks.Match{Event: event, Namespace: "analytics", OrkflowName: "nightly_etl", OrkflowNamespace: "platform"}, false},
 		{"nor for a scope that names the owner: its runs are in the namespace they run in",
-			webhooks.Webhook{Events: []webhooks.Event{event}, Namespace: "platform", OrkflowName: "nightly-etl"},
-			webhooks.Match{Event: event, Namespace: "analytics", OrkflowName: "nightly-etl", OrkflowNamespace: "platform"}, false},
-		{"nor for a deployment-wide scope on the name", webhooks.Webhook{Events: []webhooks.Event{event}, OrkflowName: "nightly-etl"},
-			webhooks.Match{Event: event, Namespace: "analytics", OrkflowName: "nightly-etl", OrkflowNamespace: "platform"}, false},
+			webhooks.Webhook{Events: []webhooks.Event{event}, Namespace: "platform", OrkflowName: "nightly_etl"},
+			webhooks.Match{Event: event, Namespace: "analytics", OrkflowName: "nightly_etl", OrkflowNamespace: "platform"}, false},
+		{"nor for a deployment-wide scope on the name", webhooks.Webhook{Events: []webhooks.Event{event}, OrkflowName: "nightly_etl"},
+			webhooks.Match{Event: event, Namespace: "analytics", OrkflowName: "nightly_etl", OrkflowNamespace: "platform"}, false},
 		{"a scope with no orkflow hears a shared one's child run", webhooks.Webhook{Events: []webhooks.Event{event}, Namespace: "analytics"},
-			webhooks.Match{Event: event, Namespace: "analytics", OrkflowName: "nightly-etl", OrkflowNamespace: "platform"}, true},
+			webhooks.Match{Event: event, Namespace: "analytics", OrkflowName: "nightly_etl", OrkflowNamespace: "platform"}, true},
 		{"orkflow prefix is not a match", webhooks.Webhook{Events: []webhooks.Event{event}, OrkflowName: "etl"},
-			webhooks.Match{Event: event, Namespace: "analytics", OrkflowName: "etl-nightly", TaskID: "extract"}, false},
+			webhooks.Match{Event: event, Namespace: "analytics", OrkflowName: "etl_nightly", TaskID: "extract"}, false},
 		{"orkflow differs", webhooks.Webhook{Events: []webhooks.Event{event}, OrkflowName: "hourly"}, match, false},
 		{"task equal", webhooks.Webhook{Events: []webhooks.Event{event}, TaskID: "extract"}, match, true},
 		{"task differs", webhooks.Webhook{Events: []webhooks.Event{event}, TaskID: "load"}, match, false},
 		{"task prefix is not a match", webhooks.Webhook{Events: []webhooks.Event{event}, TaskID: "ext"}, match, false},
-		{"all three equal", webhooks.Webhook{Events: []webhooks.Event{event}, Namespace: "analytics", OrkflowName: "nightly-etl", TaskID: "extract"}, match, true},
-		{"all three but namespace", webhooks.Webhook{Events: []webhooks.Event{event}, Namespace: "payments", OrkflowName: "nightly-etl", TaskID: "extract"}, match, false},
+		{"all three equal", webhooks.Webhook{Events: []webhooks.Event{event}, Namespace: "analytics", OrkflowName: "nightly_etl", TaskID: "extract"}, match, true},
+		{"all three but namespace", webhooks.Webhook{Events: []webhooks.Event{event}, Namespace: "payments", OrkflowName: "nightly_etl", TaskID: "extract"}, match, false},
 		{"all three but orkflow", webhooks.Webhook{Events: []webhooks.Event{event}, Namespace: "analytics", OrkflowName: "hourly", TaskID: "extract"}, match, false},
-		{"all three but task", webhooks.Webhook{Events: []webhooks.Event{event}, Namespace: "analytics", OrkflowName: "nightly-etl", TaskID: "load"}, match, false},
+		{"all three but task", webhooks.Webhook{Events: []webhooks.Event{event}, Namespace: "analytics", OrkflowName: "nightly_etl", TaskID: "load"}, match, false},
 		{"namespace and task", webhooks.Webhook{Events: []webhooks.Event{event}, Namespace: "analytics", TaskID: "extract"}, match, true},
 		{"case never matches", webhooks.Webhook{Events: []webhooks.Event{event}, Namespace: "Analytics"}, match, false},
 		{"event not subscribed", webhooks.Webhook{Events: []webhooks.Event{webhooks.EventTaskFailed}}, match, false},
 		{"empty events never matches a task event", webhooks.Webhook{Namespace: "analytics"}, match, false},
 		{"empty events matches a run transition in scope", webhooks.Webhook{Namespace: "analytics"},
-			webhooks.Match{Event: webhooks.EventRunFailed, Namespace: "analytics", OrkflowName: "nightly-etl"}, true},
+			webhooks.Match{Event: webhooks.EventRunFailed, Namespace: "analytics", OrkflowName: "nightly_etl"}, true},
 		{"empty events and out of scope", webhooks.Webhook{Namespace: "payments"},
-			webhooks.Match{Event: webhooks.EventRunFailed, Namespace: "analytics", OrkflowName: "nightly-etl"}, false},
+			webhooks.Match{Event: webhooks.EventRunFailed, Namespace: "analytics", OrkflowName: "nightly_etl"}, false},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -210,7 +210,7 @@ func TestValidateScope_RefusesANonSlugAnOverlongComponentAndATaskWithoutATaskEve
 	}
 	for _, ok := range []struct{ namespace, orkflow, task string }{
 		{"", "", ""},
-		{"analytics", "nightly-etl", "extract"},
+		{"analytics", "nightly_etl", "extract"},
 		{"default", "", ""},
 		{"a" + strings.Repeat("b", 199), "", ""},
 	} {
@@ -236,25 +236,25 @@ func TestRegistry_RefusesAnInvalidScopeAndStoresNothing(t *testing.T) {
 func TestRegistry_MatchingSelectsByEventAndScope(t *testing.T) {
 	registry := webhooks.NewRegistry(webhooks.WithDestinationPolicy(webhooktest.LoopbackPolicy()))
 	analytics := mustRegister(t, registry, webhooks.Registration{URL: "https://example.test/analytics", Namespace: "analytics"})
-	etl := mustRegister(t, registry, webhooks.Registration{URL: "https://example.test/etl", OrkflowName: "nightly-etl",
+	etl := mustRegister(t, registry, webhooks.Registration{URL: "https://example.test/etl", OrkflowName: "nightly_etl",
 		Events: []webhooks.Event{webhooks.EventTaskSucceeded, webhooks.EventRunSucceeded}})
 	extract := mustRegister(t, registry, webhooks.Registration{URL: "https://example.test/extract", Namespace: "analytics",
-		OrkflowName: "nightly-etl", TaskID: "extract", Events: []webhooks.Event{webhooks.EventTaskSucceeded}})
+		OrkflowName: "nightly_etl", TaskID: "extract", Events: []webhooks.Event{webhooks.EventTaskSucceeded}})
 	all := mustRegister(t, registry, webhooks.Registration{URL: "https://example.test/all"})
 
 	cases := []struct {
 		m    webhooks.Match
 		want []string
 	}{
-		{webhooks.Match{Event: webhooks.EventRunSucceeded, Namespace: "analytics", OrkflowName: "nightly-etl"},
+		{webhooks.Match{Event: webhooks.EventRunSucceeded, Namespace: "analytics", OrkflowName: "nightly_etl"},
 			[]string{analytics.ID, etl.ID, all.ID}},
 		{webhooks.Match{Event: webhooks.EventRunSucceeded, Namespace: "payments", OrkflowName: "charge"},
 			[]string{all.ID}},
-		{webhooks.Match{Event: webhooks.EventTaskSucceeded, Namespace: "analytics", OrkflowName: "nightly-etl", TaskID: "extract"},
+		{webhooks.Match{Event: webhooks.EventTaskSucceeded, Namespace: "analytics", OrkflowName: "nightly_etl", TaskID: "extract"},
 			[]string{etl.ID, extract.ID}},
-		{webhooks.Match{Event: webhooks.EventTaskSucceeded, Namespace: "analytics", OrkflowName: "nightly-etl", TaskID: "load"},
+		{webhooks.Match{Event: webhooks.EventTaskSucceeded, Namespace: "analytics", OrkflowName: "nightly_etl", TaskID: "load"},
 			[]string{etl.ID}},
-		{webhooks.Match{Event: webhooks.EventTaskStarted, Namespace: "analytics", OrkflowName: "nightly-etl", TaskID: "extract"},
+		{webhooks.Match{Event: webhooks.EventTaskStarted, Namespace: "analytics", OrkflowName: "nightly_etl", TaskID: "extract"},
 			nil},
 	}
 	for _, tc := range cases {
@@ -282,7 +282,7 @@ func TestDelivery_BodyCarriesTaskIdAndAttemptOnlyForTaskEvents(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Body: %v", err)
 	}
-	want := `{"runId":"ork-1755302400123456789-1","orkflowName":"hello-ork","status":"SUCCEEDED",` +
+	want := `{"runId":"ork-1755302400123456789-1","orkflowName":"hello_ork","status":"SUCCEEDED",` +
 		`"timestamp":"2025-08-16T00:00:00Z","sequence":7,"taskId":"extract","attempt":2,` +
 		`"run":{"id":"ork-1755302400123456789-1","status":"SUCCEEDED"}}`
 	if string(body) != want {

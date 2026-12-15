@@ -7,12 +7,12 @@ import (
 	"github.com/orkstack/orkstack/internal/dsl"
 	"io"
 	"net/url"
-	"regexp"
 	"sort"
 	"strings"
 	"time"
 
 	"github.com/orkstack/orkstack/internal/orker"
+	"github.com/orkstack/orkstack/pkg/names"
 	"go.yaml.in/yaml/v4"
 )
 
@@ -29,11 +29,11 @@ const SinksVar = "ORK_TELEMETRY_SINKS"
 // a table that does not still leaves the environment in charge.
 const DefaultSink = "default"
 
-// sinkNamePattern is the slug every sink name must match — the same shape
+// maxSinkNameBytes bounds a sink name, which must be a name (pkg/names) — the same shape
 // ORK_ACTIVITY_CATALOG requires of an activity name, chosen for the same
 // reason: a sink name becomes a label, a file path segment and, later, a
 // namespace-facing selector, none of which forgive arbitrary punctuation.
-var sinkNamePattern = regexp.MustCompile(`^[a-z][a-z0-9_-]{0,63}$`)
+const maxSinkNameBytes = 64
 
 // HeaderSource is one OTLP header value: either a literal or a reference the
 // process resolves at boot. Exactly one of Value or Source may be set.
@@ -115,9 +115,8 @@ func ParseSinks(raw []byte) (SinkTable, error) {
 
 	sinks := make(map[string]SinkSpec, len(doc.Sinks))
 	for name, spec := range doc.Sinks {
-		if !sinkNamePattern.MatchString(name) {
-			return SinkTable{}, fmt.Errorf("%s: sink name %q is not a slug (%s)",
-				SinksVar, name, sinkNamePattern.String())
+		if err := names.CheckN("sink name", name, maxSinkNameBytes); err != nil {
+			return SinkTable{}, fmt.Errorf("%s: %w", SinksVar, err)
 		}
 		for header, source := range spec.Headers {
 			hasValue := source.Value != ""

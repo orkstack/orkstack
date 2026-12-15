@@ -160,8 +160,8 @@ func eventSourceRuns(t *testing.T, s *eventSourceStack) int {
 // spec 11 §4's rows on one stack.
 func TestIntegration_EventSources_Batch3(t *testing.T) {
 	s := newEventSourceStack(t, "batch3", sourceStackSpec{})
-	s.Apply("on-order", sourcestack.OrderOrkflowYAML)
-	s.ApplyEcho("on-message")
+	s.Apply("on_order", sourcestack.OrderOrkflowYAML)
+	s.ApplyEcho("on_message")
 
 	// RefusedStartLeavesNothingUnderARun (AGENTS.md C6 B5): a message whose
 	// run could not hold what it is started for, here an order with no id
@@ -171,7 +171,7 @@ func TestIntegration_EventSources_Batch3(t *testing.T) {
 	// on the same source is accepted: the control, so the window saw a
 	// source at work.
 	t.Run("RefusedStartLeavesNothingUnderARun", func(t *testing.T) {
-		id := s.CreateSource("orders", "on-order", sourcestack.MappedSourceKeys)
+		id := s.CreateSource("orders", "on_order", sourcestack.MappedSourceKeys)
 		c := s.AwaitContainers(id, 1)[0]
 		s.Publish(c, "no-id", `{"kind":"created"}`)
 		r := s.AwaitReceipt("orders", "no-id rejected", func(r *orkstackv1.Receipt) bool {
@@ -206,7 +206,7 @@ func TestIntegration_EventSources_Batch3(t *testing.T) {
 	// own call for exactly that instance is confirmed with its spec, and the
 	// source then consumes as before.
 	t.Run("OnlyTheHolderMayCall", func(t *testing.T) {
-		id := s.CreateSource("held", "on-message", "instances: 1\n")
+		id := s.CreateSource("held", "on_message", "instances: 1\n")
 		c := s.AwaitContainers(id, 1)[0]
 		ref := heldRef(t, s, s.Source("held").GetEventSource().GetNamespace(), "held", c)
 		engine := s.EngineNames()[0]
@@ -330,7 +330,7 @@ func TestIntegration_EventSources_Batch3(t *testing.T) {
 				t.Errorf("engine %s's boot does not say what the opt-in accepts:\n%s", e, s.Log(e))
 			}
 		}
-		stdout, stderr, code := s.SourceCLI("create", "pending", "on-message", "instances: 1\n", "--no-wait")
+		stdout, stderr, code := s.SourceCLI("create", "pending", "on_message", "instances: 1\n", "--no-wait")
 		if code != 0 {
 			t.Fatalf("under the opt-in a source is written: exit %d\n%s%s", code, stdout, stderr)
 		}

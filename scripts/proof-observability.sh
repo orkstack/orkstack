@@ -50,11 +50,11 @@ fi
 # The admin listeners bind loopback: nothing outside this host reads them.
 ADMIN_HOST=127.0.0.1
 
-# Namespaces are constrained to ^[a-z][a-z0-9-]*$ (no uppercase, no ':'),
+# Namespaces are constrained to ^[a-z][a-z0-9_]*$ (no uppercase, no ':'),
 # so the stamp used for both the namespace and the orkflow version is
 # digits-only — %Y%m%dT%H%M%SZ's 'T'/'Z' would otherwise be refused.
 STAMP="$(date -u +%Y%m%d%H%M%S)"
-NS="proof-$STAMP"
+NS="proof_$STAMP"
 # The engine's API binds a port of its own (ORK_HTTP_ADDR=127.0.0.1:0), and
 # the gate reads the address from that engine's own log (engine_url): a port
 # found free and handed on could be taken by another process first, and the
@@ -283,13 +283,13 @@ say "== namespace $NS =="
 	>"$OUT/namespace-create.txt" 2>&1 || fail "namespace create: see $OUT/namespace-create.txt"
 
 ORKFLOW_FILE="$OUT/each-fan-out-$STAMP.ork.yaml"
-sed "s/^version: .*/version: \"$STAMP\"/" "$REPO/examples/each-fan-out.ork.yaml" >"$ORKFLOW_FILE"
+sed "s/^version: .*/version: \"$STAMP\"/" "$REPO/examples/each_fan_out.ork.yaml" >"$ORKFLOW_FILE"
 grep -q "version: \"$STAMP\"" "$ORKFLOW_FILE" || fail "could not stamp a unique version into $ORKFLOW_FILE"
 
 "${ORKCTL[@]}" -n "$NS" orkflow create "$ORKFLOW_FILE" >"$OUT/create.txt" 2>&1 \
 	|| fail "orkflow create: see $OUT/create.txt"
 
-"${ORKCTL[@]}" -n "$NS" run submit each-fan-out --json >"$OUT/submit.json" 2>"$OUT/submit.log" \
+"${ORKCTL[@]}" -n "$NS" run submit each_fan_out --json >"$OUT/submit.json" 2>"$OUT/submit.log" \
 	|| fail "run submit: see $OUT/submit.log"
 RUN_ID="$(jq -r '.run.id // empty' "$OUT/submit.json")"
 [ -n "$RUN_ID" ] || fail "run submit produced no run id: see $OUT/submit.json"
@@ -565,7 +565,7 @@ assert "zero-config: nothing listens on 127.0.0.1:9465" \
 assert "zero-config: ork.log's first line is text (time=...), not JSON" \
 	bash -c "head -n1 '$OUT/ork-plain.log' | grep -qE '^time='"
 
-"${ORKCTL[@]}" -n "$NS" run submit each-fan-out --json >"$OUT/submit-plain.json" 2>"$OUT/submit-plain.log" \
+"${ORKCTL[@]}" -n "$NS" run submit each_fan_out --json >"$OUT/submit-plain.json" 2>"$OUT/submit-plain.log" \
 	|| fail "zero-config run submit: see $OUT/submit-plain.log"
 PLAIN_RUN_ID="$(jq -r '.run.id // empty' "$OUT/submit-plain.json")"
 [ -n "$PLAIN_RUN_ID" ] || fail "zero-config run submit produced no run id: see $OUT/submit-plain.json"

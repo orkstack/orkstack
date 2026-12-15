@@ -31,7 +31,7 @@ func TestIntegration_ARunThatCarriedOnIsResumedTwice(t *testing.T) {
 	defer cancel()
 	const tasks = 9
 	var document strings.Builder
-	document.WriteString("\napiVersion: orkstack/v1\nkind: Orkflow\nname: resume-carried\ntasks:\n")
+	document.WriteString("\napiVersion: orkstack/v1\nkind: Orkflow\nname: resume_carried\ntasks:\n")
 	for i := 1; i <= tasks; i++ {
 		fmt.Fprintf(&document, "  - id: c%d\n    uses: shell\n    with: {op: exec, command: \"echo %d\"}\n", i, i)
 		if i > 1 {
@@ -70,7 +70,7 @@ func TestIntegration_ARunThatCarriedOnIsResumedTwice(t *testing.T) {
 	records, err := artifacts.NewRecordStore(ctx, s3Config())
 	must.OKf(t, err, "record store")
 	var s *canStack
-	s = startCANStack(t, ctx, "resume-carried", true, behavior, func(w worker.Worker) {
+	s = startCANStack(t, ctx, "resume_carried", true, behavior, func(w worker.Worker) {
 		acts := engine.NewResumeActivities(commits, nil).WithHistory(lazyHistory{&s}, lazyNamespace(&s), records)
 		w.RegisterActivityWithOptions(acts.ReadResetFacts, activity.RegisterOptions{Name: engine.ActivityReadResetFacts})
 		w.RegisterActivityWithOptions(acts.LoadResumePlan, activity.RegisterOptions{Name: engine.ActivityLoadResumePlan})

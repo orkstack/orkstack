@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
+
+	"github.com/orkstack/orkstack/pkg/names"
 )
 
 // Format is the deployment's subject format (identity.subject_format).
@@ -51,7 +53,7 @@ const (
 // The slug rule every boundary holds a name to (AGENTS.md §7): a name holds
 // no ":" and no "/", so both forms parse one way.
 var (
-	slugPattern        = regexp.MustCompile(`^[a-z][a-z0-9-]*$`)
+	slugPattern        = regexp.MustCompile(names.Pattern)
 	trustDomainPattern = regexp.MustCompile(`^[a-z0-9._-]+$`)
 )
 
@@ -72,29 +74,45 @@ type Subject struct {
 	PayloadKeys bool
 }
 
+// subjectPart is one named part of a subject; namespace says it is held to the
+// namespace rule and not the name rule, so no label text decides which.
+type subjectPart struct {
+	what, value string
+	namespace   bool
+}
+
 func (s Subject) check() error {
-	parts := []struct{ what, value string }{{"namespace", s.Namespace}, {"orkflow", s.Orkflow}, {"task", s.Task}}
+	parts := []subjectPart{{"namespace", s.Namespace, true}, {"orkflow", s.Orkflow, false}, {"task", s.Task, false}}
 	if s.PayloadKeys {
 		if s.Owner != "" || s.Orkflow != "" || s.Task != "" || s.Grant != "" || s.EventSource != "" {
 			return errors.New("the namespace's key user names the namespace alone")
 		}
-		parts = []struct{ what, value string }{{"namespace", s.Namespace}}
+		parts = []subjectPart{{"namespace", s.Namespace, true}}
 	}
 	if s.EventSource != "" {
 		if s.Owner != "" || s.Orkflow != "" || s.Task != "" {
 			return errors.New("an event source's subject names no Orkflow and no task")
 		}
-		parts = []struct{ what, value string }{{"namespace", s.Namespace}, {"event source", s.EventSource}}
+		parts = []subjectPart{{"namespace", s.Namespace, true}, {"event source", s.EventSource, false}}
 	}
 	if s.Owner != "" {
-		parts = append(parts, struct{ what, value string }{"owner", s.Owner})
+		parts = append(parts, subjectPart{"owner", s.Owner, true})
 	}
 	if s.Grant != "" {
-		parts = append(parts, struct{ what, value string }{"grant", s.Grant})
+		parts = append(parts, subjectPart{"grant", s.Grant, false})
 	}
 	for _, p := range parts {
+		// A namespace, and the owner namespace of a shared Orkflow, may hold
+		// dots; ":" and "/" delimit the two forms, so a dot is plain text in
+		// both, and a segment that starts with a letter is never "." or "..".
+		if p.namespace {
+			if !names.IsNamespace(p.value) {
+				return fmt.Errorf("the subject's %s %q is not a namespace (%s, at most %d bytes)", p.what, p.value, names.NamespacePattern, maxNameBytes)
+			}
+			continue
+		}
 		if len(p.value) > maxNameBytes || !slugPattern.MatchString(p.value) {
-			return fmt.Errorf("the subject's %s %q is not a name (^[a-z][a-z0-9-]*$, at most %d bytes)", p.what, p.value, maxNameBytes)
+			return fmt.Errorf("the subject's %s %q is not a name (%s, at most %d bytes)", p.what, p.value, names.Pattern, maxNameBytes)
 		}
 	}
 	return nil

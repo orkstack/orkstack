@@ -62,7 +62,7 @@ func (s *testSnapshotStore) remove(uri string) {
 // checked against.
 func definedChain(t *testing.T) *orkstackv1.Orkflow {
 	wf := compile(t, continuationChainDocument)
-	wf.Version, wf.Namespace, wf.DefinitionDigest = "1.0.0", "team-a", strings.Repeat("cd", 32)
+	wf.Version, wf.Namespace, wf.DefinitionDigest = "1.0.0", "team_a", strings.Repeat("cd", 32)
 	return wf
 }
 
@@ -112,7 +112,7 @@ func TestRunWorkflow_LoadsAndVerifiesTheDefinitionReference(t *testing.T) {
 		t.Fatalf("%d chunk reads for a %d-byte definition, want %d (more than one batch)", len(h.locators), plan.Definition.SizeBytes, chunks)
 	}
 	for _, loc := range h.locators {
-		want := engine.ContinuationLocator{Namespace: "team-a", RunID: definitionRunID, Generation: 0,
+		want := engine.ContinuationLocator{Namespace: "team_a", RunID: definitionRunID, Generation: 0,
 			Kind: artifacts.ContinuationKindDefinition, SHA256: plan.Definition.SHA256}
 		if loc != want {
 			t.Fatalf("a read was named %+v, want the key %+v and no URI", loc, want)
@@ -159,7 +159,7 @@ func TestRunWorkflow_DefinitionIdentityMismatchFailsCorrupt(t *testing.T) {
 		alter  bool
 	}{
 		{name: "another version", object: func(wf *orkstackv1.Orkflow) { wf.Version = "9.9.9" }},
-		{name: "another namespace", object: func(wf *orkstackv1.Orkflow) { wf.Namespace = "team-b" }},
+		{name: "another namespace", object: func(wf *orkstackv1.Orkflow) { wf.Namespace = "team_b" }},
 		{name: "another owner", object: func(wf *orkstackv1.Orkflow) { wf.DefinitionNamespace = "platform" }},
 		{name: "another digest", object: func(wf *orkstackv1.Orkflow) { wf.DefinitionDigest = strings.Repeat("ef", 32) }},
 		{name: "altered bytes", alter: true},
@@ -199,8 +199,8 @@ func TestRunWorkflow_DefinitionIdentityMismatchFailsCorrupt(t *testing.T) {
 			run := mustFinalRun(t, h.store, definitionRunID)
 			if run.GetStatus() != orkstackv1.Status_STATUS_FAILED || run.GetError().GetCode() != engine.RunDefinitionCorruptCode ||
 				run.GetError().GetCategory() != orkstackv1.FailureCategory_FAILURE_CATEGORY_CONTRACT_VIOLATION ||
-				run.GetOrkflowName() != "chain" || run.GetNamespace() != "team-a" {
-				t.Fatalf("final run = %v %v, want FAILED %s ContractViolation of chain in team-a", run.GetStatus(), run.GetError(),
+				run.GetOrkflowName() != "chain" || run.GetNamespace() != "team_a" {
+				t.Fatalf("final run = %v %v, want FAILED %s ContractViolation of chain in team_a", run.GetStatus(), run.GetError(),
 					engine.RunDefinitionCorruptCode)
 			}
 		})

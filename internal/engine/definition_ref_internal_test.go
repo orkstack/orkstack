@@ -33,7 +33,7 @@ import (
 // about n·noteBytes/2 bytes — under refusalWorkflowID's namespace.
 func largeDefinition(t testing.TB, n, noteBytes int) *orkstackv1.Orkflow {
 	t.Helper()
-	wf := &orkstackv1.Orkflow{Name: "large", Version: "v1", Namespace: "team-a", DefinitionDigest: strings.Repeat("ab", 32),
+	wf := &orkstackv1.Orkflow{Name: "large", Version: "v1", Namespace: "team_a", DefinitionDigest: strings.Repeat("ab", 32),
 		Labels: map[string]string{"team": "a"}, Pins: []*orkstackv1.Pin{{Name: "shared"}}}
 	for i := 0; i < n; i++ {
 		note := make([]byte, noteBytes/2)
@@ -99,7 +99,7 @@ func TestDefinitionObject_PartsMergeToTheDefinition(t *testing.T) {
 	if err != nil || !proto.Equal(decoded, planned) {
 		t.Fatalf("DecodeDefinitionObject = %v; want the definition", err)
 	}
-	if _, err := DecodeDefinitionObject(data, &ref, &orkstackv1.Orkflow{Name: "large", Version: "v2", Namespace: "team-a",
+	if _, err := DecodeDefinitionObject(data, &ref, &orkstackv1.Orkflow{Name: "large", Version: "v2", Namespace: "team_a",
 		DefinitionDigest: planned.GetDefinitionDigest()}); err == nil {
 		t.Fatal("a definition decoded against another version's stub was accepted")
 	}
@@ -135,7 +135,7 @@ func TestDefinitionLoad_FitsTheDeadlockBudget(t *testing.T) {
 		t.Fatalf("the definition is %d bytes stored, want close to and within the %d bound", ref.SizeBytes, limit)
 	}
 	store := newMemSnapshotStore()
-	if _, err := store.WriteContinuation(context.Background(), "team-a", refusalWorkflowID, 0,
+	if _, err := store.WriteContinuation(context.Background(), "team_a", refusalWorkflowID, 0,
 		artifacts.ContinuationKindDefinition, data); err != nil {
 		t.Fatal(err)
 	}

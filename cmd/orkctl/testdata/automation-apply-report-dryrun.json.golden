@@ -44,7 +44,7 @@
           {
             "action": "CREATE",
             "kind": "TRIGGER",
-            "name": "github-deploy",
+            "name": "github_deploy",
             "summary": "deploy@current",
             "changes": [
               {
@@ -60,13 +60,13 @@
               "namespace": "payments",
               "orkflowName": "deploy",
               "description": "GitHub Actions deploy hook",
-              "name": "github-deploy"
+              "name": "github_deploy"
             }
           },
           {
             "action": "UPDATE",
             "kind": "SCHEDULE",
-            "name": "nightly-reconcile",
+            "name": "nightly_reconcile",
             "id": "sch-<id>",
             "summary": "reconcile@current  0 2 * * * (Europe/Lisbon)",
             "changes": [
@@ -77,7 +77,7 @@
               }
             ],
             "updateSchedule": {
-              "name": "nightly-reconcile",
+              "name": "nightly_reconcile",
               "namespace": "payments",
               "input": {
                 "data": {
@@ -96,33 +96,33 @@
           {
             "action": "UPDATE",
             "kind": "WEBHOOK",
-            "name": "etl-loader",
+            "name": "etl_loader",
             "id": "wh-<id>",
-            "summary": "https://hooks.acme.dev/etl  payments/nightly-etl/*",
+            "summary": "https://hooks.acme.dev/etl  payments/nightly_etl/*",
             "changes": [
               {
                 "field": "orkflow",
                 "before": "\"\"",
-                "after": "\"nightly-etl\""
+                "after": "\"nightly_etl\""
               }
             ],
             "updateWebhook": {
               "id": "wh-<id>",
-              "name": "etl-loader",
+              "name": "etl_loader",
               "url": "https://hooks.acme.dev/etl",
               "events": [
                 "TASK_SUCCEEDED",
                 "RUN_FAILED"
               ],
               "namespace": "payments",
-              "orkflowName": "nightly-etl",
+              "orkflowName": "nightly_etl",
               "acknowledgePlaintextRuns": false
             }
           },
           {
             "action": "UNDECLARED",
             "kind": "TRIGGER",
-            "name": "manual-hook",
+            "name": "manual_hook",
             "id": "trg-<id>",
             "summary": "deploy@current"
           },

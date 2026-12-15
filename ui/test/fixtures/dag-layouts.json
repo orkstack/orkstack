@@ -602,7 +602,7 @@
 		"width": 558,
 		"height": 272
 	},
-	"order-saga": {
+	"order_saga": {
 		"nodes": [
 			{
 				"id": "validate",

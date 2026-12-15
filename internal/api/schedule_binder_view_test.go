@@ -36,7 +36,7 @@ func wantBinder(t *testing.T, where string, got binderOf, who string, verified b
 func TestSchedule_ShowsItsBinder(t *testing.T) {
 	h := newBindingHarness(t)
 	created, err := h.svc.CreateSchedule(as("user:corp:alice"), connect.NewRequest(&orkstackv1.CreateScheduleRequest{
-		Name: "nightly", OrkflowName: "hello-ork", Spec: dailySpec(), Input: input(t, "a")}))
+		Name: "nightly", OrkflowName: "hello_ork", Spec: dailySpec(), Input: input(t, "a")}))
 	must.OK(t, err)
 	wantBinder(t, "the create's answer", created.Msg.GetSchedule(), "user:corp:alice", true)
 
@@ -69,7 +69,7 @@ func TestSchedule_ShowsItsBinder(t *testing.T) {
 	wantBinder(t, "the list row", list.Msg.GetSchedules()[0], "user:corp:bob", true)
 
 	// An asserted save is shown as asserted.
-	req := connect.NewRequest(&orkstackv1.CreateScheduleRequest{Name: "hourly", OrkflowName: "hello-ork", Spec: dailySpec()})
+	req := connect.NewRequest(&orkstackv1.CreateScheduleRequest{Name: "hourly", OrkflowName: "hello_ork", Spec: dailySpec()})
 	req.Header().Set(authn.PrincipalHeader, "gateway-says-carol")
 	asserted, err := h.svc.CreateSchedule(context.Background(), req)
 	must.OK(t, err)
@@ -84,7 +84,7 @@ func TestTrigger_ShowsItsBinder(t *testing.T) {
 	svc := api.NewService(api.Config{Orkflows: engine.NewMemoryOrkflowStore(), Namespaces: newFakeRegistry(), Triggers: store})
 	_, err := svc.ApplyOrkflow(context.Background(), connect.NewRequest(&orkstackv1.ApplyOrkflowRequest{Yaml: helloYAML(t)}))
 	must.OK(t, err)
-	created, err := svc.CreateTrigger(as("user:corp:alice"), connect.NewRequest(&orkstackv1.CreateTriggerRequest{OrkflowName: "hello-ork"}))
+	created, err := svc.CreateTrigger(as("user:corp:alice"), connect.NewRequest(&orkstackv1.CreateTriggerRequest{OrkflowName: "hello_ork"}))
 	must.OK(t, err)
 	wantBinder(t, "the create's answer", created.Msg.GetTrigger(), "user:corp:alice", true)
 	id := created.Msg.GetTrigger().GetId()
@@ -104,7 +104,7 @@ func TestTrigger_ShowsItsBinder(t *testing.T) {
 	}
 	wantBinder(t, "the list row read by another caller", list.Msg.GetTriggers()[0], "user:corp:bob", true)
 
-	req := connect.NewRequest(&orkstackv1.CreateTriggerRequest{OrkflowName: "hello-ork"})
+	req := connect.NewRequest(&orkstackv1.CreateTriggerRequest{OrkflowName: "hello_ork"})
 	req.Header().Set(authn.PrincipalHeader, "gateway-says-carol")
 	asserted, err := svc.CreateTrigger(context.Background(), req)
 	must.OK(t, err)

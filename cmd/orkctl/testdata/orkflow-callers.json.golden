@@ -2,12 +2,12 @@
   "callers": [
     {
       "kind": "ORKFLOW",
-      "name": "billing-sync",
+      "name": "billing_sync",
       "callerVersion": "1.9.0",
       "callerVersionIsCurrent": true,
       "taskId": "release",
       "pinnedVersion": "2.1.0",
-      "pinnedDefinitionDigest": "sha256:6cd07d64370f035f1b9ebca7621c621baa4a36842230c6c05ea81f0fe8a1ecdc",
+      "pinnedDefinitionDigest": "sha256:95828ad1f507cb4e75d009988d0a67ce4afd98023577d3e5ce193fe137f52811",
       "outputsRead": [
         "digest"
       ],
@@ -17,12 +17,12 @@
     },
     {
       "kind": "ORKFLOW",
-      "name": "checkout-service",
+      "name": "checkout_service",
       "callerVersion": "4.2.0",
       "callerVersionIsCurrent": true,
       "taskId": "release",
       "pinnedVersion": "2.1.0",
-      "pinnedDefinitionDigest": "sha256:6cd07d64370f035f1b9ebca7621c621baa4a36842230c6c05ea81f0fe8a1ecdc",
+      "pinnedDefinitionDigest": "sha256:95828ad1f507cb4e75d009988d0a67ce4afd98023577d3e5ce193fe137f52811",
       "outputsRead": [
         "digest",
         "url"
@@ -34,18 +34,18 @@
     },
     {
       "kind": "TRIGGER",
-      "name": "ci-release",
+      "name": "ci_release",
       "id": "trg-ID"
     },
     {
       "kind": "TRIGGER",
-      "name": "pinned-release",
+      "name": "pinned_release",
       "id": "trg-ID",
       "pinnedVersion": "2.1.0"
     },
     {
       "kind": "SCHEDULE",
-      "name": "hourly-release",
+      "name": "hourly_release",
       "id": "sch-hourly"
     },
     {

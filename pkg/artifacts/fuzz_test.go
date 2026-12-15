@@ -11,21 +11,25 @@ import (
 	"github.com/orkstack/orkstack/internal/dsl"
 	"github.com/orkstack/orkstack/internal/task"
 	"github.com/orkstack/orkstack/pkg/artifacts"
+	"github.com/orkstack/orkstack/pkg/eventsources"
+	"github.com/orkstack/orkstack/pkg/names"
 	"github.com/orkstack/orkstack/pkg/triggers"
 	"github.com/orkstack/orkstack/pkg/webhooks"
 )
 
 // FuzzNameRule_EveryBoundaryHoldsTheSameRule states AGENTS.md §7: names are
 // validated, never sanitized, by the same rule at each boundary,
-// ^[a-z][a-z0-9-]*$ in at most 200 bytes, for namespaces, Orkflow names, task
-// ids and pools. Every package that holds a name to the rule must accept
-// exactly the slugs; the artifact store's Orkflow name, a path component, may
-// accept more (it is the key's safety, not the name's rule) but never refuses
-// a slug.
+// pkg/names (^[a-z][a-z0-9_]*$ in at most 200 bytes; a namespace is such names
+// joined by "."), for namespaces, Orkflow
+// names, task ids, pools and every other name a person writes. Every package
+// that holds a name to the rule must accept exactly the names; the artifact
+// store's Orkflow name, a path component, may accept more (it is the key's
+// safety, not the name's rule) but never refuses a name.
 func FuzzNameRule_EveryBoundaryHoldsTheSameRule(f *testing.F) {
 	for _, seed := range []string{
-		"payments", "a", "a-b-c", "a1", "1a", "-a", "a-", "A", "aB", "a_b", "a.b", "a b", "a/b", "..", ".", "a\n", "a\x00", "\u00e9", "\u212a", "\u0131",
+		"payments", "a", "a-b-c", "a_b_c", "a__b", "a_", "_a", "_inputs", "a1", "1a", "-a", "a-", "A", "aB", "a_b", "a.b", "a b", "a/b", "..", ".", "a\n", "a\x00", "\u00e9", "\u212a", "\u0131",
 		strings.Repeat("a", 200), strings.Repeat("a", 201), "default", "main", "ork-engine-events", "ork-pool-x", "a--b",
+		"x__internal_session_creation", "__internal_session_creation", "a.b__internal_session_creation",
 	} {
 		f.Add(seed)
 	}
@@ -33,24 +37,42 @@ func FuzzNameRule_EveryBoundaryHoldsTheSameRule(f *testing.F) {
 		if name == "" {
 			return // each boundary reads empty as its own default or as unset
 		}
-		slug := len(name) <= 200 && name[0] >= 'a' && name[0] <= 'z'
-		for i := 1; slug && i < len(name); i++ {
-			c := name[i]
-			slug = c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || c == '-'
+		slug := names.Is(name)
+		namespace := names.IsNamespace(name)
+		_, queueErr := task.QueueForPool(name, task.DefaultQueue)
+		// A pool is a name that does not end in the suffix OrkStack reserves
+		// (names.SessionCreationSuffix); routing and the pool rule agree.
+		pool := slug && !strings.HasSuffix(name, names.SessionCreationSuffix)
+		if (queueErr == nil) != pool || (names.CheckPool(name) == nil) != pool || (task.ValidPool(name) == nil) != pool {
+			t.Fatalf("pool %q: QueueForPool = %v, CheckPool = %v, ValidPool = %v; the pool rule says accepted=%v",
+				name, queueErr, names.CheckPool(name), task.ValidPool(name), pool)
 		}
-		_, poolErr := task.QueueForPool(name, task.DefaultQueue)
 		_, namespaceErr := artifacts.NamespaceKey(name)
 		_, headErr := artifacts.OrkflowHeadKey("default", name)
 		for boundary, err := range map[string]error{
 			"dsl.ValidSlug":         dsl.ValidSlug("name", name),
 			"triggers.ValidateName": triggers.ValidateName(name),
 			"webhooks.ValidateName": webhooks.ValidateName(name, "payments"),
-			"task.QueueForPool":     poolErr,
-			"artifacts.Namespace":   namespaceErr,
 		} {
 			if (err == nil) != slug {
 				t.Fatalf("%s(%q) = %v; the name rule says accepted=%v", boundary, name, err, slug)
 			}
+		}
+		// A namespace is the one name that may hold dots (AGENTS.md §7), so its
+		// boundaries answer to IsNamespace and every other boundary to Is.
+		for boundary, err := range map[string]error{
+			"artifacts.Namespace": namespaceErr,
+			"dsl.ValidNamespace":  dsl.ValidNamespace(name),
+		} {
+			if (err == nil) != namespace {
+				t.Fatalf("%s(%q) = %v; the namespace rule says accepted=%v", boundary, name, err, namespace)
+			}
+		}
+		if eventsources.ValidNamespace(name) != namespace {
+			t.Fatalf("eventsources.ValidNamespace(%q) disagrees with the namespace rule (accepted=%v)", name, namespace)
+		}
+		if eventsources.ValidName(name) != slug {
+			t.Fatalf("eventsources.ValidName(%q) = %v; the name rule says accepted=%v", name, !slug, slug)
 		}
 		if slug && headErr != nil {
 			t.Fatalf("artifacts.OrkflowHeadKey refused the slug %q: %v", name, headErr)

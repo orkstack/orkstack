@@ -279,7 +279,7 @@ func TestWebhookDeliveries_RefusesWhatItCannotSend(t *testing.T) {
 		{"event=TASK_LOG", `"TASK_LOG" is not an event this list can select`},
 		{"delivered=maybe", `delivered is true or false, not "maybe"`},
 		{"created_at>=2026-01-01", "is not an RFC 3339 instant with a zone"},
-		{"namespace=Payments", `namespace "Payments" is not a slug`},
+		{"namespace=Payments", `namespace "Payments" is not a namespace (^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)*$, at most 200 bytes)`},
 	} {
 		res := f.run("webhook", "deliveries", "--filter", tc.filter)
 		if res.code == exitOK || !strings.Contains(res.stderr, tc.message) {

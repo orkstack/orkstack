@@ -68,7 +68,7 @@ func TestIntegration_APinnedRunStrandsWhenItsVersionsOrkerStopsBeforeDrained(t *
 	namespace := versioningNamespace()
 	c := dialVersioningCluster(t, ctx, namespace)
 
-	suffix := fmt.Sprintf("%d-%d", os.Getpid(), time.Now().UnixNano())
+	suffix := fmt.Sprintf("%d_%d", os.Getpid(), time.Now().UnixNano())
 	deploymentName := "ork-drain-" + suffix
 	runQueue := "ork-drain-run-" + suffix
 	orkerQueue := "ork-drain-tasks-" + suffix
@@ -291,7 +291,7 @@ func assertTaskScheduledAndNeverStarted(
 // into the workflow input while this fixture keeps the definition user-facing.
 func drainOrkflow(_ string) *orkstackv1.Orkflow {
 	return &orkstackv1.Orkflow{
-		Name:    "drain-pinned",
+		Name:    "drain_pinned",
 		Version: "1.0.0",
 		Tasks: []*orkstackv1.Task{
 			{Id: "prepare", Uses: "shell", TimeoutSeconds: 240,

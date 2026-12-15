@@ -53,7 +53,7 @@ func transparentDocument() string {
 		"    with: {op: exec, name: \"{{ .each.part.name }}\"}\n")
 	b.WriteString("  - id: p1\n    uses: shell\n    pin: build\n    needs: [convert]\n    run_as_orker_user: true\n    with: {command: \"echo p1\"}\n")
 	b.WriteString("  - id: p2\n    uses: shell\n    pin: build\n    needs: [p1]\n    run_as_orker_user: true\n    with: {command: \"echo p2\"}\n")
-	b.WriteString("  - id: release\n    uses: orkflow:release-block@2.1.0\n    needs: [p2]\n    with: {image: fixed}\n")
+	b.WriteString("  - id: release\n    uses: orkflow:release_block@2.1.0\n    needs: [p2]\n    with: {image: fixed}\n")
 	var stage []string
 	for i := 1; i <= 20; i++ {
 		fmt.Fprintf(&b, "  - id: f%d\n    uses: shell\n    needs: [release]\n    with: {op: exec}\n", i)
@@ -73,7 +73,7 @@ func transparentDocument() string {
 const transparentChildDocument = `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: release-block
+name: release_block
 version: "2.1.0"
 inputs:
   image: {type: string, required: true}
@@ -499,7 +499,7 @@ tasks:
     uses: shell
     with: {op: exec}
   - id: release
-    uses: orkflow:release-block@2.1.0
+    uses: orkflow:release_block@2.1.0
     needs: [pre]
     with: {image: fixed}
   - id: post
@@ -508,7 +508,7 @@ tasks:
     with: {op: exec}
 `)
 	parent.Namespace = "default"
-	child := compile(t, "apiVersion: orkstack/v1\nkind: Orkflow\nname: release-block\nversion: \"2.1.0\"\ninputs:\n  image: {type: string, required: true}\ntasks:\n"+
+	child := compile(t, "apiVersion: orkstack/v1\nkind: Orkflow\nname: release_block\nversion: \"2.1.0\"\ninputs:\n  image: {type: string, required: true}\ntasks:\n"+
 		guardChain("k", 12, ""))
 	child.Namespace = "default"
 	child.DefinitionDigest = childDigest
@@ -589,7 +589,7 @@ func TestIntegration_ScheduledRunThatContinuesCompletesItsFire(t *testing.T) {
 	orker = s.orkerQueue
 	mu.Unlock()
 	scheduler := engine.NewTemporalScheduler(s.client, s.runQueue)
-	name := fmt.Sprintf("nightly-%d", time.Now().UnixNano())
+	name := fmt.Sprintf("nightly_%d", time.Now().UnixNano())
 	rec := &orkstackv1.ScheduleRecord{
 		ScheduleId: "sch-00000000" + fmt.Sprintf("%08x", time.Now().UnixNano()&0xffffffff),
 		Name:       name, Namespace: "default", OrkflowName: "nightly",

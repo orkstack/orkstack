@@ -27,7 +27,7 @@ import (
 const orderedCancelDocument = `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: ordered-cancel
+name: ordered_cancel
 tasks:
   - id: prepare
     uses: shell
@@ -35,20 +35,20 @@ tasks:
   - id: approve
     needs: [prepare]
     await: {timeout_seconds: 3600}
-  - id: sign-off
+  - id: sign_off
     needs: [prepare]
     await: {timeout_seconds: 3600}
   - id: release
     uses: shell
-    needs: [approve, sign-off]
+    needs: [approve, sign_off]
     with: {command: "echo release"}
 `
 
-// TestIntegration_RecordOrderedCancelHistory records the ordered-cancel
+// TestIntegration_RecordOrderedCancelHistory records the ordered_cancel
 // fixture from a REAL run on a real cluster, by a versioned worker: a run
 // with two awaits open is canceled by its operator, the cancel reaches
 // runCtx with both deadline contexts as its children, and the Temporal Go
-// SDK records the ordered-cancel flag in the live history. It never skips:
+// SDK records the ordered_cancel flag in the live history. It never skips:
 // by default the recording lands under ORK_PROOF_DIR and the committed
 // fixture is left alone; only ORK_RECORD_GOLDEN_HISTORY=1 also writes it. It
 // FAILS unless the run ends canceled, its history records the flag for that
@@ -69,7 +69,7 @@ func TestIntegration_RecordOrderedCancelHistory(t *testing.T) {
 	s.transcript.run(runID)
 	s.start(runID, compile(t, orderedCancelDocument), nil, plan)
 	stream := s.openStream(s.reader, runID, 0)
-	for _, id := range []string{"approve", "sign-off"} {
+	for _, id := range []string{"approve", "sign_off"} {
 		stream.waitFor(t, time.Minute, id+" awaiting", func(e *orkstackv1.Event) bool {
 			return e.GetType() == orkstackv1.EventType_EVENT_TYPE_TASK_AWAITING && e.GetTaskId() == id
 		})
@@ -104,7 +104,7 @@ func TestIntegration_RecordOrderedCancelHistory(t *testing.T) {
 	must.OKf(t, replayRecorded(recorded, runID), "the history just recorded does not replay against current code")
 
 	encoded := encodeHistory(t, recorded)
-	proof.Write(t, "ordered-cancel", filepath.Base(orderedCancelFixture), encoded)
+	proof.Write(t, "ordered_cancel", filepath.Base(orderedCancelFixture), encoded)
 	written := "the proof directory only (ORK_RECORD_GOLDEN_HISTORY unset)"
 	if os.Getenv("ORK_RECORD_GOLDEN_HISTORY") != "" {
 		must.OKf(t, os.WriteFile(orderedCancelFixture, encoded, 0o644), "write %s", orderedCancelFixture)

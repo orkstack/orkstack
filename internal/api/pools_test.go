@@ -124,7 +124,7 @@ func currentOrker(id, pool string, maxPins int32) *orkstackv1.DescribeOrkerResul
 const gpuOrkflow = `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: gpu-job
+name: gpu_job
 version: 0.1.0
 tasks:
   - id: crunch
@@ -200,7 +200,7 @@ func TestSubmitRun_RefusesAPoolTheNamespaceDoesNotAllow(t *testing.T) {
 		}},
 	})
 	_, err := tightened.SubmitRun(context.Background(),
-		connect.NewRequest(&orkstackv1.SubmitRunRequest{OrkflowName: "gpu-job"}))
+		connect.NewRequest(&orkstackv1.SubmitRunRequest{OrkflowName: "gpu_job"}))
 	if err == nil {
 		t.Fatal("submitting onto a forbidden pool succeeded")
 	}
@@ -244,7 +244,7 @@ tasks:
 	const mainPinned = `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: main-pinned
+name: main_pinned
 version: 0.1.0
 tasks:
   - id: settle
@@ -308,7 +308,7 @@ tasks:
 				"where this deployment dispatches it: %v", err)
 		}
 		if _, err := svc.SubmitRun(context.Background(),
-			connect.NewRequest(&orkstackv1.SubmitRunRequest{OrkflowName: "main-pinned"})); err != nil {
+			connect.NewRequest(&orkstackv1.SubmitRunRequest{OrkflowName: "main_pinned"})); err != nil {
 			t.Fatalf("SubmitRun: %v", err)
 		}
 		started := starter.startedOrkflows()
@@ -340,7 +340,7 @@ func TestSubmitRun_FailsFastWhenTheResolvedPoolHasNoOrkers(t *testing.T) {
 	}
 
 	_, err := svc.SubmitRun(context.Background(),
-		connect.NewRequest(&orkstackv1.SubmitRunRequest{OrkflowName: "gpu-job"}))
+		connect.NewRequest(&orkstackv1.SubmitRunRequest{OrkflowName: "gpu_job"}))
 	if err == nil {
 		t.Fatal("submitting into a pool with no Orkers succeeded; the run would strand in RUNNING")
 	}
@@ -384,7 +384,7 @@ func TestSubmitRun_ReportsAnUncheckablePoolAsUnavailableNotAsABadRequest(t *test
 	}
 
 	_, err := svc.SubmitRun(context.Background(),
-		connect.NewRequest(&orkstackv1.SubmitRunRequest{OrkflowName: "gpu-job"}))
+		connect.NewRequest(&orkstackv1.SubmitRunRequest{OrkflowName: "gpu_job"}))
 	if err == nil {
 		t.Fatal("submitting while no pool could be checked succeeded")
 	}
@@ -415,7 +415,7 @@ func TestSubmitRun_EmptyPoolOverrideIsNotTheDefaultAndIsLogged(t *testing.T) {
 
 	// Default: refused, and nothing logged about an override that was not taken.
 	if _, err := svc.SubmitRun(context.Background(),
-		connect.NewRequest(&orkstackv1.SubmitRunRequest{OrkflowName: "gpu-job"})); err == nil {
+		connect.NewRequest(&orkstackv1.SubmitRunRequest{OrkflowName: "gpu_job"})); err == nil {
 		t.Fatal("the empty-pool check is off by default")
 	}
 	if logged.Len() != 0 {
@@ -424,7 +424,7 @@ func TestSubmitRun_EmptyPoolOverrideIsNotTheDefaultAndIsLogged(t *testing.T) {
 
 	// Asked for: accepted, and said out loud.
 	if _, err := svc.SubmitRun(context.Background(), connect.NewRequest(&orkstackv1.SubmitRunRequest{
-		OrkflowName:    "gpu-job",
+		OrkflowName:    "gpu_job",
 		AllowEmptyPool: true,
 	})); err != nil {
 		t.Fatalf("SubmitRun with allow_empty_pool: %v", err)
@@ -459,7 +459,7 @@ func TestSubmitRun_BindsEveryTasksResolvedPoolAndItsRoute(t *testing.T) {
 		t.Fatalf("Apply: %v", err)
 	}
 	if _, err := svc.SubmitRun(context.Background(),
-		connect.NewRequest(&orkstackv1.SubmitRunRequest{OrkflowName: "gpu-job"})); err != nil {
+		connect.NewRequest(&orkstackv1.SubmitRunRequest{OrkflowName: "gpu_job"})); err != nil {
 		t.Fatalf("SubmitRun: %v", err)
 	}
 
@@ -631,7 +631,7 @@ func TestListPools_ReportsThePoolTheEngineActuallyDispatchesTo(t *testing.T) {
 	// The submit is accepted: the pool's work goes to the operator's channel,
 	// and three Orkers are polling it.
 	if _, err := svc.SubmitRun(context.Background(),
-		connect.NewRequest(&orkstackv1.SubmitRunRequest{OrkflowName: "hello-ork"})); err != nil {
+		connect.NewRequest(&orkstackv1.SubmitRunRequest{OrkflowName: "hello_ork"})); err != nil {
 		t.Fatalf("SubmitRun into the overridden default pool: %v", err)
 	}
 	if routes := starter.startedPlans()[0].Routes; routes[task.DefaultPool] != raw {
@@ -680,7 +680,7 @@ func TestListPools_OneSetOfOrkersIsReportedOnce(t *testing.T) {
 		t.Fatalf("Apply: %v", err)
 	}
 	if _, err := svc.SubmitRun(context.Background(),
-		connect.NewRequest(&orkstackv1.SubmitRunRequest{OrkflowName: "hello-ork"})); err != nil {
+		connect.NewRequest(&orkstackv1.SubmitRunRequest{OrkflowName: "hello_ork"})); err != nil {
 		t.Fatalf("SubmitRun: %v", err)
 	}
 	routes := starter.startedPlans()[0].Routes
@@ -853,7 +853,7 @@ func poolNames(pools []*orkstackv1.Pool) []string {
 const pinnedGpuOrkflow = `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: pinned-gpu-job
+name: pinned_gpu_job
 version: 0.1.0
 pins:
   build: {}
@@ -897,7 +897,7 @@ func TestSubmitRun_RefusesAPinnedRunWhosePoolHostsNoPins(t *testing.T) {
 	}
 
 	_, err := svc.SubmitRun(context.Background(),
-		connect.NewRequest(&orkstackv1.SubmitRunRequest{OrkflowName: "pinned-gpu-job"}))
+		connect.NewRequest(&orkstackv1.SubmitRunRequest{OrkflowName: "pinned_gpu_job"}))
 	if err == nil {
 		t.Fatal("submitting a pinned run onto a pool that hosts no pins succeeded; " +
 			"the pin could never open and the run would strand")
@@ -932,7 +932,7 @@ func TestSubmitRun_AcceptsAPinnedRunWhosePoolHostsPins(t *testing.T) {
 	}
 
 	if _, err := svc.SubmitRun(context.Background(),
-		connect.NewRequest(&orkstackv1.SubmitRunRequest{OrkflowName: "pinned-gpu-job"})); err != nil {
+		connect.NewRequest(&orkstackv1.SubmitRunRequest{OrkflowName: "pinned_gpu_job"})); err != nil {
 		t.Fatalf("SubmitRun: %v", err)
 	}
 	if len(starter.startedRuns()) != 1 {
@@ -953,7 +953,7 @@ func TestSubmitRun_RefusesAPinThatResolvesOntoTwoPoolsAsAnInvalidArgument(t *tes
 	const document = `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: pin-split-job
+name: pin_split_job
 version: 0.1.0
 pins:
   build: {}
@@ -987,7 +987,7 @@ tasks:
 
 	_, err := svc.SubmitRun(context.Background(),
 		connect.NewRequest(&orkstackv1.SubmitRunRequest{
-			OrkflowName: "pin-split-job", Namespace: "ci"}))
+			OrkflowName: "pin_split_job", Namespace: "ci"}))
 	if err == nil {
 		t.Fatal("a pin whose tasks resolve onto two pools was accepted; a pin is one Orker process")
 	}

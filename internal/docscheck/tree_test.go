@@ -23,12 +23,11 @@ func markdownFiles(t *testing.T) []string {
 // markdownFilesUnder returns, sorted, every *.md file a commit of the work
 // tree at root would hold (treeFiles): tracked, or untracked and not ignored.
 // Git decides, never a directory's name. What git ignores is not the tree's
-// documentation, whoever wrote it: the pages the site's docs sync ports into
-// site/src/content/docs/docs/, which stay behind when the checkout moves to
-// another branch, a release under /dist/, a design tool's notes, a hand-run
-// Playwright failure's output. Neither is another repository below root, such
-// as a worktree under .claude/worktrees/. A tracked document is read wherever
-// it lies.
+// documentation, whoever wrote it: what a build generates under ui/build/ or
+// ui/.svelte-kit/, which stays behind when the checkout moves to another
+// branch, a release under /dist/, a hand-run Playwright failure's output.
+// Neither is another repository below root, such as a worktree under
+// .claude/worktrees/. A tracked document is read wherever it lies.
 //
 // The walk enters only the directories that hold a file of the tree, and
 // reads each with os.ReadDir, so go test's cache records its listing and the
@@ -180,13 +179,12 @@ func TestMarkdownFiles_ReadExactlyTheTree(t *testing.T) {
 	git(root, "init", "-q")
 	// The repository's own rules for what is planted below.
 	write(".gitignore", "/bin/\n/dist/\nnode_modules/\n")
-	write("site/.gitignore", "src/content/docs/docs/\ndist/\n.impeccable/\n")
-	write("ui/.gitignore", "test-results/\n")
+	write("ui/.gitignore", ".svelte-kit/\nbuild/\ntest-results/\n")
 	tracked := []string{
 		"README.md",
 		"docs/GUIDE.md",
-		"site/content/how-to/x.md", // a page written for the site
-		"internal/dist/README.md",  // in a package named like a build output
+		"ui/DESIGN.md",            // a page written for the UI
+		"internal/dist/README.md", // in a package named like a build output
 	}
 	for _, rel := range tracked {
 		write(rel, "# x\n")
@@ -194,15 +192,14 @@ func TestMarkdownFiles_ReadExactlyTheTree(t *testing.T) {
 	write("dist/KEPT.md", "# x\n") // tracked below, although git ignores its directory
 	write("docs/NEW.md", "# x\n")  // untracked and not ignored: a document not yet added
 	for _, rel := range []string{
-		"site/src/content/docs/docs/how-to/stale.md",     // a page a docs sync on another branch left
-		"site/.impeccable/surfaces/brief.md",             // a design tool's notes
+		"ui/.svelte-kit/generated/stale.md",              // what a build on another branch left
 		"ui/test-results/spec-chromium/error-context.md", // a hand-run Playwright failure's output
-		"dist/README.md", "dist/quickstart/NOTES.md", "site/dist/index.md", // a release, a site build
+		"dist/README.md", "dist/quickstart/NOTES.md", "ui/build/index.md", // a release, a UI build
 		"node_modules/x/README.md", "bin/NOTES.md",
 	} {
 		write(rel, "# x\n")
 	}
-	git(root, append([]string{"add", "--", ".gitignore", "site/.gitignore", "ui/.gitignore"}, tracked...)...)
+	git(root, append([]string{"add", "--", ".gitignore", "ui/.gitignore"}, tracked...)...)
 	git(root, "add", "-f", "--", "dist/KEPT.md")
 	// Another checkout inside this one, as a linked worktree is: its .git is a
 	// file naming a git directory elsewhere, and no ignore rule names it.
@@ -217,14 +214,14 @@ func TestMarkdownFiles_ReadExactlyTheTree(t *testing.T) {
 		must.OK(t, err)
 		got = append(got, filepath.ToSlash(rel))
 	}
-	if want := "README.md dist/KEPT.md docs/GUIDE.md docs/NEW.md internal/dist/README.md site/content/how-to/x.md"; strings.Join(got, " ") != want {
+	if want := "README.md dist/KEPT.md docs/GUIDE.md docs/NEW.md internal/dist/README.md ui/DESIGN.md"; strings.Join(got, " ") != want {
 		t.Fatalf("markdown files %q, want %q", got, want)
 	}
 }
 
 // TestMarkdownFiles_ReadTheRepositorysDocuments: the walk reads every tracked
 // document, among them the root's, a dot directory's, the examples' and
-// images' READMEs and the site's design notes. Without this, a listing that
+// images' READMEs and the UI's design notes. Without this, a listing that
 // came back short would pass every check that reads it. The tracked set comes
 // from the index alone, never from the ignore rules the walk applies, so a
 // document a developer keeps ignored on disk is no part of it.
@@ -237,7 +234,7 @@ func TestMarkdownFiles_ReadTheRepositorysDocuments(t *testing.T) {
 		read[filepath.ToSlash(rel)] = true
 	}
 	want := []string{"README.md", "AGENTS.md", "CHANGELOG.md", ".github/SUPPORT.md",
-		"examples/README.md", "images/activity-shell/README.md", "site/DESIGN.md"}
+		"examples/README.md", "images/activity-shell/README.md", "ui/DESIGN.md"}
 	cmd := exec.Command("git", "ls-files", "-z", "--cached", "--", "*.md")
 	cmd.Dir = root
 	out, err := cmd.Output()

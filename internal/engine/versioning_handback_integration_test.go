@@ -25,7 +25,7 @@ import (
 // is followed by another.
 func handBackOrkflow() *orkstackv1.Orkflow {
 	return &orkstackv1.Orkflow{
-		Name:    "handback-pinned",
+		Name:    "handback_pinned",
 		Version: "1.0.0",
 		Tasks: []*orkstackv1.Task{
 			{Id: "work", Uses: "shell", TimeoutSeconds: 240,
@@ -91,7 +91,7 @@ func TestIntegration_HandBackDuringARolloutWaitsForItsOwnRelease(t *testing.T) {
 
 	namespace := versioningNamespace()
 	c := dialVersioningCluster(t, ctx, namespace)
-	suffix := fmt.Sprintf("%d-%d", os.Getpid(), time.Now().UnixNano())
+	suffix := fmt.Sprintf("%d_%d", os.Getpid(), time.Now().UnixNano())
 	deploymentName := "ork-handback-" + suffix
 	runQueue := "ork-handback-run-" + suffix
 	orkerQueue := "ork-handback-tasks-" + suffix

@@ -125,8 +125,9 @@ func newSourceFixture(t *testing.T, edit func(*api.Config)) *sourceFixture {
 		"order_id": map[string]any{"type": "string", "required": true},
 		"region":   map[string]any{"type": "string", "default": "eu"},
 	}
-	put("default", "handle-order", orderInputs)
-	put("payments", "handle-order", orderInputs)
+	put("default", "handle_order", orderInputs)
+	put("payments", "handle_order", orderInputs)
+	put("team_a.prod", "handle_order", orderInputs)
 	put("default", "callback", map[string]any{}, &orkstackv1.Task{Id: "wait", Await: &orkstackv1.AwaitSpec{Callback: true}})
 	put("default", "granted", map[string]any{}, &orkstackv1.Task{Id: "read", Uses: "ghcr.io/acme/read:1",
 		Secrets: []*orkstackv1.SecretRef{{Name: "db", Source: "vault:secret/data/db", Grant: "reader"}}})
@@ -149,7 +150,7 @@ func newSourceFixture(t *testing.T, edit func(*api.Config)) *sourceFixture {
 		cfg.EventSourceSettings = settings
 		cfg.SourceWorkflows, cfg.SourceRecords = told, records
 		cfg.System = api.SystemInfo{DeploymentName: "ork", BuildID: "b1"}
-		cfg.Namespaces = newFakeRegistry(&orkstackv1.Namespace{Name: "payments"})
+		cfg.Namespaces = newFakeRegistry(&orkstackv1.Namespace{Name: "payments"}, &orkstackv1.Namespace{Name: "team_a.prod"})
 		if edit != nil {
 			edit(cfg)
 		}
@@ -161,7 +162,7 @@ func newSourceFixture(t *testing.T, edit func(*api.Config)) *sourceFixture {
 func orderSource(ns string) *orkstackv1.EventSource {
 	with, _ := structpb.NewStruct(map[string]any{"stream": "ORDERS"})
 	return &orkstackv1.EventSource{
-		Namespace: ns, Name: "orders", OrkflowName: "handle-order", Uses: "ghcr.io/acme/source:1",
+		Namespace: ns, Name: "orders", OrkflowName: "handle_order", Uses: "ghcr.io/acme/source:1",
 		With: with, Format: orkstackv1.MessageFormat_MESSAGE_FORMAT_JSON,
 		Map: map[string]*orkstackv1.MapRule{"order_id": {Pointer: "/id"}},
 	}
@@ -274,6 +275,8 @@ func TestEventSourceService_CreateRefusals(t *testing.T) {
 		reason  string
 	}{
 		{"a bound broken", func(s *orkstackv1.EventSource) { s.Instances = 99 }, "", connect.CodeInvalidArgument, eventsources.ReasonInvalid},
+		{"a hyphenated pool", func(s *orkstackv1.EventSource) { s.Pool = "build-x" }, "", connect.CodeInvalidArgument, "write it build_x"},
+		{"a pool in the reserved suffix", func(s *orkstackv1.EventSource) { s.Pool = "x__internal_session_creation" }, "", connect.CodeInvalidArgument, "OrkStack reserves"},
 		{"no such Orkflow", func(s *orkstackv1.EventSource) { s.OrkflowName = "nope" }, "", connect.CodeNotFound, "nope"},
 		{"a mapping the Orkflow does not declare", func(s *orkstackv1.EventSource) { s.Map["other"] = &orkstackv1.MapRule{Pointer: "/x"} }, "", connect.CodeInvalidArgument, eventsources.ReasonMappingInvalid},
 		{"an Orkflow a source cannot start", func(s *orkstackv1.EventSource) { s.OrkflowName = "callback"; s.Map = nil }, "", connect.CodeFailedPrecondition, eventsources.ReasonOrkflowUnsupported},
@@ -301,7 +304,7 @@ func TestEventSourceService_Quotas(t *testing.T) {
 	f := newSourceFixture(t, func(c *api.Config) { c.EventSourceSettings.Limits.MaxPerNamespace = 1 })
 	f.create(t, orderSource(""))
 	second := orderSource("")
-	second.Name = "orders-two"
+	second.Name = "orders_two"
 	_, err := f.client.CreateEventSource(context.Background(), connect.NewRequest(&orkstackv1.CreateEventSourceRequest{EventSource: second}))
 	wantRefusal(t, err, connect.CodeResourceExhausted, eventsources.ReasonLimit)
 }
@@ -381,7 +384,7 @@ func TestEventSourceService_UpdateNamespaceMismatch(t *testing.T) {
 	src.OrkflowName = "callback"
 	_, err := f.client.UpdateEventSource(context.Background(), connect.NewRequest(&orkstackv1.UpdateEventSourceRequest{EventSource: src}))
 	wantRefusal(t, err, connect.CodeInvalidArgument, eventsources.ReasonNamespaceMismatch)
-	if !strings.Contains(err.Error(), "callback") || strings.Contains(err.Error(), "handle-order") {
+	if !strings.Contains(err.Error(), "callback") || strings.Contains(err.Error(), "handle_order") {
 		t.Fatalf("the refusal names the Orkflow the request named and never the stored one, which the caller may not read: %v", err)
 	}
 }
@@ -761,7 +764,7 @@ func TestDeleteNamespace_RefusedWhileItHoldsASource(t *testing.T) {
 	f := newSourceFixture(t, nil)
 	ctx := context.Background()
 	src := f.create(t, orderSource("payments"))
-	must.OKf(t, f.orkflows.Delete(ctx, "payments", "handle-order"), "delete the Orkflow")
+	must.OKf(t, f.orkflows.Delete(ctx, "payments", "handle_order"), "delete the Orkflow")
 	namespaces := orkstackv1connect.NewNamespaceServiceClient(f.fixture.client, f.baseURL)
 	_, err := namespaces.DeleteNamespace(ctx, connect.NewRequest(&orkstackv1.DeleteNamespaceRequest{Name: "payments"}))
 	wantRefusal(t, err, connect.CodeFailedPrecondition, "event source")
@@ -841,14 +844,14 @@ func TestEventSourceService_ConsentToTheDigestShown(t *testing.T) {
 		Consent: "c1:" + strings.Repeat("0", 64)}))
 	wantRefusal(t, err, connect.CodeFailedPrecondition, "IDENTITY_CONSENT_MISMATCH")
 
-	v1, err := f.orkflows.Get(ctx, "default", "handle-order", "1.0.0")
+	v1, err := f.orkflows.Get(ctx, "default", "handle_order", "1.0.0")
 	must.OK(t, err)
 	v2 := proto.Clone(v1).(*orkstackv1.Orkflow)
 	v2.Version = "2.0.0"
 	v2.Tasks[0].Identities = []*orkstackv1.IdentityRef{{Name: "tok", Audience: "sts"}}
 	_, _, err = f.orkflows.Put(ctx, v2, artifacts.HeadExpectation{})
 	must.OK(t, err)
-	_, err = f.orkflows.SetCurrentVersion(ctx, "default", "handle-order", "2.0.0", artifacts.CurrentExpectation{})
+	_, err = f.orkflows.SetCurrentVersion(ctx, "default", "handle_order", "2.0.0", artifacts.CurrentExpectation{})
 	must.OK(t, err)
 	got, err := f.client.GetEventSource(ctx, connect.NewRequest(&orkstackv1.GetEventSourceRequest{Name: "orders"}))
 	must.OK(t, err)
@@ -982,7 +985,7 @@ func (r *raceCreate) Create(context.Context, *orkstackv1.EventSource) (*orkstack
 // deleted with it; another source under the name is not.
 func TestEventSourceService_DeleteUnreadableThatChanges(t *testing.T) {
 	const id = "evs-0123456789abcdef"
-	ours := &orkstackv1.EventSource{Id: id, Namespace: "default", Name: "orders", OrkflowName: "handle-order", Uses: "ghcr.io/acme/s:1"}
+	ours := &orkstackv1.EventSource{Id: id, Namespace: "default", Name: "orders", OrkflowName: "handle_order", Uses: "ghcr.io/acme/s:1"}
 	other := proto.Clone(ours).(*orkstackv1.EventSource)
 	other.Id = "evs-0123456789abcde0"
 	for name, tc := range map[string]struct {
@@ -1087,7 +1090,7 @@ func TestEventSourceService_DeleteNeedsARelease(t *testing.T) {
 	f := newSourceFixture(t, func(c *api.Config) { c.System.BuildID = "" })
 	store, err := artifacts.NewLocalEventSourceStore(f.storeDir)
 	must.OKf(t, err, "open the store")
-	src, err := store.Create(context.Background(), &orkstackv1.EventSource{Id: "evs-0123456789abcdef", Namespace: "default", Name: "orders", OrkflowName: "handle-order", Uses: "ghcr.io/acme/s:1"})
+	src, err := store.Create(context.Background(), &orkstackv1.EventSource{Id: "evs-0123456789abcdef", Namespace: "default", Name: "orders", OrkflowName: "handle_order", Uses: "ghcr.io/acme/s:1"})
 	must.OKf(t, err, "create")
 	_, err = f.client.DeleteEventSource(context.Background(), connect.NewRequest(&orkstackv1.DeleteEventSourceRequest{Name: "orders", Id: src.GetId()}))
 	wantRefusal(t, err, connect.CodeFailedPrecondition, eventsources.ReasonRequireVersioning)

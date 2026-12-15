@@ -11,12 +11,14 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/orkstack/orkstack/pkg/names"
 )
 
 // identityFileName is the DSL's rule for an identity's name (docs/DSL.md,
 // rule 55), held again here because the name becomes a directory: the Orker
 // never makes one from a name the compiler would have refused.
-var identityFileName = regexp.MustCompile(`^[a-z][a-z0-9-]{0,62}$`)
+var identityFileName = regexp.MustCompile(names.PatternN(63))
 
 // identityFiles is one identity's directory, as a workload sees it under
 // /orkstack/identity/<name>/:

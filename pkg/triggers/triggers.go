@@ -24,6 +24,8 @@ import (
 	"sort"
 	"sync"
 	"time"
+
+	"github.com/orkstack/orkstack/pkg/names"
 )
 
 // Store is the durable trigger registry. Production implementations read the
@@ -166,10 +168,6 @@ type Registration struct {
 	Binding Binding
 }
 
-// slugPattern is the name rule AGENTS.md §7 states for a namespace and an
-// orkflow name. Names are validated, never sanitized, at each boundary.
-var slugPattern = regexp.MustCompile(`^[a-z][a-z0-9-]*$`)
-
 // versionPattern is the rule for a stored version string, which is a version
 // and not a slug: "0.2.0" and "2026-09-08.1" are both versions.
 var versionPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*$`)
@@ -183,10 +181,10 @@ const MaxComponent = 200
 // Create; this is the store's own boundary, so a record can never be written
 // with coordinates no submission could use.
 func (r Registration) Validate() error {
-	if err := validComponent("namespace", r.Namespace, slugPattern); err != nil {
+	if err := validComponent("namespace", r.Namespace, names.CheckNamespace); err != nil {
 		return err
 	}
-	if err := validComponent("orkflow_name", r.OrkflowName, slugPattern); err != nil {
+	if err := validComponent("orkflow_name", r.OrkflowName, func(v string) error { return names.Check("orkflow_name", v) }); err != nil {
 		return err
 	}
 	if err := ValidateName(r.Name); err != nil {
@@ -195,7 +193,12 @@ func (r Registration) Validate() error {
 	if r.OrkflowVersion == "" {
 		return nil
 	}
-	return validComponent("orkflow_version", r.OrkflowVersion, versionPattern)
+	return validComponent("orkflow_version", r.OrkflowVersion, func(v string) error {
+		if !versionPattern.MatchString(v) {
+			return fmt.Errorf("must match %s", versionPattern)
+		}
+		return nil
+	})
 }
 
 // ValidateName reports why name cannot be a trigger's name. Empty is valid —
@@ -208,8 +211,8 @@ func ValidateName(name string) error {
 	if len(name) > MaxComponent {
 		return fmt.Errorf("triggers: name %q exceeds %d bytes", name, MaxComponent)
 	}
-	if !slugPattern.MatchString(name) {
-		return fmt.Errorf("triggers: name %q must match %s", name, slugPattern)
+	if err := names.Check("name", name); err != nil {
+		return fmt.Errorf("triggers: %w", err)
 	}
 	return nil
 }
@@ -266,14 +269,15 @@ func NameHeld(list []Trigger, name, self string) bool {
 	return false
 }
 
-func validComponent(field, value string, pattern *regexp.Regexp) error {
+func validComponent(field, value string, check func(string) error) error {
 	switch {
 	case value == "":
 		return fmt.Errorf("triggers: %s is required", field)
 	case len(value) > MaxComponent:
 		return fmt.Errorf("triggers: %s %q exceeds %d bytes", field, value, MaxComponent)
-	case !pattern.MatchString(value):
-		return fmt.Errorf("triggers: %s %q must match %s", field, value, pattern)
+	}
+	if err := check(value); err != nil {
+		return fmt.Errorf("triggers: %s: %w", field, err)
 	}
 	return nil
 }
@@ -369,7 +373,7 @@ func (s *MemoryStore) List(ctx context.Context, namespace, orkflowName string) (
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	if err := validComponent("namespace", namespace, slugPattern); err != nil {
+	if err := validComponent("namespace", namespace, names.CheckNamespace); err != nil {
 		return nil, err
 	}
 	s.mu.RLock()

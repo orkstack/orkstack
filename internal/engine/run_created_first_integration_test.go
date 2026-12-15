@@ -81,7 +81,7 @@ func (w *runCreatedWrites) counts() (writes, tries, others int) {
 	return w.writes, w.tries, w.others
 }
 
-// runCreatedFirstRecordings is what each run-created-first fixture's run
+// runCreatedFirstRecordings is what each run_created_first fixture's run
 // meets and publishes: how many of RUN_CREATED's writes the store refuses
 // (every attempt of each), the stream, and how many writes of sequence 1
 // begin.
@@ -117,7 +117,7 @@ func (s *chaosStack) corruptStart(t *testing.T, refuse func(n int, sequence int6
 	s.startOrker("orker-1", instant)
 	runID := s.newRunID()
 	s.transcript.run(runID)
-	wf := compile(t, "apiVersion: orkstack/v1\nkind: Orkflow\nname: run-created-first\nversion: \"1.0.0\"\ntasks:\n"+
+	wf := compile(t, "apiVersion: orkstack/v1\nkind: Orkflow\nname: run_created_first\nversion: \"1.0.0\"\ntasks:\n"+
 		guardChain("c", 3, ""))
 	plan, _ := s.tcPlan()
 	stub, plan, uri := storeDefinitionIn(t, s.ctx, s.store, runID, wf, plan)
@@ -130,7 +130,7 @@ func (s *chaosStack) corruptStart(t *testing.T, refuse func(n int, sequence int6
 }
 
 // TestIntegration_RecordRunCreatedFirstHistories records the
-// run-created-first replay fixtures from REAL runs on a real cluster:
+// run_created_first replay fixtures from REAL runs on a real cluster:
 // generation 0 of a run whose definition passed by reference names another
 // version than its stub ends RUN_DEFINITION_CORRUPT through endBeforeStart,
 // and the replica's store refuses RUN_CREATED's first write — every attempt

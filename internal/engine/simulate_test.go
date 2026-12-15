@@ -279,7 +279,7 @@ tasks:
 const skippedPinDocument = `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: skipped-pin
+name: skipped_pin
 inputs:
   build:
     type: boolean
@@ -305,7 +305,7 @@ tasks:
 const outputConditionDocument = `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: output-condition
+name: output_condition
 tasks:
   - id: x
     uses: shell
@@ -345,14 +345,14 @@ func TestSimulate_AgreesWithTheInterpreter(t *testing.T) {
 	}{
 		{"condition enabled", compile(t, conditionDocument), map[string]any{"enabled": true}, nil},
 		{"condition disabled", compile(t, conditionDocument), map[string]any{"enabled": false}, nil},
-		{"http-post status 200", compileExample(t, "http-post.ork.yaml"), nil,
+		{"http_post status 200", compileExample(t, "http_post.ork.yaml"), nil,
 			map[string]map[string]any{"publish": {"status": 200}}},
-		{"http-post status 500", compileExample(t, "http-post.ork.yaml"), nil,
+		{"http_post status 500", compileExample(t, "http_post.ork.yaml"), nil,
 			map[string]map[string]any{"publish": {"status": 500}}},
-		{"http-post no stub", compileExample(t, "http-post.ork.yaml"), nil, nil},
-		{"advanced-demo defaults, flaky exit 0", compileFixture(t, "advanced-demo.ork.yaml"), nil,
+		{"http_post no stub", compileExample(t, "http_post.ork.yaml"), nil, nil},
+		{"advanced_demo defaults, flaky exit 0", compileFixture(t, "advanced_demo.ork.yaml"), nil,
 			map[string]map[string]any{"flaky": {"exitCode": 0}}},
-		{"advanced-demo secret check, flaky exit 1", compileFixture(t, "advanced-demo.ork.yaml"),
+		{"advanced_demo secret check, flaky exit 1", compileFixture(t, "advanced_demo.ork.yaml"),
 			map[string]any{"enable_secret_check": true},
 			map[string]map[string]any{"flaky": {"exitCode": 1}}},
 		{"diamond, c skipped", compile(t, diamondDocument), nil, nil},
@@ -371,13 +371,13 @@ func TestSimulate_AgreesWithTheInterpreter(t *testing.T) {
 			map[string]map[string]any{"list": {"parts": []any{map[string]any{"n": 1}, map[string]any{"n": 2}}}}},
 		{"fan-out over a stubbed upstream, not an array", compile(t, simulateEachTaskDocument), nil,
 			map[string]map[string]any{"list": {"parts": "nope"}}},
-		{"cached pipeline", compileFixture(t, "cached-pipeline.ork.yaml"), nil,
+		{"cached pipeline", compileFixture(t, "cached_pipeline.ork.yaml"), nil,
 			map[string]map[string]any{"stamp": {"value": "1759600000000000000"}}},
-		{"decide-and-route canary", compileExample(t, "decide-and-route.ork.yaml"), nil,
+		{"decide_and_route canary", compileExample(t, "decide_and_route.ork.yaml"), nil,
 			map[string]map[string]any{"decide": {"result": map[string]any{"route": "canary", "notify": true}}}},
-		{"decide-and-route direct", compileExample(t, "decide-and-route.ork.yaml"), nil,
+		{"decide_and_route direct", compileExample(t, "decide_and_route.ork.yaml"), nil,
 			map[string]map[string]any{"decide": {"result": map[string]any{"route": "direct", "notify": false}}}},
-		{"decide-and-route hold", compileExample(t, "decide-and-route.ork.yaml"), nil,
+		{"decide_and_route hold", compileExample(t, "decide_and_route.ork.yaml"), nil,
 			map[string]map[string]any{"decide": {"result": map[string]any{"route": "hold", "notify": true}}}},
 	}
 	for i, tc := range cases {
@@ -469,31 +469,31 @@ tasks:
     uses: shell
     needs: [test]
     with: {command: "echo"}
-  - id: deploy-eu
+  - id: deploy_eu
     uses: shell
     needs: [sign]
     condition: '{{ eq .inputs.region "eu" }}'
     with: {command: "echo"}
-  - id: deploy-us
+  - id: deploy_us
     uses: shell
     needs: [sign]
     condition: '{{ eq .inputs.region "us" }}'
     with: {command: "echo"}
-  - id: smoke-test
+  - id: smoke_test
     uses: shell
-    needs: [deploy-us]
+    needs: [deploy_us]
     with: {command: "echo"}
 `
 
 // A skipped task keeps the wave it would have had and is not counted.
 func TestSimulate_SkippedTaskKeepsItsWouldBeWaveAndIsNotCounted(t *testing.T) {
 	plan := simulate(t, compile(t, smokeDocument), payload(t, map[string]any{"region": "eu"}), nil)
-	smoke := planTaskOf(t, plan, "smoke-test")
+	smoke := planTaskOf(t, plan, "smoke_test")
 	if smoke.GetOutcome() != orkstackv1.PlanOutcome_PLAN_OUTCOME_SKIPPED || smoke.GetWave() != 5 {
-		t.Fatalf("smoke-test = %v wave %d, want SKIPPED wave 5", smoke.GetOutcome(), smoke.GetWave())
+		t.Fatalf("smoke_test = %v wave %d, want SKIPPED wave 5", smoke.GetOutcome(), smoke.GetWave())
 	}
-	if want := `upstream task "deploy-us" was skipped`; smoke.GetSkipReason() != want || smoke.GetSkippedBy() != "deploy-us" {
-		t.Errorf("smoke-test reason %q by %q, want %q by deploy-us", smoke.GetSkipReason(), smoke.GetSkippedBy(), want)
+	if want := `upstream task "deploy_us" was skipped`; smoke.GetSkipReason() != want || smoke.GetSkippedBy() != "deploy_us" {
+		t.Errorf("smoke_test reason %q by %q, want %q by deploy_us", smoke.GetSkipReason(), smoke.GetSkippedBy(), want)
 	}
 	if plan.GetWaveCount() != 4 {
 		t.Errorf("wave_count %d, want 4", plan.GetWaveCount())
@@ -514,7 +514,7 @@ func TestSimulate_SkippedTaskKeepsItsWouldBeWaveAndIsNotCounted(t *testing.T) {
 const twoSkippedNeedsDocument = `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: two-skipped
+name: two_skipped
 inputs:
   enabled:
     type: boolean
@@ -552,7 +552,7 @@ func TestSimulate_UpstreamSkipNamesTheFirstSkippedNeed(t *testing.T) {
 const conditionErrorDocument = `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: condition-error
+name: condition_error
 inputs:
   a:
     type: string
@@ -634,7 +634,7 @@ func TestSimulate_AssumedOutputDrivesAnUpstreamCondition(t *testing.T) {
 const publishDocument = `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: publish-gate
+name: publish_gate
 inputs:
   go:
     type: boolean
@@ -806,7 +806,7 @@ func TestClassify_UsesTheSharedSkipReasons(t *testing.T) {
 const simulateEachInputDocument = `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: simulate-each-input
+name: simulate_each_input
 inputs:
   regions: {type: array}
 tasks:
@@ -823,7 +823,7 @@ tasks:
 const simulateEachTaskDocument = `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: simulate-each-task
+name: simulate_each_task
 tasks:
   - id: list
     uses: shell

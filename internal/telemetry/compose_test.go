@@ -24,7 +24,7 @@ func TestEngineObserver_ComposedTaskRecordsNoAttempts(t *testing.T) {
 	row := &orkstackv1.TaskRun{
 		TaskId: "release", Status: orkstackv1.Status_STATUS_SUCCEEDED,
 		ScheduledAt: timestamppb.New(start), FinishedAt: timestamppb.New(start.Add(5 * time.Second)),
-		Child: &orkstackv1.TaskChild{OrkflowName: "release-block", OrkflowVersion: "2.1.0", RunId: "ork-1-2"},
+		Child: &orkstackv1.TaskChild{OrkflowName: "release_block", OrkflowVersion: "2.1.0", RunId: "ork-1-2"},
 	}
 	run := &orkstackv1.Run{Id: "run-composed", Namespace: "default", TaskRuns: []*orkstackv1.TaskRun{row}}
 	observer.ObserveEvent(context.Background(),

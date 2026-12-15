@@ -10,6 +10,8 @@
 // internal/task/image_policy_vectors.go (AGENTS.md §7: one rule, restated at
 // each boundary over shared vectors).
 
+import { signingKeyName } from './names.gen';
+
 // MAX_ALLOWED_REGISTRIES, MAX_ALLOWED_REGISTRY_BYTES, MAX_SIGNING_KEYS,
 // MAX_SIGNING_KEY_PEM_BYTES and MAX_SIGNING_KEY_NAME_BYTES mirror
 // internal/task's constants of the same names.
@@ -17,10 +19,10 @@ export const MAX_ALLOWED_REGISTRIES = 64;
 export const MAX_ALLOWED_REGISTRY_BYTES = 255;
 export const MAX_SIGNING_KEYS = 16;
 export const MAX_SIGNING_KEY_PEM_BYTES = 4096;
-export const MAX_SIGNING_KEY_NAME_BYTES = 64;
+export const MAX_SIGNING_KEY_NAME_BYTES = signingKeyName.maxBytes;
 
 // SIGNING_KEY_NAME_PATTERN is the slug rule every OrkStack name follows.
-export const SIGNING_KEY_NAME_PATTERN = /^[a-z][a-z0-9-]*$/;
+export const SIGNING_KEY_NAME_PATTERN = signingKeyName.regex;
 
 /** parseRegistryLines turns the textarea into the list a request carries:
  * one prefix per line, trimmed, blank lines dropped. Blank = unrestricted. */

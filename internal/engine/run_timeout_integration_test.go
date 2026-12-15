@@ -31,7 +31,7 @@ import (
 
 // definition is the fixture's Orkflow, as the recorder starts it.
 func (f runTimeoutFixture) definition() *orkstackv1.Orkflow {
-	return &orkstackv1.Orkflow{Name: "run-timeout-" + f.name, Version: "1.0.0", TimeoutSeconds: f.timeout,
+	return &orkstackv1.Orkflow{Name: "run_timeout_" + f.name, Version: "1.0.0", TimeoutSeconds: f.timeout,
 		Tasks: f.tasks}
 }
 
@@ -77,7 +77,7 @@ func TestIntegration_RecordRunTimeoutHistories(t *testing.T) {
 
 	namespace := versioningNamespace()
 	temporalClient := dialVersioningCluster(t, ctx, namespace)
-	suffix := fmt.Sprintf("%d-%d", os.Getpid(), time.Now().UnixNano())
+	suffix := fmt.Sprintf("%d_%d", os.Getpid(), time.Now().UnixNano())
 	runQueue := "ork-run-timeout-run-" + suffix
 	orkerQueue := "ork-run-timeout-tasks-" + suffix
 	deployment := task.Deployment{Name: "ork-run-timeout-" + suffix, BuildID: "v1"}

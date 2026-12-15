@@ -200,7 +200,7 @@ func TestIntegration_DeviceProfilePassesTheDevice(t *testing.T) {
 		"ORK_ORKER_ID="+proof.OrkerID("device-sensor"), "ORK_ORKER_PROFILES="+sensorProfiles(probeImage, usbSerialTestDevice, "60s"))
 	awaitOffering(t, s, proof.OrkerID("device-sensor"))
 
-	name := fmt.Sprintf("device-profile-%d", time.Now().UnixNano()%1_000_000_000)
+	name := fmt.Sprintf("device_profile_%d", time.Now().UnixNano()%1_000_000_000)
 	s.apply(sensorOrkflow(name, 1))
 	run := awaitTerminalOnB(ctx, t, s.replicas[0], s.submit(name))
 	requireRunStatus(t, run, orkstackv1.Status_STATUS_SUCCEEDED)
@@ -305,7 +305,7 @@ func TestIntegration_ProfileDriftedReDispatched(t *testing.T) {
 	})
 	fmt.Fprintf(&s.transcript, "moved %s from group %d to %d after %s booted\n\n", usbSerialDriftDevice, gid, otherGID, driftID)
 
-	name := fmt.Sprintf("device-drift-%d", time.Now().UnixNano()%1_000_000_000)
+	name := fmt.Sprintf("device_drift_%d", time.Now().UnixNano()%1_000_000_000)
 	s.apply(sensorOrkflow(name, 1))
 	runID := s.submit(name)
 	awaitInventory(t, s, "the Orker that met the drift", driftID, "DEVICE_CHANGED")

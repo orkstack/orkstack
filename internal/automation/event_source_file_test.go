@@ -9,6 +9,7 @@ import (
 
 	"github.com/orkstack/orkstack/internal/dsl"
 	"github.com/orkstack/orkstack/pkg/eventsources"
+	"github.com/orkstack/orkstack/pkg/names"
 )
 
 const sourceFileHeader = "apiVersion: orkstack/v1\nkind: EventSource\n"
@@ -23,6 +24,9 @@ func TestParseEventSourceFile(t *testing.T) {
 	}{
 		{name: "minimal", source: sourceFileHeader + "orkflow: f\nuses: ghcr.io/acme/s:1\n"},
 		{name: "namespace and name", source: sourceFileHeader + "namespace: payments\nname: orders\norkflow: f\nuses: r\n", wantNS: "payments", name2: "orders"},
+		{name: "dotted namespace", source: sourceFileHeader + "namespace: team_a.prod\nname: orders\norkflow: f\nuses: r\n", wantNS: "team_a.prod", name2: "orders"},
+		{name: "dotted source name", source: sourceFileHeader + "namespace: team_a\nname: or.ders\norkflow: f\nuses: r\n", wantErr: "name is the event source's name"},
+		{name: "empty segment in a namespace", source: sourceFileHeader + "namespace: team_a..prod\norkflow: f\nuses: r\n", wantErr: "namespace is a namespace's name"},
 		{name: "header after comments", source: "# orders\n" + sourceFileHeader + "orkflow: f\nuses: r\n"},
 		{name: "no header", source: "orkflow: f\nuses: r\n", wantErr: "no apiVersion or kind"},
 		{name: "no kind", source: "apiVersion: orkstack/v1\norkflow: f\nuses: r\n", wantErr: `add the line "kind: EventSource"`},
@@ -82,7 +86,7 @@ func TestParseEventSourceFile(t *testing.T) {
 // TestParseEventSourceFile_SameAsAnEntry holds the document to the automation
 // entry it mirrors: the same keys read to the same source.
 func TestParseEventSourceFile_SameAsAnEntry(t *testing.T) {
-	entry := "orkflow: handle-order\nversion: \"1.4.0\"\nuses: ghcr.io/acme/source:1\nwith:\n  stream: ORDERS\n  tls: true\ninstances: 2\nformat: json\n" +
+	entry := "orkflow: handle_order\nversion: \"1.4.0\"\nuses: ghcr.io/acme/source:1\nwith:\n  stream: ORDERS\n  tls: true\ninstances: 2\nformat: json\n" +
 		"match:\n  - pointer: /kind\n    equals: created\nmap:\n  order_id:\n    pointer: /id\n"
 	file, err := ParseEventSourceFile([]byte(sourceFileHeader + "name: orders\n" + entry))
 	if err != nil {
@@ -109,6 +113,11 @@ func indent(text, prefix string) string {
 func FuzzParseEventSourceFile(f *testing.F) {
 	f.Add(sourceFileHeader + "orkflow: f\nuses: ghcr.io/acme/s:1\n")
 	f.Add(sourceFileHeader + "namespace: payments\nname: orders\norkflow: f\nuses: r\nformat: json\nmatch:\n  - pointer: /x\n    in: [1, \"1\", true]\n")
+	f.Add(sourceFileHeader + "namespace: team_a.prod\nname: orders\norkflow: f\nuses: r\n")
+	f.Add(sourceFileHeader + "namespace: a..b\norkflow: f\nuses: r\n")
+	f.Add(sourceFileHeader + "namespace: a.b-c\norkflow: f\nuses: r\n")
+	f.Add(sourceFileHeader + "namespace: payments\nname: a_b\norkflow: f\nuses: r\n")
+	f.Add(sourceFileHeader + "namespace: payments\nname: a-b\norkflow: f\nuses: r\n")
 	f.Add("orkflow: f\nuses: r\n")
 	f.Add("apiVersion: orkstack/v1\nkind: Orkflow\n")
 	f.Add(sourceFileHeader + "uses: &u r\norkflow: f\ndescription: *u\n")
@@ -160,8 +169,21 @@ func FuzzParseEventSourceFile(f *testing.F) {
 		if got.Name != got.Source.GetName() || (got.Name != "" && !eventsources.ValidName(got.Name)) {
 			t.Fatalf("name %q (source %q) is not a valid name", got.Name, got.Source.GetName())
 		}
-		if got.HasNamespace && dsl.ValidSlug("namespace", got.Namespace) != nil {
+		if got.HasNamespace && names.CheckNamespace(got.Namespace) != nil {
 			t.Fatalf("namespace %q is not a valid name", got.Namespace)
 		}
 	})
+}
+
+// An EventSource file's namespace and name written the v0.4.0 way are refused
+// with the spelling to write instead.
+func TestParseEventSourceFile_AHyphenOffersTheSnakeSpelling(t *testing.T) {
+	for source, want := range map[string]string{
+		sourceFileHeader + "namespace: team-a\norkflow: f\nuses: r\n":  "write it team_a",
+		sourceFileHeader + "name: order-events\norkflow: f\nuses: r\n": "write it order_events",
+	} {
+		if _, err := ParseEventSourceFile([]byte(source)); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("ParseEventSourceFile(%q) = %v, want it to offer %q", source, err, want)
+		}
+	}
 }

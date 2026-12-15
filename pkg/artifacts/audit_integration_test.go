@@ -148,14 +148,14 @@ func TestAudit_S3ListAcrossDaysWithCursor(t *testing.T) {
 		day1.Add(10 * time.Hour), day2.Add(1 * time.Hour), day2.Add(23 * time.Hour),
 		day3.Add(time.Minute), day3.Add(2 * time.Minute),
 	} {
-		rec := auditRecord(at, "s3-walk", "namespace.update", "proof")
+		rec := auditRecord(at, "s3_walk", "namespace.update", "proof")
 		if err := store.PutAuditRecord(ctx, rec); err != nil {
 			t.Fatalf("PutAuditRecord: %v", err)
 		}
 		want = append([]string{rec.GetId()}, want...)
 	}
 
-	q := artifacts.AuditQuery{Since: day1, Until: day3.AddDate(0, 0, 1), Limit: 2, Keep: inNamespace("s3-walk")}
+	q := artifacts.AuditQuery{Since: day1, Until: day3.AddDate(0, 0, 1), Limit: 2, Keep: inNamespace("s3_walk")}
 	var got []string
 	var sizes []int
 	for range 10 {
@@ -178,7 +178,7 @@ func TestAudit_S3ListAcrossDaysWithCursor(t *testing.T) {
 
 	// The middle day excluded by the window.
 	page, err := replica.ListAuditRecords(ctx, artifacts.AuditQuery{
-		Since: day3, Until: day3.AddDate(0, 0, 1), Limit: 50, Keep: inNamespace("s3-walk"),
+		Since: day3, Until: day3.AddDate(0, 0, 1), Limit: 50, Keep: inNamespace("s3_walk"),
 	})
 	if err != nil || len(page.Records) != 2 {
 		t.Fatalf("day3-only listing = %v, %v; want the two day3 records", ids(page.Records), err)
@@ -196,7 +196,7 @@ func TestAudit_S3ListAcrossDaysWithCursor(t *testing.T) {
 		go func(i int) {
 			defer wg.Done()
 			defer func() { <-sem }()
-			rec := auditRecord(budgetDay.Add(time.Duration(i)*time.Millisecond), "s3-budget", "namespace.update", "")
+			rec := auditRecord(budgetDay.Add(time.Duration(i)*time.Millisecond), "s3_budget", "namespace.update", "")
 			if err := store.PutAuditRecord(ctx, rec); err != nil {
 				select {
 				case errs <- err:

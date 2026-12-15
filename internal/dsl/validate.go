@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 
@@ -17,6 +18,7 @@ import (
 	// keeps the compiler's idea of "the same pool" from drifting from the
 	// router's.
 	taskpool "github.com/orkstack/orkstack/internal/task"
+	"github.com/orkstack/orkstack/pkg/names"
 )
 
 // validate enforces the documented DSL rules (docs/DSL.md) except rules 14,
@@ -37,7 +39,7 @@ func validate(wf *orkstackv1.Orkflow, opts Options) error {
 	// built-in "default" namespace, so an empty value is not checked here —
 	// the store resolves it where the name becomes a key.
 	if ns := wf.GetNamespace(); ns != "" {
-		if err := checkSlug("namespace", ns); err != nil {
+		if err := ValidNamespace(ns); err != nil {
 			return validationError("namespace", err)
 		}
 	}
@@ -262,6 +264,9 @@ func validate(wf *orkstackv1.Orkflow, opts Options) error {
 		if pool := task.GetPool(); pool != "" {
 			if err := checkSlug(fmt.Sprintf("task %q: pool", task.GetId()), pool); err != nil {
 				return err
+			}
+			if err := taskpool.ValidPool(pool); err != nil {
+				return fmt.Errorf("task %q: pool: %w", task.GetId(), err)
 			}
 		}
 		// Rule 9 (references): a task's pin names a DECLARED pin.
@@ -678,6 +683,11 @@ func validateGPU(taskIndex int, task *orkstackv1.Task) error {
 	return nil
 }
 
+// ReservedProfileNames are the settings an Orker's `orker.profiles` document
+// shares its keys with. They match the name rule, so each would read as a
+// profile's name; none is one, and no Orker can offer a profile called so.
+var ReservedProfileNames = []string{"probe_image", "audit_interval", "recovery_interval"}
+
 func validateDevices(taskIndex int, task *orkstackv1.Task) error {
 	devices := task.GetDevices()
 	if len(devices) > MaxTaskDevices {
@@ -686,9 +696,13 @@ func validateDevices(taskIndex int, task *orkstackv1.Task) error {
 	}
 	seen := map[string]bool{}
 	for i, name := range devices {
-		if len(name) > MaxSlug || !slugPattern.MatchString(name) {
+		if err := names.Check("profile name", name); err != nil {
 			return validationError(fmt.Sprintf("tasks[%d].devices[%d]", taskIndex, i),
-				fmt.Errorf("task %q: `devices:` entry %q is not a profile name (%s)", task.GetId(), name, slugPattern))
+				fmt.Errorf("task %q: `devices:` entry: %w", task.GetId(), err))
+		}
+		if slices.Contains(ReservedProfileNames, name) {
+			return validationError(fmt.Sprintf("tasks[%d].devices[%d]", taskIndex, i),
+				fmt.Errorf("task %q: `devices:` entry %q is a setting of orker.profiles, not a profile name", task.GetId(), name))
 		}
 		if seen[name] {
 			return validationError(fmt.Sprintf("tasks[%d].devices[%d]", taskIndex, i),

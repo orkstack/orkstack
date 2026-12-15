@@ -76,7 +76,7 @@ func orkflowAnnotations() map[string]annotation {
 		"apiVersion":                {required: true, constValue: APIVersion},
 		"kind":                      {required: true, constValue: KindOrkflow},
 		"name":                      requiredSlug,
-		"namespace":                 slug,
+		"namespace":                 {pattern: namespacePattern, maxLength: MaxSlug},
 		"version":                   {typ: map[string]any{"type": "string"}},
 		"timeout":                   {typ: map[string]any{"type": "string"}},
 		"concurrency.limit":         required,
@@ -129,7 +129,7 @@ func orkflowAnnotations() map[string]annotation {
 // authored YAML becomes runtime JSON through the strict mapping.
 func orkflowDataPositions() map[string]map[string]any {
 	return map[string]map[string]any{
-		"inputs":               {"type": "object", "additionalProperties": schemaRef("orkflow.input")},
+		"inputs":               {"type": "object", "additionalProperties": schemaRef("orkflow.input"), "propertyNames": map[string]any{"type": "string", "pattern": slugPattern.String(), "maxLength": MaxSlug}},
 		"tasks[].with":         {"type": "object"},
 		"tasks[].await.schema": {"type": "object", "additionalProperties": schemaRef("orkflow.await.field")},
 	}
@@ -140,7 +140,7 @@ func orkflowDataPositions() map[string]map[string]any {
 var orkflowDescriptions = map[string]string{
 	"apiVersion":  "The document format's version: exactly `orkstack/v1` (see \"The document header\").",
 	"kind":        "Exactly `Orkflow`; an automation document says `Automation`.",
-	"namespace":   "Slug scope; absent means the built-in `default`.",
+	"namespace":   "Namespace, names joined by `.` (`team_a.prod`); absent means the built-in `default`.",
 	"name":        "Slug identifier, unique within its namespace.",
 	"version":     "Author-pinned version; absent, the first create assigns one.",
 	"description": "Human description.",

@@ -43,7 +43,7 @@ func TestIntegration_RecordKeyedRunHistory(t *testing.T) {
 
 	namespace := versioningNamespace()
 	temporalClient := dialVersioningCluster(t, ctx, namespace)
-	suffix := fmt.Sprintf("%d-%d", os.Getpid(), time.Now().UnixNano())
+	suffix := fmt.Sprintf("%d_%d", os.Getpid(), time.Now().UnixNano())
 	runQueue := "ork-keyed-run-" + suffix
 	orkerQueue := "ork-keyed-tasks-" + suffix
 	deployment := task.Deployment{Name: "ork-keyed-" + suffix, BuildID: "v1"}
@@ -84,7 +84,7 @@ func TestIntegration_RecordKeyedRunHistory(t *testing.T) {
 
 	// a → b, started under a key: the plan carries the fingerprint.
 	wf := &orkstackv1.Orkflow{
-		Name:    "keyed-replay",
+		Name:    "keyed_replay",
 		Version: "1.0.0",
 		Tasks: []*orkstackv1.Task{
 			{Id: "a", Uses: "shell"},

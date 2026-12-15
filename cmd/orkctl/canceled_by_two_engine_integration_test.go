@@ -86,7 +86,7 @@ func TestIntegration_CanceledByIsTheAssertedPrincipalOnEveryReplica(t *testing.T
 	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Minute)
 	defer cancel()
 	s := newOriginStack(ctx, t, "canceled-by")
-	const orkflow = "cancel-probe"
+	const orkflow = "cancel_probe"
 	if _, err := s.a.flows.ApplyOrkflow(ctx, connect.NewRequest(&orkstackv1.ApplyOrkflowRequest{
 		Yaml: canceledByOrkflowYAML(orkflow), Namespace: s.namespace,
 	})); err != nil {

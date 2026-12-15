@@ -26,7 +26,7 @@ import (
 	"github.com/orkstack/orkstack/internal/testsupport/must"
 )
 
-const sweepChainHeader = "apiVersion: orkstack/v1\nkind: Orkflow\nname: archive-sweep\nversion: \"1.0.0\"\ntasks:\n"
+const sweepChainHeader = "apiVersion: orkstack/v1\nkind: Orkflow\nname: archive_sweep\nversion: \"1.0.0\"\ntasks:\n"
 
 // sweepOver is a sweep over the runs of this stack. Its clock is two hours
 // ahead so a run that just closed counts as closed for an interval.

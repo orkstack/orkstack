@@ -34,7 +34,7 @@ import (
 
 // buildAndDeploy is build, then deploy, which fails until a resume runs it.
 func (s *resumeStack) buildAndDeploy() *orkstackv1.Orkflow {
-	return resumeDocument(s.t, "resume-pair", resumeTask{id: "build"}, resumeTask{id: "deploy", needs: []string{"build"}})
+	return resumeDocument(s.t, "resume_pair", resumeTask{id: "build"}, resumeTask{id: "deploy", needs: []string{"build"}})
 }
 
 // failedPair starts the engine and an Orker, and answers a failed run of

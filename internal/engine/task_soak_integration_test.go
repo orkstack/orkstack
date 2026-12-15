@@ -706,7 +706,7 @@ func (e *eachSoak) waitTasksSettled(t *testing.T, ctx context.Context, stream *s
 // the closed form, and retires it.
 func soakTaskRun(t *testing.T, ctx context.Context, e *eachSoak, metrics *latencyHandler, shape taskSoakShape, n int) taskSoakRecord {
 	t.Helper()
-	name := "soak-" + shape.name
+	name := "soak_" + strings.ReplaceAll(shape.name, "-", "_")
 	lanes := shape.lanes(n)
 	e.api.apply(t, ctx, taskSoakDocument(name, n, lanes, shape.run))
 	started := time.Now()

@@ -36,16 +36,16 @@ import (
 
 // The join-policy integration suite (docs/DSL.md "Joins and failure handlers"): real
 // Temporal, real MinIO and real Orkers running the first-party shell image
-// in Docker, on internal/dsl/testdata/orkflows/branch-and-recover.ork.yaml AS IT STANDS — driven only
+// in Docker, on internal/dsl/testdata/orkflows/branch_and_recover.ork.yaml AS IT STANDS — driven only
 // by its inputs — except the two named variants, each defined by the one
-// change it makes to rollback (a no-retry variant and an await variant).
+// change it makes to rollback (a no_retry variant and an await variant).
 // A phase the test must act inside is held open by the example's own
 // smoke_seconds / rollback_seconds, and the test acts when it OBSERVES the
 // moment — an event, a live attempt's heartbeat — never after a sleep of its
 // own. Every scenario runs in a private Temporal namespace on private
 // channels (AGENTS.md §11.1).
 
-const branchAndRecover = "../../internal/dsl/testdata/orkflows/branch-and-recover.ork.yaml"
+const branchAndRecover = "../../internal/dsl/testdata/orkflows/branch_and_recover.ork.yaml"
 
 // joinE2E is the cache suite's deployment (a run worker, real Orkers with a
 // memo store, an event worker) plus the local activity catalog the shipped
@@ -824,7 +824,7 @@ func TestIntegration_JoinComposedHandlersRunInTheirOrder(t *testing.T) {
 	j.orker("join-i11")
 	child := j.compileDoc(`apiVersion: orkstack/v1
 kind: Orkflow
-name: join-child
+name: join_child
 version: "1.0.0"
 tasks:
   - id: work
@@ -838,7 +838,7 @@ tasks:
 `)
 	block := j.compileDoc(`apiVersion: orkstack/v1
 kind: Orkflow
-name: rollback-block
+name: rollback_block
 version: "1.0.0"
 tasks:
   - id: undo
@@ -847,26 +847,26 @@ tasks:
 `)
 	parent := j.compileDoc(`apiVersion: orkstack/v1
 kind: Orkflow
-name: join-parent
+name: join_parent
 version: "1.0.0"
 tasks:
   - id: release
-    uses: orkflow:join-child@1.0.0
+    uses: orkflow:join_child@1.0.0
   - id: report
     uses: shell
     needs: [release]
     join: any_failed
     with: {op: exec, command: ["echo", "the child failed"]}
   - id: compensate
-    uses: orkflow:rollback-block@1.0.0
+    uses: orkflow:rollback_block@1.0.0
     needs: [release]
     join: any_failed
 `)
 	for _, tk := range parent.GetTasks() {
 		switch tk.GetOrkflow().GetName() {
-		case "join-child":
+		case "join_child":
 			tk.Orkflow.DefinitionDigest = child.GetDefinitionDigest()
-		case "rollback-block":
+		case "rollback_block":
 			tk.Orkflow.DefinitionDigest = block.GetDefinitionDigest()
 		}
 	}
@@ -887,7 +887,7 @@ tasks:
 	statusIs(t, run, "compensate", orkstackv1.Status_STATUS_SUCCEEDED)
 	compensated := j.wait(plan.Children["compensate"].RunID)
 	if compensated.GetStatus() != orkstackv1.Status_STATUS_SUCCEEDED {
-		t.Fatalf("rollback-block child = %v", compensated.GetStatus())
+		t.Fatalf("rollback_block child = %v", compensated.GetStatus())
 	}
 	if run.GetStatus() != orkstackv1.Status_STATUS_FAILED || taskRunNamed(run, "release").GetError().GetCode() != engine.ChildRunFailedCode ||
 		taskRunNamed(run, "release").GetError().GetCategory() != orkstackv1.FailureCategory_FAILURE_CATEGORY_ACTIVITY_FAILED {
@@ -911,7 +911,7 @@ func TestIntegration_JoinAwaitedHandlers(t *testing.T) {
 	// (a) A rejected approval gate fires its any_failed handler.
 	gate := j.compileDoc(`apiVersion: orkstack/v1
 kind: Orkflow
-name: join-gate
+name: join_gate
 version: "1.0.0"
 tasks:
   - id: gate
@@ -974,7 +974,7 @@ func TestIntegration_JoinAnItemFailureStartsTheFanOutsHandler(t *testing.T) {
 	j.orker("join-i13")
 	wf := j.compileDoc(`apiVersion: orkstack/v1
 kind: Orkflow
-name: join-items
+name: join_items
 version: "1.0.0"
 inputs:
   regions: {type: array}
@@ -1025,7 +1025,7 @@ func TestIntegration_JoinALostPinStartsAnUnpinnedHandler(t *testing.T) {
 	}
 	wf := j.compileDoc(`apiVersion: orkstack/v1
 kind: Orkflow
-name: join-pin
+name: join_pin
 version: "1.0.0"
 pins:
   build: {}
@@ -1092,7 +1092,7 @@ func TestIntegration_JoinCachedReJoinHitsForTheSameRoute(t *testing.T) {
 	j.orker("join-i15")
 	wf := j.compileDoc(`apiVersion: orkstack/v1
 kind: Orkflow
-name: join-cache
+name: join_cache
 version: "1.0.0"
 inputs:
   route: {type: string}
@@ -1135,7 +1135,7 @@ func TestIntegration_JoinBrokenConditionFailsItsTaskWhenAHandlerExists(t *testin
 	j.orker("join-i16")
 	base := `apiVersion: orkstack/v1
 kind: Orkflow
-name: join-broken
+name: join_broken
 version: "1.0.0"
 inputs:
   a: {type: string, default: x}
@@ -1178,7 +1178,7 @@ tasks:
 // An Orker that predates joins.
 func TestIntegration_JoinSubmitRefusesAPoolWhoseOrkerPredatesJoins(t *testing.T) {
 	j := startJoinE2E(t)
-	pool := fmt.Sprintf("old-%d", time.Now().UnixNano()%1_000_000)
+	pool := fmt.Sprintf("old_%d", time.Now().UnixNano()%1_000_000)
 	queue, err := task.QueueForPool(pool, "")
 	must.OK(t, err)
 	startStandInOrker(t, j.temporal, queue, &orkstackv1.DescribeOrkerResult{

@@ -400,7 +400,7 @@ func TestResumeUnits_TheLargestPlansFit(t *testing.T) {
 			if err := EncodeResumeUnits(wf, b, units, false); err != nil {
 				t.Fatal(err)
 			}
-			record := &orkstackv1.ResumePlanRecord{Format: artifacts.ResumePlanFormat, Namespace: "team-a", RunId: "ork-01jx",
+			record := &orkstackv1.ResumePlanRecord{Format: artifacts.ResumePlanFormat, Namespace: "team_a", RunId: "ork-01jx",
 				Scope: maxResumeScope, Block: b, Principal: strings.Repeat("p", 256), Reason: strings.Repeat("r", 1024)}
 			stored, err := artifacts.MarshalResumePlan(record)
 			if err != nil {

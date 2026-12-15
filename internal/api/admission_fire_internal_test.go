@@ -61,7 +61,7 @@ func TestCheckAdmissionTemplate(t *testing.T) {
 			DefinitionDigest: strings.Repeat("d", 64), Origin: artifacts.AdmittedOrigin{Kind: "submit"},
 			EngineBuild: "b", SubjectFormat: artifacts.SubjectFormatOrk, SpecVersion: 1, Tasks: map[string]artifacts.AdmittedTask{}}
 		for i := range tasks {
-			a.Tasks[fmt.Sprintf("t%05d-%s", i, strings.Repeat("x", 120))] = artifacts.AdmittedTask{Pool: "main", SpecSHA256: strings.Repeat("a", 64)}
+			a.Tasks[fmt.Sprintf("t%05d_%s", i, strings.Repeat("x", 120))] = artifacts.AdmittedTask{Pool: "main", SpecSHA256: strings.Repeat("a", 64)}
 		}
 		return a
 	}

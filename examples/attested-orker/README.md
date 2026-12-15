@@ -36,8 +36,8 @@ orkctl admin auth status                                        # the mode and t
 orkctl admin auth raise --orker-attestation                     # records observe for pool main (a minute)
 make down && make up ORKER_ATTESTATION=enforce                  # the engine restarted at enforce
 orkctl admin auth raise --orker-attestation                     # records enforce
-orkctl orkflow create examples/decide-and-route.ork.yaml
-orkctl run submit decide-and-route -w                           # still SUCCEEDED: the Orker is attested
+orkctl orkflow create examples/decide_and_route.ork.yaml
+orkctl run submit decide_and_route -w                           # still SUCCEEDED: the Orker is attested
 ```
 
 At `enforce`, only an Orker SPIRE attests may mint a task's identity, commit an

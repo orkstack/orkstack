@@ -849,7 +849,7 @@ and what an apply would do to it.
 | `kind` | [`AutomationObjectKind`](#automationobjectkind) |  |
 | `name` | `string` | name is the document's name for the object, and for NAMESPACE the namespace. Empty only for UNMANAGED: the object has no name. |
 | `id` | `string` | id is the live object's id — sch-…, trg-…, wh-… — whenever one exists; empty for CREATE and for NAMESPACE. Opaque. |
-| `summary` | `string` | summary is one display line saying what the object is: "deploy@current", "reconcile@current 0 2 * * * (Europe/Lisbon)", "https://hooks.acme.dev/etl payments/nightly-etl/*". |
+| `summary` | `string` | summary is one display line saying what the object is: "deploy@current", "reconcile@current 0 2 * * * (Europe/Lisbon)", "https://hooks.acme.dev/etl payments/nightly_etl/*". |
 | `changes` | repeated [`AutomationFieldChange`](#automationfieldchange) | changes: for CREATE, every field the document sets; for UPDATE, every field that differs; empty otherwise. |
 | `notes` | repeated `string` | notes are informational lines under the step: state this document does not manage (a paused schedule, a namespace hold), a key that had no effect (secret_env on an existing webhook), or why an object is unmanaged. |
 | `secret_env` | `string` | secret_env is set on a webhook CREATE whose entry names an environment variable for the signing secret. The engine never sees that secret: the client executing the step reads the variable and sets register_webhook.secret, and refuses the whole apply, before any write, when it cannot. |
@@ -1452,7 +1452,7 @@ value.
 
 | Field | Type | Description |
 |---|---|---|
-| `name` | `string` | name names the credential within its task: the directory it is written to, /orkstack/credentials/&lt;name>/. ^[a-z][a-z0-9-]{0,62}$, unique in the task. |
+| `name` | `string` | name names the credential within its task: the directory it is written to, /orkstack/credentials/&lt;name>/. ^[a-z][a-z0-9_]{0,62}$, unique in the task. |
 | `grant` | `string` | grant is a grant of the namespace's identity policy that admits this Orkflow: which provider, and as whom. |
 | `path` | `string` | path is where the provider issues from, for a provider type that issues from a path; empty for a credential that is the login itself. A locator, validated and never normalized. |
 | `refresh` | [`RefreshPolicy`](#refreshpolicy) | refresh says what a refresh that keeps failing does to the attempt. |
@@ -5654,7 +5654,7 @@ the cluster's live state, merged for this one read and never stored.
 | Field | Type | Description |
 |---|---|---|
 | `id` | `string` | id is opaque, shaped sch-{16 hex}, generated as trg-{16 hex} is (8 bytes from crypto/rand). It is what RunOrigin.id carries for a scheduled run. Nothing parses it or derives anything from its shape. It survives an update and changes on delete-then-create, so `run list --filter origin.kind=SCHEDULE --filter origin.id=<id>` names one schedule's lifetime. |
-| `name` | `string` | name is the operator's handle: a slug (^[a-z][a-z0-9-]*$, at most 200 bytes), unique within the namespace, immutable. Every request addresses a schedule by (namespace, name). |
+| `name` | `string` | name is the operator's handle: a slug (^[a-z][a-z0-9_]*$, at most 200 bytes), unique within the namespace, immutable. Every request addresses a schedule by (namespace, name). |
 | `namespace` | `string` |  |
 | `orkflow_name` | `string` | orkflow_name is the orkflow every fire starts. Immutable. |
 | `orkflow_version` | `string` | orkflow_version pins a version; empty means the current pointer, resolved at EACH fire, exactly as SubmitRunRequest.orkflow_version and Trigger.orkflow_version default. A pinned version that no longer exists refuses the fire naming it; it never falls through to current. |
@@ -6444,7 +6444,7 @@ A zero duration is only ever a value somebody measured.
 | `orkflow_version` | `string` | empty = current pointer, resolved at invoke time |
 | `description` | `string` | optional operator label |
 | `created_at` | `google.protobuf.Timestamp` |  |
-| `name` | `string` | name is the operator's handle for this trigger: a slug (^[a-z][a-z0-9-]*$, at most 200 bytes), unique among the named triggers of its namespace. Empty means unnamed, which every trigger created before this field existed is; an unnamed trigger is outside every automation document. The name is not part of the invoke URL and never selects what a run starts: the stored namespace and orkflow do, as before. |
+| `name` | `string` | name is the operator's handle for this trigger: a slug (^[a-z][a-z0-9_]*$, at most 200 bytes), unique among the named triggers of its namespace. Empty means unnamed, which every trigger created before this field existed is; an unnamed trigger is outside every automation document. The name is not part of the invoke URL and never selects what a run starts: the stored namespace and orkflow do, as before. |
 | `created_by` | `string` | created_by is output only: the trigger's binder, as its record holds it (docs/ORKFLOW_TRIGGERS.md), never the caller of the read. Empty for a trigger nobody has bound. |
 | `created_by_verified` | `bool` | created_by_verified is output only: whether OrkStack verified the binder, as the record says; false for a binder a gateway asserted. |
 | `consent_stale` | `bool` | consent_stale is true when the consent recorded with the binder is not to what the Orkflow asks for now. It is false when either digest is unknown, so a mismatch is not shown. |

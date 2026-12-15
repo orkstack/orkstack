@@ -25,7 +25,7 @@ func eachFleet(gpuSupported bool) *fakeFleet {
 const eachPoolsDocument = `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: each-pools
+name: each_pools
 tasks:
   - id: list
     uses: shell
@@ -143,7 +143,7 @@ func TestPoolResolverPlan_JudgesOnlyPoolsOfFanOutsAndTheirDirectDependents(t *te
 const eachLinesPoolsDocument = `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: each-lines-pools
+name: each_lines_pools
 tasks:
   - id: list
     uses: shell

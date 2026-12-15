@@ -66,8 +66,8 @@ const UI_ORIGIN = ENGINE;
 const STAMP = Date.now().toString(36);
 const TEMPORAL_NAMESPACE = `ork-ui-audit-${STAMP}`;
 const BUCKET = ownBucket('audit');
-const NS = `audit-e2e-${STAMP}`;
-const EXTRA = [`audit-extra-a-${STAMP}`, `audit-extra-b-${STAMP}`];
+const NS = `audit_e2e_${STAMP}`;
+const EXTRA = [`audit_extra_a_${STAMP}`, `audit_extra_b_${STAMP}`];
 
 const PROOF_DIR = process.env.ORK_PROOF_DIR
 	? path.join(process.env.ORK_PROOF_DIR, 'admin-audit')

@@ -228,8 +228,12 @@ containerEdits:
 		}
 		// A spec the rules refuse is the refusal's own detail, not drift.
 		if _, err := orker.NVIDIASpecsDriftForTest(t, emulationSpec, strings.Replace(emulationSpec, "NVIDIA_VISIBLE_DEVICES=void", "NVIDIA_VISIBLE_DEVICES=all", 1), arch, hookDigest, hookDigest, "all"); err == nil ||
-			!strings.Contains(err.Error(), orker.DetailCDIEditRefused) {
-			t.Errorf("a spec the rules refuse: %v, want %s", err, orker.DetailCDIEditRefused)
+			!strings.Contains(err.Error(), orker.DetailCDIEditRefused) || !strings.Contains(err.Error(), "must be void") {
+			t.Errorf("a spec the rules refuse: %v, want %s naming must be void", err, orker.DetailCDIEditRefused)
+		}
+		if _, err := orker.NVIDIASpecsDriftForTest(t, emulationSpec, strings.Replace(emulationSpec, "    - NVIDIA_VISIBLE_DEVICES=void\n", "", 1), arch, hookDigest, hookDigest, "all"); err == nil ||
+			!strings.Contains(err.Error(), orker.DetailCDIEditRefused) || !strings.Contains(err.Error(), "the spec's own env must set") {
+			t.Errorf("a spec without the void env: %v, want %s naming the spec's own env", err, orker.DetailCDIEditRefused)
 		}
 		// Another listed build of the hook is a changed binary.
 		if len(rows) < 2 {

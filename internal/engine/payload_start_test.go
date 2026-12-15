@@ -150,6 +150,8 @@ func TestRunWorkflowRaw_KeylessEnding(t *testing.T) {
 	sibling := s.scope.For(payloadcrypt.RunContext("ork-sibling"))
 	otherNamespace := s.memo
 	otherNamespace.Namespace = "payments"
+	dottedMemo := runMemo(t, &s)
+	dottedMemo[engine.MemoNamespace] = "team_a.prod"
 	cut := s.memo
 	cut.Wrap = cut.Wrap[:8]
 	cases := []struct {
@@ -162,6 +164,8 @@ func TestRunWorkflowRaw_KeylessEnding(t *testing.T) {
 		{"a start that lacks its plan", runMemo(t, &s), sealedStartArgs(t, "ork-keyless", s.scope)[:3]},
 		{"a wrap cut short", withKeyField(runMemo(t, nil), cut), sealedStartArgs(t, "ork-keyless", s.scope)},
 		{"a memo that names another namespace", withKeyField(runMemo(t, nil), otherNamespace), sealedStartArgs(t, "ork-keyless", s.scope)},
+		// A dotted namespace is a namespace: the ending is published, not dropped as unreadable.
+		{"a plaintext start in a sealed run of a dotted namespace", dottedMemo, sealedStartArgs(t, "ork-keyless", nil)},
 		{"a sealed start in a run that is not sealed", runMemo(t, nil), sealedStartArgs(t, "ork-keyless", s.scope)},
 		{"a schedule's key field", withKeyField(runMemo(t, nil), scheduleKeyMemo(t, s)), sealedStartArgs(t, "ork-keyless", s.scope)},
 	}

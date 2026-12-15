@@ -112,7 +112,7 @@ func TestJudgingSpec_CarriesOnlyJudgingFields(t *testing.T) {
 	if _, _, d2, _ := BuildJudgingSpec(service, Limits{}); d2 != digest {
 		t.Fatal("a service field changed the judging spec")
 	}
-	stray := strings.Replace(string(body), `"name":"order-created"`, `"name":"order-created","uses":"x"`, 1)
+	stray := strings.Replace(string(body), `"name":"order_created"`, `"name":"order_created","uses":"x"`, 1)
 	if _, _, err := ReadJudgingSpec([]byte(stray)); !errors.Is(err, ErrSpecUnreadable) || !strings.Contains(err.Error(), "uses") {
 		t.Fatalf("a judging spec carrying uses: %v", err)
 	}
@@ -279,25 +279,25 @@ func TestBuildServiceSpec_CarriesIdentitiesAndCredentials(t *testing.T) {
 		t.Fatalf("identities = %+v", ids)
 	}
 	creds := specCredentials([]*orkstackv1.CredentialRef{
-		{Name: "aws", Grant: "sqs-read"},
+		{Name: "aws", Grant: "sqs_read"},
 		{Name: "db", Grant: "pg", Path: "database/creds/ro", Params: map[string]string{"ttl": "1h"},
 			Refresh: orkstackv1.RefreshPolicy_REFRESH_POLICY_BEST_EFFORT},
 	})
-	if len(creds) != 2 || creds[0].Name != "aws" || creds[0].Grant != "sqs-read" || creds[0].Refresh != "REFRESH_POLICY_REQUIRED" ||
+	if len(creds) != 2 || creds[0].Name != "aws" || creds[0].Grant != "sqs_read" || creds[0].Refresh != "REFRESH_POLICY_REQUIRED" ||
 		creds[0].Path != "" || creds[0].Params != nil ||
 		creds[1].Path != "database/creds/ro" || creds[1].Params["ttl"] != "1h" || creds[1].Refresh != "REFRESH_POLICY_BEST_EFFORT" {
 		t.Fatalf("credentials = %+v", creds)
 	}
 	src := specSource()
 	src.Identities = []*orkstackv1.IdentityRef{{Name: "bus", Audience: "https://bus.example"}}
-	src.Credentials = []*orkstackv1.CredentialRef{{Name: "aws", Grant: "sqs-read"}}
+	src.Credentials = []*orkstackv1.CredentialRef{{Name: "aws", Grant: "sqs_read"}}
 	spec, raw, _, err := BuildServiceSpec(src, specImage, Limits{}, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
 	back, err := ReadServiceSpec(raw)
 	if err != nil || len(back.Identities) != 1 || back.Identities[0] != spec.Identities[0] ||
-		len(back.Credentials) != 1 || back.Credentials[0].Grant != "sqs-read" || !back.DeclaresIdentity() {
+		len(back.Credentials) != 1 || back.Credentials[0].Grant != "sqs_read" || !back.DeclaresIdentity() {
 		t.Fatalf("read back %+v, %v", back, err)
 	}
 }

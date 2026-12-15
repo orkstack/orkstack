@@ -482,7 +482,7 @@
 					id="schedule-name"
 					data-testid="schedule-name"
 					bind:value={scheduleName}
-					placeholder="nightly-reconcile"
+					placeholder="nightly_reconcile"
 					class={inputClass}
 				/>
 			{/snippet}

@@ -846,8 +846,8 @@ func TestGetStats_ReportsPoolHealthFromTheCluster(t *testing.T) {
 	svc := api.NewService(api.Config{
 		Reader:  reader,
 		Archive: engine.NewRunArchiver(bodyReadPanics{inner: store}),
-		Namespaces: registry{"gpu-shop": {
-			Name:         "gpu-shop",
+		Namespaces: registry{"gpu_shop": {
+			Name:         "gpu_shop",
 			DefaultPool:  "main",
 			AllowedPools: []string{"main", "gpu"},
 		}},
@@ -858,7 +858,7 @@ func TestGetStats_ReportsPoolHealthFromTheCluster(t *testing.T) {
 	handler := api.NewStatsHandler(svc, 0)
 
 	got, err := handler.GetStats(context.Background(),
-		connect.NewRequest(&orkstackv1.GetStatsRequest{Namespace: "gpu-shop"}))
+		connect.NewRequest(&orkstackv1.GetStatsRequest{Namespace: "gpu_shop"}))
 	must.OKf(t, err, "GetStats")
 	live := map[string]int32{}
 	for _, pool := range got.Msg.GetPools() {

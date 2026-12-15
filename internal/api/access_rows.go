@@ -130,7 +130,7 @@ func namespaceOf(name string) (string, error) {
 	if name == "" {
 		return artifacts.DefaultNamespace, nil
 	}
-	if err := dsl.ValidSlug("namespace", name); err != nil {
+	if err := dsl.ValidNamespace(name); err != nil {
 		return "", connect.NewError(connect.CodeInvalidArgument, err)
 	}
 	return name, nil
@@ -506,7 +506,7 @@ var webhookByID = resolver{
 var webhookRequested = resolver{shallow: func(msg proto.Message) (authz.Resource, error) {
 	ns := strField(msg, "namespace")
 	if ns != "" {
-		if err := dsl.ValidSlug("namespace", ns); err != nil {
+		if err := dsl.ValidNamespace(ns); err != nil {
 			return authz.Resource{}, connect.NewError(connect.CodeInvalidArgument, err)
 		}
 	}

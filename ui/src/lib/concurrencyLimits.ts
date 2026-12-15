@@ -7,7 +7,7 @@ import { ConcurrencyStrategy } from '#lib/gen/orkstack/v1/orkflow_pb.ts';
 import { listHref, pageStackKey } from '#lib/browsing.ts';
 import { instantSeconds } from '#lib/deliveries.ts';
 import { filterFlags, type FieldFilter } from '#lib/listFilter.ts';
-import { shellQuote } from '#lib/runDetail.ts';
+import { cliLine, shellQuote } from '#lib/runDetail.ts';
 
 /** A limit's state as its pill reads it, and why when the word alone does not say. */
 export interface LimitState {
@@ -100,6 +100,5 @@ export function concurrencyListCli(namespace: string, filters: FieldFilter[]): s
 
 /** `orkctl concurrency get` for one key; `--` keeps a key that begins with a dash a key. */
 export function concurrencyGetCli(namespace: string, key: string): string {
-	const args = key.startsWith('-') ? ['--', shellQuote(key)] : [shellQuote(key)];
-	return ['orkctl', '-n', shellQuote(namespace || 'default'), 'concurrency', 'get', ...args].join(' ');
+	return cliLine(['orkctl', '-n', namespace || 'default', 'concurrency', 'get'], [key]);
 }

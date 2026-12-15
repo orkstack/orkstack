@@ -385,7 +385,7 @@ var Schema = []Var{
 	// baked into internal/dsl, not a value this package can format.
 	{Path: "activities", Env: "ORK_ACTIVITY_CATALOG", Binaries: usesOrk, Kind: KindDocument, Default: "built-in shell/http/file/json/git/template → ghcr.io/orkstack/activity-*:0.4"},
 	// sources is the built-in table in pkg/eventsources, for the same reason.
-	{Path: "sources", Env: "ORK_SOURCE_CATALOG", Binaries: usesOrk, Kind: KindDocument, Default: "built-in nats/nats-jetstream/sqs → ghcr.io/orkstack/source-*:0.4"},
+	{Path: "sources", Env: "ORK_SOURCE_CATALOG", Binaries: usesOrk, Kind: KindDocument, Default: "built-in nats/nats_jetstream/sqs → ghcr.io/orkstack/source-*:0.4"},
 
 	// orker.id and orker.workdir are genuinely dynamic (a hostname hash, and
 	// os.TempDir()) — real prose, not one of the two standardized

@@ -89,7 +89,7 @@ func TestIntegration_AnOrkerCallsOnlyItsList(t *testing.T) {
 	pool := privateTaskPool()
 	queue, err := task.QueueForPool(pool, "")
 	must.OKf(t, err, "map test pool")
-	pinPool := fmt.Sprintf("authz-pins-%d", os.Getpid())
+	pinPool := fmt.Sprintf("authz_pins_%d", os.Getpid())
 	pinQueue, err := task.QueueForPool(pinPool, "")
 	must.OKf(t, err, "map the pin hosts' pool")
 	temporalNamespace := privateTemporalNamespace()
@@ -123,7 +123,7 @@ func TestIntegration_AnOrkerCallsOnlyItsList(t *testing.T) {
 	plainID, plainProcess, plainDone := startOrker("orker-authz", queue, plainKey, "0")
 	_, pinProcess, pinDone := startOrker("pinhost-authz", pinQueue, pinKey, "1")
 
-	namespace := fmt.Sprintf("authz-%d-%d", os.Getpid(), time.Now().UnixNano()%1_000_000)
+	namespace := fmt.Sprintf("authz_%d_%d", os.Getpid(), time.Now().UnixNano()%1_000_000)
 	mustCLI := func(args ...string) string {
 		t.Helper()
 		stdout, stderr, code := cli(append(args, "-n", namespace)...)
@@ -153,8 +153,8 @@ func TestIntegration_AnOrkerCallsOnlyItsList(t *testing.T) {
 			return cli(args...)
 		}}
 
-	create("authz-paths", authzOrkflow)
-	runID := decodeSubmittedID(t, mustCLI("--json", "run", "submit", "authz-paths"))
+	create("authz_paths", authzOrkflow)
+	runID := decodeSubmittedID(t, mustCLI("--json", "run", "submit", "authz_paths"))
 	if status := stack.until(runID, "SUCCEEDED", "FAILED", "CANCELED"); !strings.Contains(status, "SUCCEEDED") {
 		t.Fatalf("the paths run ended %s", status)
 	}
@@ -176,8 +176,8 @@ func TestIntegration_AnOrkerCallsOnlyItsList(t *testing.T) {
 		t.Fatalf("the pin host's credential sent ResolveAwait: err = %v, want PermissionDenied", err)
 	}
 
-	create("authz-sleeper", sleeperOrkflow)
-	sleeper := decodeSubmittedID(t, mustCLI("--json", "run", "submit", "authz-sleeper"))
+	create("authz_sleeper", sleeperOrkflow)
+	sleeper := decodeSubmittedID(t, mustCLI("--json", "run", "submit", "authz_sleeper"))
 	stack.until(sleeper, "RUNNING")
 	mustCLI("run", "cancel", sleeper)
 	stack.until(sleeper, "CANCELED")

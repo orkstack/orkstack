@@ -17,6 +17,8 @@
 // Bodies are replayed as given: Connect's unary calls send a string or a
 // Uint8Array, never a stream, so a retry sends the same bytes.
 
+import { issuerName } from './names.gen';
+
 export const CSRF_HEADER = 'Ork-CSRF';
 export const SIGNIN_STALE = 'SIGNIN_STALE';
 export const SIGNIN_ENDED = 'SIGNIN_ENDED';
@@ -206,10 +208,12 @@ export function returnPath(loc: { pathname: string; search: string }): string {
 	return loc.pathname + loc.search;
 }
 
+const LOGIN_PATH = new RegExp(`^/v1/auth/login/${issuerName.body}$`);
+
 /** The path that starts a sign-in with an issuer, returning to ret; empty
  * when the engine's login path is not a path of this origin. */
 export function loginHref(loginPath: string, ret: string): string {
-	if (!/^\/v1\/auth\/login\/[a-z][a-z0-9-]*$/.test(loginPath)) return '';
+	if (!LOGIN_PATH.test(loginPath)) return '';
 	return `${loginPath}?return=${encodeURIComponent(ret)}`;
 }
 

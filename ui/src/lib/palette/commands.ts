@@ -5,6 +5,7 @@
 // opens the page's own dialog, with its confirmation and its CLI equivalent
 // (docs/UI_CLI_PARITY.md "Navigation and the command palette").
 import { BUILD_PAGES, OPERATE_PAGES } from '../navigation';
+import { name as nameRule } from '../names.gen';
 import { withNamespace } from '../namespace';
 import type { Theme } from '../theme';
 
@@ -35,12 +36,15 @@ export interface Command {
 	href?: string;
 }
 
-/** Ids are testids too: anything outside [a-z0-9-] becomes '-'. */
+/**
+ * Ids are testids too: anything outside [a-z0-9_-] becomes '-'. `_` is kept,
+ * because names are snake_case: `a_b` and `a__b` must stay two ids.
+ */
 export function commandId(...parts: string[]): string {
 	return parts
 		.join('-')
 		.toLowerCase()
-		.replace(/[^a-z0-9-]+/g, '-');
+		.replace(/[^a-z0-9_-]+/g, '-');
 }
 
 /** Go to every page in both modes, in the namespace the palette was opened in. */
@@ -112,5 +116,5 @@ export function openRunCommand(query: string, namespace: string): Command | null
 /** The engine's name rule (AGENTS.md §7): only such a query is sent as a name filter. */
 export function nameQuery(query: string): string | null {
 	const q = query.trim().toLowerCase();
-	return q.length >= 2 && q.length <= 200 && /^[a-z][a-z0-9-]*$/.test(q) ? q : null;
+	return q.length >= 2 && q.length <= 200 && nameRule.regex.test(q) ? q : null;
 }

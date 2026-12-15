@@ -1,6 +1,6 @@
-TASK RUN  consume  task-run-fixture@1  namespace default
-definition   sha256:1ad23e3b02ccc87986506b618a756ab9ec8063c6bdce1e0ab71110843a8bedaa  the run's own
-source run   ork-1790000000000000000-4294967297  task-run-fixture@1  sha256:1ad23e3b02ccc87986506b618a756ab9ec8063c6bdce1e0ab71110843a8bedaa
+TASK RUN  consume  task_run_fixture@1  namespace default
+definition   sha256:45e498961eebcbc4b778499d5dd196d870b0e23ed03c6f6fe85833f3036c3ec5  the run's own
+source run   ork-1790000000000000000-4294967297  task_run_fixture@1  sha256:45e498961eebcbc4b778499d5dd196d870b0e23ed03c6f6fe85833f3036c3ec5
              consume there: FAILED  CONTAINER_EXIT_NONZERO: task "consume": the container exited 1
 local run    local-<id>  (a new logical activity; idempotency key default/local-<id>/consume)
 image        localhost:5001/test/fake@sha256:5eed0000000000000000000000000000000000000000000000000000000000aa

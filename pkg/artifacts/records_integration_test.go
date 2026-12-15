@@ -161,17 +161,17 @@ func TestIntegration_S3_IdentityRecords(t *testing.T) {
 		t.Fatalf("a second start's chain = %v", err)
 	}
 
-	key2, rec2 := resolution("approve-2", 2)
+	key2, rec2 := resolution("approve_2", 2)
 	if _, err := w.Record(ctx, key2, rec2); err != nil {
 		t.Fatal(err)
 	}
-	if got, err := store.ReadRecordedValues(ctx, artifacts.SlotRun, nil, key2, want("approve-2")); err != nil ||
+	if got, err := store.ReadRecordedValues(ctx, artifacts.SlotRun, nil, key2, want("approve_2")); err != nil ||
 		got.Answer != artifacts.RecordUnsupported || got.Version != 2 {
 		t.Fatalf("format 2 before it is read = %+v, %v", got, err)
 	}
 	restore := artifacts.EnableRecordFormat2()
 	defer restore()
-	if got, err := store.ReadRecordedValues(ctx, artifacts.SlotRun, nil, key2, want("approve-2")); err != nil || got.Answer != artifacts.RecordFound {
+	if got, err := store.ReadRecordedValues(ctx, artifacts.SlotRun, nil, key2, want("approve_2")); err != nil || got.Answer != artifacts.RecordFound {
 		t.Fatalf("format 2 once read = %+v, %v", got, err)
 	}
 }

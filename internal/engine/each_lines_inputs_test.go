@@ -22,7 +22,7 @@ import (
 const linesInputsDocument = `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: lines-inputs
+name: lines_inputs
 inputs:
   dataset: { type: artifact, required: true }
 tasks:

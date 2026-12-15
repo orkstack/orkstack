@@ -57,7 +57,7 @@ func mintedReplicas(t *testing.T, count int) ([]*api.Service, *artifacts.S3Orkfl
 // it wrote.
 func mintedDocument(t *testing.T, comment string) (name, doc string) {
 	t.Helper()
-	name = fmt.Sprintf("minted-%d-%d", os.Getpid(), time.Now().UnixNano())
+	name = fmt.Sprintf("minted_%d_%d", os.Getpid(), time.Now().UnixNano())
 	return name, "apiVersion: orkstack/v1\nkind: Orkflow\nname: " + name + "\ntasks:\n  - id: one\n    uses: busybox:latest\n" + comment
 }
 

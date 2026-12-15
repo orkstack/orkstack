@@ -86,10 +86,10 @@ func newAdmissionStack(ctx context.Context, t *testing.T, label string) *admissi
 		b:         replicaB,
 		bAdmin:    bAdmin,
 		bLog:      bLog,
-		namespace: fmt.Sprintf("payments-%d-%d", os.Getpid(), stamp%1_000_000_000),
+		namespace: fmt.Sprintf("payments_%d_%d", os.Getpid(), stamp%1_000_000_000),
 		orkflow:   "reconcile",
-		slow:      "reconcile-slow",
-		crawl:     "reconcile-crawl",
+		slow:      "reconcile_slow",
+		crawl:     "reconcile_crawl",
 	}
 	fmt.Fprintf(&s.transcript, "# namespace admission, two engine replicas (%s)\n", time.Now().UTC().Format(time.RFC3339))
 	fmt.Fprintf(&s.transcript, "partition  %s\nnamespace  %s\nreplica A  %s\nreplica B  %s\n\n",

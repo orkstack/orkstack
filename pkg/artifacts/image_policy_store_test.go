@@ -104,8 +104,8 @@ func TestValidNamespaceSigner_RefusesABadSignerAndPassesAnUnknownKey(t *testing.
 		t.Fatalf("notary:x = %v", err)
 	}
 	// Key existence is the API's: the document rule only checks the spelling.
-	if err := ValidNamespaceSigner(&orkstackv1.Namespace{Name: "prod", RequireSignedBy: "cosign:acme-release"}); err != nil {
-		t.Fatalf("cosign:acme-release = %v", err)
+	if err := ValidNamespaceSigner(&orkstackv1.Namespace{Name: "prod", RequireSignedBy: "cosign:acme_release"}); err != nil {
+		t.Fatalf("cosign:acme_release = %v", err)
 	}
 	if err := ValidNamespaceSigner(&orkstackv1.Namespace{Name: "prod"}); err != nil {
 		t.Fatalf("unset = %v", err)

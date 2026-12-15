@@ -130,9 +130,9 @@ func TestIntegration_OneTraceAcrossARunTree(t *testing.T) {
 		stampDigest(t, wf)
 		return wf
 	}
-	leaf := composed("trace-leaf", nil)
-	mid := composed("trace-mid", leaf)
-	root := composed("trace-root", mid)
+	leaf := composed("trace_leaf", nil)
+	mid := composed("trace_mid", leaf)
+	root := composed("trace_root", mid)
 
 	const traceID = "0af7651916cd43dd8448eb211c80319c"
 	// The request the run is submitted in, as the API's handler leaves it.
@@ -265,7 +265,7 @@ func TestIntegration_OneTraceAcrossAFireAndAContinuation(t *testing.T) {
 	orkerQueue = s.orkerQueue
 	mu.Unlock()
 	scheduler := engine.NewTemporalScheduler(s.client, s.runQueue)
-	name := fmt.Sprintf("traced-%d", time.Now().UnixNano())
+	name := fmt.Sprintf("traced_%d", time.Now().UnixNano())
 	rec := &orkstackv1.ScheduleRecord{ScheduleId: "sch-00000000" + fmt.Sprintf("%08x", time.Now().UnixNano()&0xffffffff),
 		Name: name, Namespace: "default", OrkflowName: "nightly",
 		Spec: &orkstackv1.ScheduleSpec{Cron: []string{"0 2 * * *"}, Overlap: orkstackv1.OverlapPolicy_OVERLAP_POLICY_ALLOW_ALL}}

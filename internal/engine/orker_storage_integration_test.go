@@ -141,7 +141,7 @@ func TestIntegration_FanOutDownloadsASharedInputOncePerOrker(t *testing.T) {
 		`printf '{}' > /orkstack/output/values.json`
 	image := &orkstackv1.ImageRef{Reference: e.alpine, Pinned: e.alpine}
 	wf := &orkstackv1.Orkflow{
-		Name: "stage-share", Version: "1.0.0",
+		Name: "stage_share", Version: "1.0.0",
 		Tasks: []*orkstackv1.Task{
 			{Id: "seed", Uses: e.alpine, Image: image, Command: []string{"/bin/sh", "-c", seed},
 				TimeoutSeconds: 120, Network: orkstackv1.NetworkMode_NETWORK_MODE_NONE},

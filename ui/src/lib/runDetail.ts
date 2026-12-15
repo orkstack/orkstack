@@ -47,9 +47,35 @@ export function shortRunId(id: string): string {
 	return id.length > 13 ? `${id.slice(0, 4)}…${id.slice(-6)}` : id;
 }
 
+/**
+ * One copyable command line. `head` is the words that are never data (the
+ * program, verbs and flags with their values), `positionals` the values a page
+ * got from an address or a form, `flags` what follows them. Every word is
+ * quoted. When a positional begins with `-` the line puts the flags first and
+ * a `--` before the positionals, so no value can become an orkctl flag
+ * (`--server=…`).
+ */
+export function cliLine(head: CliWord[], positionals: string[], flags: CliWord[] = []): string {
+	const dashed = positionals.some((p) => p.startsWith('-'));
+	const words: CliWord[] = dashed ? [...head, ...flags, '--', ...positionals] : [...head, ...positionals, ...flags];
+	return words.map((w) => (typeof w === 'string' ? shellQuote(w) : w.raw)).join(' ');
+}
+
+/** A word cliLine writes as given: a shell expansion the page means, such as `"$(cat input.json)"`. */
+export interface RawWord {
+	raw: string;
+}
+export type CliWord = string | RawWord;
+export const rawWord = (raw: string): RawWord => ({ raw });
+
 /** A copyable command always states the namespace, including `default`. */
-export function runCommand(namespace: string, args: string[]): string {
-	return ['orkctl', '-n', shellQuote(namespace || 'default'), ...args.map(shellQuote)].join(' ');
+export function runCommand(namespace: string, args: string[], positionals: string[] = [], flags: string[] = []): string {
+	return cliLine(['orkctl', '-n', namespace || 'default', ...args], positionals, flags);
+}
+
+/** `orkctl run diff FROM TO [--only …]`: both ids come from the address. */
+export function runDiffCommand(namespace: string, fromId: string, toId: string, only: string[]): string {
+	return runCommand(namespace, ['run', 'diff'], [fromId, toId], only.length ? ['--only', only.join(',')] : []);
 }
 
 /**
@@ -58,7 +84,7 @@ export function runCommand(namespace: string, args: string[]): string {
  * browser never runs it (docs/UI_CLI_PARITY.md, local-tool exception).
  */
 export function taskRunCommand(namespace: string, runId: string, taskId: string): string {
-	return runCommand(namespace, ['task', 'run', '--from-run', runId, '-t', taskId]);
+	return runCommand(namespace, ['task', 'run'], [], ['--from-run', runId, '-t', taskId]);
 }
 
 /** One command behind a terminal icon: what it does, and the line itself. */
@@ -91,7 +117,7 @@ export function taskCommands(o: {
 	timed?: boolean;
 }): TaskCommand[] {
 	const at = ['-t', o.taskId, ...(o.item !== undefined ? ['--item', String(o.item)] : [])];
-	const cmd = (verb: string, ...rest: string[]) => runCommand(o.namespace, ['run', verb, o.runId, ...at, ...rest]);
+	const cmd = (verb: string, ...rest: string[]) => runCommand(o.namespace, ['run', verb], [o.runId], [...at, ...rest]);
 	const earlier = o.attempt > 1 ? [{ label: "The earlier attempt's log", command: cmd('logs', '--attempt', String(o.attempt - 1)) }] : [];
 	if (o.item !== undefined) {
 		return [

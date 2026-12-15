@@ -100,7 +100,7 @@ func TestS3RunArchive_WritesRunJSONLAtTheContractPath(t *testing.T) {
 
 	if err := archive.PutRun(ctx, artifacts.RunRecord{
 		RunID:   runID,
-		Orkflow: "hello-ork",
+		Orkflow: "hello_ork",
 		Status:  "succeeded",
 		Time:    time.Now().UTC(),
 		JSONL:   body,
@@ -157,7 +157,7 @@ func TestS3RunArchive_BodyIsImmutable(t *testing.T) {
 
 	record := artifacts.RunRecord{
 		RunID:   runID,
-		Orkflow: "hello-ork",
+		Orkflow: "hello_ork",
 		Status:  "succeeded",
 		Time:    time.Now().UTC(),
 		JSONL:   []byte("first\n"),
@@ -197,7 +197,7 @@ func TestS3RunArchive_PrefixScanFiltersByOrkflowStatusAndDateRange(t *testing.T)
 
 	// A per-test orkflow name keeps this run of the suite isolated from every
 	// other object already in the shared dev bucket.
-	orkflow := "archive-it-" + uniqueToken(t)[:8]
+	orkflow := "archive_it_" + uniqueToken(t)[:8]
 	other := orkflow + "-other"
 	base := time.Date(2026, 8, 10, 10, 0, 0, 0, time.UTC)
 
@@ -650,8 +650,12 @@ func TestS3RunArchive_KeyOrderPagingIsOnePassOverTheIndex(t *testing.T) {
 	ctx := context.Background()
 	client := newRawS3Client(t, cfg)
 
-	namespace := "keyorder-" + uniqueToken(t)
-	orkflows := []string{"f", "f-g", "f-", "fg", "nightly", "nightly-build"}
+	namespace := "keyorder_" + uniqueToken(t)
+	// The hyphen rows now cover only archive bodies written outside the name
+	// rule: '-' (0x2D) sorts below the '/' (0x2F) that separates segments, and
+	// '_' (0x5F) sorts above it. The underscore rows are the names the rule
+	// admits today.
+	orkflows := []string{"f", "f-g", "f-", "f_g", "f_", "fg", "nightly", "nightly_build"}
 	statuses := []string{"succeeded", "failed", "canceled"}
 	base := time.Date(2026, 4, 5, 6, 7, 8, 0, time.UTC)
 	const runs = 60
@@ -840,7 +844,7 @@ func TestS3RunArchive_ListObjectReferencesReadsMarkerKeysOnly(t *testing.T) {
 func TestS3RunArchive_OriginIndexAgainstMinIO(t *testing.T) {
 	archive, cfg := newS3RunArchive(t)
 	ctx := context.Background()
-	namespace := "origin-it-" + uniqueToken(t)[:8]
+	namespace := "origin_it_" + uniqueToken(t)[:8]
 	triggerA := "trg-" + uniqueToken(t)[:12]
 	triggerB := "trg-" + uniqueToken(t)[:12]
 	base := time.Date(2026, 8, 10, 10, 0, 0, 0, time.UTC)
@@ -859,7 +863,7 @@ func TestS3RunArchive_OriginIndexAgainstMinIO(t *testing.T) {
 		cleanupArchivedRun(t, cfg, runID)
 		ids[seed.name] = runID
 		if err := archive.PutRun(ctx, artifacts.RunRecord{
-			RunID: runID, Namespace: namespace, Orkflow: "deploy-service", Status: "succeeded",
+			RunID: runID, Namespace: namespace, Orkflow: "deploy_service", Status: "succeeded",
 			Time: base.Add(time.Duration(i) * time.Minute), OriginKind: seed.kind, OriginID: seed.id,
 			JSONL: []byte(`{"kind":"run","run":{"id":"` + runID + `"}}` + "\n"),
 		}); err != nil {
@@ -898,7 +902,7 @@ func TestS3RunArchive_OriginIndexAgainstMinIO(t *testing.T) {
 		t.Fatalf("run index = %v, want every run", got)
 	}
 	key, _, err := artifacts.RunOriginIndexKey(artifacts.RunRecord{
-		RunID: ids["a1"], Namespace: namespace, Orkflow: "deploy-service", Status: "succeeded",
+		RunID: ids["a1"], Namespace: namespace, Orkflow: "deploy_service", Status: "succeeded",
 		Time: base, OriginKind: trigger, OriginID: triggerA,
 	})
 	if err != nil {
@@ -929,8 +933,12 @@ func TestS3RunArchive_RecentPaging(t *testing.T) {
 	ctx := context.Background()
 	client := newRawS3Client(t, cfg)
 
-	namespace := "recent-" + uniqueToken(t)
-	orkflows := []string{"f", "f-g", "nightly", "nightly-build"}
+	namespace := "recent_" + uniqueToken(t)
+	// The hyphen rows now cover only archive bodies written outside the name
+	// rule: '-' (0x2D) sorts below the '/' (0x2F) that separates segments, and
+	// '_' (0x5F) sorts above it. The underscore rows are the names the rule
+	// admits today.
+	orkflows := []string{"f", "f-g", "f_g", "f_", "nightly", "nightly_build"}
 	statuses := []string{"succeeded", "failed", "canceled"}
 	base := time.Date(2026, 4, 5, 6, 7, 8, 0, time.UTC)
 	const runs, ties = 60, 5
@@ -998,7 +1006,9 @@ func TestS3RunArchive_RecentPaging(t *testing.T) {
 
 	for _, q := range []artifacts.RunQuery{
 		{Namespace: namespace, Limit: limit},
+		// Hyphen rows: see the corpus comment above; underscore rows: the rule.
 		{Namespace: namespace, Orkflow: "f-g", Limit: 3},
+		{Namespace: namespace, Orkflow: "f_g", Limit: 3},
 		{Namespace: namespace, Status: "failed", Limit: 4},
 	} {
 		want := walk(q)

@@ -30,7 +30,7 @@ func TestS3MemoStore_PutGetListDeleteAndLastWriterWins(t *testing.T) {
 	ctx := context.Background()
 	// A private namespace segment per run keeps the shared bucket clean and
 	// the listing exact.
-	namespace := "memo-it-" + uniqueToken(t)
+	namespace := "memo_it_" + uniqueToken(t)
 	t.Cleanup(func() {
 		client := newRawS3Client(t, cfg)
 		prefix, _ := artifacts.MemoScopePrefix(artifacts.MemoScopeRef{Namespace: namespace})
@@ -46,7 +46,7 @@ func TestS3MemoStore_PutGetListDeleteAndLastWriterWins(t *testing.T) {
 			Key:           key,
 			Namespace:     namespace,
 			Scope:         scope,
-			OrkflowName:   "cached-pipeline",
+			OrkflowName:   "cached_pipeline",
 			TaskId:        "featurize",
 			Source: &orkstackv1.CacheSource{
 				RunId: run, TaskId: "featurize", CommitSha256: hex('c'),
@@ -55,7 +55,7 @@ func TestS3MemoStore_PutGetListDeleteAndLastWriterWins(t *testing.T) {
 		}
 	}
 	ref := artifacts.MemoRef{
-		MemoScopeRef: artifacts.MemoScopeRef{Namespace: namespace, Orkflow: "cached-pipeline", TaskID: "featurize"},
+		MemoScopeRef: artifacts.MemoScopeRef{Namespace: namespace, Orkflow: "cached_pipeline", TaskID: "featurize"},
 		Key:          hex('1'),
 	}
 	if _, err := store.GetMemo(ctx, ref); !errors.Is(err, artifacts.ErrNotFound) {
@@ -80,7 +80,7 @@ func TestS3MemoStore_PutGetListDeleteAndLastWriterWins(t *testing.T) {
 	client := newRawS3Client(t, cfg)
 	if _, err := client.PutObject(ctx, &s3.PutObjectInput{
 		Bucket: aws.String(cfg.S3Bucket),
-		Key:    aws.String("metadata/memo/" + namespace + "/orkflow/cached-pipeline/featurize/foreign.json"),
+		Key:    aws.String("metadata/memo/" + namespace + "/orkflow/cached_pipeline/featurize/foreign.json"),
 		Body:   strings.NewReader("{}"),
 	}); err != nil {
 		t.Fatal(err)

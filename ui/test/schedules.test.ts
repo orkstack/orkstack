@@ -140,7 +140,7 @@ test('a fire reads as a run, refused, preparing, or unavailable — never blank'
 function stored(): Schedule {
 	return create(ScheduleSchema, {
 		name: 'nightly',
-		namespace: 'team-a',
+		namespace: 'team_a',
 		orkflowName: 'flow',
 		orkflowVersion: 'v1',
 		description: 'the nightly one',
@@ -233,7 +233,7 @@ test('a create has nothing stored: an empty form asks for no value of its own', 
 test('the update command names only what changed, as the CLI takes it', () => {
 	const schedule = stored();
 	const form = scheduleFormOf(schedule);
-	expect(scheduleUpdateCli(schedule, form)).toBe('orkctl schedule update nightly -n team-a');
+	expect(scheduleUpdateCli(schedule, form)).toBe('orkctl schedule update nightly -n team_a');
 	expect(
 		scheduleUpdateCli(schedule, {
 			...form,
@@ -245,11 +245,11 @@ test('the update command names only what changed, as the CLI takes it', () => {
 			pauseOnFailure: false
 		})
 	).toBe(
-		"orkctl schedule update nightly --follow-current --cron @daily --interval '' --pause-on-failure=false --description '' --input-json '{\"a\":1}' -n team-a"
+		"orkctl schedule update nightly --follow-current --cron @daily --interval '' --pause-on-failure=false --description '' --input-json '{\"a\":1}' -n team_a"
 	);
-	expect(scheduleUpdateCli(schedule, { ...form, input: '' })).toBe('orkctl schedule update nightly --clear-input -n team-a');
+	expect(scheduleUpdateCli(schedule, { ...form, input: '' })).toBe('orkctl schedule update nightly --clear-input -n team_a');
 	expect(scheduleUpdateCli(schedule, { ...form, version: 'v2', overlap: 'skip' })).toBe(
-		'orkctl schedule update nightly --version v2 --overlap skip -n team-a'
+		'orkctl schedule update nightly --version v2 --overlap skip -n team_a'
 	);
 });
 

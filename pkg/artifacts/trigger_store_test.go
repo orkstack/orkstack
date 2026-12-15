@@ -43,7 +43,7 @@ func TestTriggerStore_CreateGetListDeleteRoundTrip(t *testing.T) {
 			ctx := context.Background()
 			created, secret, err := store.Create(ctx, triggers.Registration{
 				Namespace:      "default",
-				OrkflowName:    "hello-ork",
+				OrkflowName:    "hello_ork",
 				OrkflowVersion: "0.2.0",
 				Description:    "nightly refresh",
 			})
@@ -67,7 +67,7 @@ func TestTriggerStore_CreateGetListDeleteRoundTrip(t *testing.T) {
 			if err != nil || !found {
 				t.Fatalf("Get(%s) = %v, %v, %v", created.ID, got, found, err)
 			}
-			if got.Namespace != "default" || got.OrkflowName != "hello-ork" ||
+			if got.Namespace != "default" || got.OrkflowName != "hello_ork" ||
 				got.OrkflowVersion != "0.2.0" || got.Description != "nightly refresh" {
 				t.Errorf("Get returned %+v, want the created coordinates", got)
 			}
@@ -108,10 +108,10 @@ func TestTriggerStore_ListFiltersByNamespaceAndOrkflow(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			ctx := context.Background()
 			registrations := []triggers.Registration{
-				{Namespace: "default", OrkflowName: "hello-ork"},
-				{Namespace: "default", OrkflowName: "hello-ork", OrkflowVersion: "0.2.0"},
-				{Namespace: "default", OrkflowName: "other-ork"},
-				{Namespace: "payments", OrkflowName: "hello-ork"},
+				{Namespace: "default", OrkflowName: "hello_ork"},
+				{Namespace: "default", OrkflowName: "hello_ork", OrkflowVersion: "0.2.0"},
+				{Namespace: "default", OrkflowName: "other_ork"},
+				{Namespace: "payments", OrkflowName: "hello_ork"},
 			}
 			for _, reg := range registrations {
 				mustCreate(t, store, reg)
@@ -124,9 +124,9 @@ func TestTriggerStore_ListFiltersByNamespaceAndOrkflow(t *testing.T) {
 				want      int
 			}{
 				{"every trigger of a namespace", "default", "", 3},
-				{"one orkflow of a namespace", "default", "hello-ork", 2},
+				{"one orkflow of a namespace", "default", "hello_ork", 2},
 				{"another namespace", "payments", "", 1},
-				{"an orkflow with no triggers", "default", "absent-ork", 0},
+				{"an orkflow with no triggers", "default", "absent_ork", 0},
 				{"a namespace with no triggers", "staging", "", 0},
 			}
 			for _, tc := range cases {
@@ -156,7 +156,7 @@ func TestTriggerStore_DeleteFromAnotherNamespaceIsAbsentAndDeletesNothing(t *tes
 		t.Run(name, func(t *testing.T) {
 			ctx := context.Background()
 			created, _ := mustCreate(t, store, triggers.Registration{
-				Namespace: "payments", OrkflowName: "hello-ork",
+				Namespace: "payments", OrkflowName: "hello_ork",
 			})
 			deleted, err := store.Delete(ctx, created.ID, "default")
 			if err != nil || deleted {
@@ -172,10 +172,10 @@ func TestTriggerStore_DeleteFromAnotherNamespaceIsAbsentAndDeletesNothing(t *tes
 func TestTriggerStore_VerifySecretAcceptsOnlyTheIssuedToken(t *testing.T) {
 	store := triggers.NewMemoryStore()
 	record, secret := mustCreate(t, store, triggers.Registration{
-		Namespace: "default", OrkflowName: "hello-ork",
+		Namespace: "default", OrkflowName: "hello_ork",
 	})
 	other, otherSecret := mustCreate(t, store, triggers.Registration{
-		Namespace: "default", OrkflowName: "hello-ork",
+		Namespace: "default", OrkflowName: "hello_ork",
 	})
 
 	tampered := record
@@ -214,14 +214,14 @@ func TestTriggerStore_RejectsCoordinatesNoSubmissionCouldUse(t *testing.T) {
 				label string
 				reg   triggers.Registration
 			}{
-				{"no namespace", triggers.Registration{OrkflowName: "hello-ork"}},
+				{"no namespace", triggers.Registration{OrkflowName: "hello_ork"}},
 				{"no orkflow", triggers.Registration{Namespace: "default"}},
 				{"a namespace that is a path", triggers.Registration{
-					Namespace: "../secret", OrkflowName: "hello-ork"}},
+					Namespace: "../secret", OrkflowName: "hello_ork"}},
 				{"an upper-case orkflow", triggers.Registration{
 					Namespace: "default", OrkflowName: "Hello"}},
 				{"a version that is a path", triggers.Registration{
-					Namespace: "default", OrkflowName: "hello-ork", OrkflowVersion: "../1.0.0"}},
+					Namespace: "default", OrkflowName: "hello_ork", OrkflowVersion: "../1.0.0"}},
 			}
 			for _, tc := range cases {
 				if _, _, err := store.Create(context.Background(), tc.reg); err == nil {
@@ -246,7 +246,7 @@ func TestLocalTriggerStore_WritesOneFlatRecordWithoutThePlaintextSecret(t *testi
 		t.Fatalf("NewLocalTriggerStore: %v", err)
 	}
 	created, secret := mustCreate(t, store, triggers.Registration{
-		Namespace: "payments", OrkflowName: "hello-ork", OrkflowVersion: "0.2.0",
+		Namespace: "payments", OrkflowName: "hello_ork", OrkflowVersion: "0.2.0",
 	})
 
 	// The key layout is flat: a namespace-scoped one could not answer
@@ -272,7 +272,7 @@ func TestLocalTriggerStore_WritesOneFlatRecordWithoutThePlaintextSecret(t *testi
 		t.Fatalf("decode record: %v (%s)", err, raw)
 	}
 	if record.ID != created.ID || record.Namespace != "payments" ||
-		record.OrkflowName != "hello-ork" || record.OrkflowVersion != "0.2.0" {
+		record.OrkflowName != "hello_ork" || record.OrkflowVersion != "0.2.0" {
 		t.Errorf("record = %+v, want the created coordinates", record)
 	}
 	if record.SecretSalt == "" || record.SecretHash == "" || record.CreatedAt == "" {
@@ -291,7 +291,7 @@ func TestLocalTriggerStore_IgnoresForeignFilesAndMalformedIDs(t *testing.T) {
 	}
 	ctx := context.Background()
 	created, _ := mustCreate(t, store, triggers.Registration{
-		Namespace: "default", OrkflowName: "hello-ork",
+		Namespace: "default", OrkflowName: "hello_ork",
 	})
 
 	// A file nothing in this package wrote must not become a trigger, and must
@@ -329,7 +329,7 @@ func TestTriggerStore_ACorruptRecordIsAnErrorAndNeverAValidTrigger(t *testing.T)
 	for _, body := range []string{
 		`not json`,
 		`{"id":"` + id + `"}`,
-		`{"id":"` + id + `","namespace":"default","orkflowName":"hello-ork",` +
+		`{"id":"` + id + `","namespace":"default","orkflowName":"hello_ork",` +
 			`"createdAt":"2026-09-08T00:00:00Z","secretSalt":"","secretHash":""}`,
 	} {
 		path := filepath.Join(dir, artifacts.TriggerPrefix, id+".json")
@@ -354,7 +354,7 @@ func TestTriggerStore_EveryCreateDrawsItsOwnIDAndNeverReplacesAStoredOne(t *test
 	for name, store := range newTriggerStores(t) {
 		t.Run(name, func(t *testing.T) {
 			ctx := context.Background()
-			reg := triggers.Registration{Namespace: "default", OrkflowName: "hello-ork"}
+			reg := triggers.Registration{Namespace: "default", OrkflowName: "hello_ork"}
 			seen := map[string]string{}
 			for i := 0; i < 16; i++ {
 				trigger, secret, err := store.Create(ctx, reg)
@@ -390,7 +390,7 @@ func TestTriggerStore_UnknownBackendIsRefused(t *testing.T) {
 		t.Fatalf("NewTriggerStore(local): %v", err)
 	}
 	if _, _, err := store.Create(context.Background(), triggers.Registration{
-		Namespace: "default", OrkflowName: "hello-ork",
+		Namespace: "default", OrkflowName: "hello_ork",
 	}); err != nil {
 		t.Fatalf("Create through the selected backend: %v", err)
 	}

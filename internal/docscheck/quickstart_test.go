@@ -1,22 +1,19 @@
 package docscheck
 
 import (
-	"io/fs"
 	"path/filepath"
 	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 	"testing"
-
-	"github.com/orkstack/orkstack/internal/testsupport/must"
 )
 
 // The quickstart is one list of commands: the README's "Quickstart" block.
 // scripts/quickstart-smoke.sh runs it as written on a fresh clone, and the
-// landing page reads it at build time (site/src/lib/quickstart.ts). These
-// tests hold every other page that walks a new user through it to the same
-// commands in the same order, and hold the commands to what the repository
+// website's landing page (a repository of its own) reads it at build time.
+// These tests hold every other page that walks a new user through it to the
+// same commands in the same order, and hold the commands to what the repository
 // has, so the pages and the working path cannot drift apart.
 
 // quickstartClone is the README's first command, the one the smoke replaces
@@ -24,7 +21,7 @@ import (
 const quickstartClone = "git clone -b main https://github.com/orkstack/orkstack.git && cd orkstack"
 
 // quickstartPages walk a new user through the README's commands.
-var quickstartPages = []string{"docs/GETTING_STARTED.md", "site/content/tutorials/first-orkflow.md"}
+var quickstartPages = []string{"docs/GETTING_STARTED.md"}
 
 var bashFenceOpen = regexp.MustCompile("^```(?:bash|sh|shell)\\s*$")
 
@@ -158,7 +155,7 @@ func TestQuickstart_TheReadmeIsTheOneListOfCommands(t *testing.T) {
 	}
 	// It applies a file that exists, and submits the Orkflow that file names.
 	var applied, submitted string
-	submit := regexp.MustCompile(`^orkctl run submit ([a-z][a-z0-9-]*) -w$`)
+	submit := regexp.MustCompile(`^orkctl run submit ([a-z][a-z0-9_]*) -w$`)
 	for _, cmd := range cmds {
 		if f, ok := strings.CutPrefix(cmd, "orkctl orkflow create "); ok {
 			applied = f
@@ -170,22 +167,12 @@ func TestQuickstart_TheReadmeIsTheOneListOfCommands(t *testing.T) {
 	if applied == "" || submitted == "" {
 		t.Fatalf("README.md's Quickstart applies %q and submits %q; it must do both, ending with a watched run", applied, submitted)
 	}
-	name := regexp.MustCompile(`(?m)^name: ([a-z][a-z0-9-]*)$`).FindStringSubmatch(readFile(t, filepath.Join(root, filepath.FromSlash(applied))))
+	name := regexp.MustCompile(`(?m)^name: ([a-z][a-z0-9_]*)$`).FindStringSubmatch(readFile(t, filepath.Join(root, filepath.FromSlash(applied))))
 	if name == nil || name[1] != submitted {
 		t.Errorf("the Quickstart applies %s, whose name is %v, but submits %s", applied, name, submitted)
 	}
 	if last := cmds[len(cmds)-1]; last != "orkctl run submit "+submitted+" -w" {
 		t.Errorf("README.md's Quickstart ends with %q; it ends with the watched run, whose result the smoke checks", last)
-	}
-	// The landing page reads the block rather than keeping a copy.
-	lib := readFile(t, filepath.Join(root, "site", "src", "lib", "quickstart.ts"))
-	for _, want := range []string{"'README.md'", "Quickstart", "```bash"} {
-		if !strings.Contains(lib, want) {
-			t.Errorf("site/src/lib/quickstart.ts does not read the README's Quickstart (%s)", want)
-		}
-	}
-	if landing := readFile(t, filepath.Join(root, "site", "src", "components", "landing", "Quickstart.astro")); !strings.Contains(landing, "quickstartCommands") {
-		t.Error("the landing page's Quickstart.astro does not show lib/quickstart.ts's commands")
 	}
 }
 
@@ -212,21 +199,7 @@ func TestQuickstart_EveryPageRunsTheReadmesCommandsInOrder(t *testing.T) {
 // it any more.
 func TestQuickstart_NoPageNamesTheRetiredBundle(t *testing.T) {
 	root := repoRoot(t)
-	files := markdownFiles(t)
-	err := filepath.WalkDir(filepath.Join(root, "site", "src"), func(p string, d fs.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		if d.IsDir() && (d.Name() == "node_modules" || d.Name() == "content") {
-			return fs.SkipDir // the docs the sync ports, which the markdown walk reads at their source
-		}
-		if !d.IsDir() && (strings.HasSuffix(p, ".astro") || strings.HasSuffix(p, ".ts") || strings.HasSuffix(p, ".mjs")) {
-			files = append(files, p)
-		}
-		return nil
-	})
-	must.OK(t, err)
-	for _, file := range files {
+	for _, file := range markdownFiles(t) {
 		if strings.Contains(readFile(t, file), "orkstack-quickstart.tar.gz") {
 			rel, _ := filepath.Rel(root, file)
 			t.Errorf("%s names orkstack-quickstart.tar.gz; getting started is a clone and `docker compose up`", filepath.ToSlash(rel))

@@ -110,3 +110,28 @@ func TestResolvePoolBinding_RefusesAPoolNameItCannotMap(t *testing.T) {
 		t.Fatalf("ResolvePoolBinding(%q, \"\") error = %v, want ErrInvalidPool", "GPU Large", err)
 	}
 }
+
+// TestResolvePoolBinding_RefusesAPoolChannelWhoseNameIsNotAPool: a raw channel
+// that wears the ork-pool- prefix claims to be a pool's own; one whose pool is
+// not a name is refused, with the snake spelling where a hyphen is the cause,
+// and never reported as pool main while it polls another channel.
+func TestResolvePoolBinding_RefusesAPoolChannelWhoseNameIsNotAPool(t *testing.T) {
+	for _, tc := range []struct{ queue, want string }{
+		{"ork-pool-build-x", "write it ork-pool-build_x"},
+		{"ork-pool-x__internal_session_creation", "which OrkStack reserves"},
+		{"ork-pool-Build", "not a name"},
+	} {
+		binding, err := task.ResolvePoolBinding("", tc.queue)
+		if !errors.Is(err, task.ErrInvalidPool) || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("ResolvePoolBinding(\"\", %q) = %+v, %v; want ErrInvalidPool saying %q", tc.queue, binding, err, tc.want)
+		}
+		if _, err := task.DefaultRoute(tc.queue); !errors.Is(err, task.ErrInvalidPool) {
+			t.Errorf("DefaultRoute(%q) error = %v, want ErrInvalidPool", tc.queue, err)
+		}
+	}
+	// A raw channel without the prefix stays nobody's pool and reports main.
+	route, err := task.DefaultRoute("ork-tasks-agent")
+	if err != nil || route.Pool != task.DefaultPool {
+		t.Errorf("DefaultRoute(ork-tasks-agent) = %+v, %v; want pool main", route, err)
+	}
+}

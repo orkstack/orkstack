@@ -170,12 +170,12 @@ func TestIntegration_HelloOrkRunSucceedsOnRealTemporal(t *testing.T) {
 		Yaml: string(source),
 	}))
 	must.OKf(t, err, "Apply")
-	if applied.Msg.GetOrkflow().GetName() != "hello-ork" {
-		t.Fatalf("applied orkflow = %q, want hello-ork", applied.Msg.GetOrkflow().GetName())
+	if applied.Msg.GetOrkflow().GetName() != "hello_ork" {
+		t.Fatalf("applied orkflow = %q, want hello_ork", applied.Msg.GetOrkflow().GetName())
 	}
 
 	submitted, err := runClient.SubmitRun(ctx, connect.NewRequest(&orkstackv1.SubmitRunRequest{
-		OrkflowName: "hello-ork",
+		OrkflowName: "hello_ork",
 	}))
 	must.OKf(t, err, "SubmitRun")
 	runID := submitted.Msg.GetRun().GetId()
@@ -233,7 +233,7 @@ func TestIntegration_HelloOrkRunSucceedsOnRealTemporal(t *testing.T) {
 		t.Errorf("stub ExecuteTask observed %d task inputs, want 3", observedCount)
 	}
 	if observedURL != "https://httpbin.org/json" {
-		t.Errorf("stub ExecuteTask RunInput.url = %v, want declared hello-ork default", observedURL)
+		t.Errorf("stub ExecuteTask RunInput.url = %v, want declared hello_ork default", observedURL)
 	}
 
 	assertDeterministicReplay(t, ctx, temporalClient, runID)

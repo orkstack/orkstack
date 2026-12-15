@@ -310,7 +310,7 @@ func FuzzParseAllowedPayloadKeys(f *testing.F) {
 		if err != nil {
 			return
 		}
-		if len(keys) != 1 || !providerName.MatchString(keys[0].Provider) || keys[0].Principal == "" || keys[0].Key == "" {
+		if len(keys) != 1 || provider.ValidName(keys[0].Provider) != nil || keys[0].Principal == "" || keys[0].Key == "" {
 			t.Fatalf("%q parsed as %+v", entry, keys)
 		}
 		if !strings.Contains(keys[0].Principal, "*") && !strings.Contains(keys[0].Key, "*") &&

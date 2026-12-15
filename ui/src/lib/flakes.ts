@@ -1,6 +1,7 @@
 import { FailureGroupBy, type FlakeGroup, type GetFlakeIndexResponse } from './gen/orkstack/v1/stats_pb';
 import { DASH, UNAVAILABLE, fmtCategory, groupBySpelling } from './stats';
 import { ownedLabel } from './sharing';
+import { shellQuote } from './runDetail';
 import { reducedRunsSentence } from './runArchive';
 
 // ---- flake index -----------------------------------------------------------
@@ -136,10 +137,7 @@ export function flakeHistoryTitle(history: FlakeGroup | undefined, window: strin
  * of safe characters is already one word and stays readable
  * (`--group-by task,orker`), anything else is single-quoted.
  */
-export function shellWord(value: string): string {
-	if (value !== '' && /^[A-Za-z0-9_,./:=@%+-]+$/.test(value)) return value;
-	return `'${value.replaceAll("'", "'\"'\"'")}'`;
-}
+export const shellWord = shellQuote;
 
 /**
  * flakesCli is the `orkctl stats flakes` command that asks what the page

@@ -346,7 +346,7 @@ func TestGetLocal_ReadsWhatIsSealedForTheRun(t *testing.T) {
 // says that, never that its store is away.
 func TestGetLocal_AnUnreadableAnswerIsNotAnOutage(t *testing.T) {
 	store := newMemSnapshotStore()
-	carry := carryOver(t, store, awaitedRestoreRows(1), "team-a", refusalWorkflowID)
+	carry := carryOver(t, store, awaitedRestoreRows(1), "team_a", refusalWorkflowID)
 	runGuardWorkflow(t, func(env *testsuite.TestWorkflowEnvironment) {
 		env.SetCurrentHistoryLength(restoreProbeLength)
 		env.RegisterActivityWithOptions(NewSnapshotActivities(store).ReadContinuationChunk, activity.RegisterOptions{Name: ActivityReadContinuationChunk})
@@ -411,7 +411,7 @@ func TestPlaintext_ASealedRunThatCannotCarryOnHoldsNoRunData(t *testing.T) {
 			for _, row := range snapshot.GetTaskRuns() {
 				row.Error = &orkstackv1.Error{Code: "EXIT_NONZERO", Message: Canary}
 			}
-			carry := h.carryFor(t, unknownCarryVersion, snapshot, "team-a", refusalWorkflowID)
+			carry := h.carryFor(t, unknownCarryVersion, snapshot, "team_a", refusalWorkflowID)
 			wf := refusalOrkflow()
 			wf.Description = Canary
 			h.env.RegisterWorkflowWithOptions(func(ctx workflow.Context) error {

@@ -85,7 +85,7 @@ func commitThenLoss(t *testing.T, scenario string, refuseClaims bool) {
 		}), s.dial("orker-a", proxyA.Addr()), nil)
 
 	// No retry: one attempt of its own, so only an interruption runs it again.
-	wf := realTaskDocument(t, "interruption-commit-then-loss", pinnedAlpineForCommitE2E(t),
+	wf := realTaskDocument(t, "interruption_commit_then_loss", pinnedAlpineForCommitE2E(t),
 		`printf '{"ok":true}' > /orkstack/output/values.json`, "")
 	for _, tk := range wf.GetTasks() {
 		tk.CancellationGracePeriodSeconds = 1

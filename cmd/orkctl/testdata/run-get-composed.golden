@@ -16,6 +16,6 @@ release  SUCCEEDED  -     -    -        0        0     2026-01-02T02:04:09Z  202
 later    SKIPPED    -     -    -        0        0     -                     -                     2026-01-02T02:04:26Z  -
 never    FAILED     -     -    -        0        0     2026-01-02T02:04:26Z  -                     2026-01-02T02:04:27Z  CHILD_INPUT_RENDER_FAILED: the child run's input could not be rendered
 
-release: child run ork-1758790021000000000-4081623940183294 (release-block@2.1.0). Open it with: orkctl -n team-a run get ork-1758790021000000000-4081623940183294
+release: child run ork-1758790021000000000-4081623940183294 (release_block@2.1.0). Open it with: orkctl -n team_a run get ork-1758790021000000000-4081623940183294
 later: skipped; no child run was started
 never: no child run was started (CHILD_INPUT_RENDER_FAILED)

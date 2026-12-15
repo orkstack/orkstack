@@ -49,12 +49,12 @@ export function resolveCli({
 	reject?: boolean;
 	reason?: string;
 }): string {
-	const args = ['run', 'resolve', runId, '-t', taskId];
+	const args = ['-t', taskId];
 	if (reject) args.push('--reject', '--reason', reason ?? '');
 	else if (valuesJson !== undefined && valuesJson.trim() !== '' && valuesJson.trim() !== '{}') {
 		args.push('--values', valuesJson);
 	}
-	return runCommand(namespace, args);
+	return runCommand(namespace, ['run', 'resolve'], [runId], args);
 }
 
 function toMs(ts: Timestamp): number {

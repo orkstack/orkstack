@@ -64,7 +64,7 @@ tasks:
 const joinFailDocument = `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: join-fail
+name: join_fail
 tasks:
   - id: build
     uses: shell
@@ -103,7 +103,7 @@ tasks:
 const joinFailWithoutHandlersDocument = `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: join-fail
+name: join_fail
 tasks:
   - id: build
     uses: shell
@@ -336,7 +336,7 @@ func TestRunWorkflow_NoneFailedIsSkippedWhenEveryNeedWasSkipped(t *testing.T) {
 const anyFailedSkippedDocument = `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: any-failed-skipped
+name: any_failed_skipped
 tasks:
   - id: deploy
     uses: shell
@@ -472,7 +472,7 @@ func TestRunWorkflow_FailFastStillCancelsSiblingsAndUnstartedNonHandlers(t *test
 const allDoneRunningDocument = `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: all-done-running
+name: all_done_running
 tasks:
   - id: a
     uses: shell
@@ -519,7 +519,7 @@ func TestRunWorkflow_AllDoneHandlerRunningWhenAnotherTaskFailsIsNotCanceled(t *t
 	h.start(t, "run-all-done-running", allDoneRunningDocument, nil)
 	run := runOf(t, h, "run-all-done-running")
 	if watcherCanceled {
-		t.Fatal("the all_done handler was cancelled by fail-fast")
+		t.Fatal("the all_done handler was cancelled by fail_fast")
 	}
 	if statusOf(run, "watcher") != orkstackv1.Status_STATUS_SUCCEEDED {
 		t.Fatalf("watcher = %v", taskRunOf(t, run, "watcher"))
@@ -532,7 +532,7 @@ func TestRunWorkflow_AllDoneHandlerRunningWhenAnotherTaskFailsIsNotCanceled(t *t
 const twoHandlersDocument = `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: two-handlers
+name: two_handlers
 tasks:
   - id: deploy
     uses: shell
@@ -626,7 +626,7 @@ func TestRunWorkflow_AnyFailedOnAHandlerEscalates(t *testing.T) {
 const operatorCancelDocument = `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: operator-cancel
+name: operator_cancel
 tasks:
   - id: build
     uses: shell
@@ -722,7 +722,7 @@ func TestRunWorkflow_OperatorCancelStartsNoHandlerAndStopsRunningOnes(t *testing
 const handlerCancelDocument = `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: handler-cancel
+name: handler_cancel
 tasks:
   - id: deploy
     uses: shell
@@ -865,7 +865,7 @@ func TestRunWorkflow_EmitsOneFailingNoteNamingTheOutstandingHandlers(t *testing.
 	h2.env.ExecuteWorkflow(engine.RunWorkflow, "run-no-note", compile(t, `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: no-note
+name: no_note
 tasks:
   - id: a
     uses: shell
@@ -891,7 +891,7 @@ tasks:
 const brokenConditionDocument = `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: broken-condition
+name: broken_condition
 inputs:
   a: {type: string}
   b: {type: number}
@@ -1017,7 +1017,7 @@ func TestRunWorkflow_RefusedDispatchOfTheCauseIsRecordedFailed(t *testing.T) {
 	h.env.ExecuteWorkflow(engine.RunWorkflow, "run-refused-cause", compile(t, `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: refused-cause
+name: refused_cause
 tasks:
   - id: big
     uses: shell
@@ -1073,7 +1073,7 @@ func TestRunWorkflow_TerminalTransitionsOfThisSpecReleaseTheirPin(t *testing.T) 
 		{"a broken condition (failCondition)", `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: pin-condition
+name: pin_condition
 inputs:
   a: {type: string}
   b: {type: number}
@@ -1099,7 +1099,7 @@ tasks:
 		{"a refused cause (recordRefusedDispatch)", `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: pin-refused
+name: pin_refused
 pins:
   build: {}
 tasks:
@@ -1149,7 +1149,7 @@ tasks:
 const handlerRetryDocument = `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: handler-retry
+name: handler_retry
 tasks:
   - id: deploy
     uses: shell
@@ -1224,7 +1224,7 @@ func TestRunWorkflow_ACancelDuringTheDrainStartsNoHandlerAndEndsFailed(t *testin
 	smokeCanceled := make(chan struct{})
 	h = newHarnessCtx(t, &suite, joinFailBehavior(smokeCanceled))
 	var once sync.Once
-	// The run is cancelled while the snapshot of smoke's fail-fast
+	// The run is cancelled while the snapshot of smoke's fail_fast
 	// cancellation is being written (F6's drain).
 	h.onSnapshot = func(run *orkstackv1.Run, _ int64) error {
 		if statusOf(run, "smoke") == orkstackv1.Status_STATUS_CANCELED {
@@ -1318,13 +1318,13 @@ func childPlanFor(t *testing.T, plan *engine.RunPlan, id string, child *orkstack
 const composedHandlerDocument = `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: composed-handler
+name: composed_handler
 tasks:
   - id: deploy
     uses: shell
     with: {op: exec}
   - id: compensate
-    uses: orkflow:release-block@2.1.0
+    uses: orkflow:release_block@2.1.0
     needs: [deploy]
     join: any_failed
     with: {image: "ghcr.io/acme/app:1"}
@@ -1386,7 +1386,7 @@ func TestRunWorkflow_ComposedHandlerStartsAChildInAFailingRun(t *testing.T) {
 const awaitedHandlerDocument = `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: awaited-handler
+name: awaited_handler
 tasks:
   - id: deploy
     uses: shell
@@ -1441,7 +1441,7 @@ func TestRunWorkflow_RejectedAwaitStartsItsAnyFailedHandler(t *testing.T) {
 	h.env.ExecuteWorkflow(engine.RunWorkflow, "run-rejected-gate", compile(t, `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: rejected-gate
+name: rejected_gate
 tasks:
   - id: gate
     await: {timeout_seconds: 3600}
@@ -1481,7 +1481,7 @@ func TestRunWorkflow_AnItemFailureStartsTheFanOutsHandler(t *testing.T) {
 	h.env.ExecuteWorkflow(engine.RunWorkflow, "run-item-handler", compile(t, `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: item-handler
+name: item_handler
 inputs:
   regions: {type: array}
 tasks:
@@ -1548,7 +1548,7 @@ func TestRunWorkflow_NoneFailedFanOutWhoseSourceWasSkippedFailsEachOverMissing(t
 	h.env.ExecuteWorkflow(engine.RunWorkflow, "run-each-over-missing", compile(t, `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: each-over-missing
+name: each_over_missing
 tasks:
   - id: a
     uses: shell
@@ -1582,7 +1582,7 @@ func TestRunWorkflow_HandlerEdgesDoNotRemoveLeavesFromTheRunOutput(t *testing.T)
 	h.env.ExecuteWorkflow(engine.RunWorkflow, "run-handler-end-tasks", compile(t, `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: handler-end-tasks
+name: handler_end_tasks
 tasks:
   - id: deploy
     uses: shell
@@ -1646,7 +1646,7 @@ func TestRunWorkflow_EveryTaskIsTerminalWhenAFailingRunEnds(t *testing.T) {
 // shipped example with every join removed and its handlers dropped sends no
 // join on any input, sets none on any row, and emits no failing note.
 func TestRunWorkflow_ADefinitionWithoutJoinSendsTheInputsItAlwaysSent(t *testing.T) {
-	wf := compileFixture(t, "branch-and-recover.ork.yaml")
+	wf := compileFixture(t, "branch_and_recover.ork.yaml")
 	var kept []*orkstackv1.Task
 	for _, tk := range wf.GetTasks() {
 		switch tk.GetJoin() {
@@ -1734,7 +1734,7 @@ func TestRunWorkflow_AHandlersRefusedOrHalfDoneDispatchIsRecorded(t *testing.T) 
 		h.env.ExecuteWorkflow(engine.RunWorkflow, runID, compile(t, `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: refused-handler
+name: refused_handler
 tasks:
   - id: deploy
     uses: shell

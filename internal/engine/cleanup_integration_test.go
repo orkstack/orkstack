@@ -77,8 +77,8 @@ func TestIntegration_CleanupRetiresARunAtItsNamespaceRetention(t *testing.T) {
 	// Temporal calls and each run's own OrkStack namespace only for
 	// archive/commit coordinates and its own retention.
 	const (
-		orkNamespaceShort = "cleanup-e2e-short"
-		orkNamespaceLong  = "cleanup-e2e-long"
+		orkNamespaceShort = "cleanup_e2e_short"
+		orkNamespaceLong  = "cleanup_e2e_long"
 	)
 	temporalClient := cleanupTemporalClient(t, ctx, address, namespace)
 	reader := engine.NewTemporalRunReader(temporalClient)
@@ -185,9 +185,9 @@ func TestIntegration_CleanupRetiresARunAtItsNamespaceRetention(t *testing.T) {
 		runNamespaces[runID] = orkNamespace
 		runNamespacesMu.Unlock()
 		definition := &orkstackv1.Orkflow{
-			Name: "cleanup-" + label, Namespace: orkNamespace, Version: "1.0.0",
+			Name: "cleanup_" + label, Namespace: orkNamespace, Version: "1.0.0",
 			Tasks: []*orkstackv1.Task{{
-				Id: "build", Uses: "cleanup-test", Image: &orkstackv1.ImageRef{Reference: "cleanup-test", Pinned: "cleanup-test"},
+				Id: "build", Uses: "cleanup_test", Image: &orkstackv1.ImageRef{Reference: "cleanup_test", Pinned: "cleanup_test"},
 				TimeoutSeconds: 30,
 			}},
 		}
@@ -262,7 +262,7 @@ func TestIntegration_CleanupRetiresARunAtItsNamespaceRetention(t *testing.T) {
 	if err != nil || len(body) == 0 {
 		t.Fatalf("cleaned run archive body missing: bytes=%d error=%v", len(body), err)
 	}
-	listed, err := runArchive.ListRuns(ctx, artifacts.RunQuery{Namespace: orkNamespaceShort, Orkflow: "cleanup-gone"})
+	listed, err := runArchive.ListRuns(ctx, artifacts.RunQuery{Namespace: orkNamespaceShort, Orkflow: "cleanup_gone"})
 	if err != nil || !containsArchivedRun(listed, goneID) {
 		t.Fatalf("cleaned run absent from archive index: entries=%v error=%v", listed, err)
 	}
@@ -492,7 +492,7 @@ func TestIntegration_CleanupCancellationLeavesConsistentState(t *testing.T) {
 	cfg, raw := privateCleanupBucket(t, ctx)
 
 	namespace := fmt.Sprintf("%s-cancel-%d-%d", baseNamespace(), os.Getpid(), time.Now().UnixNano()%1_000_000_000)
-	orkNamespace := "cleanup-cancel"
+	orkNamespace := "cleanup_cancel"
 	temporalClient := cleanupTemporalClient(t, ctx, address, namespace)
 	reader := engine.NewTemporalRunReader(temporalClient)
 
@@ -530,12 +530,12 @@ func TestIntegration_CleanupCancellationLeavesConsistentState(t *testing.T) {
 		// the finish its body records.
 		created := archived.Add(time.Duration(i) * time.Minute)
 		body, err := engine.MarshalRunArchive(&orkstackv1.Run{
-			Id: runID, Namespace: orkNamespace, OrkflowName: "cleanup-cancel", Status: orkstackv1.Status_STATUS_SUCCEEDED,
+			Id: runID, Namespace: orkNamespace, OrkflowName: "cleanup_cancel", Status: orkstackv1.Status_STATUS_SUCCEEDED,
 			CreatedAt: timestamppb.New(created), FinishedAt: timestamppb.New(created.Add(time.Second)),
 		}, nil)
 		must.OKf(t, err, "MarshalRunArchive")
 		if err := runArchive.PutRun(ctx, artifacts.RunRecord{
-			RunID: runID, Namespace: orkNamespace, Orkflow: "cleanup-cancel", Status: "succeeded",
+			RunID: runID, Namespace: orkNamespace, Orkflow: "cleanup_cancel", Status: "succeeded",
 			Time: created, ObjectIDs: []string{objectID},
 			JSONL: body,
 		}); err != nil {
@@ -558,7 +558,7 @@ func TestIntegration_CleanupCancellationLeavesConsistentState(t *testing.T) {
 	if _, err := retentionCtrl.SetMax(ctx, 72*time.Hour); err != nil {
 		t.Fatalf("SetMax: %v", err)
 	}
-	namespaces := staticNamespaceLister{} // no docs: "cleanup-cancel" inherits the 72h maximum
+	namespaces := staticNamespaceLister{} // no docs: "cleanup_cancel" inherits the 72h maximum
 
 	iterationCtx, cancelIteration := context.WithCancel(ctx)
 	defer cancelIteration()
@@ -694,7 +694,7 @@ func TestIntegration_ArtifactProvenanceReportsReleasedAfterCleanup(t *testing.T)
 	cfg, raw := privateCleanupBucket(t, ctx)
 
 	namespace := fmt.Sprintf("%s-provenance-%d-%d", baseNamespace(), os.Getpid(), time.Now().UnixNano()%1_000_000_000)
-	const orkNamespace = "provenance-e2e"
+	const orkNamespace = "provenance_e2e"
 	temporalClient := cleanupTemporalClient(t, ctx, address, namespace)
 	reader := engine.NewTemporalRunReader(temporalClient)
 
@@ -763,7 +763,7 @@ func TestIntegration_ArtifactProvenanceReportsReleasedAfterCleanup(t *testing.T)
 
 	runID := fmt.Sprintf("ork-provenance-%d", time.Now().UnixNano())
 	definition := &orkstackv1.Orkflow{
-		Name: "provenance-cleanup", Namespace: orkNamespace, Version: "1.0.0",
+		Name: "provenance_cleanup", Namespace: orkNamespace, Version: "1.0.0",
 		Tasks: []*orkstackv1.Task{{
 			Id: "completed", Uses: "provenance-test", Image: &orkstackv1.ImageRef{Reference: "provenance-test", Pinned: "provenance-test"},
 			TimeoutSeconds: 30,
@@ -877,7 +877,7 @@ func TestIntegration_RunEvidenceReflectsCleanupAsReclaimed(t *testing.T) {
 	cfg, _ := privateCleanupBucket(t, ctx)
 
 	namespace := fmt.Sprintf("%s-evidence-%d-%d", baseNamespace(), os.Getpid(), time.Now().UnixNano()%1_000_000_000)
-	const orkNamespace = "evidence-e2e"
+	const orkNamespace = "evidence_e2e"
 	temporalClient := cleanupTemporalClient(t, ctx, address, namespace)
 	reader := engine.NewTemporalRunReader(temporalClient)
 
@@ -980,8 +980,8 @@ func TestIntegration_RunEvidenceReflectsCleanupAsReclaimed(t *testing.T) {
 
 	runID := fmt.Sprintf("ork-evidence-%d", time.Now().UnixNano())
 	definition := &orkstackv1.Orkflow{
-		Name: "evidence-cleanup", Namespace: orkNamespace, Version: "1.0.0",
-		SourceYaml: "apiVersion: orkstack/v1\nkind: Orkflow\nname: evidence-cleanup\nversion: 1.0.0\n",
+		Name: "evidence_cleanup", Namespace: orkNamespace, Version: "1.0.0",
+		SourceYaml: "apiVersion: orkstack/v1\nkind: Orkflow\nname: evidence_cleanup\nversion: 1.0.0\n",
 		Tasks: []*orkstackv1.Task{{
 			Id: "completed", Uses: "evidence-test", Image: &orkstackv1.ImageRef{Reference: "evidence-test", Pinned: "evidence-test"},
 			TimeoutSeconds: 30,

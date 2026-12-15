@@ -375,8 +375,8 @@ import type { Trigger } from '#lib/gen/orkstack/v1/trigger_service_pb.ts';
 				bind:value={triggerName}
 				pattern={SCOPE_SLUG_PATTERN}
 				maxlength={200}
-				data-tip="lowercase letters, digits and hyphens, starting with a letter"
-				placeholder="github-deploy"
+				data-tip="lowercase letters, digits and underscores, starting with a letter"
+				placeholder="github_deploy"
 				class="field h-9 w-full px-3 text-sm"
 			/>
 		</div>
@@ -492,7 +492,7 @@ import type { Trigger } from '#lib/gen/orkstack/v1/trigger_service_pb.ts';
 						bind:value={editName}
 						pattern={SCOPE_SLUG_PATTERN}
 						maxlength={200}
-						data-tip="lowercase letters, digits and hyphens, starting with a letter"
+						data-tip="lowercase letters, digits and underscores, starting with a letter"
 						class="field h-9 w-full px-3 text-sm"
 					/>
 				</div>

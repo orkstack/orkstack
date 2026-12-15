@@ -87,7 +87,7 @@ func (r Ref) attempt() artifacts.InstanceAttempt {
 // valid is a request some attempt could be named by: every field is part of
 // a key, so one out of its form is refused before anything is read.
 func (r Ref) valid() bool {
-	return eventsources.ValidName(r.Namespace) && eventsources.ValidName(r.Name) && eventsources.ValidID(r.SourceID) &&
+	return eventsources.ValidNamespace(r.Namespace) && eventsources.ValidName(r.Name) && eventsources.ValidID(r.SourceID) &&
 		r.Attempt >= 1 && r.attempt().Valid() == nil && r.ServiceDigest != ""
 }
 

@@ -101,10 +101,10 @@ case "$IDENTITY" in
 *) echo "IDENTITY is 1 (the default: the stack authenticates) or 0 (asserted), not \"$IDENTITY\"" >&2; exit 2 ;;
 esac
 IDENTITY_DIR="$REPO/.data/identity"
-# The value examples/secret-on-memory.ork.yaml reads as env:EXAMPLE_SECRET:
+# The value examples/secret_on_memory.ork.yaml reads as env:EXAMPLE_SECRET:
 # the Orker alone is started with it. It guards nothing.
 EXAMPLE_SECRET="${EXAMPLE_SECRET:-example-value-guards-nothing}"
-# The keys examples/orders-sqs.source.yaml presents to Moto, which takes any.
+# The keys examples/orders_sqs.source.yaml presents to Moto, which takes any.
 EXAMPLE_AWS_ACCESS_KEY_ID="${EXAMPLE_AWS_ACCESS_KEY_ID:-test}"
 EXAMPLE_AWS_SECRET_ACCESS_KEY="${EXAMPLE_AWS_SECRET_ACCESS_KEY:-test}"
 DEV_ORKER_ID="dev-orker"
@@ -484,7 +484,7 @@ local_source_catalog() {
 			-H 'Accept: application/vnd.oci.image.index.v1+json' \
 			"http://$registry/v2/orkstack/$image/manifests/dev" || return 0
 	done
-	printf 'sources:\n  nats: %s\n  nats-jetstream: %s\n  sqs: %s\n' \
+	printf 'sources:\n  nats: %s\n  nats_jetstream: %s\n  sqs: %s\n' \
 		"$registry/orkstack/source-nats:dev" "$registry/orkstack/source-nats:dev" "$registry/orkstack/source-sqs:dev"
 }
 
@@ -597,7 +597,7 @@ write_run_config() {
 			fi
 			echo "  id: $([ -n "$SPIRE" ] && echo "$SPIRE_ORKER_ID" || echo "$DEV_ORKER_ID")"
 		fi
-		# A pin host, so examples/pinned-checkout.ork.yaml runs here as shipped.
+		# A pin host, so examples/pinned_checkout.ork.yaml runs here as shipped.
 		echo "  pins:"
 		echo "    max_concurrent: 1"
 		# The development Temporal asks its clients for no credential, so the
@@ -615,7 +615,7 @@ write_run_config() {
 			echo "  event_sources:"
 			echo "    max_instances: 2"
 		fi
-		# examples/secret-on-memory.ork.yaml reads env:EXAMPLE_SECRET, which
+		# examples/secret_on_memory.ork.yaml reads env:EXAMPLE_SECRET, which
 		# the Orker is started with; the floor admits that prefix and, with
 		# identity on, what the provider examples read through the providers
 		# namespace's grants (examples/automation/providers.ork.yaml), each by
@@ -759,7 +759,7 @@ write_run_config() {
 			# (scripts/dev-seed.sh seeds both). Payload encryption is on with
 			# two keys allowed: the one each encrypted example's namespace
 			# selects (examples/automation/encrypted.ork.yaml,
-			# examples/automation/encrypted-vault.ork.yaml). No namespace
+			# examples/automation/encrypted_vault.ork.yaml). No namespace
 			# selects a key until its document is applied, so every other run
 			# stays in plaintext.
 			echo "providers:"
@@ -1004,7 +1004,7 @@ cmd_up() {
 		say "    orkctl --server $ENGINE_URL login --issuer people --issuer-ca-file $DEX_DIR/tls/ca.pem"
 		say "  A task that holds an identity, and prints its token's claims:"
 		say "    orkctl --server $ENGINE_URL orkflow create deploy/dev/identity.ork.yaml"
-		say "    orkctl --server $ENGINE_URL run submit dev-identity"
+		say "    orkctl --server $ENGINE_URL run submit dev_identity"
 	fi
 	say "  stop           make down"
 }

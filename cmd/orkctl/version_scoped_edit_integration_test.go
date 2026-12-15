@@ -90,7 +90,7 @@ func TestIntegration_EditingTheCurrentVersionForksItForwardThroughTheCLI(t *test
 	t.Cleanup(func() { writeVersionScopedEditSession(t, session) })
 	waitForPoolLive(t, cli, "default", pool)
 
-	name := fmt.Sprintf("forked-%d-%d", os.Getpid(), time.Now().UnixNano()%1_000_000)
+	name := fmt.Sprintf("forked_%d_%d", os.Getpid(), time.Now().UnixNano()%1_000_000)
 
 	// ---- 1. two versions ---------------------------------------------------
 	requireCLI(t, cli, "apply 1.0.0", "orkflow", "create",

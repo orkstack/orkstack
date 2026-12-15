@@ -8,6 +8,7 @@ import (
 
 	orkstackv1 "github.com/orkstack/orkstack/gen/go/orkstack/v1"
 	"github.com/orkstack/orkstack/internal/provider"
+	"github.com/orkstack/orkstack/pkg/names"
 )
 
 // A task's credentials (docs/DSL.md, "Credentials"): each a bundle of files
@@ -19,7 +20,7 @@ import (
 
 // credentialNamePattern is a credential's and a grant's name, for the
 // schema; provider.ValidCredentialName and ValidGrantName hold the same rule.
-var credentialNamePattern = regexp.MustCompile(`^[a-z][a-z0-9-]{0,62}$`)
+var credentialNamePattern = regexp.MustCompile(names.PatternN(63))
 
 // credentialDocument is one entry of a task's credentials.
 type credentialDocument struct {

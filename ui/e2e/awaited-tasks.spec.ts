@@ -43,8 +43,8 @@ const ENGINE = 'http://127.0.0.1:18424';
 const UI = ENGINE;
 const TEMPORAL_NAMESPACE = temporalNamespace('awaited-tasks');
 const STAMP = Date.now().toString(36);
-const NS = `awaits-${STAMP}`;
-const NAME = 'awaited-approval';
+const NS = `awaits_${STAMP}`;
+const NAME = 'awaited_approval';
 const PROOF_DIR = process.env.ORK_PROOF_DIR
 	? path.join(process.env.ORK_PROOF_DIR, 'awaited-tasks')
 	: path.join(uiDir, 'test-results', 'awaited-tasks');
@@ -92,7 +92,7 @@ tasks:
 
 // Two approvals in a row: the run ends only when the test resolves the
 // second, so the test decides when the terminal event arrives.
-const GATES = 'two-gates';
+const GATES = 'two_gates';
 function gatesWorkflow(): string {
 	return `apiVersion: orkstack/v1
 kind: Orkflow
@@ -259,14 +259,14 @@ test('a callback posted over HTTP resolves the await', async ({ page, request })
 	await shot(page, 'screenshot-callback-resolved.png');
 });
 
-// The maintainer's case: the approval-gate example, resolved with these values.
-test('resolved values: the approval-gate example shows what it was resolved with', async ({ page }) => {
-	for (const name of ['notify-block', 'approval-gate']) {
+// The maintainer's case: the approval_gate example, resolved with these values.
+test('resolved values: the approval_gate example shows what it was resolved with', async ({ page }) => {
+	for (const name of ['notify_block', 'approval_gate']) {
 		await rpc('OrkflowService/ApplyOrkflow', { yaml: readFileSync(path.join(uiDir, '..', 'examples', `${name}.ork.yaml`), 'utf8'), namespace: NS });
 	}
 	const started = await rpc<{ run: { id: string } }>('RunService/SubmitRun', {
 		namespace: NS,
-		orkflowName: 'approval-gate',
+		orkflowName: 'approval_gate',
 		input: { data: { changes: [{ service: 'payments', setting: 'limit', value: '10' }], notify_url: 'http://127.0.0.1:9/post' } }
 	});
 	await page.goto(`${UI}/runs/${started.run.id}?ns=${NS}`);
@@ -283,7 +283,7 @@ test('resolved values: the approval-gate example shows what it was resolved with
 });
 
 // One await for each shape of value, between two rows that must not move.
-const SHAPES = 'value-shapes';
+const SHAPES = 'value_shapes';
 function shapesWorkflow(): string {
 	const gate = (id: string) => [`  - id: ${id}`, '    await:', '      timeout_seconds: 3600'].join('\n');
 	return [

@@ -25,7 +25,7 @@ tasks:
 }
 
 func TestCompile_CacheCompiles(t *testing.T) {
-	wf, err := dsl.CompileFile("testdata/orkflows/cached-pipeline.ork.yaml")
+	wf, err := dsl.CompileFile("testdata/orkflows/cached_pipeline.ork.yaml")
 	must.OKf(t, err, "compile the example")
 	got := map[string]*orkstackv1.CacheSpec{}
 	for _, task := range wf.GetTasks() {
@@ -167,11 +167,11 @@ kind: Orkflow
 name: caller
 tasks:
   - id: release
-    uses: orkflow:release-block@2.1.0
+    uses: orkflow:release_block@2.1.0
     cache: {enabled: true}
 `))
 	want := `task "release": a composed task takes only id, needs, condition, join, uses and with; "cache" does not apply ` +
-		`(it runs orkflow release-block@2.1.0 as a child run, whose own tasks declare where and how they run)`
+		`(it runs orkflow release_block@2.1.0 as a child run, whose own tasks declare where and how they run)`
 	if err == nil || err.Error() != want || fieldOf(err) != "tasks[0].cache" {
 		t.Fatalf("cache on a composed task = %v (field %q)", err, fieldOf(err))
 	}

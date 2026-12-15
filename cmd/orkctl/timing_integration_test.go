@@ -231,7 +231,7 @@ func TestIntegration_QueueWaitIsVisibleWhenNoOrkerIsPolling(t *testing.T) {
 	s := newTimingStack(ctx, t, 1)
 	defer s.writeTranscript("run-timing-queue-wait.txt")
 
-	name := fmt.Sprintf("timing-wait-%d-%d", os.Getpid(), time.Now().UnixNano())
+	name := fmt.Sprintf("timing_wait_%d_%d", os.Getpid(), time.Now().UnixNano())
 	s.apply(twoTaskTimingOrkflow(name))
 	runID := s.submit(name, "--allow-empty-pool")
 
@@ -357,7 +357,7 @@ func TestIntegration_RetriedTaskTimingSplitsAttempts(t *testing.T) {
 	defer s.writeTranscript("run-timing-retried.txt")
 	s.startOrker()
 
-	name := fmt.Sprintf("timing-flaky-%d-%d", os.Getpid(), time.Now().UnixNano())
+	name := fmt.Sprintf("timing_flaky_%d_%d", os.Getpid(), time.Now().UnixNano())
 	s.apply(fmt.Sprintf(`apiVersion: orkstack/v1
 kind: Orkflow
 name: %s
@@ -429,7 +429,7 @@ func TestIntegration_AFailedTaskCarriesItsStart(t *testing.T) {
 	defer s.writeTranscript("run-timing-failed.txt")
 	s.startOrker()
 
-	name := fmt.Sprintf("timing-fail-%d-%d", os.Getpid(), time.Now().UnixNano())
+	name := fmt.Sprintf("timing_fail_%d_%d", os.Getpid(), time.Now().UnixNano())
 	s.apply(fmt.Sprintf(`apiVersion: orkstack/v1
 kind: Orkflow
 name: %s
@@ -475,7 +475,7 @@ func TestIntegration_ReclaimedAttemptRecordsRenderUnavailable(t *testing.T) {
 	defer s.writeTranscript("run-timing-reclaimed.txt")
 	s.startOrker()
 
-	name := fmt.Sprintf("timing-reclaim-%d-%d", os.Getpid(), time.Now().UnixNano())
+	name := fmt.Sprintf("timing_reclaim_%d_%d", os.Getpid(), time.Now().UnixNano())
 	s.apply(fmt.Sprintf(`apiVersion: orkstack/v1
 kind: Orkflow
 name: %s
@@ -588,7 +588,7 @@ func TestIntegration_AReplicaThatStartedNothingAnswersRunTiming(t *testing.T) {
 	defer s.writeTranscript("run-timing-two-replicas.txt")
 	s.startOrker()
 
-	name := fmt.Sprintf("timing-replica-%d-%d", os.Getpid(), time.Now().UnixNano())
+	name := fmt.Sprintf("timing_replica_%d_%d", os.Getpid(), time.Now().UnixNano())
 	s.apply(twoTaskTimingOrkflow(name))
 	awaitOrkflowVisible(ctx, t, s.replicas[1].flows, name)
 	runID := s.submit(name)

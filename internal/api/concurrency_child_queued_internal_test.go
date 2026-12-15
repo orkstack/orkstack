@@ -67,7 +67,7 @@ func TestGetRun_ShowsWhereAWaitingChildStands(t *testing.T) {
 		s.concurrencyReader, s.concurrency.APIHoldersShown = reader, shown
 		var bindings []*orkstackv1.Binding
 		for i, o := range orkflows {
-			bindings = append(bindings, &orkstackv1.Binding{Name: fmt.Sprintf("b-%d", i), Role: "reader", Scope: "orkflow:default/" + o, Subjects: []string{"user:corp:alice"}})
+			bindings = append(bindings, &orkstackv1.Binding{Name: fmt.Sprintf("b_%d", i), Role: "reader", Scope: "orkflow:default/" + o, Subjects: []string{"user:corp:alice"}})
 		}
 		if len(orkflows) > 0 {
 			s.access, _ = accessFor(t, authn.ModeEnforce, []*orkstackv1.Role{{Name: "reader", Permissions: []string{string(authz.PermRunRead)}}}, bindings...)

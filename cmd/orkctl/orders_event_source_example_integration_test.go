@@ -17,8 +17,8 @@ import (
 	"github.com/orkstack/orkstack/internal/testsupport/natstest"
 )
 
-// TestIntegration_OrdersEventSourceExample runs examples/orders-nats.ork.yaml
-// and examples/orders-nats.source.yaml as shipped, against a JetStream server
+// TestIntegration_OrdersEventSourceExample runs examples/orders_nats.ork.yaml
+// and examples/orders_nats.source.yaml as shipped, against a JetStream server
 // with the stream ORDERS the local stack seeds: a created order starts one run
 // of the Orkflow for that order, which succeeds, and an order of another kind
 // is filtered and starts nothing.
@@ -53,12 +53,12 @@ func TestIntegration_OrdersEventSourceExample(t *testing.T) {
 		t.Fatalf("add the stream ORDERS: %v\n%s", err, out)
 	}
 
-	s := exampleSourceStack(ctx, t, "orders-nats", "nats", "orders-nats")
+	s := exampleSourceStack(ctx, t, "orders_nats", "nats", "orders_nats")
 	_, port, err := net.SplitHostPort(n.Published)
 	if err != nil {
 		t.Fatalf("NATS published at %q: %v", n.Published, err)
 	}
-	source := createExampleSource(t, s, "orders-nats", "--with", "url=nats://host.docker.internal:"+port)
+	source := createExampleSource(t, s, "orders_nats", "--with", "url=nats://host.docker.internal:"+port)
 	s.AwaitState(source, orkstackv1.EventSourceState_EVENT_SOURCE_STATE_ACTIVE)
 
 	for _, body := range []string{`{"kind":"cancelled","id":"B-1"}`, `{"kind":"created","id":"A-1"}`} {
@@ -72,8 +72,8 @@ func TestIntegration_OrdersEventSourceExample(t *testing.T) {
 	}
 	accepted := awaitExampleOutcome(t, s, source, "jetstream:ORDERS:2", orkstackv1.ReceiptOutcome_RECEIPT_OUTCOME_ACCEPTED)
 	run := s.AwaitRun(accepted.GetRunId())
-	if run.GetStatus() != orkstackv1.Status_STATUS_SUCCEEDED || run.GetOrkflowName() != "orders-nats" {
-		t.Fatalf("the run %s of %s ended %v; want orders-nats SUCCEEDED", run.GetId(), run.GetOrkflowName(), run.GetStatus())
+	if run.GetStatus() != orkstackv1.Status_STATUS_SUCCEEDED || run.GetOrkflowName() != "orders_nats" {
+		t.Fatalf("the run %s of %s ended %v; want orders_nats SUCCEEDED", run.GetId(), run.GetOrkflowName(), run.GetStatus())
 	}
 	if order := run.GetInput().GetData().GetFields()["order"].GetStringValue(); order != "A-1" {
 		t.Fatalf("the run's order is %q; want A-1, mapped from the message's /id", order)

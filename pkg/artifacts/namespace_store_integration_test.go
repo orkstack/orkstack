@@ -30,7 +30,7 @@ func TestNamespaceStore_PutGetListAndDeleteRespectOrkflowOwnership(t *testing.T)
 	}
 	raw := newRawS3Client(t, cfg)
 	ctx := context.Background()
-	nsName := "reg-ns-" + uniqueToken(t)
+	nsName := "reg_ns_" + uniqueToken(t)
 	t.Cleanup(func() {
 		deleteByPrefix(t, context.Background(), raw, cfg.S3Bucket, artifacts.NamespacePrefix+"/"+nsName+".json")
 		deleteByPrefix(t, context.Background(), raw, cfg.S3Bucket, artifacts.OrkflowPrefix+"/"+nsName+"/")
@@ -159,7 +159,7 @@ func TestNamespaceStore_StampsCreatedAndUpdatedItself(t *testing.T) {
 		t.Fatalf("NewS3NamespaceStore: %v", err)
 	}
 	raw := newRawS3Client(t, cfg)
-	nsName := "reg-clock-" + uniqueToken(t)
+	nsName := "reg_clock_" + uniqueToken(t)
 	t.Cleanup(func() {
 		deleteByPrefix(t, context.Background(), raw, cfg.S3Bucket,
 			artifacts.NamespacePrefix+"/"+nsName+".json")
@@ -236,7 +236,7 @@ func TestNamespaceStore_ConditionalWritesArbitrateBetweenTwoWriters(t *testing.T
 	}
 	raw := newRawS3Client(t, cfg)
 	ctx := context.Background()
-	nsName := "reg-cas-" + uniqueToken(t)
+	nsName := "reg_cas_" + uniqueToken(t)
 	t.Cleanup(func() {
 		deleteByPrefix(t, context.Background(), raw, cfg.S3Bucket,
 			artifacts.NamespacePrefix+"/"+nsName+".json")
@@ -322,7 +322,7 @@ func TestNamespaceStore_RoundTripsATelemetryPolicyAndRefusesAReservedKey(t *test
 		t.Fatalf("NewS3NamespaceStore: %v", err)
 	}
 	ctx := context.Background()
-	nsName := "reg-ns-telemetry-" + uniqueToken(t)
+	nsName := "reg_ns_telemetry_" + uniqueToken(t)
 	t.Cleanup(func() {
 		_ = store.Delete(ctx, nsName)
 	})
@@ -356,7 +356,7 @@ func TestNamespaceStore_RoundTripsATelemetryPolicyAndRefusesAReservedKey(t *test
 	// A reserved-prefix attribute is refused by the store itself: nothing
 	// downstream of internal/api gets to decide this differently.
 	_, err = store.Put(ctx, &orkstackv1.Namespace{
-		Name: "reg-ns-telemetry-reserved-" + uniqueToken(t),
+		Name: "reg_ns_telemetry_reserved_" + uniqueToken(t),
 		Telemetry: &orkstackv1.TelemetryPolicy{
 			Attributes: map[string]string{"ork.reserved": "1"},
 		},
@@ -378,7 +378,7 @@ func TestNamespaceStore_RoundTripsHoldAndMaxRunningAndStampsSinceItself(t *testi
 	if err != nil {
 		t.Fatalf("NewS3NamespaceStore: %v", err)
 	}
-	nsName := "reg-ns-hold-" + uniqueToken(t)
+	nsName := "reg_ns_hold_" + uniqueToken(t)
 	t.Cleanup(func() { _ = store.Delete(context.Background(), nsName) })
 
 	forged := timestamppb.New(time.Date(2001, 1, 1, 0, 0, 0, 0, time.UTC))
@@ -473,7 +473,7 @@ func TestNamespaceStore_RoundTripsAllowedSecretsInOrderAndRefusesABadOne(t *test
 	if err != nil {
 		t.Fatalf("NewS3NamespaceStore: %v", err)
 	}
-	nsName := "reg-ns-secrets-" + uniqueToken(t)
+	nsName := "reg_ns_secrets_" + uniqueToken(t)
 	t.Cleanup(func() { _ = store.Delete(context.Background(), nsName) })
 
 	want := []string{"file:/etc/orkstack/secrets/sandbox/*", "env:SANDBOX_*"}
@@ -550,7 +550,7 @@ func TestNamespaceStore_RoundTripsABudget(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewS3NamespaceStore: %v", err)
 	}
-	nsName := "reg-ns-budget-" + uniqueToken(t)
+	nsName := "reg_ns_budget_" + uniqueToken(t)
 	t.Cleanup(func() { _ = store.Delete(context.Background(), nsName) })
 
 	budget := &orkstackv1.Budget{CpuSeconds: 5000000, Period: durationpb.New(720 * time.Hour), Enforce: true}
@@ -599,8 +599,8 @@ func TestNamespaceStore_RoundTripsABudget(t *testing.T) {
 // known.
 //
 // It proves the two facts a paged ListNamespaces rests on. The names come
-// back in NAME order, not key order: the bucket lists `a-b.json` before
-// `a.json` because `-` sorts before `.`, and a cursor over keys would skip
+// back in NAME order, not key order: the bucket lists `a.b.json` before
+// `a.json` because `.b` sorts before `.json`, and a cursor over keys would skip
 // or repeat a name. And no document is read: DocumentsRead does not move
 // across the call, and one namespace document holds bytes that are not a
 // namespace at all, so List — which reads every document — fails on it,
@@ -623,7 +623,7 @@ func TestNamespaceStore_ListNamesIsSortedByNameAndReadsNoDocument(t *testing.T) 
 		t.Fatalf("NewS3NamespaceStore: %v", err)
 	}
 
-	for _, name := range []string{"ab", "a-b", "a"} {
+	for _, name := range []string{"ab", "a.b", "a"} {
 		if _, err := store.Put(ctx, &orkstackv1.Namespace{Name: name}, artifacts.PutConditions{}); err != nil {
 			t.Fatalf("Put(%s): %v", name, err)
 		}
@@ -647,12 +647,12 @@ func TestNamespaceStore_ListNamesIsSortedByNameAndReadsNoDocument(t *testing.T) 
 	t.Logf("bucket key order: %v", keys)
 	if strings.Join(keys, " ") != strings.Join([]string{
 		artifacts.NamespacePrefix + "/Bad_Name.json",
-		artifacts.NamespacePrefix + "/a-b.json",
+		artifacts.NamespacePrefix + "/a.b.json",
 		artifacts.NamespacePrefix + "/a.json",
 		artifacts.NamespacePrefix + "/ab.json",
 		artifacts.NamespacePrefix + "/zz.json",
 	}, " ") {
-		t.Fatalf("bucket key order = %v; the premise of this test (a-b.json before a.json) does not hold", keys)
+		t.Fatalf("bucket key order = %v; the premise of this test (a.b.json before a.json) does not hold", keys)
 	}
 
 	before := store.DocumentsRead()
@@ -664,7 +664,7 @@ func TestNamespaceStore_ListNamesIsSortedByNameAndReadsNoDocument(t *testing.T) 
 	if read := store.DocumentsRead() - before; read != 0 {
 		t.Fatalf("ListNames read %d namespace documents; it reads the key listing alone", read)
 	}
-	if want := "a a-b ab default zz"; strings.Join(names, " ") != want {
+	if want := "a a.b ab default zz"; strings.Join(names, " ") != want {
 		t.Fatalf("ListNames = %v, want [%s]: every stored name plus default, by name", names, want)
 	}
 	if _, err := store.List(ctx); err == nil {

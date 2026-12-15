@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -167,6 +169,19 @@ func nvidiaUnitSpec(t *testing.T, deviceEdits, specEdits string) string {
 	return "cdiVersion: 0.5.0\nkind: nvidia.com/gpu\ndevices:\n  - name: \"0\"\n    containerEdits:\n" + deviceEdits + "\ncontainerEdits:\n" + specEdits
 }
 
+// nvidiaVoidSpecEnv is the spec-level env every nvidia.com spec carries; a
+// test spec built for some other rule starts its spec-level edits with it.
+const nvidiaVoidSpecEnv = "  env: [NVIDIA_VISIBLE_DEVICES=void]\n"
+
+// withVoid is specEdits with nvidiaVoidSpecEnv, unless they set an env of
+// their own.
+func withVoid(specEdits string) string {
+	if strings.HasPrefix(specEdits, "  env:") || strings.Contains(specEdits, "\n  env:") {
+		return specEdits
+	}
+	return nvidiaVoidSpecEnv + specEdits
+}
+
 const nvidiaNodeEdits = `      deviceNodes:
         - path: /dev/nvidia0
           hostPath: /dev/nvidia0
@@ -205,9 +220,10 @@ func TestAuditGPUSpecs_NVIDIAEditsRefusedAndAdmitted(t *testing.T) {
 
 		// Env.
 		{"the visible-devices placeholder", nvidiaNodeEdits, "  env:\n    - NVIDIA_VISIBLE_DEVICES=void\n    - NVIDIA_CTK_LIBCUDA_DIR=/lib/x86_64-linux-gnu\n", "", ""},
-		{"visible devices that are not void", nvidiaNodeEdits, "  env: [NVIDIA_VISIBLE_DEVICES=all]\n", DetailCDIEditRefused, "NVIDIA_VISIBLE_DEVICES"},
-		{"visible devices empty", nvidiaNodeEdits, "  env: [NVIDIA_VISIBLE_DEVICES=]\n", DetailCDIEditRefused, "NVIDIA_VISIBLE_DEVICES"},
-		{"visible devices on the device", nvidiaNodeEdits + "      env: [NVIDIA_VISIBLE_DEVICES=0]\n", "", DetailCDIEditRefused, "NVIDIA_VISIBLE_DEVICES"},
+		{"visible devices that are not void", nvidiaNodeEdits, "  env: [NVIDIA_VISIBLE_DEVICES=all]\n", DetailCDIEditRefused, "must be void"},
+		{"visible devices empty", nvidiaNodeEdits, "  env: [NVIDIA_VISIBLE_DEVICES=]\n", DetailCDIEditRefused, "must be void"},
+		{"visible devices on the device", nvidiaNodeEdits + "      env: [NVIDIA_VISIBLE_DEVICES=0]\n", "  env: [NVIDIA_CTK_LIBCUDA_DIR=/lib/x86_64-linux-gnu]\n", DetailCDIEditRefused, "must be void"},
+		{"the void env on the device too", nvidiaNodeEdits + "      env: [NVIDIA_VISIBLE_DEVICES=void]\n", "", DetailCDIEditRefused, "twice"},
 		{"LD_PRELOAD", nvidiaNodeEdits, "  env: [LD_PRELOAD=/x.so]\n", DetailCDIEditRefused, "LD_PRELOAD"},
 		{"LD_LIBRARY_PATH", nvidiaNodeEdits, "  env: [LD_LIBRARY_PATH=/tmp]\n", DetailCDIEditRefused, "LD_LIBRARY_PATH"},
 		{"PATH", nvidiaNodeEdits, "  env: [PATH=/tmp]\n", DetailCDIEditRefused, "PATH"},
@@ -216,7 +232,7 @@ func TestAuditGPUSpecs_NVIDIAEditsRefusedAndAdmitted(t *testing.T) {
 		{"NVIDIA_DRIVER_CAPABILITIES", nvidiaNodeEdits, "  env: [NVIDIA_DRIVER_CAPABILITIES=all]\n", DetailCDIEditRefused, "NVIDIA_DRIVER_CAPABILITIES"},
 		{"the empty-device marker", nvidiaNodeEdits, "  env: [NVCT_EMPTY_DEVICE=]\n", DetailCDIEditRefused, "NVCT_EMPTY_DEVICE"},
 		{"a libcuda dir outside the library roots", nvidiaNodeEdits, "  env: [NVIDIA_CTK_LIBCUDA_DIR=/tmp]\n", DetailCDIEditRefused, "NVIDIA_CTK_LIBCUDA_DIR"},
-		{"a libcuda dir list", nvidiaNodeEdits, "  env: [NVIDIA_CTK_LIBCUDA_DIR=/usr/lib64:/usr/lib/x86_64-linux-gnu]\n", "", ""},
+		{"a libcuda dir list", nvidiaNodeEdits, "  env: [NVIDIA_VISIBLE_DEVICES=void, NVIDIA_CTK_LIBCUDA_DIR=/usr/lib64:/usr/lib/x86_64-linux-gnu]\n", "", ""},
 		{"a repeated env", nvidiaNodeEdits, "  env: [NVIDIA_VISIBLE_DEVICES=void, NVIDIA_VISIBLE_DEVICES=void]\n", DetailCDIEditRefused, "twice"},
 
 		// Mounts (Q4d, Q4e, Q4f).
@@ -260,7 +276,7 @@ func TestAuditGPUSpecs_NVIDIAEditsRefusedAndAdmitted(t *testing.T) {
 		{"a mount twice at one path", nvidiaNodeEdits, mount("/usr/lib/x.so", "/usr/lib/x.so", roOpts) + "    - hostPath: /usr/lib/y.so\n      containerPath: /usr/lib/x.so\n      options: [ro, nosuid, nodev]\n", DetailCDIEditRefused, "twice"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			_, err := auditNVIDIA(t, nvidiaUnitSpec(t, tc.dev, tc.spec), "0")
+			_, err := auditNVIDIA(t, nvidiaUnitSpec(t, tc.dev, withVoid(tc.spec)), "0")
 			switch {
 			case tc.detail == "" && err != nil:
 				t.Fatalf("auditGPUSpecs = %v, want admitted", err)
@@ -271,21 +287,55 @@ func TestAuditGPUSpecs_NVIDIAEditsRefusedAndAdmitted(t *testing.T) {
 	}
 }
 
+// TestAuditGPUSpecs_NVIDIASpecWithoutTheVoidEnvIsRefused: with no placeholder
+// mount required, the spec-level NVIDIA_VISIBLE_DEVICES=void is what keeps an
+// image's own NVIDIA_VISIBLE_DEVICES from selecting devices, so an nvidia.com
+// spec that lacks it at its own level is refused, whatever its units carry.
+// Every captured release writes it there, and each one's admitted and
+// hookless specs are refused without it.
+func TestAuditGPUSpecs_NVIDIASpecWithoutTheVoidEnvIsRefused(t *testing.T) {
+	const voidLine = "        - NVIDIA_VISIBLE_DEVICES=void\n"
+	type spec struct{ body, unit string }
+	cases := map[string]spec{
+		"no spec-level edits":            {nvidiaUnitSpec(t, nvidiaNodeEdits, ""), "0"},
+		"a spec-level env without it":    {nvidiaUnitSpec(t, nvidiaNodeEdits, "  env: [NVIDIA_CTK_LIBCUDA_DIR=/lib/x86_64-linux-gnu]\n"), "0"},
+		"the void env on the unit only":  {nvidiaUnitSpec(t, nvidiaNodeEdits+"      env: [NVIDIA_VISIBLE_DEVICES=void]\n", "  env: [NVIDIA_CTK_LIBCUDA_DIR=/lib/x86_64-linux-gnu]\n"), "0"},
+		"the void mount without the env": {nvidiaUnitSpec(t, nvidiaNodeEdits, "  mounts:\n    - {hostPath: /dev/null, containerPath: /var/run/nvidia-container-devices/void, options: [ro, nosuid, nodev, bind]}\n"), "0"},
+	}
+	for _, release := range nvidiaCapturedReleases(t) {
+		for _, shape := range []string{"admitted", "hookless"} {
+			body := nvidiaFixture(t, "nvidia-"+release+"-"+shape+".yaml")
+			if strings.Count(body, voidLine) != 1 {
+				t.Fatalf("%s %s: want one spec-level %q", release, shape, voidLine)
+			}
+			cases[release+" "+shape+" without it"] = spec{strings.Replace(body, voidLine, "", 1), "all"}
+		}
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			_, err := auditNVIDIA(t, tc.body, tc.unit)
+			if err == nil || !strings.Contains(err.Error(), DetailCDIEditRefused) || !strings.Contains(err.Error(), "the spec's own env must set NVIDIA_VISIBLE_DEVICES=void") {
+				t.Fatalf("auditGPUSpecs = %v, want %s: the spec's own env must set NVIDIA_VISIBLE_DEVICES=void", err, DetailCDIEditRefused)
+			}
+		})
+	}
+}
+
 // TestAuditGPUSpecs_NVIDIAGroupsAndHooksOnADevice: a per-GPU hook is audited
 // as a spec-level one is, and a group the node owns is admitted.
 func TestAuditGPUSpecs_NVIDIAHooksOnTheDevice(t *testing.T) {
 	good := nvidiaNodeEdits + "      hooks:\n        - hookName: createContainer\n          path: /usr/bin/nvidia-cdi-hook\n          args: [nvidia-cdi-hook, create-symlinks, --link, '../card1::/dev/dri/by-path/pci-0000:01:00.0-card']\n          env: [NVIDIA_CTK_DEBUG=false]\n"
-	if _, err := auditNVIDIA(t, nvidiaUnitSpec(t, good, ""), "0"); err != nil {
+	if _, err := auditNVIDIA(t, nvidiaUnitSpec(t, good, nvidiaVoidSpecEnv), "0"); err != nil {
 		t.Fatalf("a by-path hook on the device: %v", err)
 	}
 	bad := strings.Replace(good, "create-symlinks", "update-ldcache", 1)
-	if _, err := auditNVIDIA(t, nvidiaUnitSpec(t, bad, ""), "0"); err == nil || !strings.Contains(err.Error(), DetailCDIHookRefused) {
+	if _, err := auditNVIDIA(t, nvidiaUnitSpec(t, bad, nvidiaVoidSpecEnv), "0"); err == nil || !strings.Contains(err.Error(), DetailCDIHookRefused) {
 		t.Fatalf("update-ldcache on the device: %v", err)
 	}
 	// The apply-cuda-memory-limits row 1.20.1 writes per device (source-built;
 	// no GPU here to capture one): createRuntime, refused.
 	limits := nvidiaNodeEdits + "      hooks:\n        - hookName: createRuntime\n          path: /usr/bin/nvidia-cdi-hook\n          args: [nvidia-cdi-hook, apply-cuda-memory-limits, --driver-root, /, --gpu-id, GPU-0a1b2c3d-0000-4000-8000-000000000000]\n          env: [NVIDIA_CTK_DEBUG=false]\n"
-	if _, err := auditNVIDIA(t, nvidiaUnitSpec(t, limits, ""), "0"); err == nil || !strings.Contains(err.Error(), DetailCDIHookRefused) ||
+	if _, err := auditNVIDIA(t, nvidiaUnitSpec(t, limits, nvidiaVoidSpecEnv), "0"); err == nil || !strings.Contains(err.Error(), DetailCDIHookRefused) ||
 		!strings.Contains(err.Error(), "apply-cuda-memory-limits") {
 		t.Fatalf("apply-cuda-memory-limits: %v", err)
 	}
@@ -306,6 +356,7 @@ devices:
       deviceNodes:
         - {path: /dev/nvidia1, hostPath: /dev/nvidia1, permissions: rwm}
 containerEdits:
+  env: [NVIDIA_VISIBLE_DEVICES=void]
   deviceNodes:
     - {path: /dev/nvidiactl, hostPath: /dev/nvidiactl, permissions: rwm}
     - {path: /dev/nvidia-uvm, hostPath: /dev/nvidia-uvm, permissions: rwm}
@@ -404,5 +455,75 @@ func TestNVIDIASpec_NullEditsAreRefused(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+// nvidiaFirstCapturedRelease is the oldest toolkit release whose specs are
+// captured under testdata/cdi. Every release of the hook table from it on must
+// have its three captured specs.
+const nvidiaFirstCapturedRelease = "1.20.2"
+
+// toolkitVersion is a toolkit release's "major.minor.patch" as numbers.
+func toolkitVersion(t *testing.T, v string) [3]int {
+	t.Helper()
+	var out [3]int
+	parts := strings.Split(v, ".")
+	if len(parts) != 3 {
+		t.Fatalf("toolkit version %q is not major.minor.patch", v)
+	}
+	for i, p := range parts {
+		n, err := strconv.Atoi(p)
+		if err != nil {
+			t.Fatalf("toolkit version %q: %v", v, err)
+		}
+		out[i] = n
+	}
+	return out
+}
+
+// nvidiaCapturedReleases is every release of the hook table from
+// nvidiaFirstCapturedRelease on: each must have its captured specs.
+func nvidiaCapturedReleases(t *testing.T) []string {
+	t.Helper()
+	first := toolkitVersion(t, nvidiaFirstCapturedRelease)
+	var releases []string
+	for _, b := range cdiHookTable {
+		v := toolkitVersion(t, b.Version)
+		if slices.Compare(v[:], first[:]) >= 0 && !slices.Contains(releases, b.Version) {
+			releases = append(releases, b.Version)
+		}
+	}
+	if !slices.Contains(releases, nvidiaFirstCapturedRelease) {
+		t.Fatalf("the hook table has no %s rows: %v", nvidiaFirstCapturedRelease, releases)
+	}
+	return releases
+}
+
+// TestAuditGPUSpecs_NVIDIACapturedReleases holds the specs each toolkit
+// release of the hook table writes to the grammar, from
+// nvidiaFirstCapturedRelease on: the admitted and hookless shapes are
+// admitted, and the stock spec is refused for its hooks. A release added to
+// the table without its captured specs fails here, as does one whose output
+// the grammar refuses. It proves the spec grammar only: which hook binaries
+// are accepted is the table's, checked by gencdihooks and the emulation test.
+func TestAuditGPUSpecs_NVIDIACapturedReleases(t *testing.T) {
+	for _, release := range nvidiaCapturedReleases(t) {
+		t.Run(release, func(t *testing.T) {
+			for _, shape := range []string{"admitted", "hookless"} {
+				t.Run(shape, func(t *testing.T) {
+					if _, err := auditNVIDIA(t, nvidiaFixture(t, "nvidia-"+release+"-"+shape+".yaml")); err != nil {
+						t.Errorf("auditGPUSpecs = %v", err)
+					}
+				})
+			}
+			t.Run("stock", func(t *testing.T) {
+				_, err := auditNVIDIA(t, nvidiaFixture(t, "nvidia-"+release+"-stock.yaml"))
+				// The refusal names a hook the admitted shape disables.
+				if err == nil || !strings.Contains(err.Error(), DetailCDIHookRefused) ||
+					(!strings.Contains(err.Error(), "hook update-ldcache") && !strings.Contains(err.Error(), "hook enable-cuda-compat")) {
+					t.Errorf("auditGPUSpecs = %v, want %s naming update-ldcache or enable-cuda-compat", err, DetailCDIHookRefused)
+				}
+			})
+		})
 	}
 }

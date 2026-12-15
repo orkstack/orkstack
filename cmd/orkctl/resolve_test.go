@@ -29,7 +29,7 @@ import (
 
 const awaitedCLIYAML = `apiVersion: orkstack/v1
 kind: Orkflow
-name: awaited-cli
+name: awaited_cli
 version: "1.0.0"
 tasks:
   - id: plan
@@ -106,7 +106,7 @@ func awaitCLIFixture(t *testing.T, gate orkstackv1.Status) (*fixture, *awaitRead
 	must.OKf(t, err, "compile")
 	opened := fixedNow.Add(-19 * time.Minute)
 	run := &orkstackv1.Run{
-		Id: "ork-cli-1", OrkflowName: "awaited-cli", OrkflowVersion: "1.0.0",
+		Id: "ork-cli-1", OrkflowName: "awaited_cli", OrkflowVersion: "1.0.0",
 		Status:    orkstackv1.Status_STATUS_RUNNING,
 		CreatedAt: timestamppb.New(opened), StartedAt: timestamppb.New(opened),
 		TaskRuns: []*orkstackv1.TaskRun{
@@ -208,7 +208,7 @@ func TestRunSubmitCallbacksGolden(t *testing.T) {
 	f := newFixture(t)
 	path := writePlanFile(t, "awaited.ork.yaml", awaitedCLIYAML)
 	f.run("orkflow", "create", path).requireExit(t, exitOK)
-	out := f.run("run", "submit", "awaited-cli").requireExit(t, exitOK)
+	out := f.run("run", "submit", "awaited_cli").requireExit(t, exitOK)
 	if tokens := tokenPattern.FindAllString(out.stdout, -1); len(tokens) != 1 {
 		t.Fatalf("submit printed %d tokens, want exactly one (training): %s", len(tokens), out.stdout)
 	}
@@ -259,7 +259,7 @@ func TestRunPlanAwaitGolden(t *testing.T) {
 	f := newFixture(t)
 	path := writePlanFile(t, "awaited.ork.yaml", awaitedCLIYAML)
 	f.run("orkflow", "create", path).requireExit(t, exitOK)
-	out := f.run("run", "plan", "awaited-cli").requireExit(t, exitOK)
+	out := f.run("run", "plan", "awaited_cli").requireExit(t, exitOK)
 	requireGolden(t, "run-plan-await.golden", out.stdout)
 }
 
@@ -267,7 +267,7 @@ func TestOrkflowGetAwaitGolden(t *testing.T) {
 	f := newFixture(t)
 	path := writePlanFile(t, "awaited.ork.yaml", awaitedCLIYAML)
 	f.run("orkflow", "create", path).requireExit(t, exitOK)
-	out := f.run("orkflow", "get", "awaited-cli").requireExit(t, exitOK)
+	out := f.run("orkflow", "get", "awaited_cli").requireExit(t, exitOK)
 	requireGolden(t, "orkflow-get-await.golden", out.stdout)
 }
 
@@ -275,8 +275,8 @@ func TestRunPlan_AssertRunsAcceptsAnAwait(t *testing.T) {
 	f := newFixture(t)
 	path := writePlanFile(t, "awaited.ork.yaml", awaitedCLIYAML)
 	f.run("orkflow", "create", path).requireExit(t, exitOK)
-	f.run("run", "plan", "awaited-cli", "--assert-runs", "training", "--assert-runs", "evaluate").requireExit(t, exitOK)
-	f.run("run", "plan", "awaited-cli", "--assert-skipped", "training").requireExit(t, exitPlanAssertionFailed)
+	f.run("run", "plan", "awaited_cli", "--assert-runs", "training", "--assert-runs", "evaluate").requireExit(t, exitOK)
+	f.run("run", "plan", "awaited_cli", "--assert-skipped", "training").requireExit(t, exitPlanAssertionFailed)
 }
 
 func TestRunTiming_AnAwaitedTaskIsAwaitedNotQueued(t *testing.T) {
@@ -318,7 +318,7 @@ func TestRunSubmitWatchJSON_PrintsTheCallbackOnStderr(t *testing.T) {
 		f.publish(runID, orkstackv1.EventType_EVENT_TYPE_RUN_SUCCEEDED,
 			orkstackv1.Status_STATUS_SUCCEEDED, "run succeeded")
 	}
-	out := f.run("run", "submit", "awaited-cli", "--watch", "--json").requireExit(t, exitOK)
+	out := f.run("run", "submit", "awaited_cli", "--watch", "--json").requireExit(t, exitOK)
 	if tokens := tokenPattern.FindAllString(out.stderr, -1); len(tokens) != 1 {
 		t.Fatalf("stderr carries %d tokens, want exactly one (training):\n%s", len(tokens), out.stderr)
 	}
@@ -346,7 +346,7 @@ func TestRunSubmitWatchJSON_NoCallbacksLeavesStderrEmpty(t *testing.T) {
 		f.publish(runID, orkstackv1.EventType_EVENT_TYPE_RUN_SUCCEEDED,
 			orkstackv1.Status_STATUS_SUCCEEDED, "run succeeded")
 	}
-	out := f.run("run", "submit", "hello-ork", "--watch", "--json").requireExit(t, exitOK)
+	out := f.run("run", "submit", "hello_ork", "--watch", "--json").requireExit(t, exitOK)
 	if out.stderr != "" {
 		t.Fatalf("stderr = %q, want empty", out.stderr)
 	}

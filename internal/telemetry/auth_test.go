@@ -63,6 +63,7 @@ func TestAuthInstruments_PolicyAndSpans(t *testing.T) {
 	must.OKf(t, inst.WatchPolicy(func() (int64, float64) { return 42, 7.5 }), "WatchPolicy")
 	inst.CountPolicyRefresh(ctx, "failed")
 	inst.CountDocumentUnexpected(ctx)
+	inst.CountDocumentUncompilable(ctx, "unreadable", "s3://b/metadata/identity/access.json")
 
 	ints, floats := map[string]int64{}, map[string]float64{}
 	for _, scope := range collect(t, reader).ScopeMetrics {
@@ -84,7 +85,7 @@ func TestAuthInstruments_PolicyAndSpans(t *testing.T) {
 		}
 	}
 	if ints[AuthPolicyGenerationMetric] != 42 || floats[AuthPolicyAgeMetric] != 7.5 ||
-		ints[AuthPolicyRefreshMetric] != 1 || ints[AuthDocumentUnexpectedMetric] != 1 {
+		ints[AuthPolicyRefreshMetric] != 1 || ints[AuthDocumentUnexpectedMetric] != 1 || ints[AuthDocumentUncompilableMetric] != 1 {
 		t.Fatalf("ints %v floats %v", ints, floats)
 	}
 

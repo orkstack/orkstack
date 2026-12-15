@@ -12,7 +12,7 @@ import (
 const skippedFanOutDocument = `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: skipped-fan-out
+name: skipped_fan_out
 inputs:
   xs: {type: array}
 tasks:
@@ -64,7 +64,7 @@ func TestContinuation_ASkippedFanOutCarriesOn(t *testing.T) {
 const skippedPinMemberDocument = `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: skipped-pin-member
+name: skipped_pin_member
 pins:
   host: {}
 tasks:

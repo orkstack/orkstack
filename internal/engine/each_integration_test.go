@@ -38,7 +38,7 @@ import (
 
 // The fan-out integration suite (docs/DSL.md "Fan-out"): real
 // Temporal, real MinIO and — for the Orker scenarios — the real Orker running real
-// containers through Docker, on the shape of examples/each-fan-out.ork.yaml:
+// containers through Docker, on the shape of examples/each_fan_out.ork.yaml:
 // list → convert (each: over list's parts) → merge. Every scenario runs in a
 // private Temporal namespace on private channels (AGENTS.md §11.1).
 
@@ -348,9 +348,9 @@ func (e *eachE2E) objectExists(key string) bool {
 
 func TestIntegration_EachCommitsEveryItemUnderItsOwnKey(t *testing.T) {
 	e := startEachE2E(t, true)
-	e.startOrker("each-i1")
+	e.startOrker("each_i1")
 	runID := fmt.Sprintf("ork-each-i1-%d", time.Now().UnixNano())
-	e.start(runID, e.eachDefinition("each-i1", 4, 2, ""))
+	e.start(runID, e.eachDefinition("each_i1", 4, 2, ""))
 	run := e.wait(runID)
 	if run.GetStatus() != orkstackv1.Status_STATUS_SUCCEEDED {
 		t.Fatalf("run = %v %v", run.GetStatus(), run.GetError())
@@ -380,11 +380,11 @@ func TestIntegration_EachCommitsEveryItemUnderItsOwnKey(t *testing.T) {
 
 func TestIntegration_EachItemRetriesAloneAndSiblingsRunOnce(t *testing.T) {
 	e := startEachE2E(t, true)
-	e.startOrker("each-i2")
+	e.startOrker("each_i2")
 	runID := fmt.Sprintf("ork-each-i2-%d", time.Now().UnixNano())
 	// Item 2 exits 1 on its first attempt, read from task.json.
 	fail := `if grep -q '"index": 2,' /orkstack/input/task.json && grep -q '"attempt": 1,' /orkstack/input/task.json; then exit 1; fi; `
-	e.start(runID, e.eachDefinition("each-i2", 4, 0, fail))
+	e.start(runID, e.eachDefinition("each_i2", 4, 0, fail))
 	run := e.wait(runID)
 	if run.GetStatus() != orkstackv1.Status_STATUS_SUCCEEDED {
 		t.Fatalf("run = %v %v", run.GetStatus(), run.GetError())
@@ -410,7 +410,7 @@ func TestIntegration_EachOrkerKilledMidItemRetriesOnlyThatItem(t *testing.T) {
 	runID := fmt.Sprintf("ork-each-i3-%d", time.Now().UnixNano())
 	// Item 1 holds its container open long enough to be killed under.
 	hold := `if grep -q '"index": 1,' /orkstack/input/task.json && grep -q '"attempt": 1,' /orkstack/input/task.json; then sleep 30; fi; `
-	e.start(runID, e.eachDefinition("each-i3", 3, 0, hold))
+	e.start(runID, e.eachDefinition("each_i3", 3, 0, hold))
 	// Items 0 and 2 settle while item 1 holds its container: both must be
 	// committed before the kill, or the kill would legitimately cancel and
 	// retry them too. Item 1 reads RUNNING in the first fresh snapshot after
@@ -465,7 +465,7 @@ func TestIntegration_EachItemCommittedThenOrkerDiesIsAdopted(t *testing.T) {
 		return result, err
 	}, activity.RegisterOptions{Name: task.ActivityExecuteTask})
 	must.OK(t, w.Start())
-	e.start(runID, e.eachDefinition("each-i4", 2, 1, ""))
+	e.start(runID, e.eachDefinition("each_i4", 2, 1, ""))
 	select {
 	case <-committed:
 	case <-time.After(3 * time.Minute):
@@ -492,10 +492,10 @@ func TestIntegration_EachItemCommittedThenOrkerDiesIsAdopted(t *testing.T) {
 // completes and every item has exactly one ExecuteTask scheduling in history.
 func TestIntegration_EachEngineRestartMidFanOutDispatchesNothingTwice(t *testing.T) {
 	e := startEachE2E(t, true)
-	e.startOrker("each-i5")
+	e.startOrker("each_i5")
 	runID := fmt.Sprintf("ork-each-i5-%d", time.Now().UnixNano())
 	hold := `sleep 2; `
-	e.start(runID, e.eachDefinition("each-i5", 6, 2, hold))
+	e.start(runID, e.eachDefinition("each_i5", 6, 2, hold))
 	// The read model shows an item RUNNING only in a fresh snapshot taken
 	// after a sibling settles, so "mid-fan-out" is observed as item 0
 	// settled: with at most 2 at a time, items are still in flight and items
@@ -549,7 +549,7 @@ func TestIntegration_EachHistoryStaysInsideTheBudgetAtTheCeiling(t *testing.T) {
 		numbers[i] = float64(i)
 	}
 	inputs, _ := structpbStruct(map[string]any{"n": map[string]any{"type": "array"}})
-	wf := &orkstackv1.Orkflow{Name: "each-i6", Version: "1.0.0", Inputs: inputs, Tasks: []*orkstackv1.Task{{
+	wf := &orkstackv1.Orkflow{Name: "each_i6", Version: "1.0.0", Inputs: inputs, Tasks: []*orkstackv1.Task{{
 		Id: "convert", Uses: "stand-in", TimeoutSeconds: 60,
 		Each: &orkstackv1.EachSpec{Over: "{{ .inputs.n }}", As: "item", MaxItems: 1000,
 			Source: &orkstackv1.EachSource{Input: "n"}},
@@ -597,7 +597,7 @@ func TestIntegration_EachHistoryStaysInsideTheBudgetAtTheCeiling(t *testing.T) {
 // refuses the submit.
 func TestIntegration_EachSubmitRefusesAPoolWhoseOrkerPredatesFanOut(t *testing.T) {
 	e := startEachE2E(t, false)
-	pool := fmt.Sprintf("old-%d", time.Now().UnixNano()%1_000_000)
+	pool := fmt.Sprintf("old_%d", time.Now().UnixNano()%1_000_000)
 	queue, err := task.QueueForPool(pool, "")
 	must.OK(t, err)
 	startStandInOrker(t, e.temporal, queue,
@@ -605,7 +605,7 @@ func TestIntegration_EachSubmitRefusesAPoolWhoseOrkerPredatesFanOut(t *testing.T
 	starter := engine.NewTemporalStarterWithOrkerQueue(e.temporal, e.runQueue, e.orkerQueue)
 	resolver := &engine.PoolResolver{Probe: engine.NewTemporalPoolProbe(e.temporal), Fleet: starter}
 	inputs, _ := structpbStruct(map[string]any{"n": map[string]any{"type": "array"}})
-	wf := &orkstackv1.Orkflow{Name: "each-i7", Version: "1.0.0", Inputs: inputs, Tasks: []*orkstackv1.Task{{
+	wf := &orkstackv1.Orkflow{Name: "each_i7", Version: "1.0.0", Inputs: inputs, Tasks: []*orkstackv1.Task{{
 		Id: "convert", Uses: "x", Pool: pool,
 		Each: &orkstackv1.EachSpec{Over: "{{ .inputs.n }}", As: "item", MaxItems: 5,
 			Source: &orkstackv1.EachSource{Input: "n"}},
@@ -652,7 +652,7 @@ func TestIntegration_RecordEachRunHistory(t *testing.T) {
 	defer cancel()
 	namespace := versioningNamespace()
 	temporalClient := dialVersioningCluster(t, ctx, namespace)
-	suffix := fmt.Sprintf("%d-%d", os.Getpid(), time.Now().UnixNano())
+	suffix := fmt.Sprintf("%d_%d", os.Getpid(), time.Now().UnixNano())
 	runQueue := "ork-each-rec-run-" + suffix
 	orkerQueue := "ork-each-rec-tasks-" + suffix
 	deployment := task.Deployment{Name: "ork-each-rec-" + suffix, BuildID: "v1"}

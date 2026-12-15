@@ -123,7 +123,7 @@ func TestDispatcher_ResultCarriesCoordinatesDigestAndTimestamps(t *testing.T) {
 	sum := sha256.Sum256(body)
 	for name, pair := range map[string][2]string{
 		"Namespace":   {result.Namespace, "payments"},
-		"OrkflowName": {result.OrkflowName, "hello-ork"},
+		"OrkflowName": {result.OrkflowName, "hello_ork"},
 		"Status":      {result.Status, "SUCCEEDED"},
 		"BodySHA256":  {result.BodySHA256, hex.EncodeToString(sum[:])},
 	} {

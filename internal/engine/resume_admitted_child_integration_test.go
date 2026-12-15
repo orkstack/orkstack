@@ -222,7 +222,7 @@ tasks:
 	stampDigest(t, child)
 	parent := compile(t, `apiVersion: orkstack/v1
 kind: Orkflow
-name: resume-admitted-child
+name: resume_admitted_child
 version: "1.0.0"
 tasks:
   - id: first

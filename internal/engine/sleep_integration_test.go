@@ -28,7 +28,7 @@ import (
 const sleepIntegrationYAML = `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: sleep-integration
+name: sleep_integration
 version: "1.0.0"
 tasks:
   - id: deploy
@@ -74,7 +74,7 @@ func timerFired(t *testing.T, s *awaitStack, runID string) bool {
 func TestIntegration_SleepWakesAndItsDependantRuns(t *testing.T) {
 	s := newAwaitStack(t, awaitStackOptions{})
 	s.apply(sleepIntegrationYAML)
-	runID := s.submit("sleep-integration").GetRun().GetId()
+	runID := s.submit("sleep_integration").GetRun().GetId()
 
 	sleeping := s.waitTask(runID, "soak", orkstackv1.Status_STATUS_SLEEPING)
 	soak := taskRunNamed(sleeping, "soak")
@@ -131,7 +131,7 @@ func TestIntegration_SleepWakesAndItsDependantRuns(t *testing.T) {
 func TestIntegration_RunCanceledWhileSleepingEndsCanceled(t *testing.T) {
 	s := newAwaitStack(t, awaitStackOptions{noOrker: true})
 	runID := engine.NewRunID()
-	must.OKf(t, s.starter.StartRun(s.ctx, runID, sleepOnlyOrkflow("sleep-cancel", 3600), nil,
+	must.OKf(t, s.starter.StartRun(s.ctx, runID, sleepOnlyOrkflow("sleep_cancel", 3600), nil,
 		engine.RunPlan{Namespace: "default", Routes: map[string]string{}}), "StartRun")
 	s.waitTask(runID, "nap", orkstackv1.Status_STATUS_SLEEPING)
 	must.OKf(t, s.starter.CancelRun(s.ctx, runID, engine.CancelRequest{Reason: "operator"}), "CancelRun")
@@ -156,7 +156,7 @@ func TestIntegration_RunCanceledWhileSleepingEndsCanceled(t *testing.T) {
 func TestIntegration_SleepThatWakesWithNoEngineWorkerCarriesOnAfterRestart(t *testing.T) {
 	s := newAwaitStack(t, awaitStackOptions{noOrker: true})
 	runID := engine.NewRunID()
-	must.OKf(t, s.starter.StartRun(s.ctx, runID, sleepOnlyOrkflow("sleep-restart", 3), nil,
+	must.OKf(t, s.starter.StartRun(s.ctx, runID, sleepOnlyOrkflow("sleep_restart", 3), nil,
 		engine.RunPlan{Namespace: "default", Routes: map[string]string{}}), "StartRun")
 	sleeping := s.waitTask(runID, "nap", orkstackv1.Status_STATUS_SLEEPING)
 	wakeAt := taskRunNamed(sleeping, "nap").GetSleep().GetWakeAt().AsTime()
@@ -207,7 +207,7 @@ func TestIntegration_SleepThatWakesWithNoEngineWorkerCarriesOnAfterRestart(t *te
 func TestIntegration_SleepSurvivesAnEngineRestartMidSleep(t *testing.T) {
 	s := newAwaitStack(t, awaitStackOptions{noOrker: true})
 	runID := engine.NewRunID()
-	must.OKf(t, s.starter.StartRun(s.ctx, runID, sleepOnlyOrkflow("sleep-mid-restart", 8), nil,
+	must.OKf(t, s.starter.StartRun(s.ctx, runID, sleepOnlyOrkflow("sleep_mid_restart", 8), nil,
 		engine.RunPlan{Namespace: "default", Routes: map[string]string{}}), "StartRun")
 	sleeping := s.waitTask(runID, "nap", orkstackv1.Status_STATUS_SLEEPING)
 	wakeAt := taskRunNamed(sleeping, "nap").GetSleep().GetWakeAt().AsTime()
@@ -241,7 +241,7 @@ func TestIntegration_SleepSurvivesAnEngineRestartMidSleep(t *testing.T) {
 // sleepAcrossIntegration is a sleep beside a chain long enough to cross a
 // one-event continuation budget while it sleeps.
 func sleepAcrossIntegration(seconds int32) *orkstackv1.Orkflow {
-	return &orkstackv1.Orkflow{Name: "sleep-across", Version: "1.0.0", Tasks: []*orkstackv1.Task{
+	return &orkstackv1.Orkflow{Name: "sleep_across", Version: "1.0.0", Tasks: []*orkstackv1.Task{
 		{Id: "nap", Sleep: &orkstackv1.SleepSpec{Seconds: seconds}},
 		{Id: "a", Uses: "shell"},
 		{Id: "b", Uses: "shell", Needs: []string{"a"}},
@@ -256,7 +256,7 @@ func sleepAcrossIntegration(seconds int32) *orkstackv1.Orkflow {
 func TestIntegration_SleepCrossingAContinuationWakesAtItsOriginalInstant(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Minute)
 	defer cancel()
-	s := startCANStack(t, ctx, "sleep-across", false, func(_ context.Context, _ *canStack, in *orkstackv1.ExecuteTaskInput) (*orkstackv1.ExecuteTaskResult, error) {
+	s := startCANStack(t, ctx, "sleep_across", false, func(_ context.Context, _ *canStack, in *orkstackv1.ExecuteTaskInput) (*orkstackv1.ExecuteTaskResult, error) {
 		return &orkstackv1.ExecuteTaskResult{TaskId: in.GetTaskId(), ValuesJson: []byte(`{}`)}, nil
 	})
 	budget := engine.DefaultContinuationBudget(1, 1<<20, 5*time.Minute)
@@ -332,7 +332,7 @@ func TestIntegration_RecordSleepingRunHistory(t *testing.T) {
 
 	namespace := versioningNamespace()
 	temporalClient := dialVersioningCluster(t, ctx, namespace)
-	suffix := fmt.Sprintf("%d-%d", os.Getpid(), time.Now().UnixNano())
+	suffix := fmt.Sprintf("%d_%d", os.Getpid(), time.Now().UnixNano())
 	runQueue := "ork-sleeping-run-" + suffix
 	orkerQueue := "ork-sleeping-tasks-" + suffix
 	deployment := task.Deployment{Name: "ork-sleeping-" + suffix, BuildID: "v1"}
@@ -373,7 +373,7 @@ func TestIntegration_RecordSleepingRunHistory(t *testing.T) {
 
 	// a → sleep b (2 s) → c.
 	wf := &orkstackv1.Orkflow{
-		Name:    "sleeping-replay",
+		Name:    "sleeping_replay",
 		Version: "1.0.0",
 		Tasks: []*orkstackv1.Task{
 			{Id: "a", Uses: "shell"},

@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -782,28 +783,137 @@ func TestLane_ASecondAnswerToOnePollIsAViolation(t *testing.T) {
 	}
 }
 
+// TestLane_ASecondAnswerLandingDuringTheNextPoll: the container writes empty.json
+// and then message.json of one seq a few ms apart. When the Orker closes poll 1
+// on empty.json and starts poll 2 before message.json is renamed in, the file
+// arrives while poll 2 is open and is still the second answer to poll 1. So is
+// one first read after poll 2 closed, and one read beside the answer that
+// closes poll 2. A leftover of an older seq in the file that closed it, and a
+// repeat of the file already taken, are not.
+func TestLane_ASecondAnswerLandingDuringTheNextPoll(t *testing.T) {
+	empty := func(seq int) []byte { return []byte(`{"schemaVersion":1,"seq":` + strconv.Itoa(seq) + `}`) }
+	message := func(seq int) []byte {
+		return []byte(`{"schemaVersion":1,"seq":` + strconv.Itoa(seq) + `,"id":"m","bodyBytes":1,"deliveryCount":1}`)
+	}
+	type file struct {
+		step string
+		body []byte
+	}
+	cases := []struct {
+		name   string
+		closed int    // quiet polls closed by empty.json before the next one
+		late   []file // landing while the next poll is open, in this order
+		// afterClose lands once that poll has closed, before another poll.
+		afterClose bool
+		violation  string // the file named by the violation, "" for none
+	}{
+		{"the other answer of the closed seq", 1, []file{{StepMessage, message(1)}}, false, StepMessage},
+		{"first read after the next poll closed", 2, []file{{StepMessage, message(1)}}, true, StepMessage},
+		{"beside the answer that closes the next poll", 1,
+			[]file{{StepMessage, message(1)}, {StepEmpty, empty(2)}}, false, StepMessage},
+		{"an older seq in the file that closed it", 2, []file{{StepEmpty, empty(1)}}, false, ""},
+		{"the empty answer already taken, repeated", 1, []file{{StepEmpty, empty(1)}}, false, ""},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				d, src, _ := newDriverFixture(t, &fakeDoor{})
+				src.mute.Store(true)
+				ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+				defer cancel()
+				poll := func(c context.Context) error {
+					_, err := d.Poll(c, 0)
+					return err
+				}
+				for i := 1; i <= tc.closed; i++ {
+					src.rename(LanePath(0, StepEmpty), empty(i))
+					if err := poll(ctx); err != nil {
+						t.Fatalf("poll %d: %v", i, err)
+					}
+				}
+				var err error
+				if tc.afterClose {
+					for _, f := range tc.late {
+						src.rename(LanePath(0, f.step), f.body)
+					}
+					err = poll(ctx)
+				} else {
+					// The next poll is open and waits when the file lands. Where
+					// none is expected, the legitimate answer follows two looks
+					// later, so the lane read the late file first and the poll
+					// still closes on its own answer.
+					go func() {
+						time.Sleep(10 * time.Millisecond)
+						for _, f := range tc.late {
+							src.rename(LanePath(0, f.step), f.body)
+						}
+						if tc.violation == "" {
+							time.Sleep(2 * lookEvery)
+							src.rename(LanePath(0, StepEmpty), empty(tc.closed+1))
+						}
+					}()
+					ctx2, cancel2 := context.WithTimeout(ctx, time.Second)
+					defer cancel2()
+					err = poll(ctx2)
+				}
+				var v *servicehost.ViolationError
+				if tc.violation == "" {
+					if err != nil {
+						t.Fatalf("no violation expected, the poll to close on its own answer: %v", err)
+					}
+					return
+				}
+				if !errors.As(err, &v) {
+					t.Fatalf("a second answer to one poll: %v", err)
+				}
+				if v.Name != LanePath(0, tc.violation) || !strings.Contains(v.Reason, "a second answer to one poll") {
+					t.Fatalf("violation = %q: %q", v.Name, v.Reason)
+				}
+			})
+		})
+	}
+}
+
 // TestLane_ALeftoverBelowTheClosedPollIsIgnored: a message.json of an earlier
-// seq is a leftover, and a quiet poll after a message exchange trips on none.
+// seq that itself closed that poll is a leftover, and a quiet poll after a
+// message exchange trips on none. (An earlier message.json beside polls that
+// empty.json closed is a second answer: the cases above.)
 func TestLane_ALeftoverBelowTheClosedPollIsIgnored(t *testing.T) {
-	t.Run("an earlier message beside quiet polls", func(t *testing.T) {
+	quiet := func(t *testing.T, d *LaneDriver, ctx context.Context, polls int) {
+		t.Helper()
+		for i := 0; i < polls; i++ {
+			if ex, err := d.Poll(ctx, 0); err != nil || ex.Kind != ExchangeQuiet {
+				t.Fatalf("quiet poll %d after the message exchange: %v %v", i+1, ex.Kind, err)
+			}
+		}
+	}
+	t.Run("a message exchange then three quiet polls", func(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
-			d, src, _ := newDriverFixture(t, &fakeDoor{})
-			src.mute.Store(true)
-			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			door := &fakeDoor{offers: []func(Offer) (Answer, error){answer(AnswerProceed)}, starts: []func(Start) (Answer, error){startAnswer(AnswerAccepted)}}
+			d, _, _ := newDriverFixture(t, door, `{"status":"PAID","id":"o-1"}`)
+			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 			defer cancel()
-			src.rename(LanePath(0, StepEmpty), []byte(`{"schemaVersion":1,"seq":1}`))
-			if ex, err := d.Poll(ctx, 0); err != nil || ex.Kind != ExchangeQuiet {
-				t.Fatalf("poll 1: %v %v", ex.Kind, err)
+			if ex, err := d.Poll(ctx, 0); err != nil || ex.Kind != ExchangeSettled {
+				t.Fatalf("the message exchange: %v %v", ex.Kind, err)
 			}
-			src.rename(LanePath(0, StepEmpty), []byte(`{"schemaVersion":1,"seq":2}`))
-			if ex, err := d.Poll(ctx, 0); err != nil || ex.Kind != ExchangeQuiet {
-				t.Fatalf("poll 2: %v %v", ex.Kind, err)
+			quiet(t, d, ctx, 3)
+		})
+	})
+	t.Run("a held message exchange, settled, then quiet polls", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			door := &fakeDoor{offers: []func(Offer) (Answer, error){unreachable[Offer]()}}
+			d, _, _ := newDriverFixture(t, door, `{"status":"PAID","id":"o-1"}`)
+			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+			defer cancel()
+			ex, err := d.Poll(ctx, 0)
+			if err != nil || ex.Kind != ExchangeHeld {
+				t.Fatalf("the held exchange: %v %v", ex.Kind, err)
 			}
-			src.rename(LanePath(0, StepMessage), []byte(`{"schemaVersion":1,"seq":1,"id":"m","bodyBytes":1,"deliveryCount":1}`))
-			src.rename(LanePath(0, StepEmpty), []byte(`{"schemaVersion":1,"seq":3}`))
-			if ex, err := d.Poll(ctx, 0); err != nil || ex.Kind != ExchangeQuiet {
-				t.Fatalf("poll 3 beside a message.json of seq 1: %v %v", ex.Kind, err)
+			release := Decision{Disposition: Wait, Action: ActionRelease, Delay: 30, Receipt: Receipt{Outcome: artifacts.ReceiptReleased}}
+			if settled, err := d.Verdict(ctx, ex.Message, release); err != nil || settled.Kind != ExchangeSettled {
+				t.Fatalf("the release: %v %v", settled.Kind, err)
 			}
+			quiet(t, d, ctx, 3)
 		})
 	})
 	t.Run("a message exchange then a quiet poll", func(t *testing.T) {

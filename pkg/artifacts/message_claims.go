@@ -17,6 +17,7 @@ import (
 
 	"github.com/orkstack/orkstack/internal/stablejson"
 	"github.com/orkstack/orkstack/pkg/eventsources"
+	"github.com/orkstack/orkstack/pkg/names"
 )
 
 // A message's claim and its started marker (docs/STORAGE.md, "Event
@@ -291,10 +292,8 @@ func startedMarkerKey(scope ClaimScope, identity, runID string) (string, error) 
 }
 
 func claimStem(scope ClaimScope, identity string) (string, error) {
-	for _, part := range []string{scope.Namespace, scope.Source, scope.Orkflow} {
-		if !eventSourceSlug.MatchString(part) {
-			return "", fmt.Errorf("artifacts: message claim: %+v: a namespace, a source and an Orkflow are slugs", scope)
-		}
+	if !names.IsNamespace(scope.Namespace) || !names.Is(scope.Source) || !names.Is(scope.Orkflow) {
+		return "", fmt.Errorf("artifacts: message claim: %+v: a namespace is %s, a source and an Orkflow are names", scope, names.NamespacePattern)
 	}
 	if identity == "" || len(identity) > eventsources.MaxIdentityBytes {
 		return "", fmt.Errorf("artifacts: message claim: a message identity is 1 to %d bytes", eventsources.MaxIdentityBytes)

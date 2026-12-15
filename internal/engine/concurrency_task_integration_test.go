@@ -75,9 +75,9 @@ func TestIntegration_ConcurrencyTaskWaitsAndItsRunGoesOn(t *testing.T) {
 	a, b := s.id("ta"), s.id("tb")
 	plan := taskLimitPlan(s.canStack, key, "hold", 180)
 
-	s.start(a, taskLimitDocument("conc-task", key), plan)
+	s.start(a, taskLimitDocument("conc_task", key), plan)
 	s.waitFor(a+" holding", func() bool { return s.holds.holding(a) })
-	s.start(b, taskLimitDocument("conc-task", key), plan)
+	s.start(b, taskLimitDocument("conc_task", key), plan)
 	v := s.waitGate(gate, b+"'s task in line", func(v engine.GateStateView) bool { return slices.Equal(waiting(v), []string{b}) })
 	if fault := taskHolderFault(v); fault != "" || len(v.State.Queue) != 1 || v.State.Queue[0].TaskIx != 0 ||
 		!slices.Equal(holders(v), []string{a}) {

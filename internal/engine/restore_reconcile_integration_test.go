@@ -85,7 +85,7 @@ func TestIntegration_RestoreReconcile_DeletesRestoredExecutionsAndKeepsRunningOn
 	start := func(label, taskID string) string {
 		runID := fmt.Sprintf("ork-restore-%s-%d", label, time.Now().UnixNano())
 		definition := &orkstackv1.Orkflow{
-			Name: "restore-" + label, Namespace: "default", Version: "1.0.0",
+			Name: "restore_" + label, Namespace: "default", Version: "1.0.0",
 			Tasks: []*orkstackv1.Task{{Id: taskID, Uses: "restore-test", Image: &orkstackv1.ImageRef{Reference: "restore-test", Pinned: "restore-test"}, TimeoutSeconds: 120}},
 		}
 		must.OKf(t, engine.NewTemporalStarterWithOrkerQueue(temporalClient, task.DefaultQueue, queue).StartRun(ctx, runID, definition, nil, engine.RunPlan{
@@ -103,7 +103,7 @@ func TestIntegration_RestoreReconcile_DeletesRestoredExecutionsAndKeepsRunningOn
 	// restore of Temporal to before it finished. The body is written by hand:
 	// the run is held open on purpose, so no real finish can write it.
 	must.OKf(t, runArchive.PutRun(ctx, artifacts.RunRecord{
-		RunID: runningID, Namespace: "default", Orkflow: "restore-running", Status: "succeeded",
+		RunID: runningID, Namespace: "default", Orkflow: "restore_running", Status: "succeeded",
 		Time: time.Now(), JSONL: []byte(`{"run_id":"` + runningID + `"}` + "\n"),
 	}), "archive the running run")
 	for _, id := range []string{doneID, runningID} {

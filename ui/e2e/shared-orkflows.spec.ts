@@ -40,8 +40,8 @@ const ENGINE = 'http://127.0.0.1:18681';
 const UI = ENGINE;
 const TEMPORAL_NAMESPACE = temporalNamespace('shared-orkflows');
 const STAMP = Date.now().toString(36);
-const OWNER = `platform-${STAMP}`;
-const CALLER = `search-${STAMP}`;
+const OWNER = `platform_${STAMP}`;
+const CALLER = `search_${STAMP}`;
 const PROOF_DIR = process.env.ORK_PROOF_DIR
 	? path.join(process.env.ORK_PROOF_DIR, 'shared-orkflows')
 	: path.join(uiDir, 'test-results', 'shared-orkflows');
@@ -57,7 +57,7 @@ name: deploy
 version: "1.0.0"
 shared_with:
   - namespace: ${CALLER}
-  - orkflow: other-${STAMP}/release
+  - orkflow: other_${STAMP}/release
 tasks:
   - id: ship
     uses: shell
@@ -139,7 +139,7 @@ test('a shared Orkflow is composed from another namespace and named with its own
 
 	// The owner's Orkflow page lists who it is shared with.
 	await page.goto(`${UI}/orkflows/deploy?ns=${OWNER}`);
-	await expect(page.getByTestId('orkflow-shared-with')).toHaveText(`namespace ${CALLER} · Orkflow other-${STAMP}/release`);
+	await expect(page.getByTestId('orkflow-shared-with')).toHaveText(`namespace ${CALLER} · Orkflow other_${STAMP}/release`);
 	await shot(page, 'orkflow-shared-with.png');
 	note(`child run ${childId} of ${OWNER}/deploy ran in ${CALLER}`);
 });
@@ -157,7 +157,7 @@ tasks:
 	await rpc('OrkflowService/ApplyOrkflow', { yaml: unshared, namespace: OWNER });
 	const composing = `apiVersion: orkstack/v1
 kind: Orkflow
-name: uses-private
+name: uses_private
 version: "1"
 tasks:
   - id: p

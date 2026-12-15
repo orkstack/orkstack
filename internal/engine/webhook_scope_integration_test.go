@@ -291,7 +291,7 @@ func committingTaskWorker(t *testing.T, temporalClient client.Client, queue stri
 }
 
 func uniquePool(prefix string) string {
-	return fmt.Sprintf("%s-%d", prefix, time.Now().UnixNano())
+	return fmt.Sprintf("%s_%d", prefix, time.Now().UnixNano())
 }
 
 // TestIntegration_TaskOutcomeWebhookFiresWhenTheTaskCommits is the research
@@ -303,7 +303,7 @@ func TestIntegration_TaskOutcomeWebhookFiresWhenTheTaskCommits(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 	defer cancel()
 	temporalClient := scopedCluster(t, ctx)
-	pool := uniquePool("webhook-task")
+	pool := uniquePool("webhook_task")
 	queue, err := task.QueueForPool(pool, "")
 	must.OKf(t, err, "map pool")
 	committingTaskWorker(t, temporalClient, queue)
@@ -491,7 +491,7 @@ func TestIntegration_CanceledTaskProducesNoTaskDeliveryOnlyTheRunsTerminalOne(t 
 			partner.Uses = pinned
 			partner.Image = &orkstackv1.ImageRef{Reference: pinned, Pinned: pinned}
 			partner.Network = orkstackv1.NetworkMode_NETWORK_MODE_NONE
-			orkflowName := "webhook-cancel-probe"
+			orkflowName := "webhook_cancel_probe"
 			definition := &orkstackv1.Orkflow{
 				Name:    orkflowName,
 				Version: "1.0." + token,
@@ -644,7 +644,7 @@ func TestIntegration_ScopedWebhookReceivesOnlyItsNamespace(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 	defer cancel()
 	temporalClient := scopedCluster(t, ctx)
-	pool := uniquePool("webhook-ns")
+	pool := uniquePool("webhook_ns")
 	queue, err := task.QueueForPool(pool, "")
 	must.OKf(t, err, "map pool")
 	committingTaskWorker(t, temporalClient, queue)
@@ -653,7 +653,7 @@ func TestIntegration_ScopedWebhookReceivesOnlyItsNamespace(t *testing.T) {
 	if err != nil {
 		infraAbsent(t, "cannot open the namespace registry: %v", err)
 	}
-	analytics := fmt.Sprintf("analytics-%d", time.Now().UnixNano())
+	analytics := fmt.Sprintf("analytics_%d", time.Now().UnixNano())
 	if _, err := namespaces.Put(ctx, &orkstackv1.Namespace{
 		Name: analytics, Description: "scoped webhook acceptance",
 		DefaultPool: task.DefaultPool, AllowedPools: []string{task.DefaultPool, pool},
@@ -754,7 +754,7 @@ func TestIntegration_ScopedWebhookRegisteredOnOneReplicaMatchesOnAnother(t *test
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 	defer cancel()
 	temporalClient := scopedCluster(t, ctx)
-	pool := uniquePool("webhook-replica")
+	pool := uniquePool("webhook_replica")
 	queue, err := task.QueueForPool(pool, "")
 	must.OKf(t, err, "map pool")
 	committingTaskWorker(t, temporalClient, queue)

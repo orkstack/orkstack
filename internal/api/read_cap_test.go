@@ -41,11 +41,11 @@ func heavyOrkflowDoc(name string, n int) string {
 		fmt.Fprintf(&b, `  # Step %d of the pipeline: it waits for the two steps it needs, then
   # runs its stage's script with the stage's settings. A real document
   # says why each step exists; this comment is sized like one.
-  - id: step-%d
+  - id: step_%d
     uses: busybox:latest
 `, i, i)
 		if i >= 20 {
-			fmt.Fprintf(&b, "    needs:\n      - step-%d\n      - step-%d\n", i%20, (i+7)%20)
+			fmt.Fprintf(&b, "    needs:\n      - step_%d\n      - step_%d\n", i%20, (i+7)%20)
 		}
 		fmt.Fprintf(&b, `    timeout_seconds: 600
     cancellation_grace_period_seconds: 30
@@ -58,7 +58,7 @@ func heavyOrkflowDoc(name string, n int) string {
       cpu: "0.5"
       memory: 256Mi
     env:
-      STAGE: step-%d
+      STAGE: step_%d
       REGION: eu-west-1
       LOG_LEVEL: info
     with:
@@ -66,11 +66,11 @@ func heavyOrkflowDoc(name string, n int) string {
       interpreter: sh
       script: |
         set -eu
-        echo "stage step-%d starting in $REGION"
+        echo "stage step_%d starting in $REGION"
         for part in a b c d; do
-          echo "processing part $part of step-%d"
+          echo "processing part $part of step_%d"
         done
-        echo "done" > /orkstack/output/artifacts/step-%d.txt
+        echo "done" > /orkstack/output/artifacts/step_%d.txt
 `, i, i, i, i)
 	}
 	return b.String()
@@ -84,8 +84,8 @@ func largeAutomationDoc(n int) string {
 	for i := range n {
 		fmt.Fprintf(&b, `  # Fetch region %d's export on its own quarter hour, skipping a fire
   # while the previous one still runs.
-  export-%d:
-    orkflow: hello-ork
+  export_%d:
+    orkflow: hello_ork
     description: "Fetch and summarize region %d's export every 15 minutes"
     cron: "%d-59/15 * * * *"
     timezone: UTC
@@ -96,11 +96,11 @@ func largeAutomationDoc(n int) string {
 	}
 	b.WriteString("triggers:\n")
 	for i := range n {
-		fmt.Fprintf(&b, "  hook-%d:\n    orkflow: hello-ork\n    description: \"CI starts region %d's run\"\n", i, i)
+		fmt.Fprintf(&b, "  hook_%d:\n    orkflow: hello_ork\n    description: \"CI starts region %d's run\"\n", i, i)
 	}
 	b.WriteString("webhooks:\n")
 	for i := range n / 10 {
-		fmt.Fprintf(&b, "  sink-%d:\n    url: https://hooks.example.test/regions/%d/events\n", i, i)
+		fmt.Fprintf(&b, "  sink_%d:\n    url: https://hooks.example.test/regions/%d/events\n", i, i)
 	}
 	return b.String()
 }

@@ -26,9 +26,9 @@ import (
 // runs it as shipped. TestIntegration_ExamplesRunWithNoInputs (E13) runs each
 // one's Orkflow with no inputs, and refuses a source this map does not name.
 var sourceExamplesProven = map[string]string{
-	"orders-identity.source.yaml": "TestIntegration_OrdersIdentitySourceExample",
-	"orders-nats.source.yaml":     "TestIntegration_OrdersEventSourceExample",
-	"orders-sqs.source.yaml":      "TestIntegration_ExampleOrdersSQSStartsOneRun",
+	"orders_identity.source.yaml": "TestIntegration_OrdersIdentitySourceExample",
+	"orders_nats.source.yaml":     "TestIntegration_OrdersEventSourceExample",
+	"orders_sqs.source.yaml":      "TestIntegration_ExampleOrdersSQSStartsOneRun",
 }
 
 // eventSourceExampleFiles are the shipped event-source documents.

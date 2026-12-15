@@ -93,7 +93,7 @@ export type AutomationStep = Message<"orkstack.v1.AutomationStep"> & {
   /**
    * summary is one display line saying what the object is: "deploy@current",
    * "reconcile@current  0 2 * * * (Europe/Lisbon)",
-   * "https://hooks.acme.dev/etl  payments/nightly-etl/*".
+   * "https://hooks.acme.dev/etl  payments/nightly_etl/*".
    *
    * @generated from field: string summary = 5;
    */

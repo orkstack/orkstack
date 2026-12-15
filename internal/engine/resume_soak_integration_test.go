@@ -86,7 +86,7 @@ func TestIntegration_SoakResumeTheLargestRun(t *testing.T) {
 				behavior: func(chaosBehavior) chaosBehavior { return made.noting(lastToEnd(s, resumeSoakTasks)) },
 			}
 		})
-	const name = "resume-largest"
+	const name = "resume_largest"
 	soak.api.apply(t, ctx, resumeSoakDocument(name, resumeSoakTasks))
 	runID := soak.api.submit(t, ctx, name).GetRun().GetId()
 	s.transcript.run(runID)

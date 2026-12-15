@@ -190,7 +190,7 @@ func TestApplyOrkflow_NeverRewritesAStoredVersion(t *testing.T) {
 	// A changed document under the SAME pinned version is refused. The
 	// alternative is rewriting the bytes a started run is still reading.
 	_, err = svc.ApplyOrkflow(ctx, connect.NewRequest(&orkstackv1.ApplyOrkflowRequest{
-		Yaml: versionedDocument("deploy", "1.0.0", "something-else"),
+		Yaml: versionedDocument("deploy", "1.0.0", "something_else"),
 	}))
 	if connect.CodeOf(err) != connect.CodeAlreadyExists {
 		t.Fatalf("re-applying a changed 1.0.0 = %v (code %s), want AlreadyExists",

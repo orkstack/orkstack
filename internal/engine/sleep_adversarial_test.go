@@ -25,7 +25,7 @@ import (
 const napBesideLongDocument = `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: nap-beside-long
+name: nap_beside_long
 tasks:
   - id: nap
     sleep: {seconds: 60}
@@ -126,7 +126,7 @@ func TestRunWorkflow_CancelRacingTheWakeEndsTheSleepOnce(t *testing.T) {
 const sleepingAllDoneHandlerDocument = `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: sleeping-all-done
+name: sleeping_all_done
 tasks:
   - id: a
     uses: shell
@@ -189,7 +189,7 @@ func TestRunWorkflow_AnAlreadySleepingHandlerOutlivesTheFailure(t *testing.T) {
 const awaitBesideSleepDocument = `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: await-beside-sleep
+name: await_beside_sleep
 tasks:
   - id: gate
     await: {timeout_seconds: 3600}
@@ -208,7 +208,7 @@ func TestRunWorkflow_AResolutionAimedAtASleepNeverCompletesIt(t *testing.T) {
 		gate bool
 	}{
 		{"beside an await", awaitBesideSleepDocument, true},
-		{"in a run with no await", "apiVersion: orkstack/v1\nkind: Orkflow\nname: lone-sleep\ntasks:\n  - id: nap\n    sleep: {seconds: 600}\n", false},
+		{"in a run with no await", "apiVersion: orkstack/v1\nkind: Orkflow\nname: lone_sleep\ntasks:\n  - id: nap\n    sleep: {seconds: 600}\n", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			h := newHarness(t, nil, okTask)
@@ -248,7 +248,7 @@ func TestRunWorkflow_AResolutionAimedAtASleepNeverCompletesIt(t *testing.T) {
 // joinOverFailedNeedDocument is a failing need and a sleep that needs it,
 // under the join the test writes in.
 func joinOverFailedNeedDocument(join string) string {
-	doc := "apiVersion: orkstack/v1\nkind: Orkflow\nname: join-over-failed\ntasks:\n" +
+	doc := "apiVersion: orkstack/v1\nkind: Orkflow\nname: join_over_failed\ntasks:\n" +
 		"  - id: deploy\n    uses: shell\n    with: {command: \"exit 1\"}\n" +
 		"  - id: settle\n    needs: [deploy]\n    sleep: {seconds: 90}\n"
 	if join != "" {
@@ -314,7 +314,7 @@ func TestRunWorkflow_ASleepOverAFailedNeedFollowsItsJoin(t *testing.T) {
 // manySleepsDocument is n sleeps and one container, all ready at once.
 func manySleepsDocument(n int) string {
 	var b strings.Builder
-	b.WriteString("apiVersion: orkstack/v1\nkind: Orkflow\nname: many-sleeps\ntasks:\n")
+	b.WriteString("apiVersion: orkstack/v1\nkind: Orkflow\nname: many_sleeps\ntasks:\n")
 	b.WriteString("  - id: work\n    uses: shell\n    with: {command: \"echo work\"}\n")
 	for i := range n {
 		fmt.Fprintf(&b, "  - id: s%d\n    sleep: {seconds: %d}\n", i, 60+i)
@@ -370,7 +370,7 @@ func sleepsAtTheSwitchDocument(tickSeconds int) string {
 	return fmt.Sprintf(`
 apiVersion: orkstack/v1
 kind: Orkflow
-name: sleeps-at-the-switch
+name: sleeps_at_the_switch
 tasks:
   - id: nap
     sleep: {seconds: 60}

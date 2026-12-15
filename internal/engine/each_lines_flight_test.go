@@ -28,7 +28,7 @@ import (
 const linesSiblingsDocument = `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: lines-siblings
+name: lines_siblings
 tasks:
   - id: list
     uses: shell
@@ -313,7 +313,7 @@ func TestEachLines_ProducerIsFailureHandler(t *testing.T) {
 	const doc = `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: lines-handler
+name: lines_handler
 tasks:
   - id: prep
     uses: shell

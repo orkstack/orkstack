@@ -70,7 +70,7 @@ func TestListRecorded(t *testing.T) {
 func TestRenderRecorded(t *testing.T) {
 	zero := int32(0)
 	var out bytes.Buffer
-	err := renderRecorded(&out, "team-a", "ork-1", []*orkstackv1.RecordedResult{
+	err := renderRecorded(&out, "team_a", "ork-1", []*orkstackv1.RecordedResult{
 		{TaskId: "fan", Item: &zero, Kind: orkstackv1.RecordedResultKind_RECORDED_RESULT_KIND_COMMIT, State: stRec, OrkerId: "o-1",
 			ValuesSha256: strings.Repeat("c", 64), StoredAt: timestamppb.New(time.Date(2026, 11, 1, 2, 3, 4, 0, time.UTC))},
 		{TaskId: "gate", Kind: orkstackv1.RecordedResultKind_RECORDED_RESULT_KIND_RESOLUTION, State: stNot, Principal: "alice", PrincipalVerified: true,

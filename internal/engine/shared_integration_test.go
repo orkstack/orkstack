@@ -88,7 +88,7 @@ func TestIntegration_RecordCrossNamespaceRunHistory(t *testing.T) {
 	}
 	setCurrentVersion(t, ctx, temporalClient, deployment, runQueue, orkerQueue)
 	starter := engine.NewTemporalStarterWithOrkerQueue(temporalClient, runQueue, orkerQueue)
-	wf := compileFixture(t, "cached-pipeline.ork.yaml")
+	wf := compileFixture(t, "cached_pipeline.ork.yaml")
 	wf.Namespace, wf.DefinitionNamespace = "search", "platform"
 	plan := rawPlan(orkerQueue)
 	plan.CommitRoot = "mem://commits"

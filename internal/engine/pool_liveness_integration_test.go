@@ -56,7 +56,7 @@ func TestIntegration_APoolCountsTheOrkersPollingItAndNotTheOnesThatLeft(t *testi
 
 	// A pool of this run's own, so the only records on the channel are the two
 	// this test creates. Everything else here is production code.
-	pool := fmt.Sprintf("scale-down-%d-%d", os.Getpid(), time.Now().UnixNano())
+	pool := fmt.Sprintf("scale_down_%d_%d", os.Getpid(), time.Now().UnixNano())
 	queue, err := task.QueueForPool(pool, "")
 	must.OKf(t, err, "QueueForPool(%q)", pool)
 	probe := engine.NewTemporalPoolProbe(temporalClient)
@@ -274,8 +274,8 @@ func TestIntegration_AnIdleOrkerStaysLiveAcrossItsPollingCycle(t *testing.T) {
 	temporalClient := dialVersioningCluster(t, ctx, poolRoutingNamespace())
 	defer temporalClient.Close()
 
-	token := fmt.Sprintf("%d-%d", os.Getpid(), time.Now().UnixNano())
-	pool := "idle-" + token
+	token := fmt.Sprintf("%d_%d", os.Getpid(), time.Now().UnixNano())
+	pool := "idle_" + token
 	poolQueue, err := task.QueueForPool(pool, "")
 	must.OKf(t, err, "QueueForPool(%q)", pool)
 	orkerID := "orker-idle-" + token

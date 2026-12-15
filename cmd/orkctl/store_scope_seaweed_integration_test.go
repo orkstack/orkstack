@@ -158,7 +158,7 @@ func TestIntegration_TheDocumentedOrkerPolicyHoldsOnSeaweedFS(t *testing.T) {
 		time.Now().UTC().Format(time.RFC3339), seaweedImage(t), endpoint, bucket)
 
 	scope := s.awaitScope(orkstackv1.StoreScope_STORE_SCOPE_SCOPED)
-	name := "scope-seaweed-" + fmt.Sprint(time.Now().UnixNano()%1_000_000_000)
+	name := "scope_seaweed_" + fmt.Sprint(time.Now().UnixNano()%1_000_000_000)
 	s.create(name, fmt.Sprintf(everyKindOfTask, name))
 	for i := 1; i <= 2; i++ {
 		run := s.submit(name)

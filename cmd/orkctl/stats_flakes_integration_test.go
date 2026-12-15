@@ -100,8 +100,8 @@ func seedFlakeCorpus(ctx context.Context, t *testing.T, replicas int) *flakeCorp
 	a := corpus.replicas[0]
 
 	stamp := time.Now().UnixNano()
-	corpus.namespace = fmt.Sprintf("flake-%d-%d", os.Getpid(), stamp%1_000_000_000)
-	corpus.orkflow = "flake-probe"
+	corpus.namespace = fmt.Sprintf("flake_%d_%d", os.Getpid(), stamp%1_000_000_000)
+	corpus.orkflow = "flake_probe"
 	namespaces := orkstackv1connect.NewNamespaceServiceClient(h2cClient(t), "http://"+a.addr)
 	if _, err := namespaces.CreateNamespace(ctx, connect.NewRequest(&orkstackv1.CreateNamespaceRequest{
 		Namespace: &orkstackv1.Namespace{Name: corpus.namespace},

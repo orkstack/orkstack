@@ -19,16 +19,16 @@ func withAck(value string) string {
 func TestParse_AcknowledgePlaintextRunsIsABool(t *testing.T) {
 	for value, want := range map[string]bool{"true": true, "false": false} {
 		doc := mustParse(t, withAck(value))
-		if got := doc.Webhooks["etl-loader"].AcknowledgePlaintextRuns; got != want {
+		if got := doc.Webhooks["etl_loader"].AcknowledgePlaintextRuns; got != want {
 			t.Errorf("%s: parsed %v", value, got)
 		}
 	}
-	if mustParse(t, summaryDoc).Webhooks["etl-loader"].AcknowledgePlaintextRuns {
+	if mustParse(t, summaryDoc).Webhooks["etl_loader"].AcknowledgePlaintextRuns {
 		t.Error("an entry without the key is acknowledged")
 	}
 	for _, value := range []string{"yes", "1", `"true"`, "[true]"} {
 		_, issues := Parse([]byte(withAck(value)))
-		requireIssue(t, issues, "webhooks.etl-loader.acknowledge_plaintext_runs", "true or false")
+		requireIssue(t, issues, "webhooks.etl_loader.acknowledge_plaintext_runs", "true or false")
 	}
 }
 
@@ -43,7 +43,7 @@ func TestPlan_AcknowledgePlaintextRuns(t *testing.T) {
 
 	steps, issues := plan(t, withAck("true"), identicalLive(), false)
 	requireNoErrors(t, issues)
-	step := stepFor(t, steps, kindWebhook, "etl-loader")
+	step := stepFor(t, steps, kindWebhook, "etl_loader")
 	if step.GetAction() != actionUpdate || step.GetUpdateWebhook().AcknowledgePlaintextRuns == nil || !step.GetUpdateWebhook().GetAcknowledgePlaintextRuns() {
 		t.Fatalf("granting = %v", step)
 	}
@@ -54,7 +54,7 @@ func TestPlan_AcknowledgePlaintextRuns(t *testing.T) {
 	for name, doc := range map[string]string{"false": withAck("false"), "left out": summaryDoc} {
 		steps, issues = plan(t, doc, acknowledged, false)
 		requireNoErrors(t, issues)
-		step = stepFor(t, steps, kindWebhook, "etl-loader")
+		step = stepFor(t, steps, kindWebhook, "etl_loader")
 		if step.GetAction() != actionUpdate || step.GetUpdateWebhook().AcknowledgePlaintextRuns == nil || step.GetUpdateWebhook().GetAcknowledgePlaintextRuns() {
 			t.Errorf("%s: withdrawing = %v", name, step)
 		}
@@ -65,14 +65,14 @@ func TestPlan_AcknowledgePlaintextRuns(t *testing.T) {
 
 	steps, issues = plan(t, withAck("true"), acknowledged, false)
 	requireNoErrors(t, issues)
-	if step = stepFor(t, steps, kindWebhook, "etl-loader"); step.GetAction() != actionUnchanged {
+	if step = stepFor(t, steps, kindWebhook, "etl_loader"); step.GetAction() != actionUnchanged {
 		t.Errorf("a document that says what is held = %v", step)
 	}
 
 	moved := strings.Replace(withAck("true"), "https://hooks.acme.dev/etl", "https://hooks.acme.dev/etl-v2", 1)
 	steps, issues = plan(t, moved, acknowledged, false)
 	requireNoErrors(t, issues)
-	step = stepFor(t, steps, kindWebhook, "etl-loader")
+	step = stepFor(t, steps, kindWebhook, "etl_loader")
 	if req := step.GetUpdateWebhook(); step.GetAction() != actionUpdate || req.AcknowledgePlaintextRuns == nil || !req.GetAcknowledgePlaintextRuns() || req.GetUrl() != "https://hooks.acme.dev/etl-v2" {
 		t.Errorf("a moved URL that says true = %v; want it given again, explicitly", step)
 	}
@@ -81,7 +81,7 @@ func TestPlan_AcknowledgePlaintextRuns(t *testing.T) {
 	fresh.Webhooks = nil
 	created, issues := plan(t, withAck("true"), fresh, false)
 	requireNoErrors(t, issues)
-	if step = stepFor(t, created, kindWebhook, "etl-loader"); !step.GetRegisterWebhook().GetAcknowledgePlaintextRuns() {
+	if step = stepFor(t, created, kindWebhook, "etl_loader"); !step.GetRegisterWebhook().GetAcknowledgePlaintextRuns() {
 		t.Errorf("a created subscription = %v; want it registered acknowledged", step)
 	}
 }
@@ -100,7 +100,7 @@ func TestExport_KeepsAnAcknowledgmentOfPlaintext(t *testing.T) {
 	requireNoErrors(t, issues)
 	steps, issues := Plan(doc, live, Options{})
 	requireNoErrors(t, issues)
-	if step := stepFor(t, steps, kindWebhook, "etl-loader"); step.GetAction() != actionUnchanged {
+	if step := stepFor(t, steps, kindWebhook, "etl_loader"); step.GetAction() != actionUnchanged {
 		t.Errorf("the round trip plans %v", step)
 	}
 	plain, _, err := Export("payments", identicalLive())

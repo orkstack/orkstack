@@ -14,7 +14,7 @@ import (
 const failFastDocument = `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: fail-fast
+name: fail_fast
 tasks:
   - id: bad
     uses: shell

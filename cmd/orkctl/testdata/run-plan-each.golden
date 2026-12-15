@@ -1,5 +1,5 @@
-PLAN  each-cli@1.0.0  namespace default
-definition  sha256:a70a60ccc6e716b762c1c1ca2b588624020dadb5125546be56a2466f8731a9a5
+PLAN  each_cli@1.0.0  namespace default
+definition  sha256:81bc5bb173ff202f4b46d2c11ed5b3eb47c55e236dcfde6cf754a7943f4b6e24
 input       {"regions":["eu","us","ap"]}
 
 WAVE  TASK     OUTCOME  DETAIL

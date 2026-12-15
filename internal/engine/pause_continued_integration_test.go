@@ -47,7 +47,7 @@ func pauseCarryBehavior(ctx context.Context, _ *canStack, in *orkstackv1.Execute
 // pauseCarryDocument is n quick tasks beside slow, and final after slow.
 func pauseCarryDocument(n int) string {
 	var b strings.Builder
-	b.WriteString("apiVersion: orkstack/v1\nkind: Orkflow\nname: pause-carry\nversion: \"1.0.0\"\ntasks:\n")
+	b.WriteString("apiVersion: orkstack/v1\nkind: Orkflow\nname: pause_carry\nversion: \"1.0.0\"\ntasks:\n")
 	for i := 1; i <= n; i++ {
 		fmt.Fprintf(&b, "  - id: q%d\n    uses: shell\n    with: {op: exec}\n", i)
 	}

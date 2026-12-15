@@ -22,7 +22,7 @@
 	import { webhookClient } from '#lib/clients/webhooks.ts';
 	import { EventType } from '#lib/gen/orkstack/v1/run_pb.ts';
 	import { fmtTimestamp } from '#lib/status.ts';
-	import { OPT_IN_RUN_EVENTS, RUN_EVENTS, SCOPE_SLUG_PATTERN, TASK_EVENTS, webhookScope } from '#lib/webhooks.ts';
+	import { OPT_IN_RUN_EVENTS, RUN_EVENTS, SCOPE_NAMESPACE_PATTERN, SCOPE_SLUG_PATTERN, TASK_EVENTS, webhookScope } from '#lib/webhooks.ts';
 	import type { PageProps } from './$types';
 	let { data }: PageProps = $props();
 
@@ -96,7 +96,8 @@
 	// sibling admin page's does, so a transient failure is never a dead end.
 	let retrying = $state(false);
 	async function retry() { retrying = true; try { await invalidateAll(); } finally { retrying = false; } }
-	const slugTitle = 'lowercase letters, digits and hyphens, starting with a letter';
+	const slugTitle = 'lowercase letters, digits and underscores, starting with a letter';
+	const namespaceTitle = 'lowercase letters, digits and underscores, starting with a letter; dots join parts (team_a.prod), and a dot implies no hierarchy';
 	const inputClass = 'field h-9 w-full px-3 text-sm';
 </script>
 <svelte:head><title>Admin — Webhooks — OrkStack</title></svelte:head>
@@ -159,13 +160,13 @@
 			<input id="webhook-url" data-testid="webhook-url" bind:value={url} required placeholder="https://example.com/hooks/orkstack" class={inputClass} />
 		</div>
 		<div class="grid gap-4 sm:grid-cols-3">
-			<div><label class="field-label" for="webhook-namespace">Namespace <span class="field-hint">empty means every</span></label><input id="webhook-namespace" data-testid="webhook-namespace" bind:value={namespace} pattern={SCOPE_SLUG_PATTERN} maxlength={200} data-tip={slugTitle} placeholder="analytics" class={inputClass} /></div>
-			<div><label class="field-label" for="webhook-orkflow">Orkflow <span class="field-hint">empty means every</span></label><input id="webhook-orkflow" data-testid="webhook-orkflow" bind:value={orkflowName} pattern={SCOPE_SLUG_PATTERN} maxlength={200} data-tip={slugTitle} placeholder="nightly-etl" class={inputClass} aria-describedby="webhook-orkflow-hint" /><p class="mt-1 text-xs text-ink-muted" id="webhook-orkflow-hint">the namespace's own, never another's shared one</p></div>
+			<div><label class="field-label" for="webhook-namespace">Namespace <span class="field-hint">empty means every</span></label><input id="webhook-namespace" data-testid="webhook-namespace" bind:value={namespace} pattern={SCOPE_NAMESPACE_PATTERN} maxlength={200} data-tip={namespaceTitle} placeholder="analytics" class={inputClass} /></div>
+			<div><label class="field-label" for="webhook-orkflow">Orkflow <span class="field-hint">empty means every</span></label><input id="webhook-orkflow" data-testid="webhook-orkflow" bind:value={orkflowName} pattern={SCOPE_SLUG_PATTERN} maxlength={200} data-tip={slugTitle} placeholder="nightly_etl" class={inputClass} aria-describedby="webhook-orkflow-hint" /><p class="mt-1 text-xs text-ink-muted" id="webhook-orkflow-hint">the namespace's own, never another's shared one</p></div>
 			<div><label class="field-label" for="webhook-task">Task <span class="field-hint">empty means every</span></label><input id="webhook-task" data-testid="webhook-task" bind:value={taskId} pattern={SCOPE_SLUG_PATTERN} maxlength={200} data-tip={slugTitle} placeholder="extract" class={inputClass} /></div>
 		</div>
 		<div>
 			<label class="field-label" for="webhook-name">Name <span class="field-hint">(optional — how an automation document refers to it)</span></label>
-			<input id="webhook-name" data-testid="webhook-name" bind:value={hookName} disabled={!namespace.trim()} pattern={SCOPE_SLUG_PATTERN} maxlength={200} data-tip={slugTitle} placeholder="etl-loader" class="{inputClass} disabled:opacity-50" />
+			<input id="webhook-name" data-testid="webhook-name" bind:value={hookName} disabled={!namespace.trim()} pattern={SCOPE_SLUG_PATTERN} maxlength={200} data-tip={slugTitle} placeholder="etl_loader" class="{inputClass} disabled:opacity-50" />
 			{#if !namespace.trim()}<p class="mt-1 text-xs text-ink-muted" data-testid="webhook-name-hint">a name needs a namespace scope</p>{/if}
 		</div>
 		<fieldset class="border-y border-rule py-3">
@@ -198,7 +199,7 @@
 				<div><label class="field-label" for="webhook-edit-name">Name <span class="field-hint">(needs a namespace; empty makes it unnamed)</span></label><input id="webhook-edit-name" data-testid="webhook-edit-name" bind:value={editName} pattern={SCOPE_SLUG_PATTERN} maxlength={200} data-tip={slugTitle} class={inputClass} /></div>
 				<div><label class="field-label" for="webhook-edit-url">URL</label><input id="webhook-edit-url" data-testid="webhook-edit-url" bind:value={editUrl} required class={inputClass} /></div>
 				<div class="grid gap-3 sm:grid-cols-3">
-					<div><label class="field-label" for="webhook-edit-namespace">Namespace</label><input id="webhook-edit-namespace" data-testid="webhook-edit-namespace" bind:value={editNamespace} pattern={SCOPE_SLUG_PATTERN} maxlength={200} data-tip={slugTitle} class={inputClass} /></div>
+					<div><label class="field-label" for="webhook-edit-namespace">Namespace</label><input id="webhook-edit-namespace" data-testid="webhook-edit-namespace" bind:value={editNamespace} pattern={SCOPE_NAMESPACE_PATTERN} maxlength={200} data-tip={namespaceTitle} class={inputClass} /></div>
 					<div><label class="field-label" for="webhook-edit-orkflow">Orkflow</label><input id="webhook-edit-orkflow" data-testid="webhook-edit-orkflow" bind:value={editOrkflow} pattern={SCOPE_SLUG_PATTERN} maxlength={200} data-tip={slugTitle} class={inputClass} aria-describedby="webhook-edit-orkflow-hint" /><p class="mt-1 text-xs text-ink-muted" id="webhook-edit-orkflow-hint">the namespace's own, never another's shared one</p></div>
 					<div><label class="field-label" for="webhook-edit-task">Task</label><input id="webhook-edit-task" data-testid="webhook-edit-task" bind:value={editTask} pattern={SCOPE_SLUG_PATTERN} maxlength={200} data-tip={slugTitle} class={inputClass} /></div>
 				</div>

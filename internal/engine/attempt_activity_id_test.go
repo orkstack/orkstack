@@ -19,7 +19,7 @@ import (
 const attemptIDDocument = `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: attempt-ids
+name: attempt_ids
 inputs:
   parts: {type: array}
 tasks:

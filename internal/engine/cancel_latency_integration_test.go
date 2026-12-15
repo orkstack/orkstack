@@ -156,7 +156,7 @@ func TestIntegration_RunFailureStopsASiblingWithinTheHeartbeatInterval(t *testin
 	// and the sibling is genuinely inside its container run when the failure
 	// lands. `doomed` sleeps first for exactly that reason.
 	pinned := pinnedAlpineForCommitE2E(t)
-	orkflowName := "cancel-latency-probe"
+	orkflowName := "cancel_latency_probe"
 	definition := &orkstackv1.Orkflow{
 		Name:    orkflowName,
 		Version: "1.0." + token,

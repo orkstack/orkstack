@@ -33,7 +33,7 @@ func TestOrkflowCreate_StoresTheExampleAgainstTheRealServer(t *testing.T) {
 	requireGolden(t, "orkflow-create.golden", applied.stdout)
 
 	listed := f.run("orkflow", "list").requireExit(t, exitOK)
-	listed.requireContains(t, "hello-ork", "0.2.0")
+	listed.requireContains(t, "hello_ork", "0.2.0")
 }
 
 func TestApply_MissingFileExitsNonZero(t *testing.T) {
@@ -70,9 +70,9 @@ func TestOrkflowGet_ReturnsTheAppliedOrkflow(t *testing.T) {
 	f := newFixture(t)
 	f.applyExample().requireExit(t, exitOK)
 
-	f.run("orkflow", "get", "hello-ork").
+	f.run("orkflow", "get", "hello_ork").
 		requireExit(t, exitOK).
-		requireContains(t, "hello-ork", "0.2.0", "fetch", "transform", "verify", "url")
+		requireContains(t, "hello_ork", "0.2.0", "fetch", "transform", "verify", "url")
 }
 
 func TestOrkflowGet_UnknownOrkflowExitsNonZero(t *testing.T) {
@@ -101,9 +101,9 @@ func TestRunSubmit_CreatesRunAndPrintsItsID(t *testing.T) {
 	f := newFixture(t)
 	f.applyExample().requireExit(t, exitOK)
 
-	f.run("run", "submit", "hello-ork").
+	f.run("run", "submit", "hello_ork").
 		requireExit(t, exitOK).
-		requireContains(t, "Submitted run run-001", "hello-ork", "PENDING")
+		requireContains(t, "Submitted run run-001", "hello_ork", "PENDING")
 
 	if started := f.starter.startedRuns(); len(started) != 1 || started[0] != "run-001" {
 		t.Fatalf("starter observed %v, want [run-001]", started)
@@ -119,7 +119,7 @@ func TestRunSubmit_TypesInputValuesAndKeepsPlainStringsVerbatim(t *testing.T) {
 		observed <- input.GetData().AsMap()
 	}
 
-	f.run("run", "submit", "hello-ork",
+	f.run("run", "submit", "hello_ork",
 		"--input", "url=https://example.test/data",
 		"--input", "retries=3",
 		"--input", "verbose=true",
@@ -146,7 +146,7 @@ func TestRunSubmit_RejectsMalformedInputPair(t *testing.T) {
 	f := newFixture(t)
 	f.applyExample().requireExit(t, exitOK)
 
-	outcome := f.run("run", "submit", "hello-ork", "--input", "novalue")
+	outcome := f.run("run", "submit", "hello_ork", "--input", "novalue")
 	if outcome.code != exitError {
 		t.Fatalf("exit code = %d, want %d", outcome.code, exitError)
 	}
@@ -167,7 +167,7 @@ func TestRunSubmit_UnknownOrkflowExitsNonZero(t *testing.T) {
 func TestRunGet_ReturnsTheSubmittedRun(t *testing.T) {
 	f := newFixture(t)
 	f.applyExample().requireExit(t, exitOK)
-	f.run("run", "submit", "hello-ork").requireExit(t, exitOK)
+	f.run("run", "submit", "hello_ork").requireExit(t, exitOK)
 	f.completeRunSnapshot("run-001")
 
 	got := f.run("run", "get", "run-001").requireExit(t, exitOK)
@@ -186,7 +186,7 @@ func TestRunGet_UnknownRunExitsNonZero(t *testing.T) {
 func TestRunList_ReturnsTheSubmittedRun(t *testing.T) {
 	f := newFixture(t)
 	f.applyExample().requireExit(t, exitOK)
-	f.run("run", "submit", "hello-ork").requireExit(t, exitOK)
+	f.run("run", "submit", "hello_ork").requireExit(t, exitOK)
 	f.completeRunSnapshot("run-001")
 
 	got := f.run("run", "list").requireExit(t, exitOK)
@@ -196,7 +196,7 @@ func TestRunList_ReturnsTheSubmittedRun(t *testing.T) {
 func TestRunList_FiltersByStatusAndRejectsUnknownStatus(t *testing.T) {
 	f := newFixture(t)
 	f.applyExample().requireExit(t, exitOK)
-	f.run("run", "submit", "hello-ork").requireExit(t, exitOK)
+	f.run("run", "submit", "hello_ork").requireExit(t, exitOK)
 
 	f.run("run", "list", "--filter", "status=succeeded").
 		requireExit(t, exitOK).
@@ -217,7 +217,7 @@ func TestRunList_FiltersByStatusAndRejectsUnknownStatus(t *testing.T) {
 func TestRunCancel_IsAcceptedByTheServer(t *testing.T) {
 	f := newFixture(t)
 	f.applyExample().requireExit(t, exitOK)
-	f.run("run", "submit", "hello-ork").requireExit(t, exitOK)
+	f.run("run", "submit", "hello_ork").requireExit(t, exitOK)
 
 	f.run("run", "cancel", "run-001", "--reason", "operator stopped it").
 		requireExit(t, exitOK).
@@ -294,7 +294,7 @@ func TestVersion_PrintsTheBuildVersion(t *testing.T) {
 func TestRunWatch_StreamsEventsUntilTerminalAndExitsZero(t *testing.T) {
 	f := newFixture(t)
 	f.applyExample().requireExit(t, exitOK)
-	f.run("run", "submit", "hello-ork").requireExit(t, exitOK)
+	f.run("run", "submit", "hello_ork").requireExit(t, exitOK)
 
 	f.publish("run-001", orkstackv1.EventType_EVENT_TYPE_RUN_STARTED,
 		orkstackv1.Status_STATUS_RUNNING, "run started")
@@ -313,7 +313,7 @@ func TestRunWatch_StreamsEventsUntilTerminalAndExitsZero(t *testing.T) {
 func TestRunWatch_ExitsNonZeroWhenTheRunFails(t *testing.T) {
 	f := newFixture(t)
 	f.applyExample().requireExit(t, exitOK)
-	f.run("run", "submit", "hello-ork").requireExit(t, exitOK)
+	f.run("run", "submit", "hello_ork").requireExit(t, exitOK)
 
 	f.publish("run-001", orkstackv1.EventType_EVENT_TYPE_RUN_STARTED,
 		orkstackv1.Status_STATUS_RUNNING, "run started")
@@ -344,7 +344,7 @@ func TestRunSubmitWatch_ExitsNonZeroWhenTheRunFails(t *testing.T) {
 			orkstackv1.Status_STATUS_FAILED, "fetch exploded")
 	}
 
-	f.run("run", "submit", "hello-ork", "--watch").
+	f.run("run", "submit", "hello_ork", "--watch").
 		requireExit(t, exitRunFailed).
 		requireContains(t, "Submitted run run-001", "RUN_FAILED",
 			"Run run-001 finished with status FAILED")
@@ -360,7 +360,7 @@ func TestRunSubmitWatch_ExitsZeroWhenTheRunSucceeds(t *testing.T) {
 			orkstackv1.Status_STATUS_SUCCEEDED, "run succeeded")
 	}
 
-	f.run("run", "submit", "hello-ork", "--watch").
+	f.run("run", "submit", "hello_ork", "--watch").
 		requireExit(t, exitOK).
 		requireContains(t, "Run run-001 finished with status SUCCEEDED")
 }
@@ -368,7 +368,7 @@ func TestRunSubmitWatch_ExitsZeroWhenTheRunSucceeds(t *testing.T) {
 func TestRunWatch_ExitsNonZeroWhenTheRunIsCanceled(t *testing.T) {
 	f := newFixture(t)
 	f.applyExample().requireExit(t, exitOK)
-	f.run("run", "submit", "hello-ork").requireExit(t, exitOK)
+	f.run("run", "submit", "hello_ork").requireExit(t, exitOK)
 
 	f.finishRun("run-001", orkstackv1.Status_STATUS_CANCELED, nil)
 	f.publish("run-001", orkstackv1.EventType_EVENT_TYPE_RUN_CANCELED,
@@ -400,7 +400,7 @@ func (w *liveWriter) Write(p []byte) (int, error) {
 func TestRunWatch_PrintsEachEventBeforeTheNextOneIsPublished(t *testing.T) {
 	f := newFixture(t)
 	f.applyExample().requireExit(t, exitOK)
-	f.run("run", "submit", "hello-ork").requireExit(t, exitOK)
+	f.run("run", "submit", "hello_ork").requireExit(t, exitOK)
 
 	out := &liveWriter{triggers: map[string]func(){}}
 	out.triggers["RUN_CREATED"] = func() {
@@ -584,13 +584,13 @@ func TestJSONFlag_EmitsParseableJSONForEveryDataCommand(t *testing.T) {
 		f.publish(runID, orkstackv1.EventType_EVENT_TYPE_RUN_SUCCEEDED,
 			orkstackv1.Status_STATUS_SUCCEEDED, "run succeeded")
 	}
-	f.run("run", "submit", "hello-ork").requireExit(t, exitOK)
+	f.run("run", "submit", "hello_ork").requireExit(t, exitOK)
 
 	commands := map[string][]string{
 		"orkflow create": {"orkflow", "create", examplePath(t)},
 		"orkflow list":   {"orkflow", "list"},
-		"orkflow get":    {"orkflow", "get", "hello-ork"},
-		"run submit":     {"run", "submit", "hello-ork"},
+		"orkflow get":    {"orkflow", "get", "hello_ork"},
+		"run submit":     {"run", "submit", "hello_ork"},
 		"run get":        {"run", "get", "run-001"},
 		"run list":       {"run", "list"},
 		"run watch":      {"run", "watch", "run-001"},
@@ -621,7 +621,7 @@ func TestJSONFlag_EmitsParseableJSONForEveryDataCommand(t *testing.T) {
 func TestJSONFlag_WatchDocumentCarriesEventsAndFinalRun(t *testing.T) {
 	f := newFixture(t)
 	f.applyExample().requireExit(t, exitOK)
-	f.run("run", "submit", "hello-ork").requireExit(t, exitOK)
+	f.run("run", "submit", "hello_ork").requireExit(t, exitOK)
 
 	f.finishRun("run-001", orkstackv1.Status_STATUS_FAILED,
 		&orkstackv1.Error{Code: "TASK_FAILED", Message: "fetch exploded"})
@@ -663,7 +663,7 @@ func TestJSONFlag_WatchDocumentCarriesEventsAndFinalRun(t *testing.T) {
 func TestJSONFlag_RunGetAndListNameStatusesWithoutTheEnumPrefix(t *testing.T) {
 	f := newFixture(t)
 	f.applyExample().requireExit(t, exitOK)
-	f.run("run", "submit", "hello-ork").requireExit(t, exitOK)
+	f.run("run", "submit", "hello_ork").requireExit(t, exitOK)
 	f.completeRunSnapshot("run-001")
 
 	got := f.run("run", "get", "run-001", "--json").requireExit(t, exitOK)
@@ -726,8 +726,8 @@ func TestJSONFlag_ApplyCarriesTheCompiledOrkflow(t *testing.T) {
 	if err := json.Unmarshal([]byte(outcome.stdout), &document); err != nil {
 		t.Fatalf("apply --json is not valid JSON: %v\nstdout:\n%s", err, outcome.stdout)
 	}
-	if document.Orkflow.Name != "hello-ork" || document.Orkflow.Version != "0.2.0" {
-		t.Fatalf("orkflow = %s@%s, want hello-ork@0.2.0",
+	if document.Orkflow.Name != "hello_ork" || document.Orkflow.Version != "0.2.0" {
+		t.Fatalf("orkflow = %s@%s, want hello_ork@0.2.0",
 			document.Orkflow.Name, document.Orkflow.Version)
 	}
 	if len(document.Orkflow.Tasks) != 3 {

@@ -254,7 +254,7 @@ the same table ends the command's `--help`:
 Filters (--filter FIELD OP VALUE, repeatable; every filter must hold):
   FIELD      OPERATORS       VALUES
   orker_id   = != =a,b ~ ^   an Orker id
-  pool       = != =a,b ~ ^   a name (a-z, 0-9, -; at most 200 bytes) or empty; an unreachable row is kept
+  pool       = != =a,b ~ ^   a name (a-z, 0-9, _; starts with a letter; no dot; at most 200 bytes) or empty; an unreachable row is kept
   build_id   = != =a,b ~ ^   text; an unreachable row is kept
   cordoned   =               true false; an unreachable row is kept
 Operators: = equals, != not equals, =a,b in, ~ contains, ^ prefix, >= at or after, < before.
@@ -285,7 +285,7 @@ matched whole** — a webhook, trigger or schedule id, a delivery's `run_id`
 and `webhook_id`, and the digests take equals, not equals and in only, and a
 run's `origin.id` equals only — because nothing derives meaning from an
 id's parts (`AGENTS.md` §7); operator-chosen names (an Orker id, a release,
-every slug) take all five text operators.
+every name) take all five text operators.
 
 **Rows the deployment could not ask.** A list whose rows can say "this could
 not be measured" (an unreachable Orker, a schedule the cluster could not
@@ -310,7 +310,7 @@ these messages (`i` is the filter's index in the request):
 | a value over 1024 bytes, or not UTF-8 | `filters[i]: a value is at most 1024 bytes of UTF-8` |
 | an empty contains or prefix | `filters[i]: contains (~) needs a non-empty value` |
 | an enum value the list cannot select | `filters[i]: "AWAITING" is not a status this list can select; status is one of …` — the article follows the field's name: `"TASK_LOG" is not an event this list can select; event is one of …` |
-| a name, in equals, not equals or in | `filters[i]: namespace "Payments" is not a slug (^[a-z][a-z0-9-]*$)` |
+| a name, in equals, not equals or in | `filters[i]: namespace "Payments" is not a name (^[a-z][a-z0-9_]*$)` |
 | an Orker id, in equals, not equals or in | `filters[i]: orker_id: invalid orker id: empty` |
 | bool | `filters[i]: drained is true or false, not "yes"` |
 | time | `filters[i]: "2026-10-09" is not an RFC 3339 instant with a zone (2026-10-09T00:00:00Z)` |
@@ -1345,7 +1345,7 @@ service; clients use the generated types.
   (`ListForDelivery`). A matched subscription without a secret is delivered
   unsigned and logged at Warn (`webhook delivery unsigned`).
 - **`name`** is an optional handle by which an automation document addresses
-  the subscription ([AUTOMATION.md](AUTOMATION.md)): a slug, unique among the
+  the subscription ([AUTOMATION.md](AUTOMATION.md)): a name, unique among the
   named subscriptions of its namespace scope, and it **requires** a namespace
   scope, because a deployment-wide subscription belongs to no namespace. It
   plays no part in delivery.
@@ -1406,7 +1406,7 @@ says so rather than implying the namespace switcher filters it.
 #### Scoped subscriptions and task outcome events
 
 A subscription may name `namespace`, `orkflow_name` and `task_id`: three
-exact-match strings, each empty meaning every, each validated as a slug and
+exact-match strings, each empty meaning every, each validated as a name and
 never sanitized. A run with no namespace is in `default`, so a subscription
 scoped to `default` matches it. `orkflow_name` is the run's own namespace's
 Orkflow: a child run of another namespace's shared one never matches it. `task_id` is consulted only for task events (a
@@ -1701,7 +1701,8 @@ clients show it verbatim. Operator semantics are in [DEPLOY.md](DEPLOY.md).
 field-anchored issue on the offending task.
 
 **The page.** A namespace's name in Operate → Namespaces links to
-`/admin/namespaces/<name>`, which shows Signed by, Budget, Allowed secrets and
+`/admin/namespaces/show?name=<name>` (the name rides in the query, so a dotted
+namespace such as `team_a.prod` or one that ends like a file needs no escaping in a path), which shows Signed by, Budget, Allowed secrets and
 Updated, and holds the edit form; a save returns to the page of the list it came
 from. The list shows Name, Hold, Max running, Run retention, Pools and Telemetry.
 

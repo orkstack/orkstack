@@ -37,7 +37,7 @@ import (
 func TestIntegration_AScheduleWhoseBinderMayNoLongerSubmitStartsNoIdentityRun(t *testing.T) {
 	s := newIdentityStack(t)
 	s.cli("namespace", "update", "default", "--audience", identityE2EAudience)
-	s.create("default", "nightly-deploy", orkflowHeader("nightly-deploy", "")+
+	s.create("default", "nightly_deploy", orkflowHeader("nightly_deploy", "")+
 		strings.Replace(holdsToken("apply", "", "sleep 45"), "timeout_seconds: 180", "timeout_seconds: 300", 1))
 
 	// The pipeline: a principal of the same issuer, made admin by a binding.
@@ -46,7 +46,7 @@ func TestIntegration_AScheduleWhoseBinderMayNoLongerSubmitStartsNoIdentityRun(t 
 		"-iss", "orkstack-dev", "-aud", "orkstack", "-sub", "pipeline", "-ttl", "1h", "-out", pipeline); code != 0 {
 		t.Fatalf("devtoken: exit %d: %s", code, stderr)
 	}
-	s.cli("admin", "binding", "create", "pipeline-admin", "--role", "admin", "--scope", "deployment", "--subject", "claims:dev:sub=pipeline")
+	s.cli("admin", "binding", "create", "pipeline_admin", "--role", "admin", "--scope", "deployment", "--subject", "claims:dev:sub=pipeline")
 	// orkctl runs orkctl as token's principal with the token in the child's
 	// own environment, never the process's (runBinaryWithEnv sets the
 	// process's, which two goroutines must not share), and returns its output
@@ -83,7 +83,7 @@ func TestIntegration_AScheduleWhoseBinderMayNoLongerSubmitStartsNoIdentityRun(t 
 	write := func(description string) string {
 		path := filepath.Join(t.TempDir(), "automation.ork.yaml")
 		must.OK(t, os.WriteFile(path, []byte("apiVersion: orkstack/v1\nkind: Automation\nnamespace: default\n\nschedules:\n  nightly:\n"+
-			"    orkflow: nightly-deploy\n    cron: \"0 3 1 1 *\"\n    timezone: UTC\n    overlap: allow-all\n    description: "+description+"\n"), 0o644))
+			"    orkflow: nightly_deploy\n    cron: \"0 3 1 1 *\"\n    timezone: UTC\n    overlap: allow-all\n    description: "+description+"\n"), 0o644))
 		return path
 	}
 	// apply plans doc and applies it, consenting to the digest its plan names;
@@ -109,7 +109,7 @@ func TestIntegration_AScheduleWhoseBinderMayNoLongerSubmitStartsNoIdentityRun(t 
 		t.Fatalf("the pipeline's binding apply: exit %d, consented %v\n%s", code, consented, logged)
 	}
 	runs := func() []string {
-		return listedIDs(t, s.cli("-n", "default", "--json", "run", "list", "--filter", "orkflow_name=nightly-deploy"))
+		return listedIDs(t, s.cli("-n", "default", "--json", "run", "list", "--filter", "orkflow_name=nightly_deploy"))
 	}
 	// recentFires is the schedule's recent fires, oldest first, as GetSchedule
 	// reads them from the cluster.
@@ -167,7 +167,7 @@ func TestIntegration_AScheduleWhoseBinderMayNoLongerSubmitStartsNoIdentityRun(t 
 		got := rowIn(s.get("default", admitted), "apply").GetStatus()
 		return got == orkstackv1.Status_STATUS_RUNNING, got.String()
 	})
-	s.cli("admin", "binding", "delete", "pipeline-admin")
+	s.cli("admin", "binding", "delete", "pipeline_admin")
 	s.await("the pipeline's binding to be gone", func() (bool, string) {
 		out, code := as(pipeline, "admin", "binding", "list")
 		return code != 0, out

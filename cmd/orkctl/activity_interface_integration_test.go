@@ -264,7 +264,7 @@ func TestInterfaceManifests_TransformImagesAreCheckedAtValidate(t *testing.T) {
 		stack.writeProof(t, "transform-images-validate.txt", "transform images are checked at validate")
 	})
 
-	name := fmt.Sprintf("iface-tx-%d-%d", os.Getpid(), time.Now().UnixNano()%1_000_000)
+	name := fmt.Sprintf("iface_tx_%d_%d", os.Getpid(), time.Now().UnixNano()%1_000_000)
 	head := func(uses string) string {
 		return fmt.Sprintf("apiVersion: orkstack/v1\nkind: Orkflow\nname: %s\nversion: \"1.0.0\"\ntasks:\n  - id: q\n    uses: %s\n    pool: %s\n    network: none\n    with:\n", name, uses, stack.pool)
 	}
@@ -307,7 +307,7 @@ func TestInterfaceManifests_ValidateAndApplyAgainstTheRealRegistry(t *testing.T)
 	stack := startInterfaceStack(ctx, t, 1, false)
 	t.Cleanup(func() { stack.writeProof(t, "validate-and-apply.txt", "validate and apply against the real registry") })
 
-	name := fmt.Sprintf("iface-%d-%d", os.Getpid(), time.Now().UnixNano()%1_000_000)
+	name := fmt.Sprintf("iface_%d_%d", os.Getpid(), time.Now().UnixNano()%1_000_000)
 	gzpi, missing, warned := interfaceDocuments(name, stack.pool)
 	fileOps := "(declared ops: checksum, concat, copy, gunzip, gzip, tar, untar)"
 
@@ -365,7 +365,7 @@ func TestInterfaceManifests_AWarnedDocumentStillRuns(t *testing.T) {
 	// The warned document of the previous test, made runnable: its `src` is
 	// an artifact an upstream task writes (a literal `in/x` has nothing to
 	// copy). The undeclared `srcs` is the same warning; the image ignores it.
-	name := fmt.Sprintf("iface-run-%d-%d", os.Getpid(), time.Now().UnixNano()%1_000_000)
+	name := fmt.Sprintf("iface_run_%d_%d", os.Getpid(), time.Now().UnixNano()%1_000_000)
 	doc := fmt.Sprintf(`apiVersion: orkstack/v1
 kind: Orkflow
 name: %s
@@ -522,7 +522,7 @@ func TestInterfaceManifests_ADocumentNamingAnUnlabelledImageIsUnchanged(t *testi
 	t.Cleanup(func() { stack.writeProof(t, "unlabelled-image.txt", "an unlabelled image is unchanged") })
 
 	reference := pushUnlabelledImage(ctx, t, testRegistry(), "orkstack-test/interface-plain")
-	name := fmt.Sprintf("iface-plain-%d-%d", os.Getpid(), time.Now().UnixNano()%1_000_000)
+	name := fmt.Sprintf("iface_plain_%d_%d", os.Getpid(), time.Now().UnixNano()%1_000_000)
 	// Keys no interface declares: with no label, nothing is checked.
 	doc := fmt.Sprintf("apiVersion: orkstack/v1\nkind: Orkflow\nname: %s\nversion: \"1.0.0\"\ntasks:\n  - id: one\n    uses: %s\n    pool: %s\n    with:\n      anything: 1\n      op: whatever\n",
 		name, reference, stack.pool)

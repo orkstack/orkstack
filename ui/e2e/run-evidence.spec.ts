@@ -54,8 +54,8 @@ const TEMPORAL_NAMESPACE = temporalNamespace('run-evidence');
 const IMAGE = process.env.ORK_TEST_CONTAINER_IMAGE ?? activityRef('shell');
 
 const STAMP = Date.now().toString(36);
-const COMPLETED = `run-evidence-${STAMP}`;
-const SLEEPER = `run-evidence-live-${STAMP}`;
+const COMPLETED = `run_evidence_${STAMP}`;
+const SLEEPER = `run_evidence_live_${STAMP}`;
 
 const PROOF_DIR = process.env.ORK_PROOF_DIR
 	? path.join(process.env.ORK_PROOF_DIR, 'run-evidence')

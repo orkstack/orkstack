@@ -19,7 +19,7 @@ import (
 
 const threeAwaitsOrkflow = `apiVersion: orkstack/v1
 kind: Orkflow
-name: values-in-run-get
+name: values_in_run_get
 version: 1.0.0
 tasks:
   - id: short
@@ -47,7 +47,7 @@ func TestIntegration_RunGetShowsValuesAndTheCommandsThatSaveThem(t *testing.T) {
 	}
 	c.must(0, "orkflow", "create", document)
 	var submitted submitJSON
-	if err := json.Unmarshal([]byte(c.must(0, "run", "submit", "values-in-run-get", "--json")), &submitted); err != nil {
+	if err := json.Unmarshal([]byte(c.must(0, "run", "submit", "values_in_run_get", "--json")), &submitted); err != nil {
 		t.Fatalf("decode submit: %v", err)
 	}
 	runID := submitted.Run.ID
@@ -202,8 +202,8 @@ func TestIntegration_ExpandAndTreeShowValues(t *testing.T) {
 	defer cancel()
 	s := newTimingStack(ctx, t, 1)
 	s.startOrker()
-	stamp := fmt.Sprintf("%d-%d", os.Getpid(), time.Now().UnixNano())
-	child, parent := "values-child-"+stamp, "values-parent-"+stamp
+	stamp := fmt.Sprintf("%d_%d", os.Getpid(), time.Now().UnixNano())
+	child, parent := "values_child_"+stamp, "values_parent_"+stamp
 	s.apply(valuesChildOrkflow(child))
 	s.apply(valuesParentOrkflow(parent, child))
 

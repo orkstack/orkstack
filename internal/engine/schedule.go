@@ -23,8 +23,8 @@ import (
 
 const (
 	// TemporalScheduleIDPrefix + "{namespace}/{name}" is the cluster-side id
-	// of a schedule. "/" is the separator because a slug can never contain
-	// one, so (a, b-c) and (a-b, c) cannot collide. Deriving the cluster id
+	// of a schedule. "/" is the separator because a name can never contain
+	// one, so (a, b_c) and (a_b, c) cannot collide. Deriving the cluster id
 	// from the name is what makes a name unique within a namespace ATOMICALLY:
 	// ScheduleClient.Create refuses an id that exists, and no second store has
 	// to agree.

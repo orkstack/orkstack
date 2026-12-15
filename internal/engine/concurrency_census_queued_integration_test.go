@@ -25,7 +25,7 @@ func TestIntegration_ConcurrencyCensusCountsQueuedRunsPerNamespace(t *testing.T)
 	s := newConcRun(t, ctx, "conc-census", nil)
 	s.starter = s.starter.WithNamespaceIndex(true).WithConcurrencyIndex(true)
 	planIn := func(namespace, key string) engine.RunPlan {
-		// A re-assert five minutes on: team-b's runs do not start its gate
+		// A re-assert five minutes on: team_b's runs do not start its gate
 		// again while the test reads the census with it gone.
 		plan := concurrencyRunPlan(s.canStack, key, 600, 5*time.Minute, nil, nil)
 		plan.Namespace, plan.Concurrency.Namespace = namespace, namespace
@@ -33,14 +33,14 @@ func TestIntegration_ConcurrencyCensusCountsQueuedRunsPerNamespace(t *testing.T)
 		return plan
 	}
 	keyA, keyB := s.key("cna"), s.key("cnb")
-	gateB := engine.GateID("team-b", "", keyB)
+	gateB := engine.GateID("team_b", "", keyB)
 	type run struct{ id, ns, key string }
-	holders := []run{{s.id("ha"), "default", keyA}, {s.id("hb"), "team-b", keyB}}
-	queued := []run{{s.id("qa"), "default", keyA}, {s.id("qb1"), "team-b", keyB}, {s.id("qb2"), "team-b", keyB}}
+	holders := []run{{s.id("ha"), "default", keyA}, {s.id("hb"), "team_b", keyB}}
+	queued := []run{{s.id("qa"), "default", keyA}, {s.id("qb1"), "team_b", keyB}, {s.id("qb2"), "team_b", keyB}}
 	// A run is indexed under its definition's namespace.
 	start := func(r run) {
 		t.Helper()
-		wf := compile(t, concurrencyDocument("conc-census", "hold"))
+		wf := compile(t, concurrencyDocument("conc_census", "hold"))
 		wf.Namespace = r.ns
 		must.OKf(t, s.starter.StartRun(ctx, r.id, wf, nil, planIn(r.ns, r.key)), "StartRun %s", r.id)
 	}
@@ -51,7 +51,7 @@ func TestIntegration_ConcurrencyCensusCountsQueuedRunsPerNamespace(t *testing.T)
 	for _, r := range queued {
 		start(r)
 	}
-	s.waitGate(gateB, "two runs queued on team-b", func(v engine.GateStateView) bool { return len(waiting(v)) == 2 })
+	s.waitGate(gateB, "two runs queued on team_b", func(v engine.GateStateView) bool { return len(waiting(v)) == 2 })
 
 	sink := &censusSnapshots{}
 	census := engine.NewCensusActivities(s.client, sink)
@@ -80,12 +80,12 @@ func TestIntegration_ConcurrencyCensusCountsQueuedRunsPerNamespace(t *testing.T)
 			time.Sleep(250 * time.Millisecond)
 		}
 	}
-	expect("each namespace's queued runs", map[string]int{"default": 1, "team-b": 2})
+	expect("each namespace's queued runs", map[string]int{"default": 1, "team_b": 2})
 
-	// team-b's gate is ended from outside while its runs wait to re-assert:
+	// team_b's gate is ended from outside while its runs wait to re-assert:
 	// they are still queued, under no running gate.
-	must.OKf(t, s.client.TerminateWorkflow(ctx, gateB, "", "the gate is lost"), "terminate team-b's gate")
-	expect("team-b's queued runs with its gate gone", map[string]int{"default": 1, "_unknown": 2})
+	must.OKf(t, s.client.TerminateWorkflow(ctx, gateB, "", "the gate is lost"), "terminate team_b's gate")
+	expect("team_b's queued runs with its gate gone", map[string]int{"default": 1, "_unknown": 2})
 	for _, r := range append(holders, queued...) {
 		_ = s.client.TerminateWorkflow(ctx, r.id, "", "the test is over")
 	}

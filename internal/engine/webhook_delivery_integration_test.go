@@ -107,7 +107,7 @@ func (r *deliveryReplica) awaitSettled(t *testing.T, ctx context.Context) webhoo
 // transition to one subscriber.
 func deliveryFixtureRun(runID string) webhooks.Delivery {
 	return webhooks.Delivery{
-		Event: webhooks.EventRunSucceeded, RunID: runID, OrkflowName: "hello-ork", Status: "SUCCEEDED",
+		Event: webhooks.EventRunSucceeded, RunID: runID, OrkflowName: "hello_ork", Status: "SUCCEEDED",
 		Timestamp: time.Now().UTC(), Namespace: "default",
 		Run: stablejson.RawJSON(`{"id":"` + runID + `","status":"SUCCEEDED"}`),
 	}
@@ -131,7 +131,7 @@ func TestIntegration_WebhookRetriesUntilTheReceiverAccepts(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	replica := startDeliveryReplica(t, c, uniquePool("webhook-delivery"), bodies, registry, engine.DefaultWebhookDeliveryPolicy())
+	replica := startDeliveryReplica(t, c, uniquePool("webhook_delivery"), bodies, registry, engine.DefaultWebhookDeliveryPolicy())
 	replica.notifier.Notify(ctx, deliveryFixtureRun("ork-webhook-retry"))
 	settled := replica.awaitSettled(t, ctx)
 
@@ -178,7 +178,7 @@ func TestIntegration_WebhookDeliveryOutlivesTheReplicaThatQueuedIt(t *testing.T)
 	// A pause long enough to stop the first replica inside it.
 	policy := engine.DefaultWebhookDeliveryPolicy()
 	policy.InitialInterval = 3 * time.Second
-	queue := uniquePool("webhook-outlive")
+	queue := uniquePool("webhook_outlive")
 	first := startDeliveryReplica(t, c, queue, bodies, registry, policy)
 	first.notifier.Notify(ctx, deliveryFixtureRun("ork-webhook-outlive"))
 	for {
@@ -229,7 +229,7 @@ func TestIntegration_RecordWebhookDeliveryHistory(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	replica := startDeliveryReplica(t, c, uniquePool("webhook-fixture"), bodies, registry, engine.DefaultWebhookDeliveryPolicy())
+	replica := startDeliveryReplica(t, c, uniquePool("webhook_fixture"), bodies, registry, engine.DefaultWebhookDeliveryPolicy())
 	replica.notifier.Notify(ctx, deliveryFixtureRun("ork-webhook-fixture"))
 	settled := replica.awaitSettled(t, ctx)
 
@@ -290,7 +290,7 @@ func TestIntegration_WebhookDeliveryHistoryHoldsNoURL(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	replica := startDeliveryReplica(t, c, uniquePool("webhook-no-url"), bodies, registry, engine.DefaultWebhookDeliveryPolicy())
+	replica := startDeliveryReplica(t, c, uniquePool("webhook_no_url"), bodies, registry, engine.DefaultWebhookDeliveryPolicy())
 	replica.notifier.Notify(ctx, deliveryFixtureRun("ork-webhook-no-url"))
 	settled := replica.awaitSettledN(t, ctx, 2)
 

@@ -1577,7 +1577,7 @@ func TestQuickstartCompose_RetiresRunsAndExportsTelemetry(t *testing.T) {
 // engine's own 127.0.0.1 (a provider reaches http only at a loopback
 // address), and Vault as the provider vault over its TLS, and two keys
 // allowed, the ones examples/automation/encrypted.ork.yaml and
-// encrypted-vault.ork.yaml select. Encryption is not turned off, and nothing
+// encrypted_vault.ork.yaml select. Encryption is not turned off, and nothing
 // selects a key but those documents, so every other namespace's runs stay in
 // plaintext. The Orker declares the same providers.
 func TestQuickstartCompose_EncryptsOnlyWhatANamespaceSelects(t *testing.T) {

@@ -33,8 +33,10 @@
 		namespaceLabel,
 		rememberNamespace,
 		rememberedNamespace,
+		switchHref,
 		withNamespace
 	} from '#lib/namespace.ts';
+	import { namespaceCrumb } from '#lib/namespaceList.ts';
 	import { watchSystemTheme } from '#lib/theme.ts';
 	import type { LayoutProps } from './$types';
 
@@ -116,7 +118,7 @@
 		// `default` is written into the URL like any other name. A choice the
 		// address bar does not state is a choice the next reader's browser
 		// answers for them, and then one link opens two different namespaces.
-		void goto(withNamespace(page.url.pathname, name), { invalidateAll: true });
+		void goto(switchHref(page.url, name), { invalidateAll: true });
 	}
 
 	// The breadcrumb states the namespace a page is showing, and a URL that
@@ -362,7 +364,9 @@
 		const out: Crumb[] = [{ label: namespaceLabel(data.namespace), href: link('/runs'), namespace: true }];
 		if (here && here.href !== '/' && here.href !== '/admin' && path.startsWith('/admin')) out.push({ label: 'Operate', href: link('/admin') });
 		out.push({ label: here?.label ?? 'OrkStack', href: here ? link(here.href) : undefined });
-		const rest = here && here.href !== '/' ? path.slice(here.href.length).split('/').filter(Boolean) : [];
+		// One namespace's page is an address of its own (?name=), not a path under Namespaces.
+		const nsCrumb = namespaceCrumb(path, page.url.searchParams, link);
+		const rest = here && here.href !== '/' && !nsCrumb ? path.slice(here.href.length).split('/').filter(Boolean) : [];
 		for (const [i, part] of rest.entries()) {
 			const value = decodeURIComponent(part);
 			// A run's crumb is its Orkflow, once the page has read it; the run id is the page's own plate.
@@ -374,6 +378,7 @@
 			out.push({ label, href: link(at) });
 		}
 		// One concurrency key is an address of the Concurrency page's own (?key=), not a path under it.
+		if (nsCrumb) out.push(nsCrumb);
 		const key = here?.id === 'concurrency' ? (page.data as { key?: string }).key : undefined;
 		if (key) out.push({ label: key });
 		return out;

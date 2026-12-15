@@ -269,7 +269,7 @@ func TestIntegration_SnapshotOverlayBytesForAThousandTasks(t *testing.T) {
 		plan.SnapshotOverlay = policy
 		runID := s.newRunID()
 		started := time.Now()
-		s.start(runID, compile(t, overlayFlatDocument("e6-"+label, 1000)), nil, plan)
+		s.start(runID, compile(t, overlayFlatDocument("e6_"+label, 1000)), nil, plan)
 		stream := s.openStream(s.reader, runID, 0)
 		if status, err := s.wait(runID, 30*time.Minute); status != enums.WORKFLOW_EXECUTION_STATUS_COMPLETED {
 			t.Fatalf("the %s run ended %v: %v", label, status, err)
@@ -322,7 +322,7 @@ func measureOverlayBytes(t *testing.T, ctx context.Context, label string, tasks 
 	plan.SnapshotOverlay = policy
 	runID := s.newRunID()
 	started := time.Now()
-	s.start(runID, compile(t, overlayFlatDocument("e6-reduced-"+label, tasks)), nil, plan)
+	s.start(runID, compile(t, overlayFlatDocument("e6_reduced_"+label, tasks)), nil, plan)
 	stream := s.openStream(s.reader, runID, 0)
 	if status, err := s.wait(runID, 20*time.Minute); status != enums.WORKFLOW_EXECUTION_STATUS_COMPLETED {
 		t.Fatalf("the %s run ended %v: %v", label, status, err)

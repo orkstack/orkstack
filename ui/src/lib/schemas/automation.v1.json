@@ -60,6 +60,11 @@
         },
         "input": {
           "description": "constants for the Orkflow's inputs, a YAML mapping converted by the strict mapping — absent means none",
+          "propertyNames": {
+            "maxLength": 200,
+            "pattern": "^[a-z][a-z0-9_]*$",
+            "type": "string"
+          },
           "type": "object"
         },
         "instances": {
@@ -73,6 +78,11 @@
           },
           "description": "`input: {pointer|attribute|field: …}` — absent means none",
           "maxProperties": 64,
+          "propertyNames": {
+            "maxLength": 200,
+            "pattern": "^[a-z][a-z0-9_]*$",
+            "type": "string"
+          },
           "type": "object"
         },
         "match": {
@@ -89,15 +99,15 @@
           "type": "integer"
         },
         "orkflow": {
-          "description": "slug of this namespace's Orkflow, **required**, fixed at creation",
+          "description": "name of this namespace's Orkflow, **required**, fixed at creation",
           "maxLength": 200,
-          "pattern": "^[a-z][a-z0-9-]*$",
+          "pattern": "^[a-z][a-z0-9_]*$",
           "type": "string"
         },
         "pool": {
           "description": "the pool whose source hosts run the instances — absent means the namespace's default",
           "maxLength": 200,
-          "pattern": "^[a-z][a-z0-9-]*$",
+          "pattern": "^[a-z][a-z0-9_]*$",
           "type": "string"
         },
         "rate": {
@@ -200,6 +210,11 @@
         },
         "input": {
           "description": "a YAML mapping, converted to JSON by the strict mapping (`docs/JSON.md`) — absent means none",
+          "propertyNames": {
+            "maxLength": 200,
+            "pattern": "^[a-z][a-z0-9_]*$",
+            "type": "string"
+          },
           "type": "object"
         },
         "interval": {
@@ -211,9 +226,9 @@
           "type": "string"
         },
         "orkflow": {
-          "description": "slug of this namespace's Orkflow, **required**, fixed at creation",
+          "description": "name of this namespace's Orkflow, **required**, fixed at creation",
           "maxLength": 200,
-          "pattern": "^[a-z][a-z0-9-]*$",
+          "pattern": "^[a-z][a-z0-9_]*$",
           "type": "string"
         },
         "overlap": {
@@ -434,9 +449,9 @@
           "type": "string"
         },
         "orkflow": {
-          "description": "slug of this namespace's Orkflow, **required**, fixed at creation",
+          "description": "name of this namespace's Orkflow, **required**, fixed at creation",
           "maxLength": 200,
-          "pattern": "^[a-z][a-z0-9-]*$",
+          "pattern": "^[a-z][a-z0-9_]*$",
           "type": "string"
         },
         "version": {
@@ -482,9 +497,9 @@
           "type": "array"
         },
         "orkflow": {
-          "description": "slug: the namespace's own Orkflow, never another's shared one — absent means every Orkflow",
+          "description": "name: the namespace's own Orkflow, never another's shared one — absent means every Orkflow",
           "maxLength": 200,
-          "pattern": "^[a-z][a-z0-9-]*$",
+          "pattern": "^[a-z][a-z0-9_]*$",
           "type": "string"
         },
         "secret_env": {
@@ -494,9 +509,9 @@
           "type": "string"
         },
         "task": {
-          "description": "slug; needs a `TASK_*` event — absent means every task",
+          "description": "name; needs a `TASK_*` event — absent means every task",
           "maxLength": 200,
-          "pattern": "^[a-z][a-z0-9-]*$",
+          "pattern": "^[a-z][a-z0-9_]*$",
           "type": "string"
         },
         "url": {
@@ -523,7 +538,7 @@
       "description": "`name: entry` mappings.",
       "propertyNames": {
         "maxLength": 200,
-        "pattern": "^[a-z][a-z0-9-]*$",
+        "pattern": "^[a-z][a-z0-9_]*$",
         "type": "string"
       },
       "type": "object"
@@ -533,9 +548,9 @@
       "description": "Exactly `Automation`; an Orkflow says `kind: Orkflow`, and `orkctl automation apply` refuses any other kind, as `orkctl orkflow create` refuses this one."
     },
     "namespace": {
-      "description": "The one namespace the document describes, a slug. Required and authoritative: never inferred from `-n`, `ORK_NAMESPACE` or a saved default, so a document that prunes can never land in the wrong namespace by accident of a shell.",
+      "description": "The one namespace the document describes, names joined by '.' (team_a.prod). Required and authoritative: never inferred from `-n`, `ORK_NAMESPACE` or a saved default, so a document that prunes can never land in the wrong namespace by accident of a shell.",
       "maxLength": 200,
-      "pattern": "^[a-z][a-z0-9-]*$",
+      "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)*$",
       "type": "string"
     },
     "schedules": {
@@ -545,7 +560,7 @@
       "description": "`name: entry` mappings.",
       "propertyNames": {
         "maxLength": 200,
-        "pattern": "^[a-z][a-z0-9-]*$",
+        "pattern": "^[a-z][a-z0-9_]*$",
         "type": "string"
       },
       "type": "object"
@@ -565,7 +580,7 @@
       "description": "`name: entry` mappings.",
       "propertyNames": {
         "maxLength": 200,
-        "pattern": "^[a-z][a-z0-9-]*$",
+        "pattern": "^[a-z][a-z0-9_]*$",
         "type": "string"
       },
       "type": "object"
@@ -577,7 +592,7 @@
       "description": "`name: entry` mappings.",
       "propertyNames": {
         "maxLength": 200,
-        "pattern": "^[a-z][a-z0-9-]*$",
+        "pattern": "^[a-z][a-z0-9_]*$",
         "type": "string"
       },
       "type": "object"

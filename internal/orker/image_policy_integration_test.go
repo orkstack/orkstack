@@ -97,7 +97,7 @@ func imagePolicyContractRows(t *testing.T) {
 		dispatcher, _ := newDispatcher(t)
 		counting := &countingRuntime{ContainerRuntime: dispatcher.Runtime}
 		dispatcher.Runtime = counting
-		in := baseInput(t, "violate-registry", "/bin/sh", "-c", `printf '{}' > /orkstack/output/values.json`)
+		in := baseInput(t, "violate_registry", "/bin/sh", "-c", `printf '{}' > /orkstack/output/values.json`)
 		in.Image.Registry, in.Image.Repository = "docker.io", "library/alpine"
 		in.ImagePolicy = &orkstackv1.ImagePolicySelection{AllowedRegistries: []string{"ghcr.io/acme/"}}
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
@@ -120,7 +120,7 @@ func imagePolicyContractRows(t *testing.T) {
 		counting := &countingRuntime{ContainerRuntime: dispatcher.Runtime}
 		dispatcher.Runtime = counting
 		dispatcher.Signatures = &dsl.SignatureVerifier{Resolver: dsl.NewResolver(""), AuthFileVar: orker.RegistryAuthFileVar}
-		in := shellInput(t, "violate-unsigned", image)
+		in := shellInput(t, "violate_unsigned", image)
 		in.ImagePolicy = &orkstackv1.ImagePolicySelection{RequireSignedBy: "cosign:release", SigningKeyPem: key.PublicPEM}
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 		defer cancel()
@@ -172,8 +172,8 @@ func TestIntegration_ACommittedAttemptIsAdoptedAfterItsSignatureIsRemoved(t *tes
 	dispatcher.Signatures = &dsl.SignatureVerifier{Resolver: resolver, AuthFileVar: orker.RegistryAuthFileVar}
 
 	selection := &orkstackv1.ImagePolicySelection{RequireSignedBy: "cosign:release", SigningKeyPem: key.PublicPEM}
-	in := shellInput(t, "adopt-signed", image)
-	in.CommitUri = "mem://commits/" + in.RunId + "/adopt-signed/commit.json"
+	in := shellInput(t, "adopt_signed", image)
+	in.CommitUri = "mem://commits/" + in.RunId + "/adopt_signed/commit.json"
 	in.ImagePolicy = selection
 
 	var lines []string
@@ -214,8 +214,8 @@ func TestIntegration_ACommittedAttemptIsAdoptedAfterItsSignatureIsRemoved(t *tes
 	logf("attempt 2 (same activity, retry): adopted=%v, values_json equal, values_ref %s equal, attempt %d equal, .sig GETs still %d",
 		second.GetCommitAdopted(), second.GetValuesRef().GetUri(), second.GetAttempt(), counter.n())
 
-	fresh := shellInput(t, "fresh-unsigned", image)
-	fresh.CommitUri = "mem://commits/" + fresh.RunId + "/fresh-unsigned/commit.json"
+	fresh := shellInput(t, "fresh_unsigned", image)
+	fresh.CommitUri = "mem://commits/" + fresh.RunId + "/fresh_unsigned/commit.json"
 	fresh.ImagePolicy = selection
 	_, err = dispatcher.Execute(ctx, fresh)
 	if err == nil || !strings.Contains(err.Error(), orker.ReasonImageNotSigned) {

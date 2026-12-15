@@ -61,29 +61,29 @@ func TestEngineObserver_RecordsContinuationInstruments(t *testing.T) {
 	var buf bytes.Buffer
 	o := newTestEngineObserver(t, reader, &buf, false)
 	ctx := context.Background()
-	o.RecordContinuationWrite(ctx, "team-a", "events", "", 1000, 0.1, 0)
-	o.RecordContinuationWrite(ctx, "team-a", "snapshot", "", 2000, 0.1, 0)
-	o.RecordContinuationWrite(ctx, "team-a", "checkpoint", "written", 3000, 0.2, 12)
-	o.RecordContinuationWrite(ctx, "team-a", "checkpoint", "write_failed", 0, 0.2, 0)
-	o.RecordContinuationWrite(ctx, "team-a", "checkpoint", "over_cap", 9<<20, 0.2, 0)
-	o.RecordContinuationRestore(ctx, "team-a", "", 1, false, 0)
-	o.RecordContinuationRestore(ctx, "team-a", "restored", 2, true, 3.5)
-	o.RecordContinuationRestore(ctx, "team-a", "RUN_STATE_UNAVAILABLE", 0, false, 0)
+	o.RecordContinuationWrite(ctx, "team_a", "events", "", 1000, 0.1, 0)
+	o.RecordContinuationWrite(ctx, "team_a", "snapshot", "", 2000, 0.1, 0)
+	o.RecordContinuationWrite(ctx, "team_a", "checkpoint", "written", 3000, 0.2, 12)
+	o.RecordContinuationWrite(ctx, "team_a", "checkpoint", "write_failed", 0, 0.2, 0)
+	o.RecordContinuationWrite(ctx, "team_a", "checkpoint", "over_cap", 9<<20, 0.2, 0)
+	o.RecordContinuationRestore(ctx, "team_a", "", 1, false, 0)
+	o.RecordContinuationRestore(ctx, "team_a", "restored", 2, true, 3.5)
+	o.RecordContinuationRestore(ctx, "team_a", "RUN_STATE_UNAVAILABLE", 0, false, 0)
 
 	got := continuationSeries(t, reader)
 	want := map[string]int64{
-		"ork.run.continuations{ork.namespace=team-a,outcome=written}":               1,
-		"ork.run.continuations{ork.namespace=team-a,outcome=write_failed}":          1,
-		"ork.run.continuations{ork.namespace=team-a,outcome=over_cap}":              1,
-		"ork.run.continuations{ork.namespace=team-a,outcome=restored}":              1,
-		"ork.run.continuations{ork.namespace=team-a,outcome=RUN_STATE_UNAVAILABLE}": 1,
-		"ork.run.continuation.state.bytes{kind=events,ork.namespace=team-a}":        1,
-		"ork.run.continuation.state.bytes{kind=snapshot,ork.namespace=team-a}":      1,
-		"ork.run.continuation.state.bytes{kind=checkpoint,ork.namespace=team-a}":    2,
-		"ork.run.continuation.duration{ork.namespace=team-a,phase=write}":           5,
-		"ork.run.continuation.duration{ork.namespace=team-a,phase=restore}":         1,
-		"ork.run.continuation.hold.duration{ork.namespace=team-a}":                  1,
-		"ork.run.continuation.read.attempts{ork.namespace=team-a}":                  2,
+		"ork.run.continuations{ork.namespace=team_a,outcome=written}":               1,
+		"ork.run.continuations{ork.namespace=team_a,outcome=write_failed}":          1,
+		"ork.run.continuations{ork.namespace=team_a,outcome=over_cap}":              1,
+		"ork.run.continuations{ork.namespace=team_a,outcome=restored}":              1,
+		"ork.run.continuations{ork.namespace=team_a,outcome=RUN_STATE_UNAVAILABLE}": 1,
+		"ork.run.continuation.state.bytes{kind=events,ork.namespace=team_a}":        1,
+		"ork.run.continuation.state.bytes{kind=snapshot,ork.namespace=team_a}":      1,
+		"ork.run.continuation.state.bytes{kind=checkpoint,ork.namespace=team_a}":    2,
+		"ork.run.continuation.duration{ork.namespace=team_a,phase=write}":           5,
+		"ork.run.continuation.duration{ork.namespace=team_a,phase=restore}":         1,
+		"ork.run.continuation.hold.duration{ork.namespace=team_a}":                  1,
+		"ork.run.continuation.read.attempts{ork.namespace=team_a}":                  2,
 	}
 	for series, n := range want {
 		if got[series] != n {

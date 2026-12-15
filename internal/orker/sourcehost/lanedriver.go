@@ -79,11 +79,13 @@ type LaneDriver struct {
 
 	// polled is when the current exchange's poll was written.
 	polled time.Time
-	// answeredSeq and answeredStep are the poll whose answer last closed it and
-	// the file that answered, 0 and "" before any: the other answer file of
-	// that seq is a second answer (14 §4.4).
-	answeredSeq  int64
-	answeredStep string
+	// answeredSeq is the last poll an answer closed, 0 before any;
+	// closedEmpty and closedMessage are the last seq each answer file itself
+	// closed. A file of a seq above its own and at or below answeredSeq answered
+	// a poll the other file already closed: a second answer (14 §4.4).
+	answeredSeq   int64
+	closedEmpty   int64
+	closedMessage int64
 	// refused is the exchange whose required receipt the store refused, and 0
 	// when it refused none: such a receipt holds its verdict once.
 	refused int64
@@ -195,13 +197,13 @@ func (d *LaneDriver) pollUntil(ctx, waiting context.Context, waitSeconds int) (E
 			if err != nil {
 				return Exchange{}, err
 			}
-			done, err := d.arrived(e.Seq)
+			done, err := d.arrived(StepEmpty, e.Seq)
 			if err != nil {
 				return Exchange{}, err
 			}
 			if done {
 				d.Lane.Close()
-				d.answeredSeq, d.answeredStep = e.Seq, StepEmpty
+				d.answeredSeq, d.closedEmpty = e.Seq, e.Seq
 				if err := d.secondAnswer(); err != nil {
 					return Exchange{}, err
 				}
@@ -218,12 +220,12 @@ func (d *LaneDriver) pollUntil(ctx, waiting context.Context, waitSeconds int) (E
 			if err != nil {
 				return Exchange{}, err
 			}
-			done, err := d.arrived(msg.Seq)
+			done, err := d.arrived(StepMessage, msg.Seq)
 			if err != nil {
 				return Exchange{}, err
 			}
 			if done {
-				d.answeredSeq, d.answeredStep = msg.Seq, StepMessage
+				d.answeredSeq, d.closedMessage = msg.Seq, msg.Seq
 				if err := d.secondAnswer(); err != nil {
 					return Exchange{}, err
 				}
@@ -239,51 +241,75 @@ func (d *LaneDriver) pollUntil(ctx, waiting context.Context, waitSeconds int) (E
 	}
 }
 
-// arrived takes a step of seq: true for the current exchange's, false for a
-// leftover, an error for one nobody asked for.
-func (d *LaneDriver) arrived(seq int64) (bool, error) {
+// arrived takes the answer file step of seq: true for the current exchange's,
+// false for a leftover, an error for one nobody asked for. A leftover that
+// is a second answer to a poll the other file closed, landing late, a
+// violation as at the close.
+func (d *LaneDriver) arrived(step string, seq int64) (bool, error) {
 	switch d.Lane.Arrived(seq) {
 	case servicehost.ArrivalCurrent:
 		return true, nil
 	case servicehost.ArrivalLeftover:
-		return false, nil
+		return false, d.secondAnswerIn(step, seq)
 	}
 	return false, &servicehost.ViolationError{Name: LanePath(d.Index, "*"), Reason: "a step nobody asked for"}
 }
 
-// secondAnswer is a violation when the answer file the last closed poll was not
-// answered by carries that poll's seq: one poll has one answer (14 §4.4). A file
-// of an earlier seq is a leftover and is ignored.
+// secondAnswerIn is a violation when the answer file step carries a seq that
+// the other answer file closed: above this file's own last closed seq and at
+// or below the last poll closed. A file of an older seq in the file that closed
+// it, and a repeat of the file already taken, are leftovers and are ignored.
+// Only what the Orker reads can be seen: a second answer the next legitimate
+// answer overwrote before the Orker looked is not.
+func (d *LaneDriver) secondAnswerIn(step string, seq int64) error {
+	closed := d.closedEmpty
+	if step == StepMessage {
+		closed = d.closedMessage
+	}
+	if seq > closed && seq <= d.answeredSeq {
+		return &servicehost.ViolationError{Name: LanePath(d.Index, step), Reason: "a second answer to one poll"}
+	}
+	return nil
+}
+
+// secondAnswer looks at both answer files for a second answer (14 §4.4): the
+// one the last answer did not come from may carry the seq of a poll the first
+// one closed.
 func (d *LaneDriver) secondAnswer() error {
 	if d.answeredSeq == 0 {
 		return nil
 	}
-	other, bound := StepMessage, MaxMessageStepBytes
-	if d.answeredStep == StepMessage {
-		other, bound = StepEmpty, MaxSmallStepBytes
-	}
-	raw, err := d.read(other, int64(bound))
-	if err != nil || raw == nil {
-		return err
-	}
-	var seq int64
-	if other == StepMessage {
-		m, err := ReadMessage(raw)
+	for _, step := range []string{StepEmpty, StepMessage} {
+		bound := int64(MaxSmallStepBytes)
+		if step == StepMessage {
+			bound = int64(MaxMessageStepBytes)
+		}
+		raw, err := d.read(step, bound)
 		if err != nil {
 			return err
 		}
-		seq = m.Seq
-	} else {
-		e, err := ReadEmpty(raw)
-		if err != nil {
+		if raw == nil {
+			continue
+		}
+		var seq int64
+		if step == StepMessage {
+			m, err := ReadMessage(raw)
+			if err != nil {
+				return err
+			}
+			seq = m.Seq
+		} else {
+			e, err := ReadEmpty(raw)
+			if err != nil {
+				return err
+			}
+			seq = e.Seq
+		}
+		if err := d.secondAnswerIn(step, seq); err != nil {
 			return err
 		}
-		seq = e.Seq
 	}
-	if seq != d.answeredSeq {
-		return nil
-	}
-	return &servicehost.ViolationError{Name: LanePath(d.Index, other), Reason: "a second answer to one poll"}
+	return nil
 }
 
 // judge reads a message's body, decides it, and gives its verdict unless

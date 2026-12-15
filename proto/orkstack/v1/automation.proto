@@ -84,7 +84,7 @@ message AutomationStep {
   string id = 4;
   // summary is one display line saying what the object is: "deploy@current",
   // "reconcile@current  0 2 * * * (Europe/Lisbon)",
-  // "https://hooks.acme.dev/etl  payments/nightly-etl/*".
+  // "https://hooks.acme.dev/etl  payments/nightly_etl/*".
   string summary = 5;
   // changes: for CREATE, every field the document sets; for UPDATE, every
   // field that differs; empty otherwise.

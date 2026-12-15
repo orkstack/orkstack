@@ -8,7 +8,7 @@
 // their own; this module is the pure half.
 
 export type OrkflowExample = {
-	/** Basename with `.ork.yaml` stripped — `each-fan-out.ork.yaml` is `each-fan-out`. Used for test ids. */
+	/** Basename with `.ork.yaml` stripped — `each_fan_out.ork.yaml` is `each_fan_out`. Used for test ids. */
 	slug: string;
 	file: string;
 	name: string;

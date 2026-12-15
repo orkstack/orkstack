@@ -14,15 +14,24 @@ import (
 	"go.yaml.in/yaml/v4"
 
 	orkstackv1 "github.com/orkstack/orkstack/gen/go/orkstack/v1"
+	"github.com/orkstack/orkstack/pkg/names"
 )
 
 // DefaultTimeoutSeconds is applied when a task omits timeout_seconds.
 const DefaultTimeoutSeconds = 300
 
-// slugPattern is the identifier rule for namespaces, orkflow names, task ids
-// and pools (docs/DSL.md validation rules 1, 2, 3 and 7). "default" and "main"
-// are ordinary slugs, so the built-in namespace and pool need no special case.
-var slugPattern = regexp.MustCompile(`^[a-z][a-z0-9-]*$`)
+// slugPattern is the name rule (pkg/names) as a regular expression, for the
+// schemas that state it. Every check goes through pkg/names itself, so no
+// second matcher can drift from it. "default" and "main" are ordinary names,
+// so the built-in namespace and pool need no special case.
+var slugPattern = regexp.MustCompile(names.Pattern)
+
+// namespaceBody is the namespace rule without its anchors, for patterns that
+// embed it; namespacePattern is the rule as a schema states it.
+var (
+	namespaceBody    = strings.TrimSuffix(strings.TrimPrefix(names.NamespacePattern, "^"), "$")
+	namespacePattern = regexp.MustCompile(names.NamespacePattern)
+)
 
 // MaxSlug bounds every identifier the DSL accepts, and it is half of the slug
 // rule, not a detail of it.
@@ -44,7 +53,7 @@ var slugPattern = regexp.MustCompile(`^[a-z][a-z0-9-]*$`)
 // TestNamespaceName_RegistryAndCompilerAgree and
 // TestNamespacePools_AreExactlyThePoolsDispatchCanReach both carry a name at
 // the bound and a name one byte over.
-const MaxSlug = 200
+const MaxSlug = names.MaxBytes
 
 // MaxTaskDevices is how many device and gpu profiles one task may hold.
 const MaxTaskDevices = 8
@@ -56,19 +65,10 @@ const MaxTaskGPU = 64
 
 // checkSlug reports why value cannot be used as an identifier, naming the kind
 // of identifier so the message says which field is wrong.
-func checkSlug(kind, value string) error {
-	if len(value) > MaxSlug {
-		return fmt.Errorf("%s of %d bytes exceeds the %d-byte limit (%.32q…)",
-			kind, len(value), MaxSlug, value)
-	}
-	if !slugPattern.MatchString(value) {
-		return fmt.Errorf("%s %q is not a slug (%s)", kind, value, slugPattern.String())
-	}
-	return nil
-}
+func checkSlug(kind, value string) error { return names.Check(kind, value) }
 
 // SlugPattern is the slug rule's pattern, for a schema that states it.
-func SlugPattern() string { return slugPattern.String() }
+func SlugPattern() string { return names.Pattern }
 
 // ValidSlug reports why value cannot be used as an identifier of the named
 // kind, so a caller outside this package can hold a client-supplied name to
@@ -79,6 +79,11 @@ func SlugPattern() string { return slugPattern.String() }
 // name rather than a second pattern, because a second pattern is precisely how
 // two boundaries start disagreeing about the same name.
 func ValidSlug(kind, value string) error { return checkSlug(kind, value) }
+
+// ValidNamespace reports why value cannot be a namespace, or nil: one or more
+// names joined by '.' (pkg/names). It is the rule at every boundary that reads
+// a namespace, for the packages that already import dsl.
+func ValidNamespace(value string) error { return names.CheckNamespace(value) }
 
 // Options tunes compilation.
 //

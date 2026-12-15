@@ -104,10 +104,10 @@ func TestRunStore_ApplyReturnsItsOwnMergedCopy(t *testing.T) {
 		t.Fatal(err)
 	}
 	input := &orkstackv1.Payload{Data: data}
-	store.Apply(&orkstackv1.Run{Id: "r", Namespace: "team-a", CreatedAt: created, Input: input})
+	store.Apply(&orkstackv1.Run{Id: "r", Namespace: "team_a", CreatedAt: created, Input: input})
 	got := store.Apply(&orkstackv1.Run{Id: "r", Status: orkstackv1.Status_STATUS_RUNNING})
 	if got.GetStatus() != orkstackv1.Status_STATUS_RUNNING || !proto.Equal(got.GetCreatedAt(), created) ||
-		!proto.Equal(got.GetInput(), input) || got.GetNamespace() != "team-a" {
+		!proto.Equal(got.GetInput(), input) || got.GetNamespace() != "team_a" {
 		t.Fatalf("Apply returned %v, want the snapshot with the store's CreatedAt, Input and namespace", got)
 	}
 	store.Apply(&orkstackv1.Run{Id: "r", Status: orkstackv1.Status_STATUS_SUCCEEDED})

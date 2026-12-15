@@ -347,14 +347,14 @@ func TestContinuation_CarryAtMaxGenerationsFitsThePayloadBound(t *testing.T) {
 // artifacts, each with its own SHA-256, and a small inline output.
 func typicalRow(t testing.TB, id string, workload int, output *orkstackv1.Payload) *orkstackv1.TaskRun {
 	ref := func(name string) *orkstackv1.ArtifactRef {
-		return &orkstackv1.ArtifactRef{Name: name, Uri: "s3://orkstack-artifacts/artifacts/team-a/ork-1758790021000000000-4081623940183294/" +
+		return &orkstackv1.ArtifactRef{Name: name, Uri: "s3://orkstack-artifacts/artifacts/team_a/ork-1758790021000000000-4081623940183294/" +
 			id + "/" + name, Sha256: hexSHA(t), SizeBytes: 123456, ContentType: "application/octet-stream"}
 	}
 	row := &orkstackv1.TaskRun{
 		TaskId: id, Status: orkstackv1.Status_STATUS_SUCCEEDED, Pool: "main", OrkerId: "orker-7f3a",
 		ScheduledAt: timestamppb.Now(), StartedAt: timestamppb.Now(), FinishedAt: timestamppb.Now(), Attempt: 1,
 		ValuesRef: ref("values.json"),
-		Commit: &orkstackv1.CommitRef{Uri: "s3://orkstack-artifacts/commits/team-a/ork-1758790021000000000-4081623940183294/" +
+		Commit: &orkstackv1.CommitRef{Uri: "s3://orkstack-artifacts/commits/team_a/ork-1758790021000000000-4081623940183294/" +
 			id + "/commit.json", Sha256: hexSHA(t), Etag: hexSHA(t)[:32], CreatedAt: timestamppb.Now()},
 		SystemArtifacts: []*orkstackv1.ArtifactRef{ref("stdout.log"), ref("stderr.log")},
 		Output:          output,
@@ -384,7 +384,7 @@ func randomOutput(t testing.TB, n int) *orkstackv1.Payload {
 // sizedRun is a run of tasks typical rows, and a fan-out of items items each
 // with workload artifacts.
 func sizedRun(t testing.TB, tasks, items, taskArtifacts, itemArtifacts int, output func() *orkstackv1.Payload) *orkstackv1.Run {
-	run := &orkstackv1.Run{Id: "ork-1758790021000000000-4081623940183294", Namespace: "team-a", OrkflowName: "sized",
+	run := &orkstackv1.Run{Id: "ork-1758790021000000000-4081623940183294", Namespace: "team_a", OrkflowName: "sized",
 		Status: orkstackv1.Status_STATUS_RUNNING, CreatedAt: timestamppb.Now(), StartedAt: timestamppb.Now()}
 	for i := 0; i < tasks; i++ {
 		run.TaskRuns = append(run.TaskRuns, typicalRow(t, fmt.Sprintf("t%d", i), taskArtifacts, output()))
@@ -473,7 +473,7 @@ func TestContinuation_CheckpointSizesAtTheCeilings(t *testing.T) {
 // sized to just under the 8 MiB bound.
 func cappedRestore(t *testing.T, n int) (*orkstackv1.Orkflow, *memSnapshotStore, *orkstackv1.RunContinuation, int64) {
 	t.Helper()
-	wf := &orkstackv1.Orkflow{Name: "capped", Version: "v1", Namespace: "team-a"}
+	wf := &orkstackv1.Orkflow{Name: "capped", Version: "v1", Namespace: "team_a"}
 	for i := 0; i < n; i++ {
 		wf.Tasks = append(wf.Tasks, &orkstackv1.Task{Id: fmt.Sprintf("t%d", i), Image: &orkstackv1.ImageRef{Reference: "alpine"}})
 	}
@@ -482,7 +482,7 @@ func cappedRestore(t *testing.T, n int) (*orkstackv1.Orkflow, *memSnapshotStore,
 	var size int64
 	for attempt := 0; attempt < 4; attempt++ {
 		run = sizedRun(t, n, 0, 0, 0, func() *orkstackv1.Payload { return randomOutput(t, outputBytes) })
-		run.Id, run.Namespace = refusalWorkflowID, "team-a"
+		run.Id, run.Namespace = refusalWorkflowID, "team_a"
 		size = checkpointSize(t, run)
 		target := DefaultContinuationBytes - 64<<10
 		if size <= DefaultContinuationBytes && size > target-512<<10 {
@@ -497,13 +497,13 @@ func cappedRestore(t *testing.T, n int) (*orkstackv1.Orkflow, *memSnapshotStore,
 	a := NewSnapshotActivities(store)
 	checkpoint, err := a.WriteCheckpoint(context.Background(), run, 0, DefaultContinuationBytes, ContinuationObservationInput{}, nil, nil, "")
 	must.OK(t, err)
-	snapshot, err := a.WriteSwitchSnapshot(context.Background(), run, "team-a", 0, ContinuationObservationInput{})
+	snapshot, err := a.WriteSwitchSnapshot(context.Background(), run, "team_a", 0, ContinuationObservationInput{})
 	must.OK(t, err)
 	carry := &orkstackv1.RunContinuation{
 		Version: 1, Generation: 1, EventSequence: int64(2*n + 2), CreatedAt: run.GetCreatedAt(), StartedAt: run.GetStartedAt(),
 		Checkpoint: checkpoint, Snapshot: snapshot,
 		Segments: []*orkstackv1.EventSegmentRef{{Generation: 0, FirstSequence: 1, LastSequence: int64(2*n + 2), EventCount: 0,
-			Object: segmentObjectForTest(t, "team-a", refusalWorkflowID)}},
+			Object: segmentObjectForTest(t, "team_a", refusalWorkflowID)}},
 		VersionDecisions: map[string]int32{leanEventPathChange: 1, ContinueAsNewChange: 1},
 	}
 	return wf, store, carry, size

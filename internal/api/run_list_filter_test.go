@@ -188,7 +188,7 @@ func TestListRuns_OrkflowNameIsHeldToTheNameRule(t *testing.T) {
 		_, err := svc.ListRuns(context.Background(), connect.NewRequest(&orkstackv1.ListRunsRequest{
 			Filters: filters(t, text),
 		}))
-		if connect.CodeOf(err) != connect.CodeInvalidArgument || !strings.Contains(err.Error(), `"Deploy" is not a slug`) {
+		if connect.CodeOf(err) != connect.CodeInvalidArgument || !strings.Contains(err.Error(), `"Deploy" is not a name`) {
 			t.Fatalf("%s = %v, want the name rule's refusal", text, err)
 		}
 	}

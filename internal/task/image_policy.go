@@ -14,6 +14,7 @@ import (
 	"unicode"
 
 	orkstackv1 "github.com/orkstack/orkstack/gen/go/orkstack/v1"
+	"github.com/orkstack/orkstack/pkg/names"
 )
 
 // The image supply-chain rule (AGENTS.md §5: "Leave room for later policies
@@ -61,7 +62,7 @@ const (
 const imagePolicyCommand = "orkctl admin image-policy get"
 
 // signingKeyNamePattern is the slug rule every other OrkStack name follows.
-var signingKeyNamePattern = regexp.MustCompile(`^[a-z][a-z0-9-]*$`)
+var signingKeyNamePattern = regexp.MustCompile(names.Pattern)
 
 // ValidRegistryPrefix reports why one allowed_registries entry cannot be
 // stored, or nil. The rule, stated once:
@@ -174,7 +175,7 @@ func RegistryAllowed(allowed []string, registry, repository string) bool {
 	return false
 }
 
-// ValidSigningKeyName is the slug rule (^[a-z][a-z0-9-]*$) bounded at
+// ValidSigningKeyName is the slug rule (^[a-z][a-z0-9_]*$) bounded at
 // MaxSigningKeyNameBytes.
 func ValidSigningKeyName(name string) error {
 	if name == "" {

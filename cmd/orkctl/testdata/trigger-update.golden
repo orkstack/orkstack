@@ -1,5 +1,5 @@
 Updated trigger trg-<id>
-NAME         github-deploy
+NAME         github_deploy
 NAMESPACE    payments
 ORKFLOW      deploy
 VERSION      1.4.0

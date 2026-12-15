@@ -42,7 +42,7 @@ func TestIndexCache_KeysByURIAndDigest(t *testing.T) {
 	c := newEachIndexCache(t.TempDir(), 1<<20)
 	body := []byte("an index")
 	var calls atomic.Int32
-	for _, uri := range []string{testIndexURI, testIndexURI, "mem://commits/metadata/commits/team-b/ork-run/convert/each-lines/jsonl-0.idx"} {
+	for _, uri := range []string{testIndexURI, testIndexURI, "mem://commits/metadata/commits/team_b/ork-run/convert/each-lines/jsonl-0.idx"} {
 		if _, err := c.load(ctx, uri, shaHex(body), countingFetch(body, &calls)); err != nil {
 			t.Fatal(err)
 		}

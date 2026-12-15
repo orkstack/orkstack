@@ -147,7 +147,7 @@ func orkerStartingPackages(t *testing.T, root string) map[string]bool {
 		if err != nil {
 			return err
 		}
-		if d.IsDir() && slices.Contains([]string{".git", "node_modules", "proof", ".data", "ui", "site"}, d.Name()) {
+		if d.IsDir() && slices.Contains([]string{".git", "node_modules", "proof", ".data", "ui"}, d.Name()) {
 			return filepath.SkipDir
 		}
 		rel, _ := filepath.Rel(root, path)

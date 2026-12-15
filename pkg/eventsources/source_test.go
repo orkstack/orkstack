@@ -22,8 +22,8 @@ var limits = Limits{
 func validSource() *orkstackv1.EventSource {
 	return &orkstackv1.EventSource{
 		Namespace:   "payments",
-		Name:        "order-created",
-		OrkflowName: "handle-order",
+		Name:        "order_created",
+		OrkflowName: "handle_order",
 		Uses:        "ghcr.io/acme/source@sha256:" + strings.Repeat("a", 64),
 		Format:      orkstackv1.MessageFormat_MESSAGE_FORMAT_JSON,
 		Match:       []*orkstackv1.MatchRule{{Pointer: "/status", Equals: structpb.NewStringValue("PAID")}},
@@ -42,6 +42,8 @@ func TestSource_Validate(t *testing.T) {
 		{"bad name", func(s *orkstackv1.EventSource) { s.Name = "Order" }, "name"},
 		{"bad namespace", func(s *orkstackv1.EventSource) { s.Namespace = "Default" }, "namespace"},
 		{"namespace with space", func(s *orkstackv1.EventSource) { s.Namespace = "a " }, "namespace"},
+		{"pool with a hyphen", func(s *orkstackv1.EventSource) { s.Pool = "build-x" }, "pool"},
+		{"pool in the reserved suffix", func(s *orkstackv1.EventSource) { s.Pool = "x__internal_session_creation" }, "pool"},
 		{"no orkflow", func(s *orkstackv1.EventSource) { s.OrkflowName = "" }, "orkflow"},
 		{"another namespace's orkflow", func(s *orkstackv1.EventSource) { s.OrkflowName = "other/flow" }, "orkflow"},
 		{"no uses", func(s *orkstackv1.EventSource) { s.Uses = "" }, "uses"},
@@ -413,5 +415,75 @@ func TestSettings_OnByDefault(t *testing.T) {
 	off, err := SettingsFromEnv(func(k string) (string, bool) { return "false", k == EnvEnabled })
 	if err != nil || off.Enabled {
 		t.Fatalf("%s=false = %v, %v; want off", EnvEnabled, off.Enabled, err)
+	}
+}
+
+// A first-party name written the way it was spelt before names were
+// snake_case is refused with the new spelling (E158-D6), never read as a
+// registry reference.
+func TestSource_TheOldFirstPartySpellingIsRefusedWithTheNewOne(t *testing.T) {
+	s := validSource()
+	s.Uses = "nats-jetstream"
+	err := Validate(s, limits)
+	if err == nil || !strings.Contains(err.Error(), "nats_jetstream") {
+		t.Fatalf("uses: nats-jetstream must be refused, naming nats_jetstream: %v", err)
+	}
+	s.Uses = "nats_jetstream"
+	if err := Validate(s, limits); err != nil {
+		t.Fatalf("uses: nats_jetstream refused: %v", err)
+	}
+}
+
+// A map target names an Orkflow input, so it follows the name rule.
+func TestSource_AMapTargetIsAnInputName(t *testing.T) {
+	s := validSource()
+	s.Map = map[string]*orkstackv1.MapRule{"order-id": {Pointer: "/id"}}
+	if err := Validate(s, limits); err == nil || !strings.Contains(err.Error(), "order-id") {
+		t.Fatalf("map target order-id must be refused: %v", err)
+	}
+}
+
+// A pool the source stores is a pool: refused at save with the pool rule's own
+// words, the snake spelling offered for a hyphen, never accepted to fail at
+// every load.
+func TestSource_Validate_PoolRefusalsSayWhy(t *testing.T) {
+	for pool, want := range map[string]string{
+		"build-x":                      "write it build_x",
+		"x__internal_session_creation": "OrkStack reserves",
+		"Build":                        "not a name",
+	} {
+		src := validSource()
+		src.Pool = pool
+		err := Validate(src, limits)
+		var e *Error
+		if !errors.As(err, &e) || e.Field != "pool" || !strings.Contains(e.Message, want) {
+			t.Errorf("Validate(pool %q) = %v, want a refusal of pool saying %q", pool, err, want)
+		}
+	}
+	src := validSource()
+	src.Pool = "build_x"
+	if err := Validate(src, limits); err != nil {
+		t.Errorf("Validate(pool build_x) = %v", err)
+	}
+}
+
+// A name, Orkflow or namespace written the v0.4.0 way is refused with the
+// spelling to write instead.
+func TestSource_Validate_HyphenRefusalsOfferTheSnakeSpelling(t *testing.T) {
+	for field, tc := range map[string]struct {
+		edit func(*orkstackv1.EventSource)
+		want string
+	}{
+		"name":      {func(s *orkstackv1.EventSource) { s.Name = "order-created" }, "write it order_created"},
+		"orkflow":   {func(s *orkstackv1.EventSource) { s.OrkflowName = "handle-order" }, "write it handle_order"},
+		"namespace": {func(s *orkstackv1.EventSource) { s.Namespace = "team-a" }, "write it team_a"},
+	} {
+		src := validSource()
+		tc.edit(src)
+		var e *Error
+		err := Validate(src, limits)
+		if !errors.As(err, &e) || e.Field != field || !strings.Contains(e.Message, tc.want) {
+			t.Errorf("Validate(%s hyphenated) = %v, want a refusal of %s offering %q", field, err, field, tc.want)
+		}
 	}
 }

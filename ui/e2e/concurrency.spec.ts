@@ -52,10 +52,10 @@ const BUCKET = ownBucket('concurrency');
 const ENGINE = 'http://127.0.0.1:18867';
 const TEMPORAL_NAMESPACE = temporalNamespace('concurrency');
 const STAMP = Date.now().toString(36);
-const ORKFLOW = `concurrency-${STAMP}`;
-const SKIPPER = `concurrency-skip-${STAMP}`;
+const ORKFLOW = `concurrency_${STAMP}`;
+const SKIPPER = `concurrency_skip_${STAMP}`;
 const SKIP_KEY = `skip-${STAMP}/a+b`;
-const SUPERSEDER = `concurrency-oldest-${STAMP}`;
+const SUPERSEDER = `concurrency_oldest_${STAMP}`;
 
 const PROOF_DIR = process.env.ORK_PROOF_DIR
 	? path.join(process.env.ORK_PROOF_DIR, 'concurrency')

@@ -25,7 +25,7 @@ func (tooLargeStore) WriteContinuation(context.Context, string, string, int64, s
 // activity says so as an error its local activity does not retry.
 func TestWriteSwitchSnapshot_ASizeRefusalIsPermanent(t *testing.T) {
 	a := NewSnapshotActivities(tooLargeStore{newMemSnapshotStore()})
-	_, err := a.WriteSwitchSnapshot(context.Background(), observedRun(), "team-a", 0, ContinuationObservationInput{})
+	_, err := a.WriteSwitchSnapshot(context.Background(), observedRun(), "team_a", 0, ContinuationObservationInput{})
 	var app *temporal.ApplicationError
 	if !errors.As(err, &app) || app.Type() != ErrTypeSavedStateTooLarge || !app.NonRetryable() {
 		t.Fatalf("WriteSwitchSnapshot = %v; want a non-retryable %s error", err, ErrTypeSavedStateTooLarge)
@@ -33,7 +33,7 @@ func TestWriteSwitchSnapshot_ASizeRefusalIsPermanent(t *testing.T) {
 	if !errors.Is(err, artifacts.ErrObjectTooLarge) {
 		t.Fatalf("the refusal's cause is lost: %v", err)
 	}
-	_, err = a.WriteEventSegment(context.Background(), &orkstackv1.RunEventSegment{RunId: "ork-1", Events: nil}, "team-a", ContinuationObservationInput{})
+	_, err = a.WriteEventSegment(context.Background(), &orkstackv1.RunEventSegment{RunId: "ork-1", Events: nil}, "team_a", ContinuationObservationInput{})
 	if !errors.As(err, &app) || app.Type() != ErrTypeSavedStateTooLarge {
 		t.Fatalf("WriteEventSegment = %v; want a %s error", err, ErrTypeSavedStateTooLarge)
 	}

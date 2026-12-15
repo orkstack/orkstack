@@ -38,7 +38,7 @@ func TestCancelRun_RecordsThePrincipalOfItsMode(t *testing.T) {
 				connect.NewRequest(&orkstackv1.ApplyOrkflowRequest{Yaml: helloYAML(t)})); err != nil {
 				t.Fatalf("Apply: %v", err)
 			}
-			if _, err := f.runClient().SubmitRun(ctx, connect.NewRequest(&orkstackv1.SubmitRunRequest{OrkflowName: "hello-ork"})); err != nil {
+			if _, err := f.runClient().SubmitRun(ctx, connect.NewRequest(&orkstackv1.SubmitRunRequest{OrkflowName: "hello_ork"})); err != nil {
 				t.Fatalf("SubmitRun: %v", err)
 			}
 			callCtx := authn.WithMode(ctx, tt.mode)

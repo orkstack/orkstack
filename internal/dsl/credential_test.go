@@ -14,7 +14,7 @@ const twoCredentials = `    credentials:
       - name: aws
         grant: deployer
       - name: tls
-        grant: vault-app
+        grant: vault_app
         path: pki-int/issue/payments-server
         params:
           common_name: payments.internal
@@ -182,7 +182,7 @@ func TestValidate_ProviderSecretRules(t *testing.T) {
 		{"ciphertexts over 16 KiB a task", identitySource("    secrets:\n      - {name: a, source: 'kv:a', grant: g, ciphertext: " + b64(6144) + "}\n      - {name: b, source: 'kv:b', grant: g, ciphertext: " + b64(6144) + "}\n      - {name: c, source: 'kv:c', grant: g, ciphertext: " + b64(4097) + "}\n"), "tasks[0].secrets"},
 	}
 	atTheBounds := []struct{ name, source string }{
-		{"a provider secret with a field", secret("{name: s, source: 'vault:secret/data/payments/db#url', grant: vault-app}")},
+		{"a provider secret with a field", secret("{name: s, source: 'vault:secret/data/payments/db#url', grant: vault_app}")},
 		{"a ciphertext of 8192 characters", secret("{name: s, source: 'aws:kms:alias/k', grant: reader, ciphertext: " + b64(6144) + "}")},
 		{"ciphertexts of exactly 16 KiB a task", identitySource("    secrets:\n      - {name: a, source: 'kv:a', grant: g, ciphertext: " + b64(6144) + "}\n      - {name: b, source: 'kv:b', grant: g, ciphertext: " + b64(6144) + "}\n      - {name: c, source: 'kv:c', grant: g, ciphertext: " + b64(4096) + "}\n")},
 	}

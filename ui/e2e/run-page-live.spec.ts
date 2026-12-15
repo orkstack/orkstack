@@ -63,7 +63,7 @@ const UI_ORIGIN = ENGINE;
 
 const TEMPORAL_NAMESPACE = temporalNamespace('run-live');
 const STAMP = Date.now().toString(36);
-const ORKFLOW = `run-page-live-${STAMP}`;
+const ORKFLOW = `run_page_live_${STAMP}`;
 const ORKER_ID = 'orker-e2e-live';
 
 const PROOF_DIR = process.env.ORK_PROOF_DIR

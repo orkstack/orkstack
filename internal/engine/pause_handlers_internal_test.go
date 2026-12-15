@@ -64,7 +64,7 @@ func (h *timeoutHarness) failingNote(t *testing.T) *orkstackv1.Event {
 const handlerChainDocument = `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: handler-chain
+name: handler_chain
 tasks:
   - id: build
     uses: shell

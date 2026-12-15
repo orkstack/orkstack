@@ -29,11 +29,11 @@ import (
 	"github.com/orkstack/orkstack/internal/testsupport/must"
 )
 
-// joinHistory is the join fixture: internal/dsl/testdata/orkflows/branch-and-recover.ork.yaml with
+// joinHistory is the join fixture: internal/dsl/testdata/orkflows/branch_and_recover.ork.yaml with
 // route=full, fail_deploy=true and smoke_seconds=120, recorded by a versioned
 // worker against a real cluster by TestIntegration_RecordJoinRunHistory
 // and never hand-edited (testdata/history/README.md). It holds still the
-// first none_failed decision, the first handler dispatched after fail-fast
+// first none_failed decision, the first handler dispatched after fail_fast
 // with a JoinContext and a failed-need artifact ref, the first failing note
 // and the first RUN_FAILED after handlers.
 const joinHistory = "testdata/history/run-join-v1.json"
@@ -94,7 +94,7 @@ func TestJoinHistory_CatchesAHandlerOnTheRunContext(t *testing.T) {
 	_, err := replayJoin(t)
 	if err == nil || !strings.Contains(err.Error(), "TMPRL1100") {
 		t.Fatalf("replaying with failure handlers on the run context = %v, want a TMPRL1100 "+
-			"nondeterminism error: the fixture cannot see a handler fail-fast would cancel", err)
+			"nondeterminism error: the fixture cannot see a handler fail_fast would cancel", err)
 	}
 }
 

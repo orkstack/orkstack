@@ -19,7 +19,7 @@ func testPolicy() NamespacePolicy {
 		AttemptsExtra: &extra,
 		Grants: map[string]Grant{
 			"deployer": {Provider: "aws", Principal: "arn:aws:iam::1:role/deploy", Orkflows: []string{"deploy"}, CurrentOnly: true, Origins: []string{"submit", "run-again"}},
-			"reader":   {Provider: "aws", Principal: "arn:aws:iam::1:role/read", Orkflows: []string{"*", "platform/deploy-lib"}},
+			"reader":   {Provider: "aws", Principal: "arn:aws:iam::1:role/read", Orkflows: []string{"*", "platform/deploy_lib"}},
 		},
 	}
 }
@@ -243,7 +243,7 @@ func TestNamespacePolicy_AnUnreadablePolicyLeavesTheIDReadable(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	key := IncarnationPrefix + "/namespaces/payments.json"
+	key := namespaceRecordKey("payments")
 	raw, version, err := b.get(ctx, key, incarnationMaxBytes)
 	if err != nil {
 		t.Fatal(err)

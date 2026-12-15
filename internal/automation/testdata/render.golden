@@ -25,4 +25,4 @@ events the run's lifecycle: []
 schedule summary: reconcile@current  0 2 * * * (Europe/Lisbon)
 schedule summary interval: sync@2  @daily | every 1h
 trigger summary: deploy@current
-webhook summary: https://hooks.acme.dev/etl  payments/nightly-etl/*
+webhook summary: https://hooks.acme.dev/etl  payments/nightly_etl/*

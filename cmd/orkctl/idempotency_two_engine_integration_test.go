@@ -117,7 +117,7 @@ func TestIntegration_TwoEnginesDedupeOneIdempotencyKey(t *testing.T) {
 	// The orkflow is applied through A only. B answers for it because both
 	// replicas read the same durable store, which is what makes them replicas
 	// rather than two independent engines.
-	orkflowName := fmt.Sprintf("idem-%d-%d", os.Getpid(), time.Now().UnixNano())
+	orkflowName := fmt.Sprintf("idem_%d_%d", os.Getpid(), time.Now().UnixNano())
 	if _, err := replicaA.flows.ApplyOrkflow(ctx, connect.NewRequest(&orkstackv1.ApplyOrkflowRequest{
 		Yaml: idempotencyOrkflowYAML(orkflowName),
 	})); err != nil {

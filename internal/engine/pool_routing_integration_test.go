@@ -156,7 +156,7 @@ func TestIntegration_TwoPoolsRouteExecuteAndRejectIndependently(t *testing.T) {
 	if err != nil {
 		infraAbsent(t, "cannot open the namespace registry: %v", err)
 	}
-	nsName := fmt.Sprintf("pools-%d-%d", os.Getpid(), time.Now().UnixNano())
+	nsName := fmt.Sprintf("pools_%d_%d", os.Getpid(), time.Now().UnixNano())
 	// Pools and orkflow names of this run's own. A pool name is a channel name
 	// (task.QueueForPool) and Temporal remembers a channel's pollers for
 	// minutes after their worker stopped, so a fixed "alpha" would be
@@ -172,13 +172,13 @@ func TestIntegration_TwoPoolsRouteExecuteAndRejectIndependently(t *testing.T) {
 	// namespace by an earlier execution failed this assertion while the
 	// submit under test had been correctly refused. Scoped, the question is
 	// about this run and nothing else.
-	token := fmt.Sprintf("%d-%d", os.Getpid(), time.Now().UnixNano()%1_000_000)
-	poolAlpha := "alpha-" + token
-	poolBravo := "bravo-" + token
-	poolCold := "cold-" + token
-	twoPoolName := "two-pool-job-" + token
-	coldName := "cold-job-" + token
-	forbiddenName := "forbidden-job-" + token
+	token := fmt.Sprintf("%d_%d", os.Getpid(), time.Now().UnixNano()%1_000_000)
+	poolAlpha := "alpha_" + token
+	poolBravo := "bravo_" + token
+	poolCold := "cold_" + token
+	twoPoolName := "two_pool_job_" + token
+	coldName := "cold_job_" + token
+	forbiddenName := "forbidden_job_" + token
 	registered := &orkstackv1.Namespace{
 		Name:         nsName,
 		Description:  "pool routing acceptance",

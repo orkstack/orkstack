@@ -126,7 +126,7 @@ func storedPolicy() *orkstackv1.ImagePolicy {
 	return &orkstackv1.ImagePolicy{
 		RequireDigest:     true,
 		AllowedRegistries: []string{"ghcr.io/", "123.dkr.ecr.eu-west-1.amazonaws.com/"},
-		SigningKeys:       map[string]string{"acme-release": task.FixedSigningKeyPEM, "acme-staging": task.FixedSigningKeyPEM},
+		SigningKeys:       map[string]string{"acme_release": task.FixedSigningKeyPEM, "acme_staging": task.FixedSigningKeyPEM},
 		UpdatedAt:         timestamppb.New(fixedNow),
 	}
 }
@@ -165,11 +165,11 @@ func TestAdminImagePolicySet_ReadsEditsWrites(t *testing.T) {
 	jf := imagePolicyFixture(t, jsonStore)
 	setJSON := jf.run("--json", "admin", "image-policy", "set", "--require-digest=false",
 		"--signing-key", "release="+writeKey(t, "cosign.pub", task.FixedSigningKeyPEM),
-		"--remove-signing-key", "acme-staging").requireExit(t, exitOK)
+		"--remove-signing-key", "acme_staging").requireExit(t, exitOK)
 	requireGolden(t, "admin-image-policy-set.json.golden", setJSON.stdout)
 	written = jsonStore.lastWrite(t)
 	if written.GetRequireDigest() || len(written.GetAllowedRegistries()) != 2 ||
-		written.GetSigningKeys()["release"] != task.FixedSigningKeyPEM || written.GetSigningKeys()["acme-staging"] != "" {
+		written.GetSigningKeys()["release"] != task.FixedSigningKeyPEM || written.GetSigningKeys()["acme_staging"] != "" {
 		t.Fatalf("written = %v", written)
 	}
 }
@@ -178,11 +178,11 @@ func TestAdminImagePolicySet_RefusesAnUnparsableKeyFileLocally(t *testing.T) {
 	f := imagePolicyFixture(t, &imagePolicyStore{})
 	path := writeKey(t, "cosign.pub", "-----BEGIN EC PRIVATE KEY-----\nAAAA\n-----END EC PRIVATE KEY-----\n")
 	before := len(f.requests())
-	result := f.run("admin", "image-policy", "set", "--signing-key", "acme-release="+path)
+	result := f.run("admin", "image-policy", "set", "--signing-key", "acme_release="+path)
 	if result.code == exitOK {
 		t.Fatal("an unparsable key file was accepted")
 	}
-	result.requireStderrContains(t, "--signing-key acme-release: "+path+" is not a PEM ECDSA P-256 public key")
+	result.requireStderrContains(t, "--signing-key acme_release: "+path+" is not a PEM ECDSA P-256 public key")
 	if after := f.requests(); len(after) != before {
 		t.Fatalf("a local refusal reached the wire: %v", after[before:])
 	}
@@ -239,24 +239,24 @@ func TestNamespaceCommands_RequireSignedByGoldenHumanAndJSON(t *testing.T) {
 			if mode == "json" {
 				suffix = ".json.golden"
 			}
-			f.run("namespace", "create", "prod-payments").requireExit(t, exitOK)
-			set := f.run(args("namespace", "update", "prod-payments", "--require-signed-by", "cosign:release")...).requireExit(t, exitOK)
+			f.run("namespace", "create", "prod_payments").requireExit(t, exitOK)
+			set := f.run(args("namespace", "update", "prod_payments", "--require-signed-by", "cosign:release")...).requireExit(t, exitOK)
 			requireGolden(t, "namespace-require-signed-by"+suffix, set.stdout)
-			got := f.run(args("namespace", "get", "prod-payments")...).requireExit(t, exitOK)
+			got := f.run(args("namespace", "get", "prod_payments")...).requireExit(t, exitOK)
 			requireGolden(t, "namespace-get-require-signed-by"+suffix, got.stdout)
 			list := f.run(args("namespace", "list")...).requireExit(t, exitOK)
 			requireGolden(t, "namespace-list-require-signed-by"+suffix, list.stdout)
-			cleared := f.run(args("namespace", "update", "prod-payments", "--clear-require-signed-by")...).requireExit(t, exitOK)
+			cleared := f.run(args("namespace", "update", "prod_payments", "--clear-require-signed-by")...).requireExit(t, exitOK)
 			requireGolden(t, "namespace-clear-require-signed-by"+suffix, cleared.stdout)
 		})
 	}
 	// An unknown key is the engine's sentence, verbatim.
 	f := imagePolicyFixture(t, store)
-	unknown := f.run("namespace", "create", "prod-ledger", "--require-signed-by", "cosign:acme-release")
+	unknown := f.run("namespace", "create", "prod_ledger", "--require-signed-by", "cosign:acme_release")
 	if unknown.code == exitOK {
 		t.Fatal("a signer naming an unknown key was accepted")
 	}
-	unknown.requireStderrContains(t, `require_signed_by "cosign:acme-release" names a signing key this deployment does not hold; known keys: release`)
+	unknown.requireStderrContains(t, `require_signed_by "cosign:acme_release" names a signing key this deployment does not hold; known keys: release`)
 }
 
 func TestNamespaceUpdate_RefusesRequireSignedByAndClearTogether(t *testing.T) {

@@ -51,8 +51,8 @@ const ENGINE = `http://127.0.0.1:${PORT}`;
 const UI = ENGINE;
 const BUCKET = ownBucket('cli-icon-rule');
 const STAMP = Date.now().toString(36);
-const NS = `icons-${STAMP}`;
-const HELD = `icons-held-${STAMP}`;
+const NS = `icons_${STAMP}`;
+const HELD = `icons_held_${STAMP}`;
 const NAME = 'waits';
 const PARENT = 'composes';
 const PROOF_DIR = process.env.ORK_PROOF_DIR ? path.join(process.env.ORK_PROOF_DIR, 'cli-icon-rule') : path.join(uiDir, 'test-results', 'cli-icon-rule');
@@ -250,7 +250,7 @@ const VISITS: Visit[] = [
 	// This engine issues no token, so the page says task identity is off under its header; the icon is the header's either way.
 	{ route: 'admin/identity', name: 'identity, off', url: () => `/admin/identity?ns=${NS}`, ready: 'identity-scope', icon: 'page-cli', labels: ['The issuer and what the engine last read', 'The signing keys'] },
 	{ route: 'admin/image-policy', name: 'image policy', url: () => `/admin/image-policy?ns=${NS}`, ready: 'page-cli-trigger', icon: 'page-cli', labels: ['The policy', 'Change it'] },
-	{ route: 'admin/namespaces/[name]', name: 'one namespace', url: () => `/admin/namespaces/${NS}?ns=${NS}`, ready: 'namespace-facts', icon: 'page-cli', labels: ['This namespace', 'Set this budget'] },
+	{ route: 'admin/namespaces/show', name: 'one namespace', url: () => `/admin/namespaces/show?name=${NS}&ns=${NS}`, ready: 'namespace-facts', icon: 'page-cli', labels: ['This namespace', 'Set this budget'] },
 	{ route: 'admin/namespaces', name: 'namespaces', url: () => `/admin/namespaces?ns=${NS}`, ready: 'namespace-list', icon: 'page-cli', labels: ['The namespaces'] },
 	{ route: 'admin/pools', name: 'pools', url: () => `/admin/pools?ns=${NS}`, ready: 'pools-cli-trigger', icon: 'pools-cli' },
 	{ route: 'admin/releases', name: 'releases', url: () => `/admin/releases?ns=${NS}`, ready: 'releases-scope', icon: 'page-cli', labels: ['The releases'] },

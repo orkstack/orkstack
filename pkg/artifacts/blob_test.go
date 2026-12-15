@@ -211,9 +211,9 @@ func FuzzBlobResolve_AResolvedKeyIsInsideTheStore(f *testing.F) {
 	f.Cleanup(func() { _ = local.close() })
 	backends := []blobs{local, &s3Blobs{bucket: "bucket"}}
 	for _, seed := range []string{
-		"s3://bucket/metadata/snapshots/team-a/ork-1-2/7.pb",
+		"s3://bucket/metadata/snapshots/team_a/ork-1-2/7.pb",
 		"s3://other/metadata/snapshots/x/7.pb",
-		"file://" + dir + "/metadata/snapshots/team-a/ork-1-2/7.pb",
+		"file://" + dir + "/metadata/snapshots/team_a/ork-1-2/7.pb",
 		"file://" + dir + "/../escape",
 		"file:///elsewhere/7.pb",
 		"https://bucket/x", "%zz", "", "s3://bucket", "file://" + dir,

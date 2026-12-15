@@ -348,10 +348,6 @@ jobs:
         timeout-minutes: 5
         working-directory: ui
         run: bun install --frozen-lockfile
-      - name: bun install (site)
-        timeout-minutes: 3
-        working-directory: site
-        run: bun install --frozen-lockfile
       # The alerts gate runs promtool in the Prometheus image the kit pins
       # (scripts/check-alerts.sh --image), and pulls nothing itself: it is
       # fetched here, by digest, through proof-fetch, when the daemon lacks it.

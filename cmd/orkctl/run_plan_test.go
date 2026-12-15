@@ -13,11 +13,11 @@ import (
 
 // advancedDemoPath is relative on purpose: the file-form header prints the
 // path it was given, and a relative one keeps the golden machine-independent.
-const advancedDemoPath = "../../internal/dsl/testdata/orkflows/advanced-demo.ork.yaml"
+const advancedDemoPath = "../../internal/dsl/testdata/orkflows/advanced_demo.ork.yaml"
 
 const planFailsDocument = `apiVersion: orkstack/v1
 kind: Orkflow
-name: plan-fails
+name: plan_fails
 version: "1.0.0"
 inputs:
   a:
@@ -59,10 +59,10 @@ func TestRunPlanGolden(t *testing.T) {
 	f := newFixture(t)
 	applyAdvancedDemo(t, f)
 
-	human := f.run("run", "plan", "advanced-demo", "--input", "enable_secret_check=false").requireExit(t, exitOK)
+	human := f.run("run", "plan", "advanced_demo", "--input", "enable_secret_check=false").requireExit(t, exitOK)
 	requireGolden(t, "run-plan.golden", human.stdout)
 
-	machine := f.run("run", "plan", "advanced-demo", "--input", "enable_secret_check=false", "--json").requireExit(t, exitOK)
+	machine := f.run("run", "plan", "advanced_demo", "--input", "enable_secret_check=false", "--json").requireExit(t, exitOK)
 	requireGolden(t, "run-plan.json.golden", machine.stdout)
 	for _, fragment := range []string{`"outcome": "RUNS"`, `"outcome": "SKIPPED"`} {
 		if !strings.Contains(machine.stdout, fragment) {
@@ -78,7 +78,7 @@ func TestRunPlanFileGolden(t *testing.T) {
 	if !strings.Contains(out.stdout, "(from "+advancedDemoPath+", not stored)") {
 		t.Errorf("file-form header does not say it is not stored:\n%s", out.stdout)
 	}
-	f.run("orkflow", "get", "advanced-demo").requireExit(t, exitError)
+	f.run("orkflow", "get", "advanced_demo").requireExit(t, exitError)
 }
 
 // TestRunPlanFile_AnUnappliedDocumentHasNoVersionInItsHeader: the header names
@@ -86,9 +86,9 @@ func TestRunPlanFileGolden(t *testing.T) {
 func TestRunPlanFile_AnUnappliedDocumentHasNoVersionInItsHeader(t *testing.T) {
 	f := newFixture(t)
 	path := writePlanFile(t, "unpinned.ork.yaml",
-		"apiVersion: orkstack/v1\nkind: Orkflow\nname: unpinned-plan\ntasks:\n  - id: one\n    uses: busybox:latest\n")
+		"apiVersion: orkstack/v1\nkind: Orkflow\nname: unpinned_plan\ntasks:\n  - id: one\n    uses: busybox:latest\n")
 	out := f.run("run", "plan", "--file", path).requireExit(t, exitOK)
-	if !strings.Contains(out.stdout, "PLAN  unpinned-plan  namespace ") || strings.Contains(out.stdout, "unpinned-plan@") {
+	if !strings.Contains(out.stdout, "PLAN  unpinned_plan  namespace ") || strings.Contains(out.stdout, "unpinned_plan@") {
 		t.Errorf("plan header:\n%s", out.stdout)
 	}
 	// The plan itself is whole: only the version and its digest are absent.
@@ -105,7 +105,7 @@ func TestRunPlanFile_AnUnappliedDocumentHasNoVersionInItsHeader(t *testing.T) {
 	if err := json.Unmarshal([]byte(machine.stdout), &plan); err != nil {
 		t.Fatalf("decode --json: %v\n%s", err, machine.stdout)
 	}
-	if plan.OrkflowName != "unpinned-plan" || plan.OrkflowVersion != "" || plan.DefinitionDigest != "" ||
+	if plan.OrkflowName != "unpinned_plan" || plan.OrkflowVersion != "" || plan.DefinitionDigest != "" ||
 		len(plan.Tasks) != 1 || plan.WaveCount != 1 {
 		t.Errorf("plan = %+v, want one task in one wave and no version or digest\n%s", plan, machine.stdout)
 	}
@@ -113,9 +113,9 @@ func TestRunPlanFile_AnUnappliedDocumentHasNoVersionInItsHeader(t *testing.T) {
 
 func TestRunPlanFailsGolden(t *testing.T) {
 	f := newFixture(t)
-	path := writePlanFile(t, "plan-fails.ork.yaml", planFailsDocument)
+	path := writePlanFile(t, "plan_fails.ork.yaml", planFailsDocument)
 	f.run("orkflow", "create", path).requireExit(t, exitOK)
-	out := f.run("run", "plan", "plan-fails").requireExit(t, exitOK)
+	out := f.run("run", "plan", "plan_fails").requireExit(t, exitOK)
 	requireGolden(t, "run-plan-fails.golden", out.stdout)
 }
 
@@ -123,21 +123,21 @@ func TestRunPlan_AssertionsSetTheExitCode(t *testing.T) {
 	f := newFixture(t)
 	applyAdvancedDemo(t, f)
 
-	failed := f.run("run", "plan", "advanced-demo", "--assert-runs", "guarded").requireExit(t, exitPlanAssertionFailed)
+	failed := f.run("run", "plan", "advanced_demo", "--assert-runs", "guarded").requireExit(t, exitPlanAssertionFailed)
 	requireGolden(t, "run-plan-assert-failed.golden", failed.stdout)
 	wantLine := `assert-runs guarded: planned SKIPPED (condition "{{ .inputs.enable_secret_check }}" evaluated false)`
 	if !strings.Contains(failed.stderr, wantLine+"\n") {
 		t.Fatalf("stderr does not carry the assertion line %q:\n%s", wantLine, failed.stderr)
 	}
 
-	f.run("run", "plan", "advanced-demo", "--assert-skipped", "warmup").requireExit(t, exitPlanAssertionFailed)
-	f.run("run", "plan", "advanced-demo", "--assert-runs", "warmup", "--assert-skipped", "guarded").requireExit(t, exitOK)
-	unknown := f.run("run", "plan", "advanced-demo", "--assert-runs", "nope").requireExit(t, exitError)
+	f.run("run", "plan", "advanced_demo", "--assert-skipped", "warmup").requireExit(t, exitPlanAssertionFailed)
+	f.run("run", "plan", "advanced_demo", "--assert-runs", "warmup", "--assert-skipped", "guarded").requireExit(t, exitOK)
+	unknown := f.run("run", "plan", "advanced_demo", "--assert-runs", "nope").requireExit(t, exitError)
 	if !strings.Contains(unknown.stderr, `task "nope" is not in this orkflow`) {
 		t.Fatalf("unknown assertion stderr:\n%s", unknown.stderr)
 	}
 	// Assertions apply under --json too, with nothing but JSON on stdout.
-	jsonFailed := f.run("run", "plan", "advanced-demo", "--json", "--assert-runs", "guarded").requireExit(t, exitPlanAssertionFailed)
+	jsonFailed := f.run("run", "plan", "advanced_demo", "--json", "--assert-runs", "guarded").requireExit(t, exitPlanAssertionFailed)
 	if !strings.HasPrefix(jsonFailed.stdout, "{") || strings.Contains(jsonFailed.stdout, "assert-runs") {
 		t.Fatalf("--json stdout carries more than the response:\n%s", jsonFailed.stdout)
 	}
@@ -181,7 +181,7 @@ func TestRunPlan_OutputFlagsBuildAssumedOutputs(t *testing.T) {
 
 func TestRunPlan_FileAndNameAreExclusive(t *testing.T) {
 	f := newFixture(t)
-	both := f.run("run", "plan", "advanced-demo", "--file", advancedDemoPath).requireExit(t, exitError)
+	both := f.run("run", "plan", "advanced_demo", "--file", advancedDemoPath).requireExit(t, exitError)
 	neither := f.run("run", "plan").requireExit(t, exitError)
 	withVersion := f.run("run", "plan", "--file", advancedDemoPath, "--version", "1").requireExit(t, exitError)
 	if !strings.Contains(both.stderr, "exactly one of <orkflow> and --file") ||
@@ -200,7 +200,7 @@ func TestRunPlan_NeverSubmits(t *testing.T) {
 	f := newFixture(t)
 	applyAdvancedDemo(t, f)
 	outputs := writePlanFile(t, "outputs.json", `{"flaky": {"exitCode": 0}}`)
-	f.run("run", "plan", "advanced-demo", "--version", "1.0.1",
+	f.run("run", "plan", "advanced_demo", "--version", "1.0.1",
 		"--input", "enable_secret_check=true", "--input-json", `{"log_lines": 3}`,
 		"--output", `warmup={"ok": true}`, "--outputs-file", outputs,
 		"--assert-runs", "summarize", "--assert-skipped", "guarded").requireExit(t, exitPlanAssertionFailed)
@@ -263,7 +263,7 @@ func TestRunPlanFile_PrintsTheDocumentsWarnings(t *testing.T) {
 	f := newFixture(t)
 	path := writePlanFile(t, "warns.ork.yaml", `apiVersion: orkstack/v1
 kind: Orkflow
-name: warns-plan
+name: warns_plan
 tasks:
   - id: t
     uses: busybox:latest

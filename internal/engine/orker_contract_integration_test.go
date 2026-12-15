@@ -87,7 +87,7 @@ func TestIntegration_AnUnavailableInputArtifactFailsTheTaskExplicitly(t *testing
 
 	doc := `apiVersion: orkstack/v1
 kind: Orkflow
-name: unavailable-input
+name: unavailable_input
 version: "1.0.0"
 tasks:
   - id: produce
@@ -323,7 +323,7 @@ func TestIntegration_AFailedImagePullFailsTheTaskPerItsPolicy(t *testing.T) {
 	s.startProjection(nil)
 	s.startRealOrker("orker-a", "real", realQueue, stores, nil, nil)
 
-	wf := realTaskDocument(t, "orker-failed-pull", tag, `printf '{"ok":true}' > /orkstack/output/values.json`,
+	wf := realTaskDocument(t, "orker_failed_pull", tag, `printf '{"ok":true}' > /orkstack/output/values.json`,
 		"maximum_attempts: 2")
 	for _, tk := range wf.GetTasks() {
 		if tk.GetId() == "work" {

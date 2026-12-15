@@ -25,7 +25,7 @@ func TestIntegration_ResumeRetryFromHere(t *testing.T) {
 	s.startEngine()
 	made := &dispatches{}
 	s.startOrker("orker-a", made.noting(s.committing(failsUntilResumed("deploy"))))
-	runID := s.startFailing(resumeDocument(t, "resume-retry-from", resumeTask{id: "build"},
+	runID := s.startFailing(resumeDocument(t, "resume_retry_from", resumeTask{id: "build"},
 		resumeTask{id: "test", needs: []string{"build"}}, resumeTask{id: "beside", needs: []string{"build"}},
 		resumeTask{id: "verify", needs: []string{"test"}}, resumeTask{id: "deploy", needs: []string{"verify", "beside"}}))
 	door := s.serveResume(pastContainers)
@@ -71,7 +71,7 @@ func TestIntegration_ResumePinSameHostFreshDir(t *testing.T) {
 	s := newResumeStack(t, ctx, "resume/pin-fresh")
 	s.startEngine()
 	host := s.startOrkerProcess("host", "ORK_ORKER_MAX_PINS=1")
-	runID := s.startFailing(resumeDocument(t, "resume-pin-fresh",
+	runID := s.startFailing(resumeDocument(t, "resume_pin_fresh",
 		resumeTask{id: "fill", pin: "share", command: sharedOnce},
 		// The marker it reads is the one its own run's fill wrote.
 		resumeTask{id: "use", pin: "share", needs: []string{"fill"}, command: `grep -q '@r' /orkstack/shared/marker || exit 1; ` + succeedCommand}))
@@ -103,7 +103,7 @@ func TestIntegration_ResumeAfterItsPinHostWasLost(t *testing.T) {
 	s := newResumeStack(t, ctx, "resume/pin-lost")
 	s.startEngine()
 	host := s.startOrkerProcess("host", "ORK_ORKER_MAX_PINS=1")
-	wf := resumeDocument(t, "resume-pin-lost",
+	wf := resumeDocument(t, "resume_pin_lost",
 		resumeTask{id: "fill", pin: "share", command: sharedOnce},
 		resumeTask{id: "use", pin: "share", needs: []string{"fill"}, command: hangsUntilResumed})
 	runID := s.recordedRunID()
@@ -165,7 +165,7 @@ func TestIntegration_ResumeKeptPinOpensNothing(t *testing.T) {
 	s := newResumeStack(t, ctx, "resume/pin-kept")
 	s.startEngine()
 	host := s.startOrkerProcess("host", "ORK_ORKER_MAX_PINS=1")
-	runID := s.startFailing(resumeDocument(t, "resume-pin-kept",
+	runID := s.startFailing(resumeDocument(t, "resume_pin_kept",
 		resumeTask{id: "fill", pin: "share", command: sharedOnce},
 		resumeTask{id: "use", pin: "share", needs: []string{"fill"}, command: succeedCommand},
 		resumeTask{id: "deploy", needs: []string{"use"}, command: failUntilResumed}))
@@ -226,7 +226,7 @@ func TestIntegration_ResumeManyKeptTasks(t *testing.T) {
 		tasks = append(tasks, resumeTask{id: id})
 		last.needs = append(last.needs, id)
 	}
-	runID := s.startFailing(resumeDocument(t, "resume-many", append(tasks, last)...))
+	runID := s.startFailing(resumeDocument(t, "resume_many", append(tasks, last)...))
 	door := s.serveResume(pastContainers)
 	preview := door.preview(runID)
 	if preview.GetKeptCount() != kept {

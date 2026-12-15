@@ -16,6 +16,7 @@ import (
 
 	orkstackv1 "github.com/orkstack/orkstack/gen/go/orkstack/v1"
 	"github.com/orkstack/orkstack/internal/stablejson"
+	"github.com/orkstack/orkstack/pkg/names"
 )
 
 // CommitStore holds the durable activity completion records — the object whose
@@ -140,8 +141,8 @@ var ErrCommitUndecodable = errors.New("commit is undecodable")
 // do not change across retries, and a run pins exactly one definition, so
 // run+task determines everything the commit describes.
 //
-// The namespace and the task id are VALIDATED, never sanitized: both are slugs
-// (^[a-z][a-z0-9-]*$, <= 200 bytes) by the same rule every other boundary
+// The namespace and the task id are VALIDATED, never sanitized: the namespace is a namespace and the task id a name
+// (pkg/names, <= 200 bytes) by the same rule every other boundary
 // applies, so neither can escape the prefix.
 //
 // The run id is ENCODED, never parsed. AGENTS.md §7 is explicit that nothing
@@ -232,9 +233,9 @@ func validCommitTaskID(taskID string) error {
 	case len(taskID) > maxPoolName:
 		return fmt.Errorf("artifacts: task id of %d bytes exceeds the %d-byte limit (%.32q…): %w",
 			len(taskID), maxPoolName, taskID, ErrInvalidCommitKey)
-	case !namespaceNamePattern.MatchString(taskID):
+	case !names.Is(taskID):
 		return fmt.Errorf("artifacts: task id %q must match %s: %w",
-			taskID, namespaceNamePattern, ErrInvalidCommitKey)
+			taskID, names.Pattern, ErrInvalidCommitKey)
 	}
 	return nil
 }

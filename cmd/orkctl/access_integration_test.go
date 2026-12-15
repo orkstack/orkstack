@@ -110,13 +110,13 @@ func TestIntegration_AccessDocumentAppliesAndExports(t *testing.T) {
 	doc := `apiVersion: orkstack/v1
 kind: Access
 roles:
-  - name: access-reader
+  - name: access_reader
     description: Reads the access document
     permissions:
       - access.read
 bindings:
   - name: readers
-    role: access-reader
+    role: access_reader
     scope: deployment
     subjects:
       - claims:dev:sub=reader

@@ -22,7 +22,7 @@ import (
 const resumeFanOutDocument = `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: resume-fan
+name: resume_fan
 inputs:
   xs: {type: array}
 tasks:
@@ -44,7 +44,7 @@ tasks:
 const resumeLinesDocument = `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: resume-lines
+name: resume_lines
 tasks:
   - id: list
     uses: shell
@@ -388,7 +388,7 @@ func TestResetRun_AFanOutNeverReachedKeepsWhatItHas(t *testing.T) {
 	doc := `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: resume-fan-late
+name: resume_fan_late
 inputs:
   xs: {type: array}
 tasks:

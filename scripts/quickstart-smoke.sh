@@ -12,7 +12,7 @@
 #      replaced by that repository's path;
 #   2. runs the README's Quickstart commands as written, in bash, from an
 #      empty directory: the clone builds and starts the stack, and orkctl,
-#      from its image, creates each-fan-out and watches a run of it to the end.
+#      from its image, creates each_fan_out and watches a run of it to the end.
 # With --release VERSION [--layouts DIR]:
 #   1. make dist, which builds the web UI into ork first (make ui, in the
 #      pinned bun image), and make release-images (this machine's
@@ -29,7 +29,7 @@
 #      verified with `cosign verify-blob` and with openssl;
 #   3. compose.yaml, with deploy/release-smoke.yaml naming those images by tag
 #      and digest instead of building any, starts with `up -d --wait`;
-#      orkctl's image reports VERSION and creates each-fan-out, and the
+#      orkctl's image reports VERSION and creates each_fan_out, and the
 #      archive's orkctl submits it and watches it to the end.
 # With --examples (make examples-smoke, the quickstart only): every shipped
 # example too, as a reader runs it: created, submitted with no inputs, ending
@@ -38,7 +38,7 @@
 # job of its own (nightly.yml, `examples`), which no release waits on.
 # Then, either way: the run SUCCEEDED and merge logged a to d; for a release,
 # OrkStack's own verifier accepts those signatures: with the throwaway key in
-# the image policy, each-fan-out runs to SUCCEEDED in a namespace that
+# the image policy, each_fan_out runs to SUCCEEDED in a namespace that
 # requires it, and is refused in one that requires a key that signed nothing;
 # the engine serves the web UI on its own port, the real build and not the
 # placeholder, the build's gallery lists the example, and the engine accepts
@@ -148,7 +148,7 @@ export ORKSTACK_OTLP_PORT ORKSTACK_GRAFANA_PORT
 ORKSTACK_OTLP_PORT="$(free_port)"
 ORKSTACK_GRAFANA_PORT="$(free_port)"
 # The brokers, where an event source's instance reads them: on Linux on the
-# Docker bridge's address (ORK_DEV_BRIDGE_ADDR, as examples/orders-nats.source.yaml
+# Docker bridge's address (ORK_DEV_BRIDGE_ADDR, as examples/orders_nats.source.yaml
 # tells a reader to set), elsewhere on loopback, which Docker Desktop reaches
 # as host.docker.internal.
 export ORKSTACK_NATS_PORT ORKSTACK_MOTO_PORT ORK_DEV_BRIDGE_ADDR
@@ -356,8 +356,8 @@ else
 			fail "$daemon --version does not name $VERSION at $COMMIT: $got"
 	done
 	say "  commit $COMMIT, from each of the three images"
-	dc run --rm -T --no-deps orkctl orkflow create examples/each-fan-out.ork.yaml >"$WORK/apply.log" || { cat "$WORK/apply.log" >&2; fail "create"; }
-	say "  created each-fan-out"
+	dc run --rm -T --no-deps orkctl orkflow create examples/each_fan_out.ork.yaml >"$WORK/apply.log" || { cat "$WORK/apply.log" >&2; fail "create"; }
+	say "  created each_fan_out"
 
 	say "== orkctl (the archive's binary)"
 	mkdir -p "$WORK/archive"
@@ -369,7 +369,7 @@ else
 	say "  commit $COMMIT"
 	export ORK_SERVER="http://127.0.0.1:$ORKSTACK_API_PORT"
 	watch_log="$WORK/watch.log"
-	"$ORKCTL" run submit each-fan-out -w >"$watch_log" 2>&1 || { cat "$watch_log" >&2; fail "run submit --watch"; }
+	"$ORKCTL" run submit each_fan_out -w >"$watch_log" 2>&1 || { cat "$watch_log" >&2; fail "run submit --watch"; }
 	orkctl() { "$ORKCTL" "$@"; }
 	READER_DIR="$WORK/reader" READER_SEEN="$WORK/reader"
 	mkdir -p "$READER_DIR"
@@ -472,69 +472,69 @@ PY
 	}
 	# The one block two examples compose goes first, in a command of its own, as
 	# their headers say.
-	apply_example notify-block
+	apply_example notify_block
 	S=SUCCEEDED
 	for file in "$STACK"/examples/*.ork.yaml; do
 		name="$(basename "$file" .ork.yaml)"
-		# notify-block went first; the provider examples are created in the
+		# notify_block went first; the provider examples are created in the
 		# namespace providers, by provider_example.
-		[[ $name =~ ^(notify-block|secrets-from-aws|secrets-from-kms|aws-credentials|secrets-from-vault|vault-credentials)$ ]] ||
+		[[ $name =~ ^(notify_block|secrets_from_aws|secrets_from_kms|aws_credentials|secrets_from_vault|vault_credentials)$ ]] ||
 			apply_example "$name"
 		case "$name" in
-		approval-gate) check_example "$name" "$S" "assess=$S approval=SKIPPED apply=$S announce=$S tell-requester=SKIPPED" ;;
-		bake-then-verify) check_example "$name" "$S" "change=$S bake=$S verify=$S" ;;
-		checksum-block)
-			# A block with an artifact input: only hand-off-artifacts starts it.
+		approval_gate) check_example "$name" "$S" "assess=$S approval=SKIPPED apply=$S announce=$S tell_requester=SKIPPED" ;;
+		bake_then_verify) check_example "$name" "$S" "change=$S bake=$S verify=$S" ;;
+		checksum_block)
+			# A block with an artifact input: only hand_off_artifacts starts it.
 			if orkctl run submit "$name" >"$WORK/example-$name.log" 2>&1; then fail "$name: a submit was accepted"; fi
 			grep -q ARTIFACT_INPUT_UNSUPPORTED "$WORK/example-$name.log" || { cat "$WORK/example-$name.log" >&2; fail "$name: the refusal names no ARTIFACT_INPUT_UNSUPPORTED"; }
 			say "  $name: refused at submit, as its header says"
 			;;
-		aws-credentials)
+		aws_credentials)
 			provider_example "$name" "$S" "keys=$S"
 			masked "$name" keys "its secret key, masked: ***" "an identity token for dev.orkstack.invalid: ***"
 			;;
-		concurrency-latest) check_example "$name" "$S" "build=$S" ;;
-		concurrency-limit) check_example "$name" "$S" "deploy=$S notify=$S" ;;
-		config-from-git)
+		concurrency_latest) check_example "$name" "$S" "build=$S" ;;
+		concurrency_limit) check_example "$name" "$S" "deploy=$S notify=$S" ;;
+		config_from_git)
 			check_example "$name" "$S" "resolve=$S clone=$S readme=$S tmpl=$S prepare=$S render=$S manifest=$S"
 			check_example "$name" "$S" "readme=HIT tmpl=HIT prepare=HIT manifest=HIT"
 			;;
-		decide-and-route) check_example "$name" "$S" "decide=$S direct=$S canary=SKIPPED hold=SKIPPED notify-owner=SKIPPED report=$S" ;;
-		encrypted-run)
+		decide_and_route) check_example "$name" "$S" "decide=$S direct=$S canary=SKIPPED hold=SKIPPED notify_owner=SKIPPED report=$S" ;;
+		encrypted_run)
 			# As its header says: in the namespace the automation document
 			# beside it declares, which selects the quickstart's key on Moto
 			# (compose.yaml). The run must be encrypted, not only succeed.
 			orkctl automation apply examples/automation/encrypted.ork.yaml >"$WORK/apply.log" 2>&1 || { cat "$WORK/apply.log" >&2; fail "$name: apply examples/automation/encrypted.ork.yaml"; }
-			orkctl -n encrypted orkflow create examples/encrypted-run.ork.yaml >"$WORK/apply.log" 2>&1 || { cat "$WORK/apply.log" >&2; fail "$name: create it in the namespace encrypted"; }
+			orkctl -n encrypted orkflow create examples/encrypted_run.ork.yaml >"$WORK/apply.log" 2>&1 || { cat "$WORK/apply.log" >&2; fail "$name: create it in the namespace encrypted"; }
 			ns=encrypted check_example "$name" "$S" "card=$S receipt=$S"
 			python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); sys.exit(d.get("run", d).get("payloadEncrypted") is not True)' \
 				"$WORK/example-$name.json" || fail "$name: the run in the namespace encrypted is not encrypted"
 			say "  $name: encrypted"
 			# And under the key Vault's transit engine holds, in the
-			# namespace encrypted-vault.
-			orkctl automation apply examples/automation/encrypted-vault.ork.yaml >"$WORK/apply.log" 2>&1 || { cat "$WORK/apply.log" >&2; fail "$name: apply examples/automation/encrypted-vault.ork.yaml"; }
-			orkctl -n encrypted-vault orkflow create examples/encrypted-run.ork.yaml >"$WORK/apply.log" 2>&1 || { cat "$WORK/apply.log" >&2; fail "$name: create it in the namespace encrypted-vault"; }
-			ns=encrypted-vault check_example "$name" "$S" "card=$S receipt=$S"
+			# namespace encrypted_vault.
+			orkctl automation apply examples/automation/encrypted_vault.ork.yaml >"$WORK/apply.log" 2>&1 || { cat "$WORK/apply.log" >&2; fail "$name: apply examples/automation/encrypted_vault.ork.yaml"; }
+			orkctl -n encrypted_vault orkflow create examples/encrypted_run.ork.yaml >"$WORK/apply.log" 2>&1 || { cat "$WORK/apply.log" >&2; fail "$name: create it in the namespace encrypted_vault"; }
+			ns=encrypted_vault check_example "$name" "$S" "card=$S receipt=$S"
 			python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); sys.exit(d.get("run", d).get("payloadEncrypted") is not True)' \
-				"$WORK/example-$name.json" || fail "$name: the run in the namespace encrypted-vault is not encrypted"
+				"$WORK/example-$name.json" || fail "$name: the run in the namespace encrypted_vault is not encrypted"
 			say "  $name: encrypted at Vault"
 			;;
-		each-fan-out) check_example "$name" "$S" "list=$S convert=$S merge=$S" ;;
-		each-lines) check_example "$name" "$S" "rows=$S per-row=$S per-batch=$S report=$S" ;;
-		hand-off-artifacts) check_example "$name" "$S" "build=$S checksum=$S verify=$S" ;;
-		http-post) check_example "$name" "$S" "publish=$S archive=$S summarize=$S" ;;
-		inputs-and-escaping) check_example "$name" "$S" "regional=$S publish=SKIPPED archive=$S" ;;
-		notify-block) check_example "$name" "$S" "body=$S post=$S" ;;
-		order-saga)
+		each_fan_out) check_example "$name" "$S" "list=$S convert=$S merge=$S" ;;
+		each_lines) check_example "$name" "$S" "rows=$S per_row=$S per_batch=$S report=$S" ;;
+		hand_off_artifacts) check_example "$name" "$S" "build=$S checksum=$S verify=$S" ;;
+		http_post) check_example "$name" "$S" "publish=$S archive=$S summarize=$S" ;;
+		inputs_and_escaping) check_example "$name" "$S" "regional=$S publish=SKIPPED archive=$S" ;;
+		notify_block) check_example "$name" "$S" "body=$S post=$S" ;;
+		order_saga)
 			check_example "$name" "$S" "shipped=$S release=SKIPPED refund=SKIPPED report=$S notify=$S"
 			check_example "$name" FAILED "shipped=FAILED release=$S refund=$S report=$S notify=$S" -i shipping_api=https://httpbin.org/absent
 			;;
-		orders-identity) check_example "$name" "$S" "receive=$S" ;;
-		orders-nats) check_example "$name" "$S" "receive=$S" ;;
-		orders-sqs) check_example "$name" "$S" "echo=$S" ;;
-		pinned-checkout) check_example "$name" "$S" "resolve=$S checkout=$S validate=$S merge=$S package=$S checksum=$S" ;;
-		poll-until-ready) check_example "$name" "$S" "wait-ready=$S fetch=$S summarize=$S" ;;
-		resume-after-failure)
+		orders_identity) check_example "$name" "$S" "receive=$S" ;;
+		orders_nats) check_example "$name" "$S" "receive=$S" ;;
+		orders_sqs) check_example "$name" "$S" "echo=$S" ;;
+		pinned_checkout) check_example "$name" "$S" "resolve=$S checkout=$S validate=$S merge=$S package=$S checksum=$S" ;;
+		poll_until_ready) check_example "$name" "$S" "wait_ready=$S fetch=$S summarize=$S" ;;
+		resume_after_failure)
 			check_example "$name" FAILED "build=$S deploy=FAILED"
 			# The step its header names: the same run, resumed, succeeds.
 			run="$(submitted_run "$WORK/example-$name.log")"
@@ -545,22 +545,22 @@ PY
 				"$WORK/example-$name-resumed.json" || fail "$name: the resumed run $run did not end SUCCEEDED"
 			say "  $name: resumed, SUCCEEDED"
 			;;
-		run-context) check_example "$name" "$S" "describe=$S last-attempt=$S only-scheduled=SKIPPED" ;;
-		run-retention)
+		run_context) check_example "$name" "$S" "describe=$S last_attempt=$S only_scheduled=SKIPPED" ;;
+		run_retention)
 			check_example "$name" "$S" "report=$S"
 			# The steps its header names: a run in a namespace that keeps its
 			# runs a minute, checked for retirement once the rest is done.
-			orkctl namespace create short-lived --run-retention 1m >"$WORK/retire-namespace.log" 2>&1 ||
-				{ cat "$WORK/retire-namespace.log" >&2; fail "$name: namespace create short-lived"; }
-			orkctl -n short-lived orkflow create "examples/$name.ork.yaml" >"$WORK/apply.log" 2>&1 ||
-				{ cat "$WORK/apply.log" >&2; fail "$name: create in short-lived"; }
-			orkctl -n short-lived run submit "$name" -w >"$WORK/retire-run.log" 2>&1 ||
-				{ cat "$WORK/retire-run.log" >&2; fail "$name: the run in short-lived did not succeed"; }
+			orkctl namespace create short_lived --run-retention 1m >"$WORK/retire-namespace.log" 2>&1 ||
+				{ cat "$WORK/retire-namespace.log" >&2; fail "$name: namespace create short_lived"; }
+			orkctl -n short_lived orkflow create "examples/$name.ork.yaml" >"$WORK/apply.log" 2>&1 ||
+				{ cat "$WORK/apply.log" >&2; fail "$name: create in short_lived"; }
+			orkctl -n short_lived run submit "$name" -w >"$WORK/retire-run.log" 2>&1 ||
+				{ cat "$WORK/retire-run.log" >&2; fail "$name: the run in short_lived did not succeed"; }
 			retire_run="$(submitted_run "$WORK/retire-run.log")"
-			[ -n "$retire_run" ] || fail "$name: no run id in short-lived"
+			[ -n "$retire_run" ] || fail "$name: no run id in short_lived"
 			;;
-		run-timeout) check_example "$name" "$S" "work=$S tidy=$S" ;;
-		secret-on-memory)
+		run_timeout) check_example "$name" "$S" "work=$S tidy=$S" ;;
+		secret_on_memory)
 			check_example "$name" "$S" "check=$S"
 			orkctl run logs "$(submitted_run "$WORK/example-$name.log")" --task check >"$WORK/example-$name-logs.log" 2>&1 || { cat "$WORK/example-$name-logs.log" >&2; fail "$name: read its log"; }
 			grep -q 'its value, masked: \*\*\*' "$WORK/example-$name-logs.log" || { cat "$WORK/example-$name-logs.log" >&2; fail "$name: its log does not show the value masked"; }
@@ -569,11 +569,11 @@ PY
 			# EXAMPLE_AWS_ACCESS_KEY_ID).
 			grep -q 'an identifier, unmasked: test' "$WORK/example-$name-logs.log" || { cat "$WORK/example-$name-logs.log" >&2; fail "$name: its log masks the unmasked identifier"; }
 			;;
-		secrets-from-aws)
+		secrets_from_aws)
 			provider_example "$name" "$S" "read=$S"
 			masked "$name" read "greeting: 26 bytes, ***" "api-token: 32 bytes, ***" "db-password: 34 bytes, ***"
 			;;
-		secrets-from-kms)
+		secrets_from_kms)
 			# The one step its header asks of a reader: a ciphertext of the
 			# stack's key, for the namespace providers, in place of the
 			# placeholder. The quickstart's Moto, on its loopback port.
@@ -588,12 +588,12 @@ PY
 			provider_example "$name" "$S" "read=$S"
 			masked "$name" read "greeting: 14 bytes, ***"
 			;;
-		secrets-from-vault)
+		secrets_from_vault)
 			provider_example "$name" "$S" "read=$S login=$S"
 			masked "$name" read "password: 35 bytes, ***"
 			masked "$name" login "masked: ***"
 			;;
-		vault-credentials)
+		vault_credentials)
 			provider_example "$name" "$S" "keys=$S"
 			masked "$name" keys "its secret masked: ***"
 			;;
@@ -609,18 +609,18 @@ PY
 	say "  automation export: applies with nothing drifted"
 	# Namespaces: a hold refuses a submit, and its release admits one.
 	orkctl namespace update default --hold "smoke walkthrough" >"$WORK/hold.log" 2>&1 || { cat "$WORK/hold.log" >&2; fail "namespace update --hold"; }
-	if orkctl run submit concurrency-latest >"$WORK/held-submit.log" 2>&1; then
+	if orkctl run submit concurrency_latest >"$WORK/held-submit.log" 2>&1; then
 		orkctl namespace update default --release-hold >"$WORK/hold.log" 2>&1 ||
 			{ cat "$WORK/hold.log" >&2; say "  the hold on default could not be released: release it by hand"; }
 		fail "a submit to a held namespace was accepted"
 	fi
 	grep -q "smoke walkthrough" "$WORK/held-submit.log" || { cat "$WORK/held-submit.log" >&2; fail "the held refusal does not carry the hold's reason"; }
 	orkctl namespace update default --release-hold >"$WORK/hold.log" 2>&1 || { cat "$WORK/hold.log" >&2; fail "namespace update --release-hold"; }
-	orkctl run submit concurrency-latest -w >"$WORK/released-submit.log" 2>&1 || { cat "$WORK/released-submit.log" >&2; fail "a submit after the hold's release"; }
+	orkctl run submit concurrency_latest -w >"$WORK/released-submit.log" 2>&1 || { cat "$WORK/released-submit.log" >&2; fail "a submit after the hold's release"; }
 	say "  namespace hold: refused, then released"
 	# Runs: again, compared by status, and the evidence of the first.
-	run_a="$(submitted_run "$WORK/example-decide-and-route.log")"
-	[ -n "$run_a" ] || fail "no run of decide-and-route to run again"
+	run_a="$(submitted_run "$WORK/example-decide_and_route.log")"
+	[ -n "$run_a" ] || fail "no run of decide_and_route to run again"
 	orkctl run again "$run_a" >"$WORK/again.log" 2>&1 || { cat "$WORK/again.log" >&2; fail "run again $run_a"; }
 	run_b="$(submitted_run "$WORK/again.log")"
 	[ -n "$run_b" ] || { cat "$WORK/again.log" >&2; fail "run again printed no run id"; }
@@ -637,8 +637,8 @@ PY
 	# host), so an attempt's record says what its container used. Most tasks
 	# here end within the first reading's 100 ms (ENDED_BEFORE_FIRST_SAMPLE),
 	# so at least one attempt of all the examples' runs must be measured. Each
-	# run is read in the namespace check_example ran it in (encrypted-run's is
-	# its own). run-retention's run in short-lived is not read here: it is
+	# run is read in the namespace check_example ran it in (encrypted_run's is
+	# its own). run_retention's run in short_lived is not read here: it is
 	# retired within minutes, and its records are checked as reclaimed below.
 	: >"$WORK/attempts.jsonl"
 	for log in "$WORK"/example-*.log; do
@@ -668,14 +668,14 @@ print(str(len(seen)) + " measured (" + " ".join(sorted(set(seen))) + "); unmeasu
 	say "  $measured"
 
 	say "== the event source"
-	# examples/orders-nats.source.yaml as its header says: created as shipped,
+	# examples/orders_nats.source.yaml as its header says: created as shipped,
 	# then one created order published to the stack's NATS, which starts one
-	# run of orders-nats for that order. The source reads NATS where the smoke
+	# run of orders_nats for that order. The source reads NATS where the smoke
 	# published it: the bridge address on Linux, which needs no hosts entry on
 	# a runner, or host.docker.internal on loopback, and the smoke's own port.
 	broker="$ORK_DEV_BRIDGE_ADDR"
 	[ "$broker" != 127.0.0.1 ] || broker=host.docker.internal
-	orkctl event-source create orders -f examples/orders-nats.source.yaml \
+	orkctl event-source create orders -f examples/orders_nats.source.yaml \
 		--with "url=nats://$broker:$ORKSTACK_NATS_PORT" >"$WORK/source.log" 2>&1 ||
 		{ cat "$WORK/source.log" >&2; fail "create the event source orders"; }
 	dc run --rm -T --no-deps --entrypoint nats seed -s nats://nats:4222 \
@@ -701,11 +701,11 @@ sys.exit(0 if ok else 1)' "$WORK/sourced.json" || { cat "$WORK/sourced.json" >&2
 	orkctl event-source delete orders >"$WORK/source.log" 2>&1 || { cat "$WORK/source.log" >&2; fail "delete the event source orders"; }
 
 	say "== the automation document"
-	automation=(examples/poll-until-ready.ork.yaml examples/approval-gate.ork.yaml)
+	automation=(examples/poll_until_ready.ork.yaml examples/approval_gate.ork.yaml)
 	orkctl orkflow create "${automation[@]}" >"$WORK/apply.log" 2>&1 || { cat "$WORK/apply.log" >&2; fail "create the Orkflows the automation document names"; }
 	orkctl automation apply examples/automation/examples.ork.yaml >"$WORK/apply.log" 2>&1 || { cat "$WORK/apply.log" >&2; fail "apply the automation document"; }
 	orkctl automation apply examples/automation/examples.ork.yaml --check >"$WORK/apply.log" 2>&1 || { cat "$WORK/apply.log" >&2; fail "the automation document drifted"; }
-	orkctl schedule fire poll-exports >"$WORK/fire.log" 2>&1 || { cat "$WORK/fire.log" >&2; fail "schedule fire"; }
+	orkctl schedule fire poll_exports >"$WORK/fire.log" 2>&1 || { cat "$WORK/fire.log" >&2; fail "schedule fire"; }
 	scheduled=""
 	for _ in $(seq 1 60); do
 		orkctl -j run list -F origin.kind=SCHEDULE >"$WORK/scheduled.json"
@@ -715,7 +715,7 @@ sys.exit(0 if ok else 1)' "$WORK/sourced.json" || { cat "$WORK/sourced.json" >&2
 	done
 	[ -n "$scheduled" ] || fail "the fired schedule started no run"
 	orkctl run watch "$scheduled" >"$WORK/scheduled.log" 2>&1 || { tail -40 "$WORK/scheduled.log" >&2; fail "the scheduled run $scheduled did not succeed"; }
-	orkctl schedule delete poll-exports >/dev/null
+	orkctl schedule delete poll_exports >/dev/null
 	say "  applied with no namespace to create; the fired schedule's run $scheduled SUCCEEDED"
 	# The document's webhook delivers that run's RUN_SUCCEEDED to the stack's
 	# receiver, which prints each delivery's headers and body.
@@ -754,13 +754,13 @@ sys.exit(0 if {"ork", "orker"} <= jobs else 1)' "$WORK/prometheus.json" 2>/dev/n
 	say "  Prometheus holds ork's and orker's metrics; Grafana answers"
 
 	say "== run retention"
-	# examples/run-retention.ork.yaml's run in short-lived: retired a minute
+	# examples/run_retention.ork.yaml's run in short_lived: retired a minute
 	# after it finished, at the next minutely cleanup pass, or the one after
 	# it while the cluster is still deleting its execution. Its record stays;
 	# its attempt records and its log are removed.
 	retired=""
 	for _ in $(seq 1 60); do
-		orkctl -n short-lived -j run attempts "$retire_run" >"$WORK/retire-attempts.json" 2>"$WORK/retire-attempts.err" || true
+		orkctl -n short_lived -j run attempts "$retire_run" >"$WORK/retire-attempts.json" 2>"$WORK/retire-attempts.err" || true
 		if python3 -c 'import json, sys
 timings = json.load(open(sys.argv[1])).get("timings", [])
 sys.exit(0 if timings and all(t.get("reclaimed") for t in timings) else 1)' "$WORK/retire-attempts.json" 2>/dev/null; then
@@ -769,11 +769,11 @@ sys.exit(0 if timings and all(t.get("reclaimed") for t in timings) else 1)' "$WO
 		fi
 		sleep 5
 	done
-	[ -n "$retired" ] || { cat "$WORK/retire-attempts.json" "$WORK/retire-attempts.err" >&2; fail "run-retention's run $retire_run in short-lived was not retired within five minutes"; }
-	orkctl -n short-lived -j run get "$retire_run" >"$WORK/retire-get.json" || fail "run get $retire_run after its retirement"
+	[ -n "$retired" ] || { cat "$WORK/retire-attempts.json" "$WORK/retire-attempts.err" >&2; fail "run_retention's run $retire_run in short_lived was not retired within five minutes"; }
+	orkctl -n short_lived -j run get "$retire_run" >"$WORK/retire-get.json" || fail "run get $retire_run after its retirement"
 	python3 -c 'import json, sys; d = json.load(open(sys.argv[1])); r = d.get("run", d); sys.exit(r.get("status", "").removeprefix("STATUS_") != "SUCCEEDED")' \
 		"$WORK/retire-get.json" || fail "the retired run $retire_run no longer reads SUCCEEDED"
-	orkctl -n short-lived run logs "$retire_run" -t report >"$WORK/retire-logs.log" 2>&1 || true
+	orkctl -n short_lived run logs "$retire_run" -t report >"$WORK/retire-logs.log" 2>&1 || true
 	if grep -q "removed when the run is retired" "$WORK/retire-logs.log"; then fail "the retired run $retire_run still has its log"; fi
 	say "  $retire_run retired: its record reads SUCCEEDED, its log and attempt records are gone"
 fi
@@ -783,16 +783,16 @@ if [ -n "$VERSION" ]; then
 	"$ORKCTL" admin image-policy set --signing-key "release=$WORK/keys/release/cosign.pub" \
 		--signing-key "other=$WORK/keys/other/cosign.pub" >"$WORK/policy.log" 2>&1 || { cat "$WORK/policy.log" >&2; fail "admin image-policy set"; }
 	"$ORKCTL" namespace create signed --require-signed-by cosign:release >"$WORK/policy.log" 2>&1 || { cat "$WORK/policy.log" >&2; fail "namespace create signed"; }
-	"$ORKCTL" namespace create other-signer --require-signed-by cosign:other >"$WORK/policy.log" 2>&1 || { cat "$WORK/policy.log" >&2; fail "namespace create other-signer"; }
+	"$ORKCTL" namespace create other_signer --require-signed-by cosign:other >"$WORK/policy.log" 2>&1 || { cat "$WORK/policy.log" >&2; fail "namespace create other_signer"; }
 	# The refusal shows the policy is judged, not waved through: the key
 	# `other` signed nothing.
-	if "$ORKCTL" -n other-signer orkflow create "$REPO/examples/each-fan-out.ork.yaml" >"$WORK/refused.log" 2>&1; then
-		fail "a namespace that requires a key that signed nothing accepted each-fan-out"
+	if "$ORKCTL" -n other_signer orkflow create "$REPO/examples/each_fan_out.ork.yaml" >"$WORK/refused.log" 2>&1; then
+		fail "a namespace that requires a key that signed nothing accepted each_fan_out"
 	fi
 	grep -q 'none verifies with key "other"' "$WORK/refused.log" || fail "the refusal is not the signature's: $(cat "$WORK/refused.log")"
 	say "  refused under cosign:other: $(grep -m1 -o 'none verifies with key "other"' "$WORK/refused.log")"
-	"$ORKCTL" -n signed orkflow create "$REPO/examples/each-fan-out.ork.yaml" >"$WORK/signed.log" 2>&1 || { cat "$WORK/signed.log" >&2; fail "create under cosign:release"; }
-	"$ORKCTL" -n signed run submit each-fan-out -w >"$WORK/signed.log" 2>&1 || { cat "$WORK/signed.log" >&2; fail "run submit --watch under cosign:release"; }
+	"$ORKCTL" -n signed orkflow create "$REPO/examples/each_fan_out.ork.yaml" >"$WORK/signed.log" 2>&1 || { cat "$WORK/signed.log" >&2; fail "create under cosign:release"; }
+	"$ORKCTL" -n signed run submit each_fan_out -w >"$WORK/signed.log" 2>&1 || { cat "$WORK/signed.log" >&2; fail "run submit --watch under cosign:release"; }
 	signed_run="$(submitted_run "$WORK/signed.log")"
 	[ -n "$signed_run" ] || fail "no run id in: $(tail -3 "$WORK/signed.log")"
 	grep -q "finished with status SUCCEEDED" "$WORK/signed.log" || fail "the signed run did not finish SUCCEEDED: $(tail -3 "$WORK/signed.log")"
@@ -810,9 +810,9 @@ UI="http://127.0.0.1:$ORKSTACK_API_PORT"
 page="$(curl -s "$UI/orkflows")"
 grep -qF '/_app/immutable/' <<<"$page" || fail "$UI/orkflows is not the UI's build (no /_app/immutable/ in it): ork serves the placeholder"
 gallery="$(curl -s "$UI/orkflows/+new/examples.json")"
-grep -q 'each-fan-out' <<<"$gallery" || fail "the UI's example gallery ($UI/orkflows/+new/examples.json) does not list each-fan-out"
-[ "$(curl -s -o /dev/null -w '%{http_code}' "$UI/orkflows/+new/examples/each-fan-out.ork.yaml")" = 200 ] ||
-	fail "$UI/orkflows/+new/examples/each-fan-out.ork.yaml does not answer 200"
+grep -q 'each_fan_out' <<<"$gallery" || fail "the UI's example gallery ($UI/orkflows/+new/examples.json) does not list each_fan_out"
+[ "$(curl -s -o /dev/null -w '%{http_code}' "$UI/orkflows/+new/examples/each_fan_out.ork.yaml")" = 200 ] ||
+	fail "$UI/orkflows/+new/examples/each_fan_out.ork.yaml does not answer 200"
 # The browser's handshake from the page's own origin, the host it connects
 # to: the bridge's default admits it. A refused upgrade answers 403.
 ws="$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 \
@@ -821,6 +821,6 @@ ws="$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 \
 	-H "Origin: $UI" -H "Authorization: Bearer $(cat "$ORK_TOKEN_FILE")" \
 	"$UI/ws/runs/ork-probe-nonexistent?from_sequence=0" || true)"
 [ "$ws" = 404 ] || fail "the engine answers the UI's WebSocket with $ws (403 means it refuses its own origin)"
-say "  /orkflows is the UI's build, the gallery lists each-fan-out, the WebSocket from the UI's origin is accepted"
+say "  /orkflows is the UI's build, the gallery lists each_fan_out, the WebSocket from the UI's origin is accepted"
 
 say "quickstart-smoke: PASS (${VERSION:-quickstart}, $TOKEN)"

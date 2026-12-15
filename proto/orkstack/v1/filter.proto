@@ -42,15 +42,22 @@ message FieldFilter {
 // fragments of a value and are held only to the size and UTF-8 limits.
 enum FilterValueRule {
   FILTER_VALUE_RULE_UNSPECIFIED = 0; // any text
-  // An OrkStack name — a namespace, Orkflow, task id or pool, or a trigger,
-  // schedule or webhook name, all of which the API already holds to it —
-  // by dsl.ValidSlug (^[a-z][a-z0-9-]*$, at most 200 bytes). The empty value
-  // is also accepted: it is what an unset name reads as, e.g. the namespace
-  // of a deployment-wide webhook.
+  // An OrkStack name — an Orkflow, task id or pool, or a trigger, schedule or
+  // webhook name, all of which the API already holds to it — by pkg/names
+  // (^[a-z][a-z0-9_]*$, at most 200 bytes): no dot. The empty value is also
+  // accepted: it is what an unset name reads as. A field whose value is a
+  // namespace declares FILTER_VALUE_RULE_NAMESPACE instead.
   FILTER_VALUE_RULE_NAME = 1;
   // An Orker id, by task.ValidOrkerID (1 to 200 bytes, no whitespace or
   // control character). Empty is refused: every Orker has an id.
   FILTER_VALUE_RULE_ORKER_ID = 2;
+  // An OrkStack namespace, by pkg/names (names joined by ".":
+  // ^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)*$, at most 200 bytes), as in
+  // team_a.prod. The empty value is also accepted: it is what an unset
+  // namespace reads as, e.g. the namespace of a deployment-wide webhook. It is
+  // declared on the fields whose value is a namespace and on no other: the
+  // audit list's and the webhook lists' namespace and ListNamespaces' name.
+  FILTER_VALUE_RULE_NAMESPACE = 3;
 }
 
 // FilterableField declares one field a list may be filtered on.

@@ -116,7 +116,7 @@ func TestRenderRun_TaskTableSaysPoolPinAndOrker(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			var out strings.Builder
 			run := &orkstackv1.Run{
-				Id: "run-001", OrkflowName: "pinned-build", OrkflowVersion: "0.1.0",
+				Id: "run-001", OrkflowName: "pinned_build", OrkflowVersion: "0.1.0",
 				Status: orkstackv1.Status_STATUS_SUCCEEDED, TaskRuns: test.taskRuns,
 			}
 			must.OKf(t, renderRun(&out, run), "renderRun")

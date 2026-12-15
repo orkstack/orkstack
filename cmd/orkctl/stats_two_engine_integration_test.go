@@ -85,8 +85,8 @@ func TestIntegration_TwoReplicasReportTheSameStatsForTwoNamespaces(t *testing.T)
 
 	// ---- two namespaces, one orkflow name in each -------------------------
 	stamp := time.Now().UnixNano()
-	alpha := fmt.Sprintf("alpha-%d-%d", os.Getpid(), stamp)
-	beta := fmt.Sprintf("beta-%d-%d", os.Getpid(), stamp)
+	alpha := fmt.Sprintf("alpha_%d_%d", os.Getpid(), stamp)
+	beta := fmt.Sprintf("beta_%d_%d", os.Getpid(), stamp)
 	namespacesA := orkstackv1connect.NewNamespaceServiceClient(h2cClient(t), "http://"+replicaA.addr)
 	for _, name := range []string{alpha, beta} {
 		if _, err := namespacesA.CreateNamespace(ctx,

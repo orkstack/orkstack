@@ -31,7 +31,7 @@
 	import { namespaceClient } from '#lib/clients/namespaces.ts';
 	import { create } from '@bufbuild/protobuf';
 	import { NamespaceHoldSchema, type Namespace } from '#lib/gen/orkstack/v1/namespace_pb.ts';
-	import { DEFAULT_NAMESPACE, namespaceLabel, rememberNamespace, withNamespace } from '#lib/namespace.ts';
+	import { DEFAULT_NAMESPACE, namespaceLabel, releaseHoldCli, rememberNamespace, withNamespace } from '#lib/namespace.ts';
 	import {
 		attributeCountLabel,
 		budgetRequest,
@@ -43,6 +43,7 @@
 		runRetentionLabel,
 		taskLogsLabel,
 		telemetrySinkLabel,
+		holdCommand,
 		type TaskLogsChoice
 	} from '#lib/namespaceForm.ts';
 	import {
@@ -53,7 +54,6 @@
 		type NamespaceFormErrors
 	} from '#lib/namespaceRules.ts';
 	import { hoursToMs, parseRetentionHours } from '#lib/retentionForm.ts';
-	import { shellQuote } from '#lib/runDetail.ts';
 	import { fmtTimestamp } from '#lib/status.ts';
 	import { durationFromMs } from '@bufbuild/protobuf/wkt';
 	import type { PageProps } from './$types';
@@ -434,7 +434,7 @@
 			}}
 		>
 			<label class="flex flex-col gap-1.5 text-sm">
-				<span class="field-label mb-0">Name <span class="field-hint">(lowercase letters, digits, hyphens; e.g. payments)</span></span>
+				<span class="field-label mb-0">Name <span class="field-hint">(lowercase letters, digits, underscores, starting with a letter; dots join parts, e.g. payments or team_a.prod)</span></span>
 				<input
 					data-testid="ns-create-name"
 					bind:value={createName}
@@ -776,7 +776,7 @@
 				<CliEquivalent
 					testid="namespace-hold-cli"
 					label="CLI equivalent of this hold"
-					command={`orkctl namespace update ${pendingHold} --hold ${shellQuote(holdReasonInput.trim() === '' ? 'REASON' : holdReasonInput)}`}
+					command={holdCommand(pendingHold, holdReasonInput)}
 				/>
 			</div>
 		{/snippet}
@@ -806,7 +806,7 @@
 				<CliEquivalent
 					testid="namespace-release-hold-cli"
 					label="CLI equivalent of this release"
-					command={`orkctl namespace update ${pendingRelease?.name ?? ''} --release-hold`}
+					command={releaseHoldCli(pendingRelease?.name ?? '')}
 				/>
 			</div>
 		{/snippet}

@@ -26,7 +26,7 @@ import (
 )
 
 // TestIntegration_OrdersIdentitySourceExample runs
-// examples/orders-identity.ork.yaml and examples/orders-identity.source.yaml
+// examples/orders_identity.ork.yaml and examples/orders_identity.source.yaml
 // as shipped, on source hosts that issue identities, against a JetStream
 // server with the stream ORDERS: the source is admitted at its save, its
 // instance holds a token for the audience the document declares, mounted
@@ -64,7 +64,7 @@ func TestIntegration_OrdersIdentitySourceExample(t *testing.T) {
 	// (docs/DEPLOY.md, "An Orker's own storage credential").
 	cfg := artifacts.ConfigFromEnv()
 	scoped := []string{"ORK_S3_ENDPOINT=" + s3scope.New(t, cfg.S3Endpoint, cfg.S3Bucket, s3scope.OrkerPolicy()).URL}
-	s := exampleSourceStack(ctx, t, "orders-identity", "nats", "orders-identity",
+	s := exampleSourceStack(ctx, t, "orders_identity", "nats", "orders_identity",
 		sourcestack.OrkerSpec{Name: "orker-a", Env: scoped})
 	// The audience make up's default namespace allows, which the example asks.
 	const audience = "dev.orkstack.invalid"
@@ -74,7 +74,7 @@ func TestIntegration_OrdersIdentitySourceExample(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NATS published at %q: %v", n.Published, err)
 	}
-	source := createExampleSource(t, s, "orders-identity", "--with", "url=nats://host.docker.internal:"+port)
+	source := createExampleSource(t, s, "orders_identity", "--with", "url=nats://host.docker.internal:"+port)
 	s.AwaitState(source, orkstackv1.EventSourceState_EVENT_SOURCE_STATE_ACTIVE)
 	src := s.Source(source).GetEventSource()
 	if !strings.HasPrefix(src.GetAdmissionSave(), "sv-") {
@@ -100,8 +100,8 @@ func TestIntegration_OrdersIdentitySourceExample(t *testing.T) {
 	}
 	accepted := awaitExampleOutcome(t, s, source, "jetstream:ORDERS:1", orkstackv1.ReceiptOutcome_RECEIPT_OUTCOME_ACCEPTED)
 	run := s.AwaitRun(accepted.GetRunId())
-	if run.GetStatus() != orkstackv1.Status_STATUS_SUCCEEDED || run.GetOrkflowName() != "orders-identity" {
-		t.Fatalf("the run %s of %s ended %v; want orders-identity SUCCEEDED", run.GetId(), run.GetOrkflowName(), run.GetStatus())
+	if run.GetStatus() != orkstackv1.Status_STATUS_SUCCEEDED || run.GetOrkflowName() != "orders_identity" {
+		t.Fatalf("the run %s of %s ended %v; want orders_identity SUCCEEDED", run.GetId(), run.GetOrkflowName(), run.GetStatus())
 	}
 	if order := run.GetInput().GetData().GetFields()["order"].GetStringValue(); order != "A-1" {
 		t.Fatalf("the run's order is %q; want A-1, mapped from the message's /id", order)

@@ -70,7 +70,7 @@ func (s *switched) next(t *testing.T, setup func(h *harness)) *harness {
 const bigChainDocument = `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: big-chain
+name: big_chain
 tasks:
   - id: a
     uses: shell

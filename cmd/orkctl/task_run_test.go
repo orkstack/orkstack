@@ -47,13 +47,13 @@ const (
 	taskRunSideBytes   = "side output\n"
 )
 
-// taskRunFixtureYAML is the CLI suite's task-run-fixture: produce -> consume,
+// taskRunFixtureYAML is the CLI suite's task_run_fixture: produce -> consume,
 // plus the members the closure tests need (a skipped task and a second producer), a task
 // declaring a secret, one whose with: reads an output key that does not
 // exist, and a pinned task.
 const taskRunFixtureYAML = `apiVersion: orkstack/v1
 kind: Orkflow
-name: task-run-fixture
+name: task_run_fixture
 version: "1"
 inputs:
   target:
@@ -162,9 +162,9 @@ func newTaskRunFixture(t *testing.T) *taskRunFixture {
 		cfg.Resolver = stubResolver{taskRunShellRef: taskRunResolution()}
 	})
 	fx := &taskRunFixture{fixture: f, store: store, orkflows: orkflows, workdir: workdir}
-	fx.file = fx.writeDoc(t, "task-run-fixture.ork.yaml", taskRunFixtureYAML)
+	fx.file = fx.writeDoc(t, "task_run_fixture.ork.yaml", taskRunFixtureYAML)
 	f.run("orkflow", "create", fx.file).requireExit(t, exitOK)
-	wf, err := orkflows.Get(context.Background(), "default", "task-run-fixture", "1")
+	wf, err := orkflows.Get(context.Background(), "default", "task_run_fixture", "1")
 	must.OKf(t, err, "stored fixture")
 	fx.wf = wf
 	fx.values = fx.put(t, "values.json", `{"target":"staging"}`)
@@ -954,18 +954,18 @@ func TestTaskRun_AFileNeverAppliedKeepsTheContextTheContractRequires(t *testing.
 	if !regexp.MustCompile(`^sha256:[0-9a-f]{64}$`).MatchString(orkflow.DefinitionDigest) {
 		t.Fatalf("task.json definitionDigest = %q, want sha256:<64 hex>", orkflow.DefinitionDigest)
 	}
-	if want := "TASK RUN  consume  task-run-fixture@" + orkflow.Version; !strings.Contains(stdout, want) {
+	if want := "TASK RUN  consume  task_run_fixture@" + orkflow.Version; !strings.Contains(stdout, want) {
 		t.Fatalf("header does not say what the container saw (%q):\n%s", want, stdout)
 	}
 	if again, _ := runOnce(); again.Run.Orkflow != orkflow {
 		t.Fatalf("a second local run of one file saw %+v, the first %+v", again.Run.Orkflow, orkflow)
 	}
-	if versions, err := fx.orkflows.Versions(context.Background(), "default", "task-run-fixture"); err != nil || len(versions.All) != 1 {
+	if versions, err := fx.orkflows.Versions(context.Background(), "default", "task_run_fixture"); err != nil || len(versions.All) != 1 {
 		t.Fatalf("a local run stored something: %d versions, %v", len(versions.All), err)
 	}
 
 	fx.run("orkflow", "create", unpinned).requireExit(t, exitOK)
-	stored, err := fx.orkflows.Get(context.Background(), "default", "task-run-fixture", "")
+	stored, err := fx.orkflows.Get(context.Background(), "default", "task_run_fixture", "")
 	must.OKf(t, err, "Get")
 	after, _ := runOnce()
 	if after.Run.Orkflow.Version != stored.GetVersion() || after.Run.Orkflow.DefinitionDigest != stored.GetDefinitionDigest() {
@@ -975,10 +975,10 @@ func TestTaskRun_AFileNeverAppliedKeepsTheContextTheContractRequires(t *testing.
 
 func TestTaskRun_DefinitionMustBeTheRunsOrkflow(t *testing.T) {
 	fx := newTaskRunFixture(t)
-	other := fx.writeDoc(t, "other.ork.yaml", strings.Replace(taskRunFixtureYAML, "name: task-run-fixture", "name: other-fixture", 1))
+	other := fx.writeDoc(t, "other.ork.yaml", strings.Replace(taskRunFixtureYAML, "name: task_run_fixture", "name: other_fixture", 1))
 	fx.runTaskRun(&fakeTaskRuntime{}, "--file", other, "--from-run", taskRunSourceRun, "--task", "consume").
 		requireExit(t, exitError).
-		requireStderrContains(t, `--file defines orkflow "other-fixture" but run `+taskRunSourceRun+` ran "task-run-fixture"`)
+		requireStderrContains(t, `--file defines orkflow "other_fixture" but run `+taskRunSourceRun+` ran "task_run_fixture"`)
 
 	fx.seedRun(t, "ork-1790000000000000002-2", func(run *orkstackv1.Run) {
 		run.OrkflowDefinitionDigest = "sha256:" + strings.Repeat("0", 64)
@@ -986,7 +986,7 @@ func TestTaskRun_DefinitionMustBeTheRunsOrkflow(t *testing.T) {
 	fx.runTaskRun(&fakeTaskRuntime{}, "--from-run", "ork-1790000000000000002-2", "--task", "consume").
 		requireExit(t, exitError).
 		requireStderrContains(t, "run ork-1790000000000000002-2 pinned sha256:"+strings.Repeat("0", 64)+
-			" but the stored task-run-fixture@1 is "+fx.wf.GetDefinitionDigest()+"; nothing was run")
+			" but the stored task_run_fixture@1 is "+fx.wf.GetDefinitionDigest()+"; nothing was run")
 
 	fx.seedRun(t, "ork-1790000000000000003-3", func(run *orkstackv1.Run) { run.OrkflowDefinitionDigest = "" })
 	fx.runTaskRun(&fakeTaskRuntime{script: succeedWith(`{}`, "")}, "--from-run", "ork-1790000000000000003-3", "--task", "consume").

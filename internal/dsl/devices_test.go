@@ -121,3 +121,14 @@ func TestValidate_DevicesFromAProto(t *testing.T) {
 		t.Error("an awaited task holding a device validated")
 	}
 }
+
+// A name that is a setting of an Orker's profiles document is no profile's
+// name: no Orker can offer one, so the Orkflow is refused where it is made.
+func TestCompile_DevicesRefuseAProfilesSettingKey(t *testing.T) {
+	for _, name := range ReservedProfileNames {
+		_, err := Compile([]byte(devicesDoc(name)))
+		if err == nil || !strings.Contains(err.Error(), "setting of orker.profiles") {
+			t.Errorf("devices: [%s] = %v, want a refusal naming the setting", name, err)
+		}
+	}
+}

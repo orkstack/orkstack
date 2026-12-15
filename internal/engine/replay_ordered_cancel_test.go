@@ -29,13 +29,13 @@ const sdkFlagOrderedChildCancel = 9
 func requireOrderedCancelFixture(t *testing.T) {
 	t.Helper()
 	if _, err := os.Stat(orderedCancelFixture); err != nil {
-		t.Fatalf("the committed ordered-cancel fixture %s is missing (%v); record it with "+
+		t.Fatalf("the committed ordered_cancel fixture %s is missing (%v); record it with "+
 			"ORK_RECORD_GOLDEN_HISTORY=1 go test -tags=integration ./internal/engine/ "+
 			"-run TestIntegration_RecordOrderedCancelHistory", orderedCancelFixture, err)
 	}
 }
 
-// orderedCancel is where a history used the ordered-cancel flag: the workflow
+// orderedCancel is where a history used the ordered_cancel flag: the workflow
 // task completion that first recorded it, and the timer ids of the
 // TimerCanceled events that completion's commands produced, in history order.
 type orderedCancel struct {
@@ -87,7 +87,7 @@ func requireOrderedCancel(t *testing.T, path string, recorded *historypb.History
 }
 
 // TestRunWorkflow_ReplaysCommittedOrderedCancelHistory is the command half: a
-// history whose operator cancel the SDK recorded with the ordered-cancel flag
+// history whose operator cancel the SDK recorded with the ordered_cancel flag
 // replays against current code, the deadline timers canceled in the order
 // they were created. A release on an SDK that drops the flag, or that cancels
 // runCtx's children in another order, fails here.

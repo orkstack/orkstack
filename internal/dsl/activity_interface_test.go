@@ -245,7 +245,7 @@ func TestParseInterfaceLabel_ValidatesShape(t *testing.T) {
 			fmt.Sprintf("label is %d bytes, limit is 65536", len(`{"schemaVersion":1,"fields":{"a":{"type":"string"}}}`)+MaxInterfaceLabelBytes)},
 		{"schemaVersion 2", `{"schemaVersion":2}`, "schemaVersion 2 is not supported (this engine reads 1)"},
 		{"65 ops", `{"schemaVersion":1,"ops":{` + strings.Join(manyOps, ",") + `}}`, "declares 65 ops, limit is 64"},
-		{"an op named Copy", `{"schemaVersion":1,"ops":{"Copy":{}}}`, `op "Copy" is not a lowercase op name (^[a-z][a-z0-9_-]{0,63}$)`},
+		{"an op named Copy", `{"schemaVersion":1,"ops":{"Copy":{}}}`, `op name "Copy" is not a name (^[a-z][a-z0-9_]*$, at most 64 bytes)`},
 		{"257 fields", `{"schemaVersion":1,"fields":{` + strings.Join(manyFields, ",") + `}}`, "fields declares 257 keys, limit is 256"},
 		{"a key of 129 bytes", `{"schemaVersion":1,"values":{"` + longKey + `":{"type":"string"}}}`, `values: key "` + longKey + `" is not a valid with: key`},
 		{"type integer", `{"schemaVersion":1,"ops":{"copy":{"fields":{"n":{"type":"integer"}}}}}`, `ops.copy.fields.n: type "integer" is not one of string, number, boolean, object, array, or several of them joined by |`},

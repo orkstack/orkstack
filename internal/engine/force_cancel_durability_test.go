@@ -239,7 +239,7 @@ func TestHistoryArchiver_TheLastResortOfAResume(t *testing.T) {
 	fake.describes = map[string]*workflowservice.DescribeWorkflowExecutionResponse{runID: {
 		WorkflowExecutionInfo: &workflowpb.WorkflowExecutionInfo{Status: enumspb.WORKFLOW_EXECUTION_STATUS_TERMINATED,
 			Execution: &commonpb.WorkflowExecution{WorkflowId: runID, RunId: "exec-1"}}}}
-	base := &orkstackv1.Run{Id: runID, OrkflowName: "hello-ork", OrkflowVersion: "0.1.0", CreatedAt: timestamppb.Now(), FinishedAt: timestamppb.Now(), Status: orkstackv1.Status_STATUS_CANCELED,
+	base := &orkstackv1.Run{Id: runID, OrkflowName: "hello_ork", OrkflowVersion: "0.1.0", CreatedAt: timestamppb.Now(), FinishedAt: timestamppb.Now(), Status: orkstackv1.Status_STATUS_CANCELED,
 		CanceledBy: "someone else", CanceledByVerified: true, ForceCancelRecord: "another record",
 		TaskRuns: []*orkstackv1.TaskRun{{TaskId: "build", Status: orkstackv1.Status_STATUS_SUCCEEDED}}}
 	reader = reader.WithSnapshotStore(snapshots).WithForceCancelVerifier(recordsUnreadable{keys}, mode).

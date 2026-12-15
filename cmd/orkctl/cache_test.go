@@ -30,7 +30,7 @@ const (
 
 func cachedExamplePath(t *testing.T) string {
 	t.Helper()
-	path, err := filepath.Abs(filepath.Join("..", "..", orkflowFixtures, "cached-pipeline.ork.yaml"))
+	path, err := filepath.Abs(filepath.Join("..", "..", orkflowFixtures, "cached_pipeline.ork.yaml"))
 	must.OK(t, err)
 	return path
 }
@@ -72,11 +72,11 @@ func newPlanFixture(t *testing.T) (*fixture, *planStarter) {
 func TestRunSubmit_NoCacheSetsTheField(t *testing.T) {
 	f, starter := newPlanFixture(t)
 	f.run("orkflow", "create", cachedExamplePath(t)).requireExit(t, exitOK)
-	f.run("run", "submit", "cached-pipeline").requireExit(t, exitOK)
+	f.run("run", "submit", "cached_pipeline").requireExit(t, exitOK)
 	if plan := starter.last(t); plan.Cache == nil || plan.Cache.Refresh {
 		t.Fatalf("plan.Cache = %+v, want a plan without refresh", plan.Cache)
 	}
-	f.run("run", "submit", "cached-pipeline", "--no-cache").requireExit(t, exitOK)
+	f.run("run", "submit", "cached_pipeline", "--no-cache").requireExit(t, exitOK)
 	if plan := starter.last(t); plan.Cache == nil || !plan.Cache.Refresh {
 		t.Fatalf("plan.Cache = %+v, want refresh", plan.Cache)
 	}
@@ -85,7 +85,7 @@ func TestRunSubmit_NoCacheSetsTheField(t *testing.T) {
 func TestRunAgain_NoCacheSetsTheField(t *testing.T) {
 	f, starter := newPlanFixture(t)
 	f.run("orkflow", "create", cachedExamplePath(t)).requireExit(t, exitOK)
-	f.run("run", "submit", "cached-pipeline").requireExit(t, exitOK)
+	f.run("run", "submit", "cached_pipeline").requireExit(t, exitOK)
 	dry := f.run("run", "again", "run-001", "--no-cache", "--dry-run").requireExit(t, exitOK)
 	var request map[string]any
 	if err := json.Unmarshal([]byte(dry.stdout), &request); err != nil {
@@ -110,7 +110,7 @@ func cachedRunFixture(t *testing.T) *fixture {
 	f := newFixture(t)
 	f.run("namespace", "create", "ml").requireExit(t, exitOK)
 	f.runs.Apply(&orkstackv1.Run{
-		Id: cacheRun, Namespace: "ml", OrkflowName: "cached-pipeline", OrkflowVersion: "0.1.0",
+		Id: cacheRun, Namespace: "ml", OrkflowName: "cached_pipeline", OrkflowVersion: "0.1.0",
 		Status: orkstackv1.Status_STATUS_SUCCEEDED, CreatedAt: at(0), StartedAt: at(0), FinishedAt: at(9),
 		TaskRuns: []*orkstackv1.TaskRun{
 			{TaskId: "featurize", Status: orkstackv1.Status_STATUS_SUCCEEDED, Pool: "main", OrkerId: "orker-1",
@@ -202,7 +202,7 @@ func TestRunAttemptsCachedGolden(t *testing.T) {
 func TestOrkflowGetCachedGolden(t *testing.T) {
 	f := newFixture(t)
 	f.run("orkflow", "create", cachedExamplePath(t)).requireExit(t, exitOK)
-	got := f.run("orkflow", "get", "cached-pipeline").requireExit(t, exitOK)
+	got := f.run("orkflow", "get", "cached_pipeline").requireExit(t, exitOK)
 	requireGolden(t, "orkflow-get-cached.golden", got.stdout)
 	got.requireContains(t, "CACHED", "featurize  24h", "train      deployment cap  orkflow")
 }
@@ -210,7 +210,7 @@ func TestOrkflowGetCachedGolden(t *testing.T) {
 func TestRunPlanCachedGolden(t *testing.T) {
 	f := newFixture(t)
 	f.run("orkflow", "create", cachedExamplePath(t)).requireExit(t, exitOK)
-	got := f.run("run", "plan", "cached-pipeline").requireExit(t, exitOK)
+	got := f.run("run", "plan", "cached_pipeline").requireExit(t, exitOK)
 	requireGolden(t, "run-plan-cached.golden", got.stdout)
 	got.requireContains(t,
 		"cached across runs (ttl 24h, orkflow scope); whether it reuses a result is decided by the Orker when the run reaches it",
@@ -244,9 +244,9 @@ func cacheStatsFixture(t *testing.T, seed bool) *fixture {
 			}
 			must.OK(t, archiver.Archive(context.Background(), run, nil))
 		}
-		archive("ork-c1", "cached-pipeline", 60, map[string]*orkstackv1.CacheResult{"featurize": miss, "train": miss})
-		archive("ork-c2", "cached-pipeline", 40, map[string]*orkstackv1.CacheResult{"featurize": hit(8), "train": miss})
-		archive("ork-c3", "cached-pipeline", 20, map[string]*orkstackv1.CacheResult{"featurize": hit(8), "train": miss})
+		archive("ork-c1", "cached_pipeline", 60, map[string]*orkstackv1.CacheResult{"featurize": miss, "train": miss})
+		archive("ork-c2", "cached_pipeline", 40, map[string]*orkstackv1.CacheResult{"featurize": hit(8), "train": miss})
+		archive("ork-c3", "cached_pipeline", 20, map[string]*orkstackv1.CacheResult{"featurize": hit(8), "train": miss})
 		archive("ork-n1", "nightly", 30, map[string]*orkstackv1.CacheResult{
 			"warm": {Outcome: orkstackv1.CacheOutcome_CACHE_OUTCOME_BYPASSED}})
 		put := func(scope orkstackv1.CacheScope, orkflow, task string, key byte, minutesAgo int) {
@@ -256,9 +256,9 @@ func cacheStatsFixture(t *testing.T, seed bool) *fixture {
 				t.Fatal(err)
 			}
 		}
-		put(orkstackv1.CacheScope_CACHE_SCOPE_ORKFLOW, "cached-pipeline", "featurize", '1', 60)
-		put(orkstackv1.CacheScope_CACHE_SCOPE_ORKFLOW, "cached-pipeline", "train", '2', 60)
-		put(orkstackv1.CacheScope_CACHE_SCOPE_ORKFLOW, "cached-pipeline", "train", '3', 20)
+		put(orkstackv1.CacheScope_CACHE_SCOPE_ORKFLOW, "cached_pipeline", "featurize", '1', 60)
+		put(orkstackv1.CacheScope_CACHE_SCOPE_ORKFLOW, "cached_pipeline", "train", '2', 60)
+		put(orkstackv1.CacheScope_CACHE_SCOPE_ORKFLOW, "cached_pipeline", "train", '3', 20)
 		put(orkstackv1.CacheScope_CACHE_SCOPE_NAMESPACE, "other", "toolchain", '4', 5000)
 	}
 	return newFixtureWith(t, func(cfg *api.Config) {
@@ -271,7 +271,7 @@ func TestCacheStats_GoldenHumanJSONAndEmpty(t *testing.T) {
 	f := cacheStatsFixture(t, true)
 	human := f.run("cache", "stats").requireExit(t, exitOK)
 	requireGolden(t, "cache-stats.golden", human.stdout)
-	human.requireContains(t, "cached-pipeline  featurize  2     1       0         66.7%        16m00s",
+	human.requireContains(t, "cached_pipeline  featurize  2     1       0         66.7%        16m00s",
 		"nightly          warm       0     0       1         unavailable  -",
 		"scanned 4 of 4 finished runs in the window",
 		"REUSED is the producing attempts' duration the hits did not spend again.")
@@ -311,9 +311,9 @@ func TestCachePurge_TaskWithAllIsRefused(t *testing.T) {
 
 func TestCachePurge_GoldenHumanAndJSON(t *testing.T) {
 	f := cacheStatsFixture(t, true)
-	human := f.run("cache", "purge", "--orkflow", "cached-pipeline", "--task", "train", "--yes").requireExit(t, exitOK)
+	human := f.run("cache", "purge", "--orkflow", "cached_pipeline", "--task", "train", "--yes").requireExit(t, exitOK)
 	requireGolden(t, "cache-purge.golden", human.stdout)
-	human.requireContains(t, "Purged 2 memos (orkflow cached-pipeline, task train) in namespace default.",
+	human.requireContains(t, "Purged 2 memos (orkflow cached_pipeline, task train) in namespace default.",
 		"No run, commit or artifact was touched")
 
 	g := cacheStatsFixture(t, true)

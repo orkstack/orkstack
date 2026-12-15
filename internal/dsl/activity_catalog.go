@@ -9,6 +9,7 @@ import (
 	"go.yaml.in/yaml/v4"
 
 	"github.com/orkstack/orkstack/pkg/eventsources"
+	"github.com/orkstack/orkstack/pkg/names"
 )
 
 // The catalog maps a short activity name to a registry reference (§4.2).
@@ -92,9 +93,8 @@ func ParseCatalog(document []byte) (Catalog, error) {
 	}
 	catalog := make(Catalog, len(doc.Activities))
 	for name, reference := range doc.Activities {
-		if !slugPattern.MatchString(name) {
-			return nil, fmt.Errorf("ORK_ACTIVITY_CATALOG: activity name %q is not a slug (%s)",
-				name, slugPattern.String())
+		if err := names.Check("activity name", name); err != nil {
+			return nil, fmt.Errorf("ORK_ACTIVITY_CATALOG: %w", err)
 		}
 		if strings.TrimSpace(reference) == "" {
 			return nil, fmt.Errorf("ORK_ACTIVITY_CATALOG: activity %q has no reference", name)
@@ -140,8 +140,12 @@ func ParseSourceCatalog(document []byte) (Catalog, error) {
 	}
 	for name, reference := range doc.Sources {
 		if !eventsources.IsFirstPartyName(name) {
-			return nil, fmt.Errorf("ORK_SOURCE_CATALOG: sources: %q is not a first-party source name (%s); "+
-				"name any other source image by its registry reference", name, strings.Join(eventsources.FirstPartyNames(), ", "))
+			hint := ""
+			if snake := strings.ReplaceAll(name, "-", "_"); snake != name && eventsources.IsFirstPartyName(snake) {
+				hint = ": write it " + snake
+			}
+			return nil, fmt.Errorf("ORK_SOURCE_CATALOG: sources: %q is not a first-party source name (%s)%s; "+
+				"name any other source image by its registry reference", name, strings.Join(eventsources.FirstPartyNames(), ", "), hint)
 		}
 		if _, err := ParseReference(reference); err != nil || !looksLikeReference(reference) {
 			return nil, fmt.Errorf("ORK_SOURCE_CATALOG: sources: %q maps to %q, which is not an OCI reference", name, reference)
@@ -212,7 +216,7 @@ func (c Catalog) ResolveUses(taskID, uses string) (string, error) {
 		}
 	}
 	// Rule 2: a slug that is a catalog key is that catalog entry.
-	if slugPattern.MatchString(uses) {
+	if names.Is(uses) {
 		if reference, ok := c[uses]; ok {
 			return reference, nil
 		}
@@ -230,10 +234,13 @@ func (c Catalog) ResolveUses(taskID, uses string) (string, error) {
 	if looksLikeReference(uses) {
 		return uses, nil
 	}
-	// Rule 4: neither.
-	return "", &UsesError{
-		TaskID: taskID, Uses: uses, Code: ReasonUnknownActivity,
-		Detail: fmt.Sprintf("is neither a catalog activity (%s) nor an OCI reference",
-			strings.Join(c.Names(), ", ")),
+	// Rule 4: neither. A bare name written with '-' is most likely a catalog
+	// name from before names were snake_case, so the refusal offers the
+	// snake_case spelling when that is one.
+	detail := fmt.Sprintf("is neither a catalog activity (%s) nor an OCI reference",
+		strings.Join(c.Names(), ", "))
+	if snake := strings.ReplaceAll(uses, "-", "_"); snake != uses && names.Is(snake) {
+		detail += fmt.Sprintf(". A catalog name is snake_case: write it %s", snake)
 	}
+	return "", &UsesError{TaskID: taskID, Uses: uses, Code: ReasonUnknownActivity, Detail: detail}
 }

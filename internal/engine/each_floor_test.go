@@ -65,7 +65,7 @@ func flooredFanOutDocument(pad int) string {
 	return `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: wide-fan-out
+name: wide_fan_out
 inputs:
   parts: {type: array}
 tasks:

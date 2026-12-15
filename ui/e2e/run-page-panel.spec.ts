@@ -38,7 +38,7 @@ const ENGINE = `http://127.0.0.1:${ENGINE_PORT}`;
 const STAMP = Date.now().toString(36);
 const TEMPORAL_NAMESPACE = temporalNamespace('run-page-panel');
 const BUCKET = ownBucket('run-page-panel');
-const ORKFLOW = `panel-${STAMP}`;
+const ORKFLOW = `panel_${STAMP}`;
 
 const PROOF_DIR = process.env.ORK_PROOF_DIR ? path.join(process.env.ORK_PROOF_DIR, 'run-page-panel') : path.join(uiDir, 'test-results', 'run-page-panel');
 const out = proofOut(PROOF_DIR);
@@ -77,8 +77,8 @@ const orkflow = (version: string) =>
 		'      op: query',
 		'      nullInput: true',
 		`      filter: '{parts: ["a", "b"], route: "hold"}'`,
-		...shell('notify-owner', ['prepare'], 'echo telling the owner', [`    condition: '${SKIP_CONDITION}'`]),
-		...Array.from({ length: STEPS }, (_, i) => shell(`step-${i}`, ['prepare'], `echo step ${i} says hello`)).flat(),
+		...shell('notify_owner', ['prepare'], 'echo telling the owner', [`    condition: '${SKIP_CONDITION}'`]),
+		...Array.from({ length: STEPS }, (_, i) => shell(`step_${i}`, ['prepare'], `echo step ${i} says hello`)).flat(),
 		'  - id: convert',
 		'    needs: [prepare]',
 		'    each:',
@@ -92,7 +92,7 @@ const orkflow = (version: string) =>
 		'      command: [sh, -c, echo converting]'
 	].join('\n') + '\n';
 
-const SLOW = `panel-slow-${STAMP}`;
+const SLOW = `panel_slow_${STAMP}`;
 const slow =
 	[
 		'apiVersion: orkstack/v1',
@@ -176,33 +176,33 @@ test('the selected task opens under its own row, and a row never moves under the
 	// No choice yet on a finished run: no panel and no log at the card's foot.
 	await expect(page.getByTestId('task-panel')).toHaveCount(0);
 
-	await page.getByTestId('task-deep-link-step-1').click();
+	await page.getByTestId('task-deep-link-step_1').click();
 	const panel = page.getByTestId('task-panel');
 	await expect(panel).toHaveCount(1);
 	// Directly under its row, and everything about the task is in it.
 	const under = (id: string) => page.evaluate((id) => document.querySelector(`[data-testid="task-${id}"]`)!.nextElementSibling?.getAttribute('data-testid'), id);
-	expect(await under('step-1')).toBe('task-panel');
+	expect(await under('step_1')).toBe('task-panel');
 	await expect(panel.getByTestId('item-card')).toBeVisible();
-	await expect(panel.getByTestId('task-step-1-label')).toHaveText('Task step-1');
-	await expect(panel.getByTestId('task-log-step-1')).toContainText('step 1 says hello', { timeout: 30_000 });
+	await expect(panel.getByTestId('task-step_1-label')).toHaveText('Task step_1');
+	await expect(panel.getByTestId('task-log-step_1')).toContainText('step 1 says hello', { timeout: 30_000 });
 	await shots(page, 'panel-open');
 
 	// A row further down: the panel leaves the row above it, and the row stays
 	// where the pointer is; only one panel ever exists.
 	await page.evaluate(() => window.scrollTo(0, 0));
-	await page.getByTestId('task-step-3').scrollIntoViewIfNeeded();
-	const before = await top(page, 'task-step-3');
-	await page.getByTestId('task-deep-link-step-3').click();
-	await expect(panel.getByTestId('task-log-step-3')).toContainText('step 3 says hello', { timeout: 30_000 });
-	expect(await under('step-3')).toBe('task-panel');
+	await page.getByTestId('task-step_3').scrollIntoViewIfNeeded();
+	const before = await top(page, 'task-step_3');
+	await page.getByTestId('task-deep-link-step_3').click();
+	await expect(panel.getByTestId('task-log-step_3')).toContainText('step 3 says hello', { timeout: 30_000 });
+	expect(await under('step_3')).toBe('task-panel');
 	await expect(panel).toHaveCount(1);
-	await expect(page.getByTestId('task-log-step-1')).toHaveCount(0);
+	await expect(page.getByTestId('task-log-step_1')).toHaveCount(0);
 	// The row kept its place, or moved up only as far as showing the panel asked.
-	const after = await top(page, 'task-step-3');
+	const after = await top(page, 'task-step_3');
 	expect(after).toBeLessThanOrEqual(before + 1);
 	const bar = await page.locator('header').first().evaluate((el) => el.getBoundingClientRect().bottom);
 	expect(after).toBeGreaterThanOrEqual(bar - 1);
-	await expect(page.getByTestId('task-deep-link-step-3')).toBeFocused();
+	await expect(page.getByTestId('task-deep-link-step_3')).toBeFocused();
 
 	// Row and panel read together: the panel's end is on screen, or the row is
 	// right under the bar with the panel taking the rest.
@@ -211,12 +211,12 @@ test('the selected task opens under its own row, and a row never moves under the
 	expect(fits || Math.abs(after - bar) <= 1).toBe(true);
 
 	// Inspect opens inside the panel.
-	await page.getByTestId('task-inspect-toggle-step-3').click();
-	await expect(panel.getByTestId('task-step-3-inspect')).toBeVisible();
-	await page.getByTestId('task-inspect-toggle-step-3').click();
+	await page.getByTestId('task-inspect-toggle-step_3').click();
+	await expect(panel.getByTestId('task-step_3-inspect')).toBeVisible();
+	await page.getByTestId('task-inspect-toggle-step_3').click();
 
 	// In dark, once its transition ends, Inspect reads in the secondary ink.
-	const inspect = page.getByTestId('task-inspect-toggle-step-3');
+	const inspect = page.getByTestId('task-inspect-toggle-step_3');
 	const inkOf = () => inspect.evaluate((el) => getComputedStyle(el).color);
 	await page.mouse.move(0, 0);
 	await page.emulateMedia({ colorScheme: 'dark' });
@@ -237,7 +237,7 @@ test('the selected task opens under its own row, and a row never moves under the
 	await settled(page);
 
 	// Pressing the chosen row again lets it go.
-	await page.getByTestId('task-deep-link-step-3').click();
+	await page.getByTestId('task-deep-link-step_3').click();
 	await expect(panel).toHaveCount(0);
 });
 
@@ -292,7 +292,7 @@ test('the run reads between its graph and its timeline, and the task keeps what 
 	await expect(aside.getByTestId('run-outputs')).toHaveCount(0);
 	expect(map.x).toBeGreaterThanOrEqual(tasks!.x + tasks!.width);
 
-	await selectTask(page, 'step-2');
+	await selectTask(page, 'step_2');
 	await expect(aside.getByTestId('run-image')).toHaveCount(0);
 	await expect(aside.getByTestId('item-card')).toHaveCount(0);
 	const panel = page.getByTestId('task-panel');
@@ -303,16 +303,16 @@ test('the run reads between its graph and its timeline, and the task keeps what 
 
 test('a row says its id, its mark, its bar and its status, and its panel says the rest', async ({ page }) => {
 	await open(page, finished);
-	const row = page.getByTestId('task-notify-owner');
+	const row = page.getByTestId('task-notify_owner');
 	// No second line: not its activity, not why it ended, not its Orker.
 	await expect(row.locator('.tsub')).toHaveCount(0);
 	await expect(row).not.toContainText('condition false');
 	await expect(row).not.toContainText('shell');
-	await expect(page.getByTestId('task-step-5')).not.toContainText('shell');
-	await selectTask(page, 'notify-owner');
-	await expect(page.getByTestId('task-panel').getByTestId('task-notify-owner-reason')).toHaveText(`task skipped: condition ${JSON.stringify(SKIP_CONDITION)} evaluated false`);
-	await selectTask(page, 'step-5');
-	await expect(page.getByTestId('task-panel').getByTestId('task-step-5-card-orker')).not.toBeEmpty();
+	await expect(page.getByTestId('task-step_5')).not.toContainText('shell');
+	await selectTask(page, 'notify_owner');
+	await expect(page.getByTestId('task-panel').getByTestId('task-notify_owner-reason')).toHaveText(`task skipped: condition ${JSON.stringify(SKIP_CONDITION)} evaluated false`);
+	await selectTask(page, 'step_5');
+	await expect(page.getByTestId('task-panel').getByTestId('task-step_5-card-orker')).not.toBeEmpty();
 	await expect(page.getByTestId('task-panel').getByTestId('run-image')).toContainText('activity-shell');
 
 	// The axis keeps its marks apart however narrow the timeline is (1184 px sits
@@ -342,14 +342,14 @@ test('a row says its id, its mark, its bar and its status, and its panel says th
 	await page.setViewportSize({ width: 390, height: 800 });
 	await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 	await page.setViewportSize({ width: 1280, height: 800 });
-	await page.getByTestId('task-notify-owner').scrollIntoViewIfNeeded();
+	await page.getByTestId('task-notify_owner').scrollIntoViewIfNeeded();
 	await shots(page, 'timeline-rows');
 });
 
 // Every kind of task, on one run: its row keeps to its id, its mark, its bar and
 // its status, and its panel holds what the row used to say.
-const CHILD = `rows-child-${STAMP}`;
-const KINDS = `rows-${STAMP}`;
+const CHILD = `rows_child_${STAMP}`;
+const KINDS = `rows_${STAMP}`;
 const child =
 	[
 		'apiVersion: orkstack/v1',
@@ -543,13 +543,13 @@ test('Finished is said for the run and for each task, and a live task has it bef
 	// A finished run: the header says it, and so does a task's panel.
 	await open(page, finished);
 	await expect(page.getByTestId('run-finished')).toContainText(/\d\d:\d\d:\d\d/);
-	await selectTask(page, 'step-4');
-	await expect(page.getByTestId('task-step-4-finished')).toHaveText(/\d\d:\d\d:\d\d/);
+	await selectTask(page, 'step_4');
+	await expect(page.getByTestId('task-step_4-finished')).toHaveText(/\d\d:\d\d:\d\d/);
 	// Not per row: selected or not, a row has no finish of its own.
-	await expect(page.getByTestId('task-step-5').getByTestId('task-step-5-finished')).toHaveCount(0);
+	await expect(page.getByTestId('task-step_5').getByTestId('task-step_5-finished')).toHaveCount(0);
 	// A skipped task has one too, though it never started.
-	await selectTask(page, 'notify-owner');
-	await expect(page.getByTestId('task-notify-owner-finished')).toHaveText(/\d\d:\d\d:\d\d/);
+	await selectTask(page, 'notify_owner');
+	await expect(page.getByTestId('task-notify_owner-finished')).toHaveText(/\d\d:\d\d:\d\d/);
 });
 
 test('Edit goes to the editor on the run\'s version, and is neutral', async ({ page }) => {

@@ -129,7 +129,7 @@ type deferredFetch struct {
 	hostPath string
 }
 
-// resolvedEachItem is what each-fan-out's resolveEachItem resolved for one
+// resolvedEachItem is what each_fan_out's resolveEachItem resolved for one
 // item: the element's exact JSON bytes as task.json's each.item carries them,
 // and the name, position and count task.json hands the workload.
 type resolvedEachItem struct {

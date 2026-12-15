@@ -88,14 +88,14 @@ func chaosOther(host string) string {
 	return chaosHosts[0]
 }
 
-// chaosSource creates source name (one instance, bound to on-message) whose
+// chaosSource creates source name (one instance, bound to on_message) whose
 // container misbehaves as behaviour says ("" for the well-behaved fixture).
 func chaosSource(s *eventSourceStack, name, behaviour string) string {
 	doc := "instances: 1\n"
 	if behaviour != "" {
 		doc += "env:\n  SOURCE_FIXTURE_BEHAVIOUR: " + behaviour + "\n"
 	}
-	return s.CreateSource(name, "on-message", doc)
+	return s.CreateSource(name, "on_message", doc)
 }
 
 // chaosSourceInvalid creates source name as chaosSource does, for a document
@@ -107,7 +107,7 @@ func chaosSourceInvalid(t *testing.T, s *eventSourceStack, name, behaviour strin
 	t.Helper()
 	doc := "instances: 1\nenv:\n  SOURCE_FIXTURE_BEHAVIOUR: " + behaviour + "\n"
 	path := filepath.Join(t.TempDir(), name+".evs.yaml")
-	if err := os.WriteFile(path, []byte(sourcestack.SourceDocYAML(name, "on-message", s.Image, doc)), 0o644); err != nil {
+	if err := os.WriteFile(path, []byte(sourcestack.SourceDocYAML(name, "on_message", s.Image, doc)), 0o644); err != nil {
 		t.Fatalf("%v", err)
 	}
 	stdout, stderr, code := s.CLI("event-source", "create", name, "--file", path)
@@ -214,7 +214,7 @@ func chaosFS(t *testing.T, path string) (inodes, bytes uint64) {
 // broker (PR4); the Bash fixture's broker dies with its container.
 func TestIntegration_EventSourceChaos_OrkerKilledNeverRestarted(t *testing.T) {
 	s := newEventSourceStack(t, "chaos-kill", sourceStackSpec{})
-	s.ApplyEcho("on-message")
+	s.ApplyEcho("on_message")
 	id := chaosSource(s, "orphan", "")
 	chaosSweep(t, id)
 	c := s.AwaitContainers(id, 1)[0]
@@ -288,7 +288,7 @@ func TestIntegration_EventSourceChaos_OrkerKilledNeverRestarted(t *testing.T) {
 // stated as the image's fault, not asserted to be impossible.
 func TestIntegration_EventSourceChaos_ImageIgnoresTheBeat(t *testing.T) {
 	s := newEventSourceStack(t, "chaos-beat", sourceStackSpec{orkers: []sourcestack.OrkerSpec{{Name: "orker-a", MaxInstances: 2}}})
-	s.ApplyEcho("on-message")
+	s.ApplyEcho("on_message")
 	stubbornID := chaosSource(s, "stubborn", "ignore-beat")
 	controlID := chaosSource(s, "keeps", "")
 	chaosSweep(t, stubbornID)
@@ -328,14 +328,14 @@ func TestIntegration_EventSourceChaos_CrashLoop(t *testing.T) {
 		orkers:    []sourcestack.OrkerSpec{{Name: "orker-a", MaxInstances: 3}, {Name: "orker-b", MaxInstances: 3}},
 		engineEnv: []string{eventsources.EnvRestartMaxInterval + "=" + maxWait.String()},
 	})
-	s.ApplyEcho("on-message")
+	s.ApplyEcho("on_message")
 	cases := []struct {
 		source, behaviour string
 		reasons           []string
 	}{
-		{"exit-nonzero", "exit:1", []string{"SERVICE_FAILED", "SERVICE_EXITED", "SERVICE_NOT_READY"}},
-		{"exit-zero", "exit:0", []string{"SERVICE_EXITED", "SERVICE_NOT_READY"}},
-		{"oom-on-message", "oom-on-message", []string{"SERVICE_OOM_KILLED", "SERVICE_FAILED", "SERVICE_EXITED"}},
+		{"exit_nonzero", "exit:1", []string{"SERVICE_FAILED", "SERVICE_EXITED", "SERVICE_NOT_READY"}},
+		{"exit_zero", "exit:0", []string{"SERVICE_EXITED", "SERVICE_NOT_READY"}},
+		{"oom_on_message", "oom-on-message", []string{"SERVICE_OOM_KILLED", "SERVICE_FAILED", "SERVICE_EXITED"}},
 	}
 	ids := map[string]string{}
 	for _, c := range cases {
@@ -347,7 +347,7 @@ func TestIntegration_EventSourceChaos_CrashLoop(t *testing.T) {
 	t.Cleanup(stop)
 	go func() {
 		for ctx.Err() == nil {
-			if rows, err := sourcestack.Containers(ctx, ids["oom-on-message"]); err == nil {
+			if rows, err := sourcestack.Containers(ctx, ids["oom_on_message"]); err == nil {
 				for _, r := range rows {
 					_ = sourcestack.Publish(ctx, sourcestack.FixtureBash, r.ID, "big", "x")
 				}
@@ -413,13 +413,13 @@ func TestIntegration_EventSourceChaos_CrashLoop(t *testing.T) {
 func TestIntegration_EventSourceChaos_ContainerBreaksTheContract(t *testing.T) {
 	s := newEventSourceStack(t, "chaos-contract", sourceStackSpec{orkers: []sourcestack.OrkerSpec{
 		{Name: "orker-a", MaxInstances: 3}, {Name: "orker-b", MaxInstances: 3}}})
-	s.ApplyEcho("on-message")
+	s.ApplyEcho("on_message")
 	controlID := chaosSource(s, "keeps", "")
 	cases := []struct{ source, behaviour, reason string }{
-		{"second-answer", "second-answer", "SERVICE_CONTRACT_VIOLATION"},
+		{"second_answer", "second-answer", "SERVICE_CONTRACT_VIOLATION"},
 		{"unpolled", "unpolled", "SERVICE_CONTRACT_VIOLATION"},
-		{"oversize-step", "oversize-step", "SERVICE_CONTRACT_VIOLATION"},
-		{"link-answer", "link-answer", "SERVICE_CONTRACT_VIOLATION"},
+		{"oversize_step", "oversize-step", "SERVICE_CONTRACT_VIOLATION"},
+		{"link_answer", "link-answer", "SERVICE_CONTRACT_VIOLATION"},
 		{"fatal", "fatal", "SERVICE_CONFIG_REJECTED"},
 	}
 	ids := map[string]string{}
@@ -471,7 +471,7 @@ func TestIntegration_EventSourceChaos_HostileImage(t *testing.T) {
 	)
 	s := newEventSourceStack(t, "chaos-hostile", sourceStackSpec{orkers: []sourcestack.OrkerSpec{
 		{Name: "orker-a", MaxInstances: 3}, {Name: "orker-b", MaxInstances: 3}}})
-	s.ApplyEcho("on-message")
+	s.ApplyEcho("on_message")
 	controlID := chaosSource(s, "keeps", "")
 	s.AwaitContainers(controlID, 1)
 	chaosProgress(t, s, "keeps", controlID, "before", time.Minute)
@@ -482,7 +482,7 @@ func TestIntegration_EventSourceChaos_HostileImage(t *testing.T) {
 	ids := map[string]string{}
 	created := time.Now()
 	for _, w := range whats {
-		ids[w] = chaosSource(s, "hostile-"+w, "hostile:"+w)
+		ids[w] = chaosSource(s, "hostile_"+strings.ReplaceAll(w, "-", "_"), "hostile:"+w)
 	}
 	ctx := context.Background()
 	for _, w := range whats {
@@ -508,10 +508,10 @@ func TestIntegration_EventSourceChaos_HostileImage(t *testing.T) {
 				return true, ""
 			}
 			started, err := sourcestack.ContainersStarted(ctx, ids[w], created)
-			if len(started) > 0 && strings.Contains(instanceLog(s, "hostile-"+w, 1), "behaviour hostile: ") {
+			if len(started) > 0 && strings.Contains(instanceLog(s, "hostile_"+strings.ReplaceAll(w, "-", "_"), 1), "behaviour hostile: ") {
 				return true, ""
 			}
-			got := s.Source("hostile-" + w)
+			got := s.Source("hostile_" + strings.ReplaceAll(w, "-", "_"))
 			pause := got.GetEventSource().GetPause()
 			if got.GetStatus().GetState() == orkstackv1.EventSourceState_EVENT_SOURCE_STATE_PAUSED &&
 				pause.GetCode() == eventsources.PauseInstanceFailed && pause.GetRefusalCode() == "SERVICE_CONTRACT_VIOLATION" {
@@ -532,7 +532,7 @@ func TestIntegration_EventSourceChaos_HostileImage(t *testing.T) {
 	chaosProgress(t, s, "keeps", controlID, "late", hostileLimit)
 
 	for _, w := range whats {
-		for _, r := range s.Receipts("hostile-" + w) {
+		for _, r := range s.Receipts("hostile_" + strings.ReplaceAll(w, "-", "_")) {
 			if b := r.GetBodyBytes(); b != 0 && b != int64(len(body)) {
 				t.Fatalf("hostile-%s: receipt %v names a body of %d bytes; the image published %d", w, r, b, len(body))
 			}
@@ -563,30 +563,30 @@ func TestIntegration_EventSourceChaos_HostileImage(t *testing.T) {
 // way to make (see the report).
 func TestIntegration_EventSourceChaos_LyingImage(t *testing.T) {
 	s := newEventSourceStack(t, "chaos-lying", sourceStackSpec{})
-	s.ApplyEcho("on-message")
+	s.ApplyEcho("on_message")
 	controlID := chaosSource(s, "keeps", "")
-	sameID := chaosSource(s, "same-identity", "same-identity")
-	limitID := chaosSourceInvalid(t, s, "billion-limit", "delivery-limit:1000000000")
+	sameID := chaosSource(s, "same_identity", "same-identity")
+	limitID := chaosSourceInvalid(t, s, "billion_limit", "delivery-limit:1000000000")
 	s.AwaitContainers(controlID, 1)
 
 	// One identity for every message.
 	c := s.AwaitContainers(sameID, 1)[0]
 	s.Publish(c, "a1", "first")
-	first := s.AwaitReceipt("same-identity", "the first message accepted", chaosAccepted(""))
+	first := s.AwaitReceipt("same_identity", "the first message accepted", chaosAccepted(""))
 	s.Publish(c, "a2", "second")
-	dup := s.AwaitReceipt("same-identity", "the second is a duplicate", func(r *orkstackv1.Receipt) bool {
+	dup := s.AwaitReceipt("same_identity", "the second is a duplicate", func(r *orkstackv1.Receipt) bool {
 		return r.GetOutcome() == orkstackv1.ReceiptOutcome_RECEIPT_OUTCOME_DUPLICATE
 	})
 	if dup.GetRunId() != first.GetRunId() || dup.GetMessageId() != first.GetMessageId() {
 		t.Fatalf("the duplicate %v is not of the first's run %s (message %s)", dup, first.GetRunId(), first.GetMessageId())
 	}
-	if n := s.Outcomes("same-identity")[orkstackv1.ReceiptOutcome_RECEIPT_OUTCOME_ACCEPTED]; n != 1 {
+	if n := s.Outcomes("same_identity")[orkstackv1.ReceiptOutcome_RECEIPT_OUTCOME_ACCEPTED]; n != 1 {
 		t.Fatalf("%d accepted receipts for one identity; want 1", n)
 	}
 
 	// A delivery limit nobody reaches.
 	chaosWait(t, 3*time.Minute, "the source's check is OBJECT_INVALID", func() (bool, string) {
-		st := s.Source("billion-limit").String()
+		st := s.Source("billion_limit").String()
 		return strings.Contains(st, "OBJECT_INVALID"), st
 	})
 	// A message offered to whatever container of it is still running.
@@ -596,7 +596,7 @@ func TestIntegration_EventSourceChaos_LyingImage(t *testing.T) {
 	chaosProgress(t, s, "keeps", controlID, "control-1", time.Minute)
 	time.Sleep(20 * time.Second)
 	chaosProgress(t, s, "keeps", controlID, "control-2", time.Minute)
-	if rs := s.Receipts("billion-limit"); len(rs) != 0 {
+	if rs := s.Receipts("billion_limit"); len(rs) != 0 {
 		t.Fatalf("the source that lied about its delivery limit consumed: %v", rs)
 	}
 }
@@ -611,7 +611,7 @@ func TestIntegration_EventSourceChaos_LyingImage(t *testing.T) {
 func TestIntegration_EventSourceChaos_SourceHostCordonedDrainedStopped(t *testing.T) {
 	const moves = 45 * time.Second
 	s := newEventSourceStack(t, "chaos-cordon", sourceStackSpec{})
-	s.ApplyEcho("on-message")
+	s.ApplyEcho("on_message")
 	id := chaosSource(s, "mover", "")
 	c := s.AwaitContainers(id, 1)[0]
 	host := chaosHost(t, s, c.OrkerID)
@@ -698,9 +698,9 @@ func TestIntegration_EventSourceChaos_SourceHostCordonedDrainedStopped(t *testin
 func TestIntegration_EventSourceChaos_TenantFloodsItsMount(t *testing.T) {
 	const rounds = 6
 	s := newEventSourceStack(t, "chaos-flood", sourceStackSpec{orkers: []sourcestack.OrkerSpec{{Name: "orker-a", MaxInstances: 4}}})
-	s.ApplyEcho("on-message")
+	s.ApplyEcho("on_message")
 	floodID := chaosSource(s, "flood", "flood-mount")
-	controls := []string{"calm-1", "calm-2", "calm-3"}
+	controls := []string{"calm_1", "calm_2", "calm_3"}
 	ids := map[string]string{}
 	for _, n := range controls {
 		ids[n] = chaosSource(s, n, "")
@@ -761,7 +761,7 @@ func TestIntegration_EventSourceChaos_TenantFloodsItsMount(t *testing.T) {
 // at most 2. About seven minutes.
 func TestIntegration_EventSourceChaos_EngineUnreachablePastThePark(t *testing.T) {
 	s := newEventSourceStack(t, "chaos-park", sourceStackSpec{})
-	s.ApplyEcho("on-message")
+	s.ApplyEcho("on_message")
 	id := chaosSource(s, "outage", "")
 	c := s.AwaitContainers(id, 1)[0]
 	host := chaosHost(t, s, c.OrkerID)
@@ -855,8 +855,8 @@ func TestIntegration_EventSourceChaos_ALaneThatStops(t *testing.T) {
 	// not measured (test/tools/proofrun, jobTimeout).
 	s := newEventSourceStack(t, "chaos-lane", sourceStackSpec{fixture: sourcestack.FixtureGo, timeout: 40 * time.Minute,
 		orkers: []sourcestack.OrkerSpec{{Name: "orker-a"}}})
-	s.ApplyEcho("on-message")
-	id := s.CreateSource("lanes", "on-message", "instances: 1\nconcurrency: 4\nenv:\n  SOURCE_FIXTURE_BEHAVIOUR: stall-lane:2\n")
+	s.ApplyEcho("on_message")
+	id := s.CreateSource("lanes", "on_message", "instances: 1\nconcurrency: 4\nenv:\n  SOURCE_FIXTURE_BEHAVIOUR: stall-lane:2\n")
 	c := s.AwaitContainers(id, 1)[0]
 	began := time.Now()
 	attempt := chaosInstance(s, "lanes").GetAttempt()
@@ -991,7 +991,7 @@ func chaosLogTime(line string) (time.Time, bool) {
 func TestIntegration_EventSourceChaos_StoppedWhileTheStoreRefusesWrites(t *testing.T) {
 	const stopBound = 30*time.Second + time.Minute + 30*time.Second
 	s := newEventSourceStack(t, "chaos-stop-store", sourceStackSpec{})
-	s.ApplyEcho("on-message")
+	s.ApplyEcho("on_message")
 	id := chaosSource(s, "atlimit", "")
 	c := s.AwaitContainers(id, 1)[0]
 	host := chaosHost(t, s, c.OrkerID)

@@ -63,6 +63,11 @@
     },
     "input": {
       "description": "constants for the Orkflow's inputs, a YAML mapping converted by the strict mapping — absent means none",
+      "propertyNames": {
+        "maxLength": 200,
+        "pattern": "^[a-z][a-z0-9_]*$",
+        "type": "string"
+      },
       "type": "object"
     },
     "instances": {
@@ -80,6 +85,11 @@
       },
       "description": "`input: {pointer|attribute|field: …}` — absent means none",
       "maxProperties": 64,
+      "propertyNames": {
+        "maxLength": 200,
+        "pattern": "^[a-z][a-z0-9_]*$",
+        "type": "string"
+      },
       "type": "object"
     },
     "match": {
@@ -98,25 +108,25 @@
     "name": {
       "description": "the source's name, which a command naming one must agree with — absent means the command's",
       "maxLength": 200,
-      "pattern": "^[a-z][a-z0-9-]*$",
+      "pattern": "^[a-z][a-z0-9_]*$",
       "type": "string"
     },
     "namespace": {
       "description": "the source's namespace — absent means the command's -n",
       "maxLength": 200,
-      "pattern": "^[a-z][a-z0-9-]*$",
+      "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)*$",
       "type": "string"
     },
     "orkflow": {
-      "description": "slug of this namespace's Orkflow, **required**, fixed at creation",
+      "description": "name of this namespace's Orkflow, **required**, fixed at creation",
       "maxLength": 200,
-      "pattern": "^[a-z][a-z0-9-]*$",
+      "pattern": "^[a-z][a-z0-9_]*$",
       "type": "string"
     },
     "pool": {
       "description": "the pool whose source hosts run the instances — absent means the namespace's default",
       "maxLength": 200,
-      "pattern": "^[a-z][a-z0-9-]*$",
+      "pattern": "^[a-z][a-z0-9_]*$",
       "type": "string"
     },
     "rate": {

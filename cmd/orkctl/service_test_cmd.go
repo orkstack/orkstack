@@ -27,6 +27,7 @@ import (
 	"github.com/orkstack/orkstack/internal/orker/sourcehost"
 	"github.com/orkstack/orkstack/internal/stablejson"
 	"github.com/orkstack/orkstack/pkg/eventsources"
+	"github.com/orkstack/orkstack/pkg/names"
 )
 
 // `orkctl service test <image>` (docs/ORKER_SERVICE_CONTRACT.md, "Testing
@@ -207,7 +208,7 @@ func (s *serviceSuite) run(ctx context.Context) (*serviceTestReport, error) {
 		return nil, fmt.Errorf("pull %s: %w", s.pinned, err)
 	}
 	s.spec = eventsources.ServiceSpec{
-		Format: eventsources.SpecFormat, Source: eventsources.SpecSource{ID: "evs-0000000000000001", Namespace: "default", Name: "service-test"},
+		Format: eventsources.SpecFormat, Source: eventsources.SpecSource{ID: "evs-0000000000000001", Namespace: "default", Name: "service_test"},
 		Image: s.pinned, Contracts: img.Contracts, Profiles: img.Profiles, Concurrency: 1,
 		Delivery: eventsources.DeliveryWord(img.Interface.GetEventSource().GetDelivery()), Limits: testLimits(s.startup),
 	}
@@ -683,7 +684,7 @@ func (noReceipts) Record(context.Context, sourcehost.HandedMessage, int64, sourc
 
 // secretName is a --secret name: one plain file name under
 // /orkstack/input/secrets.
-var secretName = regexp.MustCompile(`^[a-z][a-z0-9_]{0,62}$`)
+var secretName = regexp.MustCompile(names.PatternN(63))
 
 // parseSecretFlags reads each --secret NAME=FILE.
 func parseSecretFlags(flags []string) (map[string]string, error) {
@@ -693,7 +694,7 @@ func parseSecretFlags(flags []string) (map[string]string, error) {
 		switch {
 		case !ok || path == "":
 			return nil, fmt.Errorf("--secret is NAME=FILE, not %q", f)
-		case !secretName.MatchString(name):
+		case !names.IsN(name, 63):
 			return nil, fmt.Errorf("--secret %s: a name matches %s", name, secretName)
 		case out[name] != "":
 			return nil, fmt.Errorf("--secret %s is given twice", name)

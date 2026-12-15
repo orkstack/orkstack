@@ -53,7 +53,7 @@ const (
 const eachLinesFixtureDocument = `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: each-lines-fixture
+name: each_lines_fixture
 tasks:
   - id: list
     uses: shell
@@ -75,7 +75,7 @@ tasks:
 const eachLinesCarryDocument = `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: each-lines-carry
+name: each_lines_carry
 tasks:
   - id: list
     uses: shell
@@ -92,7 +92,7 @@ tasks:
 const eachMixedFixtureDocument = `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: each-mixed-fixture
+name: each_mixed_fixture
 inputs:
   parts: {type: array}
 tasks:
@@ -272,17 +272,17 @@ func TestIntegration_RecordEachLinesHistories(t *testing.T) {
 
 	t.Run("lines", func(t *testing.T) {
 		record(t, []string{eachLinesFixture}, func(t *testing.T, n int) []*historypb.History {
-			return []*historypb.History{single(t, fmt.Sprintf("el-one-%d", n), fmt.Sprintf(eachLinesFixtureDocument, ""), nil, 3, nil, 3)}
+			return []*historypb.History{single(t, fmt.Sprintf("el_one_%d", n), fmt.Sprintf(eachLinesFixtureDocument, ""), nil, 3, nil, 3)}
 		})
 	})
 	t.Run("batch", func(t *testing.T) {
 		record(t, []string{eachLinesBatchFixture}, func(t *testing.T, n int) []*historypb.History {
-			return []*historypb.History{single(t, fmt.Sprintf("el-batch-%d", n), fmt.Sprintf(eachLinesFixtureDocument, ", batch: 3"), nil, 7, nil, 3)}
+			return []*historypb.History{single(t, fmt.Sprintf("el_batch_%d", n), fmt.Sprintf(eachLinesFixtureDocument, ", batch: 3"), nil, 7, nil, 3)}
 		})
 	})
 	t.Run("mixed", func(t *testing.T) {
 		record(t, []string{eachMixedFixture}, func(t *testing.T, n int) []*historypb.History {
-			return []*historypb.History{single(t, fmt.Sprintf("el-mixed-%d", n), eachMixedFixtureDocument,
+			return []*historypb.History{single(t, fmt.Sprintf("el_mixed_%d", n), eachMixedFixtureDocument,
 				payload(t, map[string]any{"parts": []any{"x", "y"}}), 2, nil, 2)}
 		})
 	})
@@ -291,7 +291,7 @@ func TestIntegration_RecordEachLinesHistories(t *testing.T) {
 			fault := orkerStep{err: storeFaultError()}
 			o := &linesFixtureOrker{rows: jsonlRows(2),
 				script: &scriptedOrker{steps: map[string][]orkerStep{"convert#0": {fault, fault}}, calls: map[string]int{}}}
-			s := startPacedLinesStack(t, ctx, fmt.Sprintf("el-carry-%d", n), o)
+			s := startPacedLinesStack(t, ctx, fmt.Sprintf("el_carry_%d", n), o)
 			runID := fmt.Sprintf("ork-el-carry-%d-%d", n, time.Now().UnixNano())
 			budget := engine.DefaultContinuationBudget(80, 1<<20, 3*time.Minute)
 			plan := linesFixturePlan(s, &budget, func(b *engine.InterruptionBudgets) { b.NeverStartedFaultFloorMillis = 20000 })

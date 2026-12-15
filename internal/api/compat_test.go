@@ -31,7 +31,7 @@ import (
 const compatBlock210 = `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: release-block
+name: release_block
 version: "2.1.0"
 inputs:
   image: { type: string, required: true }
@@ -52,7 +52,7 @@ tasks:
 const compatBlock300 = `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: release-block
+name: release_block
 version: "3.0.0"
 inputs:
   image: { type: string, required: true }
@@ -77,7 +77,7 @@ tasks:
 const compatBlock203 = `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: release-block
+name: release_block
 version: "2.0.3"
 inputs:
   image: { type: string, required: true }
@@ -90,13 +90,13 @@ tasks:
 
 // The three WHY-section warning lines, verbatim.
 var compatApplyWarnings = []string{
-	`inputs.region: input "region" is added and required with no default: a run that does not supply it no longer satisfies the declaration — breaking against release-block@2.1.0`,
-	`outputs.url: output "url" is removed: an Orkflow composing this one that reads .tasks.<id>.output.url is refused at its next apply against this version, and a reader of the run's output no longer finds it — breaking against release-block@2.1.0`,
-	`version: release-block@3.0.0 breaks the declared interface of release-block@2.1.0, the current version (2 breaking changes). Applying it changes nothing that runs; promoting it is refused until acknowledged (orkctl orkflow promote release-block 3.0.0 --acknowledge-breaking). What starts or composes release-block: orkctl orkflow callers release-block`,
+	`inputs.region: input "region" is added and required with no default: a run that does not supply it no longer satisfies the declaration — breaking against release_block@2.1.0`,
+	`outputs.url: output "url" is removed: an Orkflow composing this one that reads .tasks.<id>.output.url is refused at its next apply against this version, and a reader of the run's output no longer finds it — breaking against release_block@2.1.0`,
+	`version: release_block@3.0.0 breaks the declared interface of release_block@2.1.0, the current version (2 breaking changes). Applying it changes nothing that runs; promoting it is refused until acknowledged (orkctl orkflow promote release_block 3.0.0 --acknowledge-breaking). What starts or composes release_block: orkctl orkflow callers release_block`,
 }
 
 // compatService wires a Service over the given store (a fresh memory store
-// when nil) with namespaces team-a and team-b registered and an optional
+// when nil) with namespaces team_a and team_b registered and an optional
 // schedule controller.
 func compatService(t *testing.T, store engine.OrkflowStore, schedules api.ScheduleController) *api.Service {
 	t.Helper()
@@ -106,7 +106,7 @@ func compatService(t *testing.T, store engine.OrkflowStore, schedules api.Schedu
 	counter := 0
 	return api.NewService(api.Config{
 		Orkflows:   store,
-		Namespaces: newFakeRegistry(&orkstackv1.Namespace{Name: "team-a"}, &orkstackv1.Namespace{Name: "team-b"}),
+		Namespaces: newFakeRegistry(&orkstackv1.Namespace{Name: "team_a"}, &orkstackv1.Namespace{Name: "team_b"}),
 		Runs:       engine.NewRunStore(),
 		Bus:        engine.NewEventBus(),
 		Starter:    &fakeStarter{},
@@ -157,12 +157,12 @@ func connectMessage(err error) string {
 func TestCompareInterfaces_ReadsTwoStoredVersions(t *testing.T) {
 	svc := compatService(t, nil, nil)
 	ctx := context.Background()
-	applyIn(t, svc, "team-a", compatBlock210)
-	mustPromote(t, svc, "team-a", "release-block", "2.1.0", false)
-	applyIn(t, svc, "team-a", compatBlock300)
+	applyIn(t, svc, "team_a", compatBlock210)
+	mustPromote(t, svc, "team_a", "release_block", "2.1.0", false)
+	applyIn(t, svc, "team_a", compatBlock300)
 
 	resp, err := svc.CompareInterfaces(ctx, connect.NewRequest(&orkstackv1.CompareInterfacesRequest{
-		Name: "release-block", FromVersion: "2.1.0", ToVersion: "3.0.0", Namespace: "team-a"}))
+		Name: "release_block", FromVersion: "2.1.0", ToVersion: "3.0.0", Namespace: "team_a"}))
 	must.OKf(t, err, "CompareInterfaces")
 	if resp.Msg.GetVerdict() != orkstackv1.InterfaceVerdict_INTERFACE_VERDICT_BREAKING ||
 		len(resp.Msg.GetFindings()) != 7 || resp.Msg.GetFromVersion() != "2.1.0" || resp.Msg.GetToVersion() != "3.0.0" {
@@ -171,14 +171,14 @@ func TestCompareInterfaces_ReadsTwoStoredVersions(t *testing.T) {
 
 	// Empty from resolves to the current version.
 	resp, err = svc.CompareInterfaces(ctx, connect.NewRequest(&orkstackv1.CompareInterfacesRequest{
-		Name: "release-block", ToVersion: "3.0.0", Namespace: "team-a"}))
+		Name: "release_block", ToVersion: "3.0.0", Namespace: "team_a"}))
 	if err != nil || resp.Msg.GetFromVersion() != "2.1.0" {
 		t.Fatalf("empty from: %v, %v; want from 2.1.0", resp, err)
 	}
 
 	// from == to is answered, not refused.
 	resp, err = svc.CompareInterfaces(ctx, connect.NewRequest(&orkstackv1.CompareInterfacesRequest{
-		Name: "release-block", Namespace: "team-a"}))
+		Name: "release_block", Namespace: "team_a"}))
 	if err != nil || resp.Msg.GetVerdict() != orkstackv1.InterfaceVerdict_INTERFACE_VERDICT_COMPATIBLE {
 		t.Fatalf("current against itself: %v, %v; want COMPATIBLE", resp, err)
 	}
@@ -188,10 +188,10 @@ func TestCompareInterfaces_ReadsTwoStoredVersions(t *testing.T) {
 		req  *orkstackv1.CompareInterfacesRequest
 		code connect.Code
 	}{
-		{"unknown version", &orkstackv1.CompareInterfacesRequest{Name: "release-block", ToVersion: "9.9.9", Namespace: "team-a"}, connect.CodeNotFound},
-		{"unknown orkflow", &orkstackv1.CompareInterfacesRequest{Name: "nope", Namespace: "team-a"}, connect.CodeNotFound},
-		{"no name", &orkstackv1.CompareInterfacesRequest{Namespace: "team-a"}, connect.CodeInvalidArgument},
-		{"another namespace", &orkstackv1.CompareInterfacesRequest{Name: "release-block", Namespace: "team-b"}, connect.CodeNotFound},
+		{"unknown version", &orkstackv1.CompareInterfacesRequest{Name: "release_block", ToVersion: "9.9.9", Namespace: "team_a"}, connect.CodeNotFound},
+		{"unknown orkflow", &orkstackv1.CompareInterfacesRequest{Name: "nope", Namespace: "team_a"}, connect.CodeNotFound},
+		{"no name", &orkstackv1.CompareInterfacesRequest{Namespace: "team_a"}, connect.CodeInvalidArgument},
+		{"another namespace", &orkstackv1.CompareInterfacesRequest{Name: "release_block", Namespace: "team_b"}, connect.CodeNotFound},
 	} {
 		if _, err := svc.CompareInterfaces(ctx, connect.NewRequest(tc.req)); connect.CodeOf(err) != tc.code {
 			t.Errorf("%s: %v, want %v", tc.name, err, tc.code)
@@ -202,39 +202,39 @@ func TestCompareInterfaces_ReadsTwoStoredVersions(t *testing.T) {
 func TestSetCurrentOrkflowVersion_RefusesABreakingPromotionUntilAcknowledged(t *testing.T) {
 	svc := compatService(t, nil, nil)
 	applyIn(t, svc, "", compatBlock210)
-	mustPromote(t, svc, "", "release-block", "2.1.0", false)
+	mustPromote(t, svc, "", "release_block", "2.1.0", false)
 	applyIn(t, svc, "", compatBlock300)
 
-	_, err := promoteVersion(svc, "", "release-block", "3.0.0", false)
+	_, err := promoteVersion(svc, "", "release_block", "3.0.0", false)
 	if connect.CodeOf(err) != connect.CodeFailedPrecondition {
 		t.Fatalf("unacknowledged breaking promotion = %v, want FailedPrecondition", err)
 	}
 	msg := connectMessage(err)
 	for _, want := range []string{"inputs.region", "outputs.url", "--acknowledge-breaking",
-		"promoting release-block to 3.0.0 breaks the declared interface of 2.1.0, the version a run that names no version executes now (2 breaking changes)",
-		"orkctl orkflow compat release-block 2.1.0 3.0.0", "orkctl orkflow callers release-block"} {
+		"promoting release_block to 3.0.0 breaks the declared interface of 2.1.0, the version a run that names no version executes now (2 breaking changes)",
+		"orkctl orkflow compat release_block 2.1.0 3.0.0", "orkctl orkflow callers release_block"} {
 		if !strings.Contains(msg, want) {
 			t.Errorf("refusal %q does not contain %q", msg, want)
 		}
 	}
-	requireResolvedVersion(t, svc, "release-block", "2.1.0", "after the refusal")
+	requireResolvedVersion(t, svc, "release_block", "2.1.0", "after the refusal")
 
-	resp := mustPromote(t, svc, "", "release-block", "3.0.0", true)
+	resp := mustPromote(t, svc, "", "release_block", "3.0.0", true)
 	if resp.GetInterfaceVerdict() != orkstackv1.InterfaceVerdict_INTERFACE_VERDICT_BREAKING ||
 		resp.GetComparedVersion() != "2.1.0" || resp.GetPreviousVersion() != "2.1.0" {
 		t.Fatalf("acknowledged promotion = %v, want BREAKING vs 2.1.0", resp)
 	}
-	requireResolvedVersion(t, svc, "release-block", "3.0.0", "after the acknowledged promotion")
+	requireResolvedVersion(t, svc, "release_block", "3.0.0", "after the acknowledged promotion")
 }
 
 func TestSetCurrentOrkflowVersion_CompatibleAndUnknownNeedNoAcknowledgement(t *testing.T) {
 	svc := compatService(t, nil, nil)
 	// Compatible: identical inputs and declared outputs, rewritten tasks.
 	applyIn(t, svc, "", compatBlock210)
-	mustPromote(t, svc, "", "release-block", "2.1.0", false)
+	mustPromote(t, svc, "", "release_block", "2.1.0", false)
 	applyIn(t, svc, "", strings.Replace(strings.Replace(compatBlock210, `"2.1.0"`, `"2.2.0"`, 1),
 		`command: ["true"]`, `command: ["echo", "rewritten"]`, -1))
-	resp := mustPromote(t, svc, "", "release-block", "2.2.0", false)
+	resp := mustPromote(t, svc, "", "release_block", "2.2.0", false)
 	if resp.GetInterfaceVerdict() != orkstackv1.InterfaceVerdict_INTERFACE_VERDICT_COMPATIBLE ||
 		resp.GetComparedVersion() != "2.1.0" {
 		t.Fatalf("compatible promotion = %v", resp)
@@ -256,7 +256,7 @@ func TestSetCurrentOrkflowVersion_ComparesAgainstTheHeadWhenNeverPromoted(t *tes
 	applyIn(t, svc, "", compatBlock203) // head: no outputs, never promoted
 	// 2.0.3 runs (newest applied); promoting 2.1.0 back declares outputs:
 	// UNKNOWN, never refused.
-	_, err := promoteVersion(svc, "", "release-block", "2.1.0", false)
+	_, err := promoteVersion(svc, "", "release_block", "2.1.0", false)
 	must.OKf(t, err, "2.0.3 -> 2.1.0")
 
 	svc = compatService(t, nil, nil)
@@ -264,7 +264,7 @@ func TestSetCurrentOrkflowVersion_ComparesAgainstTheHeadWhenNeverPromoted(t *tes
 	applyIn(t, svc, "", compatBlock300) // head, never promoted
 	applyIn(t, svc, "", compatBlock203)
 	// Head is 2.0.3; promoting 3.0.0 adds region (BREAKING) against the head.
-	_, err = promoteVersion(svc, "", "release-block", "3.0.0", false)
+	_, err = promoteVersion(svc, "", "release_block", "3.0.0", false)
 	if connect.CodeOf(err) != connect.CodeFailedPrecondition {
 		t.Fatalf("promotion against the unpromoted head = %v, want FailedPrecondition", err)
 	}
@@ -277,27 +277,27 @@ func TestSetCurrentOrkflowVersion_ComparesAgainstTheHeadWhenNeverPromoted(t *tes
 func TestSetCurrentOrkflowVersion_RollbackIsGatedLikeAnyPromotion(t *testing.T) {
 	svc := compatService(t, nil, nil)
 	applyIn(t, svc, "", compatBlock210)
-	mustPromote(t, svc, "", "release-block", "2.1.0", false)
+	mustPromote(t, svc, "", "release_block", "2.1.0", false)
 	applyIn(t, svc, "", compatBlock300)
-	mustPromote(t, svc, "", "release-block", "3.0.0", true)
+	mustPromote(t, svc, "", "release_block", "3.0.0", true)
 
-	_, err := promoteVersion(svc, "", "release-block", "2.1.0", false)
+	_, err := promoteVersion(svc, "", "release_block", "2.1.0", false)
 	if connect.CodeOf(err) != connect.CodeFailedPrecondition || !strings.Contains(connectMessage(err), "inputs.region") {
 		t.Fatalf("rollback = %v, want FailedPrecondition naming inputs.region", err)
 	}
-	requireResolvedVersion(t, svc, "release-block", "3.0.0", "after the refused rollback")
-	mustPromote(t, svc, "", "release-block", "2.1.0", true)
-	requireResolvedVersion(t, svc, "release-block", "2.1.0", "after the acknowledged rollback")
+	requireResolvedVersion(t, svc, "release_block", "3.0.0", "after the refused rollback")
+	mustPromote(t, svc, "", "release_block", "2.1.0", true)
+	requireResolvedVersion(t, svc, "release_block", "2.1.0", "after the acknowledged rollback")
 }
 
 func TestSetCurrentOrkflowVersion_PromotingWhatRunsComparesNothing(t *testing.T) {
 	svc := compatService(t, nil, nil)
 	applyIn(t, svc, "", compatBlock210)
-	resp := mustPromote(t, svc, "", "release-block", "2.1.0", false)
+	resp := mustPromote(t, svc, "", "release_block", "2.1.0", false)
 	if resp.GetInterfaceVerdict() != orkstackv1.InterfaceVerdict_INTERFACE_VERDICT_UNSPECIFIED || resp.GetComparedVersion() != "" {
 		t.Fatalf("promoting the head that already runs = %v, want UNSPECIFIED and no compared version", resp)
 	}
-	resp = mustPromote(t, svc, "", "release-block", "2.1.0", false)
+	resp = mustPromote(t, svc, "", "release_block", "2.1.0", false)
 	if resp.GetInterfaceVerdict() != orkstackv1.InterfaceVerdict_INTERFACE_VERDICT_UNSPECIFIED {
 		t.Fatalf("re-promoting the current version = %v, want UNSPECIFIED", resp)
 	}
@@ -327,20 +327,20 @@ func TestSetCurrentOrkflowVersion_RefusesWhenThePointerMovedAfterTheComparison(t
 	inner := engine.NewMemoryOrkflowStore()
 	setup := compatService(t, inner, nil)
 	applyIn(t, setup, "", compatBlock210)
-	mustPromote(t, setup, "", "release-block", "2.1.0", false)
+	mustPromote(t, setup, "", "release_block", "2.1.0", false)
 	applyIn(t, setup, "", strings.Replace(compatBlock210, `"2.1.0"`, `"2.2.0"`, 1))
 	applyIn(t, setup, "", strings.Replace(compatBlock210, `"2.1.0"`, `"2.3.0"`, 1))
 
 	svc := compatService(t, &racingStore{MemoryOrkflowStore: inner, racer: "2.2.0"}, nil)
-	_, err := promoteVersion(svc, "", "release-block", "2.3.0", false)
+	_, err := promoteVersion(svc, "", "release_block", "2.3.0", false)
 	if connect.CodeOf(err) != connect.CodeFailedPrecondition {
 		t.Fatalf("raced promotion = %v, want FailedPrecondition", err)
 	}
-	want := `orkflow "release-block" in namespace "default" was promoted to "2.2.0" by somebody else after this promotion compared release-block@2.3.0 against "2.1.0"; read the versions again and retry`
+	want := `orkflow "release_block" in namespace "default" was promoted to "2.2.0" by somebody else after this promotion compared release_block@2.3.0 against "2.1.0"; read the versions again and retry`
 	if msg := connectMessage(err); msg != want {
 		t.Fatalf("refusal\n got  %q\n want %q", msg, want)
 	}
-	requireResolvedVersion(t, setup, "release-block", "2.2.0", "after the raced promotion")
+	requireResolvedVersion(t, setup, "release_block", "2.2.0", "after the raced promotion")
 }
 
 // refusingPromotionStore answers every promotion with err.
@@ -362,9 +362,9 @@ func TestSetCurrentOrkflowVersion_ANotFoundRefusalSaysWhatHappened(t *testing.T)
 	applyIn(t, compatService(t, inner, nil), "", compatBlock210)
 	reason := fmt.Errorf("artifacts: cannot promote orkflow %q in namespace %q to version %q: the version was "+
 		"removed as it was promoted, and the current pointer has moved since, to %q; nothing was put back: %w",
-		"release-block", "default", "2.1.0", "2.0.3", artifacts.ErrNotFound)
+		"release_block", "default", "2.1.0", "2.0.3", artifacts.ErrNotFound)
 	svc := compatService(t, refusingPromotionStore{MemoryOrkflowStore: inner, err: reason}, nil)
-	_, err := promoteVersion(svc, "", "release-block", "2.1.0", false)
+	_, err := promoteVersion(svc, "", "release_block", "2.1.0", false)
 	// LOW-6: the store's own account, once, not wrapped in a second prefix.
 	if connect.CodeOf(err) != connect.CodeNotFound || connectMessage(err) != reason.Error() {
 		t.Fatalf("refused promotion = %v, want NotFound with the store's account as it is: %v", err, reason)
@@ -381,9 +381,9 @@ func TestSetCurrentOrkflowVersion_AnotherDocumentUnderTheTargetIsAFailedPrecondi
 	reason := fmt.Errorf("artifacts: cannot promote orkflow %q in namespace %q to version %q: another document "+
 		"is stored under this version now (the one this promotion compared was removed and the version created "+
 		"again); the current pointer was moved back to %q: %w",
-		"release-block", "default", "2.1.0", "2.0.3", artifacts.ErrVersionExists)
+		"release_block", "default", "2.1.0", "2.0.3", artifacts.ErrVersionExists)
 	svc := compatService(t, refusingPromotionStore{MemoryOrkflowStore: inner, err: reason}, nil)
-	_, err := promoteVersion(svc, "", "release-block", "2.1.0", false)
+	_, err := promoteVersion(svc, "", "release_block", "2.1.0", false)
 	if connect.CodeOf(err) != connect.CodeFailedPrecondition || !strings.HasPrefix(connectMessage(err), reason.Error()) {
 		t.Fatalf("refused promotion = %v, want FailedPrecondition with the store's account: %v", err, reason)
 	}
@@ -391,7 +391,7 @@ func TestSetCurrentOrkflowVersion_AnotherDocumentUnderTheTargetIsAFailedPrecondi
 
 func TestSetCurrentOrkflowVersion_StoreOutageIsUnavailableAndMovesNothing(t *testing.T) {
 	svc := compatService(t, downOrkflowStore{err: errors.New("dial tcp: connection refused")}, nil)
-	_, err := promoteVersion(svc, "", "release-block", "3.0.0", true)
+	_, err := promoteVersion(svc, "", "release_block", "3.0.0", true)
 	if connect.CodeOf(err) != connect.CodeUnavailable {
 		t.Fatalf("promotion during an outage = %v, want Unavailable", err)
 	}
@@ -400,12 +400,12 @@ func TestSetCurrentOrkflowVersion_StoreOutageIsUnavailableAndMovesNothing(t *tes
 func TestListOrkflowVersions_MarksEachVersionAgainstTheCurrentOne(t *testing.T) {
 	svc := compatService(t, nil, nil)
 	applyIn(t, svc, "", compatBlock210)
-	mustPromote(t, svc, "", "release-block", "2.1.0", false)
+	mustPromote(t, svc, "", "release_block", "2.1.0", false)
 	applyIn(t, svc, "", compatBlock300)
 	applyIn(t, svc, "", compatBlock203)
 	applyIn(t, svc, "", strings.Replace(compatBlock210, `"2.1.0"`, `"2.2.0"`, 1))
 	listed, err := svc.ListOrkflowVersions(context.Background(), connect.NewRequest(
-		&orkstackv1.ListOrkflowVersionsRequest{Name: "release-block"}))
+		&orkstackv1.ListOrkflowVersionsRequest{Name: "release_block"}))
 	must.OKf(t, err, "ListOrkflowVersions")
 	want := map[string]orkstackv1.InterfaceVerdict{
 		"2.1.0": orkstackv1.InterfaceVerdict_INTERFACE_VERDICT_UNSPECIFIED,
@@ -424,10 +424,10 @@ func TestListOrkflowVersions_MarksEachVersionAgainstTheCurrentOne(t *testing.T) 
 	// declares none either, is UNKNOWN.
 	svc = compatService(t, nil, nil)
 	applyIn(t, svc, "", compatBlock203)
-	mustPromote(t, svc, "", "release-block", "2.0.3", false)
+	mustPromote(t, svc, "", "release_block", "2.0.3", false)
 	applyIn(t, svc, "", strings.Replace(compatBlock203, `"2.0.3"`, `"2.0.4"`, 1))
 	listed, err = svc.ListOrkflowVersions(context.Background(), connect.NewRequest(
-		&orkstackv1.ListOrkflowVersionsRequest{Name: "release-block"}))
+		&orkstackv1.ListOrkflowVersionsRequest{Name: "release_block"}))
 	must.OKf(t, err, "ListOrkflowVersions")
 	for _, row := range listed.Msg.GetVersions() {
 		wantV := orkstackv1.InterfaceVerdict_INTERFACE_VERDICT_UNKNOWN
@@ -443,7 +443,7 @@ func TestListOrkflowVersions_MarksEachVersionAgainstTheCurrentOne(t *testing.T) 
 func TestApplyOrkflow_StoresABreakingVersionAndWarns(t *testing.T) {
 	svc := compatService(t, nil, nil)
 	applyIn(t, svc, "", compatBlock210)
-	mustPromote(t, svc, "", "release-block", "2.1.0", false)
+	mustPromote(t, svc, "", "release_block", "2.1.0", false)
 	resp := applyIn(t, svc, "", compatBlock300)
 	if !resp.GetCreated() {
 		t.Fatal("a breaking version must be stored")
@@ -451,16 +451,16 @@ func TestApplyOrkflow_StoresABreakingVersionAndWarns(t *testing.T) {
 	if got := strings.Join(resp.GetWarnings(), "\n"); got != strings.Join(compatApplyWarnings, "\n") {
 		t.Fatalf("warnings\n got:\n%s\nwant:\n%s", got, strings.Join(compatApplyWarnings, "\n"))
 	}
-	requireResolvedVersion(t, svc, "release-block", "2.1.0", "after applying a breaking version")
+	requireResolvedVersion(t, svc, "release_block", "2.1.0", "after applying a breaking version")
 }
 
 func TestApplyOrkflow_NeverPromotedWarningSaysApplyingChangesWhatRuns(t *testing.T) {
 	svc := compatService(t, nil, nil)
 	applyIn(t, svc, "", compatBlock210)
 	resp := applyIn(t, svc, "", compatBlock300)
-	want := "version: release-block@3.0.0 breaks the declared interface of release-block@2.1.0 (2 breaking changes), " +
-		"and release-block was never promoted, so a run that names no version executes its newest applied version: " +
-		"applying 3.0.0 makes it what runs. To keep 2.1.0 running, promote it before applying: orkctl orkflow promote release-block 2.1.0"
+	want := "version: release_block@3.0.0 breaks the declared interface of release_block@2.1.0 (2 breaking changes), " +
+		"and release_block was never promoted, so a run that names no version executes its newest applied version: " +
+		"applying 3.0.0 makes it what runs. To keep 2.1.0 running, promote it before applying: orkctl orkflow promote release_block 2.1.0"
 	warnings := resp.GetWarnings()
 	if len(warnings) != 3 || warnings[2] != want {
 		t.Fatalf("warnings = %q\nwant last = %q", warnings, want)
@@ -475,7 +475,7 @@ func TestApplyOrkflow_RepeatApplyOfABreakingVersionSaysItIsAlreadyStored(t *test
 	if resp.GetCreated() {
 		t.Fatal("a repeat apply must not create")
 	}
-	want := "version: release-block@3.0.0 is already stored and breaks the declared interface of release-block@2.1.0, " +
+	want := "version: release_block@3.0.0 is already stored and breaks the declared interface of release_block@2.1.0, " +
 		"which runs when no version is named (2 breaking changes); promoting it is refused until acknowledged"
 	warnings := resp.GetWarnings()
 	if len(warnings) == 0 || warnings[len(warnings)-1] != want {
@@ -491,7 +491,7 @@ func TestApplyOrkflow_CompatibleOrUnknownChangesAddNoWarning(t *testing.T) {
 		t.Fatalf("an UNKNOWN change warned: %q", resp.GetWarnings())
 	}
 	applyIn(t, svc, "", compatBlock210)
-	mustPromote(t, svc, "", "release-block", "2.1.0", false)
+	mustPromote(t, svc, "", "release_block", "2.1.0", false)
 	if resp := applyIn(t, svc, "", strings.Replace(compatBlock210, `"2.1.0"`, `"2.2.0"`, 1)); len(resp.GetWarnings()) != 0 {
 		t.Fatalf("a COMPATIBLE change warned: %q", resp.GetWarnings())
 	}
@@ -500,7 +500,7 @@ func TestApplyOrkflow_CompatibleOrUnknownChangesAddNoWarning(t *testing.T) {
 func TestValidateOrkflow_ReturnsInterfaceWarningsAndWritesNothing(t *testing.T) {
 	svc := compatService(t, nil, nil)
 	applyIn(t, svc, "", compatBlock210)
-	mustPromote(t, svc, "", "release-block", "2.1.0", false)
+	mustPromote(t, svc, "", "release_block", "2.1.0", false)
 	// A pin whose members leave run_as_orker_user false adds the pin warning,
 	// which must come after the interface warnings.
 	pinned := strings.Replace(compatBlock300, "tasks:\n", "pins:\n  build: {}\ntasks:\n", 1)
@@ -523,7 +523,7 @@ func TestValidateOrkflow_ReturnsInterfaceWarningsAndWritesNothing(t *testing.T) 
 		t.Fatalf("the pin warning must come last: %v", fields)
 	}
 	listed, _ := svc.ListOrkflowVersions(context.Background(), connect.NewRequest(
-		&orkstackv1.ListOrkflowVersionsRequest{Name: "release-block"}))
+		&orkstackv1.ListOrkflowVersionsRequest{Name: "release_block"}))
 	if len(listed.Msg.GetVersions()) != 1 {
 		t.Fatalf("validate stored a version: %v", versionRows(listed.Msg.GetVersions()))
 	}
@@ -550,7 +550,7 @@ func TestValidateOrkflow_UnreadableCurrentVersionIsAWarning(t *testing.T) {
 	if len(issues) != 1 || issues[0].GetField() != "version" ||
 		issues[0].GetSeverity() != orkstackv1.ValidationSeverity_VALIDATION_SEVERITY_WARNING ||
 		!strings.HasPrefix(issues[0].GetMessage(), "could not compare with the version that runs now: ") ||
-		!strings.HasSuffix(issues[0].GetMessage(), "orkctl orkflow compat release-block 3.0.0") {
+		!strings.HasSuffix(issues[0].GetMessage(), "orkctl orkflow compat release_block 3.0.0") {
 		t.Fatalf("issues = %v", issues)
 	}
 }
@@ -617,11 +617,11 @@ func TestPlanRun_YAMLFormReadsNoVersions(t *testing.T) {
 const compatCheckout420 = `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: checkout-service
+name: checkout_service
 version: "4.2.0"
 tasks:
   - id: release
-    uses: orkflow:release-block@2.1.0
+    uses: orkflow:release_block@2.1.0
     with:
       image: ghcr.io/acme/checkout:4.2
       notes: from checkout
@@ -632,20 +632,20 @@ tasks:
     with: { op: exec, command: ["echo", "{{ .tasks.release.output.digest }}"] }
 `
 
-// callersFixture applies release-block 2.1.0 (promoted) and 3.0.0, and
-// checkout-service 4.2.0 composing 2.1.0 (promoted) and 4.3.0 composing
+// callersFixture applies release_block 2.1.0 (promoted) and 3.0.0, and
+// checkout_service 4.2.0 composing 2.1.0 (promoted) and 4.3.0 composing
 // 3.0.0 (its head, never promoted beyond 4.2.0).
 func callersFixture(t *testing.T, schedules api.ScheduleController) (*api.Service, *countingOrkflowStore) {
 	t.Helper()
 	store := &countingOrkflowStore{MemoryOrkflowStore: engine.NewMemoryOrkflowStore()}
 	svc := compatService(t, store, schedules)
-	applyIn(t, svc, "team-a", compatBlock210)
-	mustPromote(t, svc, "team-a", "release-block", "2.1.0", false)
-	applyIn(t, svc, "team-a", compatBlock300)
-	applyIn(t, svc, "team-a", compatCheckout420)
-	mustPromote(t, svc, "team-a", "checkout-service", "4.2.0", false)
-	applyIn(t, svc, "team-a", strings.NewReplacer(`"4.2.0"`, `"4.3.0"`,
-		"release-block@2.1.0", "release-block@3.0.0",
+	applyIn(t, svc, "team_a", compatBlock210)
+	mustPromote(t, svc, "team_a", "release_block", "2.1.0", false)
+	applyIn(t, svc, "team_a", compatBlock300)
+	applyIn(t, svc, "team_a", compatCheckout420)
+	mustPromote(t, svc, "team_a", "checkout_service", "4.2.0", false)
+	applyIn(t, svc, "team_a", strings.NewReplacer(`"4.2.0"`, `"4.3.0"`,
+		"release_block@2.1.0", "release_block@3.0.0",
 		"notes: from checkout", "region: eu",
 		".tasks.release.output.url", ".tasks.release.output.sbom").Replace(compatCheckout420))
 	return svc, store
@@ -681,38 +681,38 @@ func TestListOrkflowCallers_FindsComposingTriggersAndSchedules(t *testing.T) {
 	svc, _ := callersFixture(t, schedules)
 	ctx := context.Background()
 	store := svc.Triggers()
-	follows, _, err := store.Create(ctx, triggers.Registration{Namespace: "team-a", OrkflowName: "release-block",
-		Name: "ci-release", Description: "CI"})
+	follows, _, err := store.Create(ctx, triggers.Registration{Namespace: "team_a", OrkflowName: "release_block",
+		Name: "ci_release", Description: "CI"})
 	must.OK(t, err)
-	pinned, _, err := store.Create(ctx, triggers.Registration{Namespace: "team-a", OrkflowName: "release-block",
+	pinned, _, err := store.Create(ctx, triggers.Registration{Namespace: "team_a", OrkflowName: "release_block",
 		OrkflowVersion: "2.1.0"})
 	must.OK(t, err)
-	if _, _, err := store.Create(ctx, triggers.Registration{Namespace: "team-a", OrkflowName: "checkout-service"}); err != nil {
+	if _, _, err := store.Create(ctx, triggers.Registration{Namespace: "team_a", OrkflowName: "checkout_service"}); err != nil {
 		t.Fatal(err)
 	}
 	for _, rec := range []*orkstackv1.ScheduleRecord{
-		{ScheduleId: "sch-1", Name: "nightly-release", Namespace: "team-a", OrkflowName: "release-block",
+		{ScheduleId: "sch-1", Name: "nightly-release", Namespace: "team_a", OrkflowName: "release_block",
 			OrkflowVersion: "2.1.0", Description: "nightly",
 			Input: &orkstackv1.Payload{Data: &structpb.Struct{Fields: map[string]*structpb.Value{
 				"image": structpb.NewStringValue("SCHEDULE-INPUT-SENTINEL")}}}},
-		{ScheduleId: "sch-2", Name: "hourly-release", Namespace: "team-a", OrkflowName: "release-block"},
-		{ScheduleId: "sch-3", Name: "other", Namespace: "team-a", OrkflowName: "checkout-service"},
+		{ScheduleId: "sch-2", Name: "hourly-release", Namespace: "team_a", OrkflowName: "release_block"},
+		{ScheduleId: "sch-3", Name: "other", Namespace: "team_a", OrkflowName: "checkout_service"},
 	} {
 		if _, err := schedules.Create(ctx, rec, true); err != nil {
 			t.Fatal(err)
 		}
 	}
 	schedules.extra = append(schedules.extra, engine.ScheduleView{ID: "sch-4", Name: "lost-release",
-		Namespace: "team-a", OrkflowName: "release-block", Unavailable: "describe: deadline exceeded"})
+		Namespace: "team_a", OrkflowName: "release_block", Unavailable: "describe: deadline exceeded"})
 
-	resp := listCallers(t, svc, "team-a", "release-block", false)
+	resp := listCallers(t, svc, "team_a", "release_block", false)
 	var rows []string
 	for _, c := range resp.GetCallers() {
 		rows = append(rows, callerRow(c))
 	}
 	want := []string{
-		"orkflow checkout-service 4.2.0 release 2.1.0 reads=digest,url supplies=image,notes",
-		"trigger ci-release   current reads= supplies=",
+		"orkflow checkout_service 4.2.0 release 2.1.0 reads=digest,url supplies=image,notes",
+		"trigger ci_release   current reads= supplies=",
 		"trigger " + pinned.ID + "   2.1.0 reads= supplies=",
 		"schedule hourly-release   current reads= supplies=",
 		"schedule lost-release   unavailable reads= supplies=",
@@ -738,7 +738,7 @@ func TestListOrkflowCallers_FindsComposingTriggersAndSchedules(t *testing.T) {
 
 func TestListOrkflowCallers_DefaultScansCurrentVersionsOnly(t *testing.T) {
 	svc, _ := callersFixture(t, nil)
-	resp := listCallers(t, svc, "team-a", "release-block", false)
+	resp := listCallers(t, svc, "team_a", "release_block", false)
 	if len(resp.GetCallers()) != 1 || resp.GetCallers()[0].GetPinnedVersion() != "2.1.0" ||
 		resp.GetScannedVersions() != 1 || resp.GetAllVersions() {
 		t.Fatalf("default scan = %v", resp)
@@ -747,14 +747,14 @@ func TestListOrkflowCallers_DefaultScansCurrentVersionsOnly(t *testing.T) {
 
 func TestListOrkflowCallers_AllVersionsScansEveryStoredVersion(t *testing.T) {
 	svc, _ := callersFixture(t, nil)
-	resp := listCallers(t, svc, "team-a", "release-block", true)
+	resp := listCallers(t, svc, "team_a", "release_block", true)
 	var rows []string
 	for _, c := range resp.GetCallers() {
 		rows = append(rows, fmt.Sprintf("%s@%s current=%v pins=%s supplies=%s", c.GetName(), c.GetCallerVersion(),
 			c.GetCallerVersionIsCurrent(), c.GetPinnedVersion(), strings.Join(c.GetInputsSupplied(), ",")))
 	}
-	want := "checkout-service@4.3.0 current=false pins=3.0.0 supplies=image,region\n" +
-		"checkout-service@4.2.0 current=true pins=2.1.0 supplies=image,notes"
+	want := "checkout_service@4.3.0 current=false pins=3.0.0 supplies=image,region\n" +
+		"checkout_service@4.2.0 current=true pins=2.1.0 supplies=image,notes"
 	if strings.Join(rows, "\n") != want {
 		t.Fatalf("all versions\n got:\n%s\nwant:\n%s", strings.Join(rows, "\n"), want)
 	}
@@ -765,8 +765,8 @@ func TestListOrkflowCallers_AllVersionsScansEveryStoredVersion(t *testing.T) {
 
 func TestListOrkflowCallers_ADeletedOrkflowStillListsItsCallers(t *testing.T) {
 	svc, store := callersFixture(t, nil)
-	must.OK(t, store.MemoryOrkflowStore.Delete(context.Background(), "team-a", "release-block"))
-	resp := listCallers(t, svc, "team-a", "release-block", false)
+	must.OK(t, store.MemoryOrkflowStore.Delete(context.Background(), "team_a", "release_block"))
+	resp := listCallers(t, svc, "team_a", "release_block", false)
 	if resp.GetStoredVersions() != 0 || resp.GetCurrentVersion() != "" || len(resp.GetCallers()) != 1 {
 		t.Fatalf("deleted orkflow = %v", resp)
 	}
@@ -776,16 +776,16 @@ func TestListOrkflowCallers_IsNamespaceScoped(t *testing.T) {
 	schedules := newFakeSchedules()
 	svc, _ := callersFixture(t, schedules)
 	ctx := context.Background()
-	if _, _, err := svc.Triggers().Create(ctx, triggers.Registration{Namespace: "team-a", OrkflowName: "release-block"}); err != nil {
+	if _, _, err := svc.Triggers().Create(ctx, triggers.Registration{Namespace: "team_a", OrkflowName: "release_block"}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := schedules.Create(ctx, &orkstackv1.ScheduleRecord{ScheduleId: "s", Name: "n", Namespace: "team-a",
-		OrkflowName: "release-block"}, true); err != nil {
+	if _, err := schedules.Create(ctx, &orkstackv1.ScheduleRecord{ScheduleId: "s", Name: "n", Namespace: "team_a",
+		OrkflowName: "release_block"}, true); err != nil {
 		t.Fatal(err)
 	}
-	resp := listCallers(t, svc, "team-b", "release-block", true)
+	resp := listCallers(t, svc, "team_b", "release_block", true)
 	if len(resp.GetCallers()) != 0 || resp.GetStoredVersions() != 0 || resp.GetScannedVersions() != 0 {
-		t.Fatalf("team-b sees team-a's callers: %v", resp)
+		t.Fatalf("team_b sees team_a's callers: %v", resp)
 	}
 }
 
@@ -794,9 +794,9 @@ func TestListOrkflowCallers_ScheduleListFailureIsUnavailable(t *testing.T) {
 	schedules.listErr = errors.New("cluster unreachable")
 	svc, _ := callersFixture(t, schedules)
 	_, err := svc.ListOrkflowCallers(context.Background(), connect.NewRequest(
-		&orkstackv1.ListOrkflowCallersRequest{Name: "release-block", Namespace: "team-a"}))
+		&orkstackv1.ListOrkflowCallersRequest{Name: "release_block", Namespace: "team_a"}))
 	if connect.CodeOf(err) != connect.CodeUnavailable ||
-		!strings.Contains(connectMessage(err), `cannot list the schedules of namespace "team-a"`) {
+		!strings.Contains(connectMessage(err), `cannot list the schedules of namespace "team_a"`) {
 		t.Fatalf("schedule list failure = %v, want Unavailable", err)
 	}
 }
@@ -805,15 +805,15 @@ func TestListOrkflowCallers_NeverCarriesASecretOrAScheduleInput(t *testing.T) {
 	schedules := newFakeSchedules()
 	svc, _ := callersFixture(t, schedules)
 	ctx := context.Background()
-	trig, secret, err := svc.Triggers().Create(ctx, triggers.Registration{Namespace: "team-a", OrkflowName: "release-block"})
+	trig, secret, err := svc.Triggers().Create(ctx, triggers.Registration{Namespace: "team_a", OrkflowName: "release_block"})
 	must.OK(t, err)
 	stored, _, _ := svc.Triggers().Get(ctx, trig.ID)
-	if _, err := schedules.Create(ctx, &orkstackv1.ScheduleRecord{ScheduleId: "s", Name: "n", Namespace: "team-a",
-		OrkflowName: "release-block", Input: &orkstackv1.Payload{Data: &structpb.Struct{Fields: map[string]*structpb.Value{
+	if _, err := schedules.Create(ctx, &orkstackv1.ScheduleRecord{ScheduleId: "s", Name: "n", Namespace: "team_a",
+		OrkflowName: "release_block", Input: &orkstackv1.Payload{Data: &structpb.Struct{Fields: map[string]*structpb.Value{
 			"image": structpb.NewStringValue("SCHEDULE-INPUT-SENTINEL")}}}}, true); err != nil {
 		t.Fatal(err)
 	}
-	encoded, err := protojson.Marshal(listCallers(t, svc, "team-a", "release-block", true))
+	encoded, err := protojson.Marshal(listCallers(t, svc, "team_a", "release_block", true))
 	must.OK(t, err)
 	body := string(encoded)
 	for _, forbidden := range []string{secret, "SCHEDULE-INPUT-SENTINEL",
@@ -827,10 +827,10 @@ func TestListOrkflowCallers_NeverCarriesASecretOrAScheduleInput(t *testing.T) {
 func TestListOrkflowCallers_WritesNothing(t *testing.T) {
 	svc, store := callersFixture(t, newFakeSchedules())
 	before := store.writes()
-	listCallers(t, svc, "team-a", "release-block", true)
-	listCallers(t, svc, "team-a", "release-block", false)
+	listCallers(t, svc, "team_a", "release_block", true)
+	listCallers(t, svc, "team_a", "release_block", false)
 	if _, err := svc.CompareInterfaces(context.Background(), connect.NewRequest(&orkstackv1.CompareInterfacesRequest{
-		Name: "release-block", FromVersion: "2.1.0", ToVersion: "3.0.0", Namespace: "team-a"})); err != nil {
+		Name: "release_block", FromVersion: "2.1.0", ToVersion: "3.0.0", Namespace: "team_a"})); err != nil {
 		t.Fatal(err)
 	}
 	if after := store.writes(); after != before {
@@ -855,12 +855,12 @@ func TestListOrkflowCallers_RefusesAnInvalidName(t *testing.T) {
 // read is of those alone.
 func TestListOrkflowCallers_ShowsOnlyCallersItsReaderMayRead(t *testing.T) {
 	svc, _ := callersFixture(t, nil)
-	applyIn(t, svc, "team-a", strings.Replace(compatCheckout420, "name: checkout-service", "name: hidden-caller", 1))
+	applyIn(t, svc, "team_a", strings.Replace(compatCheckout420, "name: checkout_service", "name: hidden_caller", 1))
 	ask := func(t *testing.T, scopes ...string) *orkstackv1.ListOrkflowCallersResponse {
 		t.Helper()
 		var bindings []*orkstackv1.Binding
 		for i, sc := range scopes {
-			bindings = append(bindings, &orkstackv1.Binding{Name: fmt.Sprintf("b-%d", i), Role: authz.RoleViewer, Scope: sc, Subjects: []string{"user:corp:alice"}})
+			bindings = append(bindings, &orkstackv1.Binding{Name: fmt.Sprintf("b_%d", i), Role: authz.RoleViewer, Scope: sc, Subjects: []string{"user:corp:alice"}})
 		}
 		cas := artifacts.NewMemoryCAS()
 		store := artifacts.NewAccessStoreOn(cas)
@@ -870,7 +870,7 @@ func TestListOrkflowCallers_ShowsOnlyCallersItsReaderMayRead(t *testing.T) {
 		svc.SetAccessForTest(&api.AccessControl{Mode: authn.ModeEnforce, Policies: api.NewPolicyCache(store, api.PolicyCacheOptions{})})
 		ctx := authn.WithPrincipal(authn.WithMode(context.Background(), authn.ModeEnforce),
 			&authn.Principal{Kind: authn.KindUser, ID: "user:corp:alice", Issuer: "corp", Method: authn.MethodJWT})
-		resp, err := svc.ListOrkflowCallers(ctx, connect.NewRequest(&orkstackv1.ListOrkflowCallersRequest{Name: "release-block", Namespace: "team-a"}))
+		resp, err := svc.ListOrkflowCallers(ctx, connect.NewRequest(&orkstackv1.ListOrkflowCallersRequest{Name: "release_block", Namespace: "team_a"}))
 		must.OKf(t, err, "ListOrkflowCallers")
 		return resp.Msg
 	}
@@ -883,13 +883,13 @@ func TestListOrkflowCallers_ShowsOnlyCallersItsReaderMayRead(t *testing.T) {
 		}
 		return out
 	}
-	if got := ask(t, "orkflow:team-a/release-block"); len(composers(got)) != 0 || got.GetScannedVersions() != 0 {
-		t.Fatalf("a reader of release-block alone saw composers %v (%d definitions read)", composers(got), got.GetScannedVersions())
+	if got := ask(t, "orkflow:team_a/release_block"); len(composers(got)) != 0 || got.GetScannedVersions() != 0 {
+		t.Fatalf("a reader of release_block alone saw composers %v (%d definitions read)", composers(got), got.GetScannedVersions())
 	}
-	if got := ask(t, "orkflow:team-a/release-block", "orkflow:team-a/checkout-service"); strings.Join(composers(got), ",") != "checkout-service" || got.GetScannedVersions() != 1 {
-		t.Fatalf("a reader of checkout-service saw composers %v (%d read); want checkout-service alone", composers(got), got.GetScannedVersions())
+	if got := ask(t, "orkflow:team_a/release_block", "orkflow:team_a/checkout_service"); strings.Join(composers(got), ",") != "checkout_service" || got.GetScannedVersions() != 1 {
+		t.Fatalf("a reader of checkout_service saw composers %v (%d read); want checkout_service alone", composers(got), got.GetScannedVersions())
 	}
-	if got := ask(t, "namespace:team-a"); strings.Join(composers(got), ",") != "checkout-service,hidden-caller" {
+	if got := ask(t, "namespace:team_a"); strings.Join(composers(got), ",") != "checkout_service,hidden_caller" {
 		t.Fatalf("a reader of the namespace saw composers %v; want both", composers(got))
 	}
 }

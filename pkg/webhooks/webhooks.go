@@ -8,12 +8,13 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
-	"regexp"
 	"slices"
 	"sort"
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/orkstack/orkstack/pkg/names"
 )
 
 // Store is the durable subscription registry. Production implementations read
@@ -226,7 +227,7 @@ type Webhook struct {
 	Namespace   string `json:"namespace,omitempty"`
 	OrkflowName string `json:"orkflowName,omitempty"`
 	TaskID      string `json:"taskId,omitempty"`
-	// Name is the operator's handle: a slug unique among the named
+	// Name is the operator's handle: a name unique among the named
 	// subscriptions of its namespace scope, or empty for an unnamed one. It
 	// requires Namespace (ValidateName) and plays no part in delivery.
 	Name string `json:"name,omitempty"`
@@ -353,17 +354,14 @@ type Registration struct {
 	AcknowledgePlaintextRuns bool `json:"acknowledgePlaintextRuns,omitempty"`
 }
 
-// maxScopeBytes and scopePattern are the slug rule AGENTS.md §7 states for a
-// namespace, an orkflow name and a task id. It is declared here rather than
-// imported because pkg/webhooks stays ignorant of proto and pkg/artifacts,
-// exactly as pkg/triggers declares its own.
-const maxScopeBytes = 200
-
-var scopePattern = regexp.MustCompile(`^[a-z][a-z0-9-]*$`)
+// maxScopeBytes bounds a namespace, an orkflow name, a task id and a
+// subscription's name, the bound of pkg/names. This package stays ignorant of
+// proto and pkg/artifacts, as pkg/triggers does.
+const maxScopeBytes = names.MaxBytes
 
 // ValidateScope reports why a scope cannot be stored. Each non-empty field
-// must be a slug (^[a-z][a-z0-9-]*$, at most 200 bytes), validated and never
-// sanitized. A task id requires at least one task outcome event in events: an
+// must be a name (pkg/names; a namespace may join names with '.'), validated
+// and never sanitized. A task id requires at least one task outcome event in events: an
 // empty events means run transitions only, so the task filter could never be
 // consulted.
 func ValidateScope(namespace, orkflowName, taskID string, events []Event) error {
@@ -376,8 +374,12 @@ func ValidateScope(namespace, orkflowName, taskID string, events []Event) error 
 		if len(field.value) > maxScopeBytes {
 			return fmt.Errorf("webhooks: invalid %s scope %q: longer than %d bytes", field.name, field.value, maxScopeBytes)
 		}
-		if !scopePattern.MatchString(field.value) {
-			return fmt.Errorf("webhooks: invalid %s scope %q: must match %s", field.name, field.value, scopePattern)
+		check := func(v string) error { return names.Check(field.name, v) }
+		if field.name == "namespace" {
+			check = names.CheckNamespace
+		}
+		if err := check(field.value); err != nil {
+			return fmt.Errorf("webhooks: invalid %s scope: %w", field.name, err)
 		}
 	}
 	if taskID == "" {
@@ -397,8 +399,8 @@ func ValidateScope(namespace, orkflowName, taskID string, events []Event) error 
 }
 
 // ValidateName reports why name cannot be a subscription's name in this
-// namespace scope. Empty is valid — an unnamed subscription. A name is a slug
-// of at most 200 bytes and REQUIRES a namespace: a name is unique within one
+// namespace scope. Empty is valid — an unnamed subscription. A name is a name
+// (pkg/names) of at most 200 bytes and REQUIRES a namespace: a name is unique within one
 // namespace, and a deployment-wide subscription belongs to none.
 func ValidateName(name, namespace string) error {
 	if name == "" {
@@ -407,8 +409,8 @@ func ValidateName(name, namespace string) error {
 	if len(name) > maxScopeBytes {
 		return fmt.Errorf("webhooks: invalid name %q: longer than %d bytes", name, maxScopeBytes)
 	}
-	if !scopePattern.MatchString(name) {
-		return fmt.Errorf("webhooks: invalid name %q: must match %s", name, scopePattern)
+	if err := names.Check("name", name); err != nil {
+		return fmt.Errorf("webhooks: invalid %w", err)
 	}
 	if namespace == "" {
 		return errors.New("webhooks: a name requires a namespace scope: a name is unique within one namespace, " +

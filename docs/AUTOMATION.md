@@ -23,7 +23,7 @@ settings:
   run_retention: 168h
 
 schedules:
-  nightly-reconcile:
+  nightly_reconcile:
     orkflow: reconcile
     cron: "0 2 * * *"
     timezone: Europe/Lisbon
@@ -32,14 +32,14 @@ schedules:
       mode: full
 
 triggers:
-  github-deploy:
+  github_deploy:
     orkflow: deploy
     description: GitHub Actions deploy hook
 
 webhooks:
-  etl-loader:
+  etl_loader:
     url: https://hooks.acme.dev/etl
-    orkflow: nightly-etl
+    orkflow: nightly_etl
     events:
       - TASK_SUCCEEDED
       - RUN_FAILED
@@ -86,7 +86,7 @@ interpolation, and per-environment differences are separate documents.
 | --- | --- | --- |
 | `apiVersion` | yes | Exactly `orkstack/v1`. |
 | `kind` | yes | Exactly `Automation`; an Orkflow says `kind: Orkflow`, and `orkctl automation apply` refuses any other kind, as `orkctl orkflow create` refuses this one. |
-| `namespace` | yes | The one namespace the document describes, a slug. Required and authoritative: never inferred from `-n`, `ORK_NAMESPACE` or a saved default, so a document that prunes can never land in the wrong namespace by accident of a shell. |
+| `namespace` | yes | The one namespace the document describes, names joined by '.' (team_a.prod). Required and authoritative: never inferred from `-n`, `ORK_NAMESPACE` or a saved default, so a document that prunes can never land in the wrong namespace by accident of a shell. |
 | `settings` | no | The namespace's settings, as an overlay. |
 | `schedules`, `triggers`, `webhooks` | no | `name: entry` mappings. |
 
@@ -101,10 +101,10 @@ and "leave alone" are opposites: write `triggers: {}` or remove the key.
 Parsing is strict: an unknown key at any level is an error naming the keys
 allowed there; a second YAML document (`---`), even an empty one or one that
 does not parse, a duplicate key, and anchors, aliases and merges (a `<<:` key, `<<` as a value, or a
-`!!merge` tag) are errors. A value tagged with the non-specific `!` is a string, and `-0` for an integer is 0. Entry names are slugs (`^[a-z][a-z0-9-]*$`, at most 200
+`!!merge` tag) are errors. A value tagged with the non-specific `!` is a string, and `-0` for an integer is 0. Entry names are names (`^[a-z][a-z0-9_]*$`, at most 200
 bytes). Every problem is a `ValidationIssue` with a dot-separated field path —
-`settings.run_retention`, `schedules.nightly-reconcile.cron[1]`,
-`webhooks.etl-loader.events[0]` — and a message beginning `line N:` when the
+`settings.run_retention`, `schedules.nightly_reconcile.cron[1]`,
+`webhooks.etl_loader.events[0]` — and a message beginning `line N:` when the
 line is known. A document with any parse error is planned no further: a plan
 built from a partial document would show deletions for what it could not read.
 
@@ -159,7 +159,7 @@ revision the plan read, and a policy changed since is refused.
 
 | Key | Value | Absent means |
 | --- | --- | --- |
-| `orkflow` | slug of this namespace's Orkflow, **required**, fixed at creation | — |
+| `orkflow` | name of this namespace's Orkflow, **required**, fixed at creation | — |
 | `version` | string | the current pointer at each fire |
 | `description` | string, ≤ 256 bytes, no control characters | `""` |
 | `cron` | string, or list of strings | none |
@@ -185,7 +185,7 @@ cluster's alone: an expression it cannot parse fails that step of the apply.
 
 | Key | Value | Absent means |
 | --- | --- | --- |
-| `orkflow` | slug of this namespace's Orkflow, **required**, fixed at creation | — |
+| `orkflow` | name of this namespace's Orkflow, **required**, fixed at creation | — |
 | `version` | string | the current pointer at each invoke |
 | `description` | string | `""` |
 
@@ -204,8 +204,8 @@ namespaces").
 | --- | --- | --- |
 | `url` | absolute `http(s)` URL, **required** | — |
 | `events` | list of event names | the run's lifecycle: start, endings and resumption |
-| `orkflow` | slug: the namespace's own Orkflow, never another's shared one | every Orkflow |
-| `task` | slug; needs a `TASK_*` event | every task |
+| `orkflow` | name: the namespace's own Orkflow, never another's shared one | every Orkflow |
+| `task` | name; needs a `TASK_*` event | every task |
 | `secret_env` | environment-variable name | a generated signing secret, disclosed once |
 | `acknowledge_plaintext_runs` | boolean | `false`: runs whose data is encrypted are not sent to it |
 
@@ -234,7 +234,7 @@ image receives from its broker starts one run
 
 | Key | Value | Absent means |
 | --- | --- | --- |
-| `orkflow` | slug of this namespace's Orkflow, **required**, fixed at creation | — |
+| `orkflow` | name of this namespace's Orkflow, **required**, fixed at creation | — |
 | `version` | string | the current pointer, for each message |
 | `description` | string, at most 256 bytes | `""` |
 | `uses` | a source image's registry reference, **required** | — |
@@ -293,8 +293,8 @@ document without re-issuing its credential:
 
 ```bash
 orkctl automation export -n payments                      # unnamed objects are listed in a trailing comment
-orkctl trigger update trg-4a1c… -n payments --name github-deploy
-orkctl webhook update wh-9f2e… --name etl-loader
+orkctl trigger update trg-4a1c… -n payments --name github_deploy
+orkctl webhook update wh-9f2e… --name etl_loader
 orkctl automation export -n payments > automation.ork.yaml    # now they are entries
 orkctl automation apply automation.ork.yaml --check          # exits 0
 ```

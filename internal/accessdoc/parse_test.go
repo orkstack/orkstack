@@ -13,18 +13,18 @@ import (
 const header = "apiVersion: orkstack/v1\nkind: Access\n"
 
 const full = header + `roles:
-  - name: release-manager
+  - name: release_manager
     description: Promote and roll back, nothing else
     permissions:
       - orkflow.read
       - orkflow.promote
 bindings:
-  - name: payments-developers
+  - name: payments_developers
     role: developer
     scope: namespace:payments
     subjects:
       - group:corp:payments-eng
-  - name: gpu-orkers
+  - name: gpu_orkers
     role: orker
     scope: pool:gpu
     subjects:
@@ -49,11 +49,11 @@ func TestParse_AFullDocument(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := &orkstackv1.AccessDocument{
-		Roles: []*orkstackv1.Role{{Name: "release-manager", Description: "Promote and roll back, nothing else",
+		Roles: []*orkstackv1.Role{{Name: "release_manager", Description: "Promote and roll back, nothing else",
 			Permissions: []string{"orkflow.read", "orkflow.promote"}}},
 		Bindings: []*orkstackv1.Binding{
-			{Name: "payments-developers", Role: "developer", Scope: "namespace:payments", Subjects: []string{"group:corp:payments-eng"}},
-			{Name: "gpu-orkers", Role: "orker", Scope: "pool:gpu", Subjects: []string{"cert:spiffe://acme.dev/orker/gpu-*"}, OrkerIdsAny: true},
+			{Name: "payments_developers", Role: "developer", Scope: "namespace:payments", Subjects: []string{"group:corp:payments-eng"}},
+			{Name: "gpu_orkers", Role: "orker", Scope: "pool:gpu", Subjects: []string{"cert:spiffe://acme.dev/orker/gpu-*"}, OrkerIdsAny: true},
 		},
 		ServiceAccounts: []*orkstackv1.ServiceAccount{{Name: "backup-bot", Description: "Nightly evidence export",
 			Keys:    []*orkstackv1.ServiceAccountKey{{PublicKeyPem: "-----BEGIN PUBLIC KEY-----\nAAAA\n-----END PUBLIC KEY-----\n"}},

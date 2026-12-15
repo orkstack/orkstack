@@ -35,7 +35,7 @@ import (
 const overlayChaosDocument = `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: overlay-chaos
+name: overlay_chaos
 version: "1.0.0"
 inputs:
   regions: {type: array}
@@ -266,7 +266,7 @@ func TestIntegration_C39_ADroppedPublish(t *testing.T) {
 
 	runID := s.newRunID()
 	plan := s.overlayPlanOn()
-	s.start(runID, compile(t, overlayFlatDocument("c39-dropped", 300)), nil, plan)
+	s.start(runID, compile(t, overlayFlatDocument("c39_dropped", 300)), nil, plan)
 	stream := s.openStream(s.reader, runID, 0)
 	failed := s.logs.wait(t, ctx, "publish event failed", runID, 10*time.Minute)
 	s.transcript.step("the run logged %q: %v", failed.Msg, failed.Fields["error"])

@@ -46,7 +46,7 @@ func TestIntegration_WebhookRunPausedUnpaused(t *testing.T) {
 	}
 	defer temporalClient.Close()
 
-	pool := fmt.Sprintf("webhook-pause-%d", time.Now().UnixNano())
+	pool := fmt.Sprintf("webhook_pause_%d", time.Now().UnixNano())
 	runQueue, err := task.QueueForPool(pool, "")
 	if err != nil {
 		t.Fatalf("map webhook pool: %v", err)

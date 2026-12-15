@@ -63,7 +63,7 @@ func orkflowSource(t *testing.T, name, version string) string {
 	t.Helper()
 	raw, err := os.ReadFile(examplePath(t))
 	must.OKf(t, err, "read example")
-	source := strings.Replace(string(raw), "name: hello-ork", "name: "+name, 1)
+	source := strings.Replace(string(raw), "name: hello_ork", "name: "+name, 1)
 	return strings.Replace(source, `version: "0.2.0"`, `version: "`+version+`"`, 1)
 }
 
@@ -86,7 +86,7 @@ settings:
   allowed_pools: [main]
 
 schedules:
-  nightly-reconcile:
+  nightly_reconcile:
     orkflow: reconcile
     cron: "0 2 * * *"
     timezone: Europe/Lisbon
@@ -94,14 +94,14 @@ schedules:
       mode: full
 
 triggers:
-  github-deploy:
+  github_deploy:
     orkflow: deploy
     description: GitHub Actions deploy hook
 
 webhooks:
-  etl-loader:
+  etl_loader:
     url: https://hooks.acme.dev/etl
-    orkflow: nightly-etl
+    orkflow: nightly_etl
     events: [TASK_SUCCEEDED, RUN_FAILED]
 `
 
@@ -152,10 +152,10 @@ func TestOrkflowCreate_SingleFilePrintsTheResponse(t *testing.T) {
 	f := newFixture(t)
 	requireGolden(t, "orkflow-create.golden", f.applyExample().requireExit(t, exitOK).stdout)
 	f.applyExample().requireExit(t, exitOK).requireContains(t,
-		"Orkflow hello-ork version 0.2.0 is already stored with this source; nothing was written")
+		"Orkflow hello_ork version 0.2.0 is already stored with this source; nothing was written")
 	out := f.run("--json", "orkflow", "create", examplePath(t)).requireExit(t, exitOK).stdout
 	var resp orkstackv1.ApplyOrkflowResponse
-	if err := api.UnmarshalJSON([]byte(out), &resp); err != nil || resp.GetOrkflow().GetName() != "hello-ork" {
+	if err := api.UnmarshalJSON([]byte(out), &resp); err != nil || resp.GetOrkflow().GetName() != "hello_ork" {
 		t.Fatalf("single-file --json is not ApplyOrkflowResponse: %v\n%s", err, out)
 	}
 	if strings.Contains(out, "dryRun") || strings.Contains(out, "automation") {
@@ -411,7 +411,7 @@ func TestDocuments_DryRunWritesNothing(t *testing.T) {
 // it; creating it makes the same file unchanged, and an edit is new again.
 func TestOrkflowCreate_AnUnpinnedDocumentIsNewUntilItsContentIsCreated(t *testing.T) {
 	a := newAutomationFixture(t)
-	source := "apiVersion: orkstack/v1\nkind: Orkflow\nname: unpinned-doc\ntasks:\n  - id: one\n    uses: shell\n"
+	source := "apiVersion: orkstack/v1\nkind: Orkflow\nname: unpinned_doc\ntasks:\n  - id: one\n    uses: shell\n"
 	dir := filepath.Join(a.dir, "unpinned")
 	path := a.write(t, "unpinned/doc.ork.yaml", source)
 
@@ -498,14 +498,14 @@ func TestAutomationApply_StopsAtTheFirstFailedStep(t *testing.T) {
 	a := newAutomationFixture(t)
 	a.schedules.refuseCron = "61 * * * *"
 	doc := a.write(t, "automation.ork.yaml", header("payments")+`schedules:
-  a-first:
+  a_first:
     orkflow: reconcile
     cron: "0 1 * * *"
-  b-broken:
+  b_broken:
     orkflow: reconcile
     cron: "61 * * * *"
 triggers:
-  github-deploy:
+  github_deploy:
     orkflow: deploy
 `)
 	outcome := a.run("--json", "automation", "apply", doc)
@@ -561,11 +561,11 @@ func TestAutomationApply_ExpectPlanMismatchRefuses(t *testing.T) {
 	must.OKf(t, api.UnmarshalJSON([]byte(out), &report), "decode")
 	digest := report.GetAutomation()[0].GetPlan().GetPlanDigest()
 	// Drift between review and apply: a named trigger appears.
-	a.run("trigger", "create", "--orkflow", "deploy", "--name", "hand-made", "-n", "payments").requireExit(t, exitOK)
+	a.run("trigger", "create", "--orkflow", "deploy", "--name", "hand_made", "-n", "payments").requireExit(t, exitOK)
 	mark := len(a.requests())
 	outcome := a.run("automation", "apply", doc, "--prune", "--expect-plan", digest)
 	if outcome.code != exitError || !strings.Contains(outcome.stdout, "the plan differs from the one reviewed") ||
-		!strings.Contains(outcome.stdout, "hand-made") {
+		!strings.Contains(outcome.stdout, "hand_made") {
 		t.Fatalf("exit %d:\n%s", outcome.code, outcome.stdout)
 	}
 	if writes := a.writes(mark); len(writes) != 0 {
@@ -723,7 +723,7 @@ func TestAutomationApply_SecretEnvIsReadFromTheEnvironment(t *testing.T) {
 	if strings.Contains(out, "pre-shared-secret") {
 		t.Fatalf("the pre-shared secret was printed:\n%s", out)
 	}
-	hooks, err := a.webhooks.MatchingContext(context.Background(), webhooks.Match{Event: webhooks.EventRunFailed, Namespace: "payments", OrkflowName: "nightly-etl"})
+	hooks, err := a.webhooks.MatchingContext(context.Background(), webhooks.Match{Event: webhooks.EventRunFailed, Namespace: "payments", OrkflowName: "nightly_etl"})
 	if err != nil || len(hooks) != 1 || hooks[0].Secret != "pre-shared-secret" {
 		t.Fatalf("registered = %+v, %v; want the environment's secret", hooks, err)
 	}
@@ -733,11 +733,11 @@ func TestAutomationApply_PlanGoldens(t *testing.T) {
 	a := newAutomationFixture(t)
 	// State a reviewer would see drift in: an older schedule, a named trigger
 	// the document does not declare, an unnamed one, an unscoped webhook.
-	a.run("schedule", "create", "nightly-reconcile", "--orkflow", "reconcile", "--cron", "0 3 * * *",
+	a.run("schedule", "create", "nightly_reconcile", "--orkflow", "reconcile", "--cron", "0 3 * * *",
 		"--timezone", "Europe/Lisbon", "--input-json", `{"mode": "full"}`, "-n", "payments").requireExit(t, exitOK)
-	a.run("trigger", "create", "--orkflow", "deploy", "--name", "manual-hook", "-n", "payments").requireExit(t, exitOK)
+	a.run("trigger", "create", "--orkflow", "deploy", "--name", "manual_hook", "-n", "payments").requireExit(t, exitOK)
 	a.run("trigger", "create", "--orkflow", "deploy", "-n", "payments").requireExit(t, exitOK)
-	a.run("webhook", "create", "https://hooks.acme.dev/etl", "-n", "payments", "--name", "etl-loader",
+	a.run("webhook", "create", "https://hooks.acme.dev/etl", "-n", "payments", "--name", "etl_loader",
 		"--event", "TASK_SUCCEEDED", "--event", "RUN_FAILED").requireExit(t, exitOK)
 	doc := a.write(t, "automation.ork.yaml", cliAutomationDoc)
 	newOrkflow := a.write(t, "deploy.ork.yaml", orkflowSource(t, "deploy", "1.4.0"))
@@ -795,7 +795,7 @@ func TestTriggerUpdate_ReadModifyWrite(t *testing.T) {
 	var resp orkstackv1.CreateTriggerResponse
 	must.OKf(t, api.UnmarshalJSON([]byte(created), &resp), "decode")
 	id := resp.GetTrigger().GetId()
-	out := a.run("trigger", "update", id, "-n", "payments", "--name", "github-deploy", "--version", "1.4.0").requireExit(t, exitOK).stdout
+	out := a.run("trigger", "update", id, "-n", "payments", "--name", "github_deploy", "--version", "1.4.0").requireExit(t, exitOK).stdout
 	if !strings.Contains(out, "DESCRIPTION  kept") || !strings.Contains(out, "The token is unchanged.") {
 		t.Errorf("an unflagged field changed, or the token line is missing:\n%s", out)
 	}
@@ -806,7 +806,7 @@ func TestTriggerUpdate_ReadModifyWrite(t *testing.T) {
 	}
 	a.run("trigger", "update", "trg-ffffffffffffffff", "-n", "payments", "--name", "x").requireExit(t, exitError).
 		requireStderrContains(t, "not_found")
-	a.run("trigger", "update", id, "-n", "payments", "--name", "github-deploy").requireExit(t, exitOK)
+	a.run("trigger", "update", id, "-n", "payments", "--name", "github_deploy").requireExit(t, exitOK)
 	requireGolden(t, "trigger-list.golden", a.normalize(a.run("trigger", "list", "-n", "payments").requireExit(t, exitOK).stdout))
 }
 
@@ -814,7 +814,7 @@ func TestWebhookUpdate_ReadModifyWrite(t *testing.T) {
 	a := newAutomationFixture(t)
 	a.run("webhook", "create", "https://example.test/a", "-n", "payments", "--event", "RUN_FAILED").requireExit(t, exitOK)
 	id := "wh-0000000000000001"
-	out := a.run("webhook", "update", id, "--name", "etl-loader", "--url", "https://example.test/b").requireExit(t, exitOK).stdout
+	out := a.run("webhook", "update", id, "--name", "etl_loader", "--url", "https://example.test/b").requireExit(t, exitOK).stdout
 	if !strings.Contains(out, "RUN_FAILED") || !strings.Contains(out, "payments/*/*") || !strings.Contains(out, "The signing secret is unchanged.") {
 		t.Errorf("an unflagged field changed:\n%s", out)
 	}
@@ -833,8 +833,8 @@ func TestWebhookUpdate_ReadModifyWrite(t *testing.T) {
 			t.Fatal("a locally refused update reached the server")
 		}
 	}
-	a.run("webhook", "update", id, "--clear-events", "--orkflow", "nightly-etl").requireExit(t, exitOK).
-		requireContains(t, "ALL", "payments/nightly-etl/*")
+	a.run("webhook", "update", id, "--clear-events", "--orkflow", "nightly_etl").requireExit(t, exitOK).
+		requireContains(t, "ALL", "payments/nightly_etl/*")
 	a.run("webhook", "update", id, "--name", "", "--deployment-wide").requireExit(t, exitOK).
-		requireContains(t, "*/nightly-etl/*")
+		requireContains(t, "*/nightly_etl/*")
 }

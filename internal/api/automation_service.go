@@ -324,30 +324,13 @@ func (s *Service) validNamespaceForPlan(ctx context.Context, spec, stored *orkst
 }
 
 // namespaceSpecField anchors one of ValidateNamespaceSpec's refusals to the
-// settings key it is about.
+// settings key it names. The store's refusal carries that key itself; the
+// message is never read, because it holds the caller's own text (a pool may
+// be called "budget", and a hint reads "write it budget_x").
 func namespaceSpecField(err error) string {
-	message := err.Error()
-	for _, probe := range []struct{ fragment, field string }{
-		{"budget", "settings.budget"},
-		{"allowed_pools", "settings.allowed_pools"},
-		{"default_pool", "settings.default_pool"},
-		// validNamespacePools names the default as "default pool" and an
-		// allow-list entry as "allowed pool"; both must come before the
-		// generic probe, or a bad default is anchored to the allow-list.
-		{"default pool", "settings.default_pool"},
-		{"allowed pool", "settings.allowed_pools"},
-		{"pool", "settings.allowed_pools"},
-		{"run retention", "settings.run_retention"},
-		{"run_retention", "settings.run_retention"},
-		{"telemetry", "settings.telemetry"},
-		{"allowed_secrets", "settings.allowed_secrets"},
-		{"secret", "settings.allowed_secrets"},
-		{"require_signed_by", "settings.require_signed_by"},
-		{"max_running", "settings.max_running"},
-	} {
-		if strings.Contains(message, probe.fragment) {
-			return probe.field
-		}
+	var spec *artifacts.NamespaceSpecError
+	if errors.As(err, &spec) && spec.Field != "" {
+		return "settings." + spec.Field
 	}
 	return "settings"
 }

@@ -33,11 +33,11 @@ const ENGINE = "http://127.0.0.1:18091";
 // The engine serves the UI (harness.ts uiEnv), so the page's origin is its own.
 const UI_ORIGIN = ENGINE;
 const TEMPORAL_NAMESPACE = temporalNamespace('orkflow-delete');
-const NS = "ui-delete";
+const NS = "ui_delete";
 const STAMP = Date.now().toString(36);
-const DELETABLE = `deletable-${STAMP}`;
-const BLOCKED = `blocked-${STAMP}`;
-const UNCHECKED = `unchecked-${STAMP}`;
+const DELETABLE = `deletable_${STAMP}`;
+const BLOCKED = `blocked_${STAMP}`;
+const UNCHECKED = `unchecked_${STAMP}`;
 const PROOF_DIR = process.env.ORK_PROOF_DIR
   ? path.join(process.env.ORK_PROOF_DIR, "orkflow-delete")
   : path.join(uiDir, "test-results", "orkflow-delete");

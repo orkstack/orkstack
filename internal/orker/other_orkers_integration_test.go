@@ -27,18 +27,18 @@ func TestIntegration_BootWarning_NamesOtherIdentitiesContainersAndTouchesNone(t 
 	const ticking = `while :; do echo tick; sleep 1; done`
 
 	deadID := proof.OrkerID("boot-warning-dead")
-	dead := removalInput(t, "warning-dead", "/bin/sh", "-c", ticking)
+	dead := removalInput(t, "warning_dead", "/bin/sh", "-c", ticking)
 	deadContainer, killDead := startHeldOrker(ctx, t, deadID, removalWorkRoot(t, "boot-warning-dead"), dead)
 	killDead()
 
 	stoppedID := proof.OrkerID("boot-warning-stopped")
-	stopped := removalInput(t, "warning-stopped", "/bin/sh", "-c", `echo tick; sleep 1; exit 0`)
+	stopped := removalInput(t, "warning_stopped", "/bin/sh", "-c", `echo tick; sleep 1; exit 0`)
 	stoppedContainer, killStopped := startHeldOrker(ctx, t, stoppedID, removalWorkRoot(t, "boot-warning-stopped"), stopped)
 	killStopped()
 	awaitState(ctx, t, stoppedContainer, "exited")
 
 	liveID := proof.OrkerID("boot-warning-live")
-	live := removalInput(t, "warning-live", "/bin/sh", "-c", ticking)
+	live := removalInput(t, "warning_live", "/bin/sh", "-c", ticking)
 	liveContainer, killLive := startHeldOrker(ctx, t, liveID, removalWorkRoot(t, "boot-warning-live"), live)
 	defer killLive()
 

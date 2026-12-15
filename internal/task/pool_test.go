@@ -68,7 +68,7 @@ func TestQueueForPool_TheDefaultPoolIsWhateverChannelTheDeploymentBound(t *testi
 // (TestRouteForPool_OneSetOfOrkersHasExactlyOneName).
 func TestQueueForPool_IsInjectiveAndCannotForgeAReservedQueue(t *testing.T) {
 	seen := map[string]string{}
-	for _, pool := range []string{"", "main", "gpu", "batch", "a", "gpu-large"} {
+	for _, pool := range []string{"", "main", "gpu", "batch", "a", "gpu_large"} {
 		queue, err := task.QueueForPool(pool, "")
 		must.OKf(t, err, "QueueForPool(%q)", pool)
 		if pool != "" && pool != task.DefaultPool {
@@ -88,10 +88,13 @@ func TestQueueForPool_IsInjectiveAndCannotForgeAReservedQueue(t *testing.T) {
 	// Anything that is not a slug is refused, so no pool can contain a
 	// separator, a prefix of its own, or whitespace.
 	for _, pool := range []string{
-		"ork-tasks", "GPU", "gpu large", "gpu/large", "-gpu", "1gpu", "gpu_large", "../gpu",
+		"ork_tasks", "ork-tasks", "GPU", "gpu large", "gpu/large", "-gpu", "1gpu", "gpu-large", "../gpu",
+		// Temporal names a pin-creation channel <channel>__internal_session_creation,
+		// so a pool ending so would read as, and collide with, another pool's.
+		"build__internal_session_creation",
 	} {
 		queue, err := task.QueueForPool(pool, "")
-		if pool == "ork-tasks" {
+		if pool == "ork_tasks" {
 			// A legal slug: it maps under the prefix like any other and does
 			// NOT collide with the engine's queue of the same spelling.
 			if err != nil || queue == task.DefaultQueue {
@@ -213,7 +216,7 @@ func TestRouteForPool_NamesTheChannelAPoolQueueWasBoundAs(t *testing.T) {
 }
 
 func TestPoolForQueue_ReversesTheMappingAndSkipsForeignQueues(t *testing.T) {
-	for _, pool := range []string{"main", "gpu", "gpu-large"} {
+	for _, pool := range []string{"main", "gpu", "gpu_large"} {
 		queue, err := task.QueueForPool(pool, "")
 		must.OKf(t, err, "QueueForPool(%q)", pool)
 		got, ok := task.PoolForQueue(queue)

@@ -188,7 +188,7 @@ func (w *watchProcess) awaitOutput(t *testing.T, what string, said func(stdout, 
 
 const replicaExitOrkflowYAML = `apiVersion: orkstack/v1
 kind: Orkflow
-name: replica-exit
+name: replica_exit
 version: "1.0.0"
 tasks:
   - id: gate
@@ -204,13 +204,13 @@ func watchThroughReplicaExit(t *testing.T, sig syscall.Signal) {
 	c := newAwaitCLI(t, 1, false) // engine 0 is replica B, which survives
 	doomed, doomedExited := c.startSignalledEngine()
 
-	path := filepath.Join(t.TempDir(), "replica-exit.ork.yaml")
+	path := filepath.Join(t.TempDir(), "replica_exit.ork.yaml")
 	if err := os.WriteFile(path, []byte(replicaExitOrkflowYAML), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	c.must(0, "orkflow", "create", path)
 	var submitted submitJSON
-	if err := json.Unmarshal([]byte(c.must(0, "run", "submit", "replica-exit", "--json")), &submitted); err != nil {
+	if err := json.Unmarshal([]byte(c.must(0, "run", "submit", "replica_exit", "--json")), &submitted); err != nil {
 		t.Fatalf("decode submit: %v", err)
 	}
 	runID := submitted.Run.ID
@@ -291,14 +291,14 @@ func TestIntegration_AStoppingReplicaAnswersUnavailable(t *testing.T) {
 	c := newAwaitCLI(t, 1, false)
 	replica, exited := c.startSignalledEngine()
 
-	path := filepath.Join(t.TempDir(), "replica-exit.ork.yaml")
+	path := filepath.Join(t.TempDir(), "replica_exit.ork.yaml")
 	if err := os.WriteFile(path, []byte(replicaExitOrkflowYAML), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	c.must(0, "orkflow", "create", path)
 	submit := func() string {
 		var submitted submitJSON
-		if err := json.Unmarshal([]byte(c.must(0, "run", "submit", "replica-exit", "--json")), &submitted); err != nil {
+		if err := json.Unmarshal([]byte(c.must(0, "run", "submit", "replica_exit", "--json")), &submitted); err != nil {
 			t.Fatalf("decode submit: %v", err)
 		}
 		c.waitAwaiting(0, submitted.Run.ID, "gate")

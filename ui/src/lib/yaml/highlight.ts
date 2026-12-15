@@ -1,7 +1,7 @@
 // One classifier colours YAML everywhere the UI shows it: the editor (as
 // decorations over CodeMirror's own syntax tree), the automation export and
 // the version diff (as spans). The roles are the syntax pencils of
-// ui/src/tokens.css (--color-syntax-<role>), which the site's code themes read
+// ui/src/tokens.css (--color-syntax-<role>), which the website's code themes read
 // too, so a key, a string or a template looks the same in the UI and the docs.
 //
 // The Lezer YAML grammar tags every plain scalar alike; whether `300`, `true`

@@ -14,7 +14,7 @@
           {
             "action": "DELETE",
             "kind": "TRIGGER",
-            "name": "manual-hook",
+            "name": "manual_hook",
             "id": "trg-<id>",
             "summary": "deploy@current",
             "deleteTrigger": {
@@ -30,23 +30,23 @@
           {
             "action": "UNCHANGED",
             "kind": "SCHEDULE",
-            "name": "nightly-reconcile",
+            "name": "nightly_reconcile",
             "id": "sch-<id>",
             "summary": "reconcile@current  0 2 * * * (Europe/Lisbon)"
           },
           {
             "action": "UNCHANGED",
             "kind": "TRIGGER",
-            "name": "github-deploy",
+            "name": "github_deploy",
             "id": "trg-<id>",
             "summary": "deploy@current"
           },
           {
             "action": "UNCHANGED",
             "kind": "WEBHOOK",
-            "name": "etl-loader",
+            "name": "etl_loader",
             "id": "wh-<id>",
-            "summary": "https://hooks.acme.dev/etl  payments/nightly-etl/*"
+            "summary": "https://hooks.acme.dev/etl  payments/nightly_etl/*"
           },
           {
             "action": "UNMANAGED",

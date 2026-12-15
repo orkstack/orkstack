@@ -14,7 +14,7 @@ import type { ScheduleClient } from './clients/schedules';
 import type { TriggerClient } from './clients/triggers';
 import type { WebhookClient } from './clients/webhooks';
 import type { EventSourceClient } from './clients/eventSources';
-import { shellQuote } from './runDetail';
+import { cliLine, shellQuote } from './runDetail';
 
 // The Admin → Automation page's pure rules and its executor, kept here so they
 // are unit-tested and cannot drift from orkctl's (cmd/orkctl/apply_automation.go).
@@ -238,12 +238,11 @@ export function triggerUpdateCli(
 	namespace: string,
 	edit: { name: string; version: string; description: string }
 ): string {
-	const args = ['orkctl', 'trigger', 'update', shellQuote(id), '-n', shellQuote(namespace || 'default')];
-	args.push('--name', shellQuote(edit.name));
-	if (edit.version) args.push('--version', shellQuote(edit.version));
+	const args = ['-n', namespace || 'default', '--name', edit.name];
+	if (edit.version) args.push('--version', edit.version);
 	else args.push('--follow-current');
-	args.push('--description', shellQuote(edit.description));
-	return args.join(' ');
+	args.push('--description', edit.description);
+	return cliLine(['orkctl', 'trigger', 'update'], [id], args);
 }
 
 /** The edit a webhook dialog makes, as `orkctl webhook update`. */
@@ -259,13 +258,12 @@ export function webhookUpdateCli(
 		plaintextRuns?: boolean;
 	}
 ): string {
-	const args = ['orkctl', 'webhook', 'update', shellQuote(id)];
-	args.push('--name', shellQuote(edit.name), '--url', shellQuote(edit.url));
+	const args = ['--name', edit.name, '--url', edit.url];
 	if (edit.events.length === 0) args.push('--clear-events');
-	for (const event of edit.events) args.push('--event', shellQuote(EventType[event]));
-	if (edit.namespace) args.push('-n', shellQuote(edit.namespace));
+	for (const event of edit.events) args.push('--event', EventType[event]);
+	if (edit.namespace) args.push('-n', edit.namespace);
 	else args.push('--deployment-wide');
-	args.push('--orkflow', shellQuote(edit.orkflowName), '-t', shellQuote(edit.taskId));
+	args.push('--orkflow', edit.orkflowName, '-t', edit.taskId);
 	if (edit.plaintextRuns !== undefined) args.push(`--acknowledge-plaintext-runs=${edit.plaintextRuns}`);
-	return args.join(' ');
+	return cliLine(['orkctl', 'webhook', 'update'], [id], args);
 }

@@ -165,7 +165,7 @@ message Schedule {
   // origin.kind=SCHEDULE --filter origin.id=<id>` names one schedule's
   // lifetime.
   string id = 1;
-  // name is the operator's handle: a slug (^[a-z][a-z0-9-]*$, at most 200
+  // name is the operator's handle: a slug (^[a-z][a-z0-9_]*$, at most 200
   // bytes), unique within the namespace, immutable. Every request addresses
   // a schedule by (namespace, name).
   string name = 2;

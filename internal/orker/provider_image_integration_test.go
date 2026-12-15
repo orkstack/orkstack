@@ -458,7 +458,7 @@ func TestIntegration_ProviderImage_StatePerAttempt(t *testing.T) {
 
 	cred, err := p.Parse(provider.Ref{Kind: provider.KindCredential, Name: "db"})
 	must.OK(t, err)
-	namespaces := []string{"namespace-a", "namespace-b"}
+	namespaces := []string{"namespace_a", "namespace_b"}
 	results := make([]string, len(namespaces))
 	errs := make([]error, len(namespaces))
 	var wg sync.WaitGroup

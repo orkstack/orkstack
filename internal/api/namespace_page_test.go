@@ -86,11 +86,11 @@ func pagedService(t *testing.T, names ...string) (*api.Service, *readCountingReg
 	return pagedServiceOf(t, docs...)
 }
 
-// tenants is tenant-00 … tenant-(n-1); every tenth carries team=payments.
+// tenants is tenant_00 … tenant_(n-1); every tenth carries team=payments.
 func tenants(n int) []*orkstackv1.Namespace {
 	docs := make([]*orkstackv1.Namespace, 0, n)
 	for i := range n {
-		ns := &orkstackv1.Namespace{Name: fmt.Sprintf("tenant-%02d", i), Description: "a tenant"}
+		ns := &orkstackv1.Namespace{Name: fmt.Sprintf("tenant_%02d", i), Description: "a tenant"}
 		if i%10 == 0 {
 			ns.Labels = map[string]string{"team": "payments"}
 		}
@@ -179,8 +179,8 @@ func TestListNamespaces_NameFiltersReadOnlyThePagesDocuments(t *testing.T) {
 	svc, reg := pagedServiceOf(t, tenants(40)...)
 
 	first := listNamespacePage(t, svc, 3, "")
-	if got := namespaceNames(first.GetNamespaces()); fmt.Sprint(got) != "[default tenant-00 tenant-01]" {
-		t.Fatalf("first page = %v, want [default tenant-00 tenant-01]", got)
+	if got := namespaceNames(first.GetNamespaces()); fmt.Sprint(got) != "[default tenant_00 tenant_01]" {
+		t.Fatalf("first page = %v, want [default tenant_00 tenant_01]", got)
 	}
 	gets, lists := reg.reads()
 	if lists != 0 || len(gets) != 3 {
@@ -192,11 +192,11 @@ func TestListNamespaces_NameFiltersReadOnlyThePagesDocuments(t *testing.T) {
 		}
 	}
 
-	page := listNamespacePage(t, svc, 3, "", "name^tenant-1", "name!=tenant-10")
-	if got := namespaceNames(page.GetNamespaces()); fmt.Sprint(got) != "[tenant-11 tenant-12 tenant-13]" {
-		t.Fatalf("name^tenant-1 page = %v", got)
+	page := listNamespacePage(t, svc, 3, "", "name^tenant_1", "name!=tenant_10")
+	if got := namespaceNames(page.GetNamespaces()); fmt.Sprint(got) != "[tenant_11 tenant_12 tenant_13]" {
+		t.Fatalf("name^tenant_1 page = %v", got)
 	}
-	if gets, _ := reg.reads(); fmt.Sprint(slices.Sorted(slices.Values(gets))) != "[tenant-11 tenant-12 tenant-13]" {
+	if gets, _ := reg.reads(); fmt.Sprint(slices.Sorted(slices.Values(gets))) != "[tenant_11 tenant_12 tenant_13]" {
 		t.Fatalf("a name-filtered page read %v, want only its three documents", gets)
 	}
 	if page.GetNextPageToken() == "" {
@@ -211,12 +211,12 @@ func TestListNamespaces_NameFiltersReadOnlyThePagesDocuments(t *testing.T) {
 func TestListNamespaces_PropertyFilterReadsInNameOrderUntilThePageIsFull(t *testing.T) {
 	svc, reg := pagedServiceOf(t, tenants(40)...)
 
-	// Names: default (1), tenant-00 (2) … tenant-39 (41). Matches are
-	// tenant-00, -10, -20, -30, at names 2, 12, 22, 32. A page of 2 needs a
+	// Names: default (1), tenant_00 (2) … tenant_39 (41). Matches are
+	// tenant_00, -10, -20, -30, at names 2, 12, 22, 32. A page of 2 needs a
 	// third match, name 22, which is in the third batch (names 17–24).
 	page := listNamespacePage(t, svc, 2, "", "labels.team=payments")
-	if got := namespaceNames(page.GetNamespaces()); fmt.Sprint(got) != "[tenant-00 tenant-10]" {
-		t.Fatalf("page = %v, want [tenant-00 tenant-10]", got)
+	if got := namespaceNames(page.GetNamespaces()); fmt.Sprint(got) != "[tenant_00 tenant_10]" {
+		t.Fatalf("page = %v, want [tenant_00 tenant_10]", got)
 	}
 	gets, lists := reg.reads()
 	if lists != 0 || len(gets) != 24 {
@@ -234,15 +234,15 @@ func TestListNamespaces_PropertyFilterLastPageHasNoToken(t *testing.T) {
 	first := listNamespacePage(t, svc, 2, "", "labels.team=payments")
 	reg.reads()
 	last := listNamespacePage(t, svc, 2, first.GetNextPageToken(), "labels.team=payments")
-	if got := namespaceNames(last.GetNamespaces()); fmt.Sprint(got) != "[tenant-20 tenant-30]" || last.GetNextPageToken() != "" {
-		t.Fatalf("last page = %v (token %q), want [tenant-20 tenant-30] and no token", got, last.GetNextPageToken())
+	if got := namespaceNames(last.GetNamespaces()); fmt.Sprint(got) != "[tenant_20 tenant_30]" || last.GetNextPageToken() != "" {
+		t.Fatalf("last page = %v (token %q), want [tenant_20 tenant_30] and no token", got, last.GetNextPageToken())
 	}
-	// Every candidate after the cursor (tenant-11 … tenant-39) was read.
+	// Every candidate after the cursor (tenant_11 … tenant_39) was read.
 	if gets, _ := reg.reads(); len(gets) != 29 {
 		t.Fatalf("read %d documents (%v), want the 29 after the cursor", len(gets), gets)
 	}
 	pages := walkNamespacePages(t, svc, 3, "labels.team=payments")
-	if fmt.Sprint(pages) != "[[tenant-00 tenant-10 tenant-20] [tenant-30]]" {
+	if fmt.Sprint(pages) != "[[tenant_00 tenant_10 tenant_20] [tenant_30]]" {
 		t.Fatalf("pages of 3 = %v", pages)
 	}
 }
@@ -319,7 +319,7 @@ func TestListNamespaces_TimeFilters(t *testing.T) {
 func TestListNamespaces_UnpagedListsEveryMatch(t *testing.T) {
 	svc, _ := pagedServiceOf(t, tenants(40)...)
 	page := listNamespacePage(t, svc, 0, "", "labels.team=payments")
-	if got := namespaceNames(page.GetNamespaces()); fmt.Sprint(got) != "[tenant-00 tenant-10 tenant-20 tenant-30]" || page.GetNextPageToken() != "" {
+	if got := namespaceNames(page.GetNamespaces()); fmt.Sprint(got) != "[tenant_00 tenant_10 tenant_20 tenant_30]" || page.GetNextPageToken() != "" {
 		t.Fatalf("unpaged = %v (token %q)", got, page.GetNextPageToken())
 	}
 	page = listNamespacePage(t, svc, 0, "", "name~fault")
@@ -361,8 +361,8 @@ func TestListNamespaces_TokenBoundToTheFilterSet(t *testing.T) {
 	}
 	// The same set, reordered and with a redundant duplicate, continues.
 	next := listNamespacePage(t, svc, 1, token, "name^tenant", "labels.team=payments", "name^tenant")
-	if got := namespaceNames(next.GetNamespaces()); fmt.Sprint(got) != "[tenant-10]" {
-		t.Fatalf("continued page = %v, want [tenant-10]", got)
+	if got := namespaceNames(next.GetNamespaces()); fmt.Sprint(got) != "[tenant_10]" {
+		t.Fatalf("continued page = %v, want [tenant_10]", got)
 	}
 	for _, other := range [][]string{nil, {"labels.team=payments"}, {"labels.team=search", "name^tenant"}} {
 		_, err := svc.ListNamespaces(context.Background(), connect.NewRequest(&orkstackv1.ListNamespacesRequest{
@@ -399,7 +399,7 @@ func TestListNamespaces_RefusesWhatItCannotAnswer(t *testing.T) {
 		{"unknown field", &orkstackv1.ListNamespacesRequest{PageSize: 1, Filters: filters(t, "nope=x")},
 			`filters[0]: "nope" is not a filterable field of Namespace`},
 		{"name rule", &orkstackv1.ListNamespacesRequest{Filters: filters(t, "name=Payments")},
-			`filters[0]: name "Payments" is not a slug`},
+			`filters[0]: namespace "Payments" is not a namespace`},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

@@ -9,6 +9,7 @@ import (
 	orkstackv1 "github.com/orkstack/orkstack/gen/go/orkstack/v1"
 	"github.com/orkstack/orkstack/internal/dsl"
 	"github.com/orkstack/orkstack/pkg/eventsources"
+	"github.com/orkstack/orkstack/pkg/names"
 	"github.com/orkstack/orkstack/pkg/webhooks"
 )
 
@@ -26,7 +27,7 @@ import (
 var automationDescriptions = map[string]string{
 	"apiVersion": "Exactly `orkstack/v1`.",
 	"kind":       "Exactly `Automation`; an Orkflow says `kind: Orkflow`, and `orkctl automation apply` refuses any other kind, as `orkctl orkflow create` refuses this one.",
-	"namespace": "The one namespace the document describes, a slug. Required and authoritative: never inferred from " +
+	"namespace": "The one namespace the document describes, names joined by '.' (team_a.prod). Required and authoritative: never inferred from " +
 		"`-n`, `ORK_NAMESPACE` or a saved default, so a document that prunes can never land in the wrong namespace by accident of a shell.",
 	"settings":      "The namespace's settings, as an overlay.",
 	"schedules":     "`name: entry` mappings.",
@@ -47,7 +48,7 @@ var automationDescriptions = map[string]string{
 	"settings.budget":            "mapping: `cpu_seconds`, `gib_seconds` (integers ≥ 0), `period` (Go duration), `enforce` (boolean) — the `--budget-*` flags",
 	"settings.identity":          "mapping: the namespace's identity policy (below), written in an update of its own",
 
-	"schedules.*.orkflow":          "slug of this namespace's Orkflow, **required**, fixed at creation",
+	"schedules.*.orkflow":          "name of this namespace's Orkflow, **required**, fixed at creation",
 	"schedules.*.version":          "string — absent means the current pointer at each fire",
 	"schedules.*.description":      "string, ≤ 256 bytes, no control characters",
 	"schedules.*.cron":             "string, or list of strings — absent means none",
@@ -61,18 +62,18 @@ var automationDescriptions = map[string]string{
 	"schedules.*.pause_on_failure": "boolean — absent means `false`",
 	"schedules.*.input":            "a YAML mapping, converted to JSON by the strict mapping (`docs/JSON.md`) — absent means none",
 
-	"triggers.*.orkflow":     "slug of this namespace's Orkflow, **required**, fixed at creation",
+	"triggers.*.orkflow":     "name of this namespace's Orkflow, **required**, fixed at creation",
 	"triggers.*.version":     "string — absent means the current pointer at each invoke",
 	"triggers.*.description": "string",
 
 	"webhooks.*.url":                        "absolute `http(s)` URL, **required**",
 	"webhooks.*.events":                     "list of event names — absent means the run's lifecycle: start, endings and resumption",
-	"webhooks.*.orkflow":                    "slug: the namespace's own Orkflow, never another's shared one — absent means every Orkflow",
-	"webhooks.*.task":                       "slug; needs a `TASK_*` event — absent means every task",
+	"webhooks.*.orkflow":                    "name: the namespace's own Orkflow, never another's shared one — absent means every Orkflow",
+	"webhooks.*.task":                       "name; needs a `TASK_*` event — absent means every task",
 	"webhooks.*.secret_env":                 "environment-variable name — absent means a generated signing secret, disclosed once",
 	"webhooks.*.acknowledge_plaintext_runs": "boolean — absent means `false`: runs whose data is encrypted are not sent to it",
 
-	"event_sources.*.orkflow":        "slug of this namespace's Orkflow, **required**, fixed at creation",
+	"event_sources.*.orkflow":        "name of this namespace's Orkflow, **required**, fixed at creation",
 	"event_sources.*.version":        "string — absent means the current pointer, for each message",
 	"event_sources.*.description":    "string, at most 256 bytes",
 	"event_sources.*.uses":           "a source image's registry reference, **required**",
@@ -220,6 +221,9 @@ func describe(path string, schema map[string]any) map[string]any {
 func entrySchemas() map[string]map[string]any {
 	slug := map[string]any{"type": "string", "pattern": dslSlugPattern, "maxLength": dsl.MaxSlug}
 	str := map[string]any{"type": "string"}
+	// inputNames are the keys of a mapping that names an Orkflow's inputs:
+	// names like any other.
+	inputNames := slug
 	events := make([]string, 0, len(webhooks.KnownEvents()))
 	for _, event := range webhooks.KnownEvents() {
 		events = append(events, string(event))
@@ -237,7 +241,7 @@ func entrySchemas() map[string]map[string]any {
 		"schedule.overlap":                   {"enum": overlapSlugs()},
 		"schedule.catchup_window":            str,
 		"schedule.pause_on_failure":          {"type": "boolean"},
-		"schedule.input":                     {"type": "object"},
+		"schedule.input":                     {"type": "object", "propertyNames": inputNames},
 		"trigger.orkflow":                    slug,
 		"trigger.version":                    str,
 		"trigger.description":                str,
@@ -267,14 +271,17 @@ func entrySchemas() map[string]map[string]any {
 		"event_source.max_bytes":      {"type": "integer", "minimum": 1},
 		"event_source.reject_breaker": {"type": "integer", "minimum": 0},
 		"event_source.match":          {"type": "array", "maxItems": eventsources.MaxMatchTests, "items": map[string]any{"type": "object"}},
-		"event_source.input":          {"type": "object"},
-		"event_source.map":            {"type": "object", "maxProperties": eventsources.MaxMapEntries, "additionalProperties": map[string]any{"type": "object"}},
+		"event_source.input":          {"type": "object", "propertyNames": inputNames},
+		"event_source.map":            {"type": "object", "maxProperties": eventsources.MaxMapEntries, "propertyNames": inputNames, "additionalProperties": map[string]any{"type": "object"}},
 		"event_source.artifacts":      {"type": "object", "additionalProperties": map[string]any{"enum": []any{"body", "metadata"}}},
 	}
 }
 
 // dslSlugPattern is the slug rule every name in the document is held to.
 var dslSlugPattern = dsl.SlugPattern()
+
+// dslNamespacePattern is the rule a namespace is held to: names joined by '.'.
+var dslNamespacePattern = names.NamespacePattern
 
 // entryRequired are each entry's required keys.
 var entryRequired = map[string][]string{
@@ -327,7 +334,7 @@ func Schema() (map[string]any, error) {
 	properties := map[string]any{
 		"apiVersion":    describe("apiVersion", map[string]any{"const": dsl.APIVersion}),
 		"kind":          describe("kind", map[string]any{"const": dsl.KindAutomation}),
-		"namespace":     describe("namespace", map[string]any{"type": "string", "pattern": dslSlugPattern, "maxLength": dsl.MaxSlug}),
+		"namespace":     describe("namespace", map[string]any{"type": "string", "pattern": dslNamespacePattern, "maxLength": dsl.MaxSlug}),
 		"settings":      describe("settings", map[string]any{"$ref": "#/definitions/automation.settings"}),
 		"schedules":     describe("schedules", section("schedule")),
 		"triggers":      describe("triggers", section("trigger")),
@@ -361,7 +368,7 @@ func EventSourceSchema() (map[string]any, error) {
 	properties := map[string]any{
 		"apiVersion": map[string]any{"const": dsl.APIVersion, "description": "always `" + dsl.APIVersion + "`"},
 		"kind":       map[string]any{"const": dsl.KindEventSource, "description": "always `" + dsl.KindEventSource + "`"},
-		"namespace":  withDescription(slugName, "the source's namespace — absent means the command's -n"),
+		"namespace":  withDescription(map[string]any{"type": "string", "pattern": dslNamespacePattern, "maxLength": dsl.MaxSlug}, "the source's namespace — absent means the command's -n"),
 		"name":       withDescription(slugName, "the source's name, which a command naming one must agree with — absent means the command's"),
 	}
 	for _, key := range eventSourceKeys {

@@ -414,7 +414,7 @@ func startCommitE2E(t *testing.T) *commitE2E {
 	// The definition, with its image already pinned to a digest: exactly what
 	// apply-time resolution of `uses:` writes into Task.image.
 	pinned := pinnedAlpineForCommitE2E(t)
-	orkflowName := "commit-e2e-probe"
+	orkflowName := "commit_e2e_probe"
 	definition := &orkstackv1.Orkflow{
 		Name:    orkflowName,
 		Version: "1.0." + token,

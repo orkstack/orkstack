@@ -57,9 +57,9 @@ func TestIntegration_ThreeLevelChainNamesItsRoot(t *testing.T) {
 		t.Fatalf("register the root attribute: %v, %v", rootIndexed, err)
 	}
 	reader := engine.NewTemporalRunReader(e.temporal).WithSnapshotStore(e.snapshots).WithRootIndex(true)
-	leaf := e.composedChild("chain-leaf", "")
-	mid := e.composedParent("chain-mid", leaf)
-	top := e.composedParent("chain-top", mid)
+	leaf := e.composedChild("chain_leaf", "")
+	mid := e.composedParent("chain_mid", leaf)
+	top := e.composedParent("chain_top", mid)
 
 	topID := fmt.Sprintf("ork-chain-%d", time.Now().UnixNano())
 	midID, leafID := topID+"-mid", topID+"-leaf"
@@ -80,7 +80,7 @@ func TestIntegration_ThreeLevelChainNamesItsRoot(t *testing.T) {
 
 	// A chain as a run accepted before the field starts one: its plan does not
 	// ask, so its child holds no root and has no attribute or row.
-	olderTop := e.composedParent("older-top", leaf)
+	olderTop := e.composedParent("older_top", leaf)
 	olderID := topID + "-older"
 	olderLeafID := olderID + "-leaf"
 	olderLeafPlan, err := engine.NewChildRunPlan(leaf, e.plan(), false, false)
@@ -169,7 +169,7 @@ const (
 	carriedTopDocument = `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: carried-top
+name: carried_top
 version: "1.0.0"
 tasks:
   - id: a
@@ -180,13 +180,13 @@ tasks:
     needs: [a]
     with: {op: exec}
   - id: release
-    uses: orkflow:carried-mid@1.0.0
+    uses: orkflow:carried_mid@1.0.0
     needs: [b]
 `
 	carriedMidDocument = `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: carried-mid
+name: carried_mid
 version: "1.0.0"
 tasks:
   - id: a
@@ -197,13 +197,13 @@ tasks:
     needs: [a]
     with: {op: exec}
   - id: release
-    uses: orkflow:carried-leaf@1.0.0
+    uses: orkflow:carried_leaf@1.0.0
     needs: [b]
 `
 	carriedLeafDocument = `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: carried-leaf
+name: carried_leaf
 version: "1.0.0"
 tasks:
   - id: a

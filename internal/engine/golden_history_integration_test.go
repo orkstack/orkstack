@@ -60,7 +60,7 @@ func TestIntegration_RecordGoldenRunHistory(t *testing.T) {
 	namespace := versioningNamespace()
 	temporalClient := dialVersioningCluster(t, ctx, namespace)
 
-	suffix := fmt.Sprintf("%d-%d", os.Getpid(), time.Now().UnixNano())
+	suffix := fmt.Sprintf("%d_%d", os.Getpid(), time.Now().UnixNano())
 	runQueue := "ork-golden-run-" + suffix
 	orkerQueue := "ork-golden-tasks-" + suffix
 
@@ -165,14 +165,14 @@ func goldenOrkflow() *orkstackv1.Orkflow {
 		return s
 	}
 	return &orkstackv1.Orkflow{
-		Name:    "golden-replay",
+		Name:    "golden_replay",
 		Version: "1.0.0",
 		Tasks: []*orkstackv1.Task{
 			{Id: "fetch", Uses: "http", With: with(map[string]any{"url": "https://example.invalid/a"})},
 			{Id: "transform", Uses: "shell", Needs: []string{"fetch"}, With: with(map[string]any{"run": "echo transform"})},
 			{Id: "sidecar", Uses: "shell", Needs: []string{"fetch"}, With: with(map[string]any{"run": "echo sidecar"})},
 			{Id: "gated", Uses: "shell", Needs: []string{"transform"}, Condition: "false"},
-			{Id: "after-gate", Uses: "shell", Needs: []string{"gated"}},
+			{Id: "after_gate", Uses: "shell", Needs: []string{"gated"}},
 			{Id: "publish", Uses: "file", Needs: []string{"transform", "sidecar"},
 				With: with(map[string]any{"path": "/tmp/out.txt"})},
 		},

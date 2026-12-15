@@ -404,7 +404,7 @@ func foreignRun() (*orkstackv1.Run, []*orkstackv1.Event) {
 	at := time.Date(2026, 8, 16, 12, 0, 0, 0, time.UTC)
 	run := &orkstackv1.Run{
 		Id:             "ork-foreign-1",
-		OrkflowName:    "hello-ork",
+		OrkflowName:    "hello_ork",
 		OrkflowVersion: "0.1.0",
 		Status:         orkstackv1.Status_STATUS_SUCCEEDED,
 		CreatedAt:      timestamppb.New(at),
@@ -452,8 +452,8 @@ func TestGetRun_AnswersForARunThisReplicaNeverSaw(t *testing.T) {
 	}))
 	must.OKf(t, err, "GetRun on a replica that did not start the run")
 	run := got.Msg.GetRun()
-	if run.GetId() != "ork-foreign-1" || run.GetOrkflowName() != "hello-ork" {
-		t.Fatalf("GetRun returned %s@%s, want ork-foreign-1 / hello-ork",
+	if run.GetId() != "ork-foreign-1" || run.GetOrkflowName() != "hello_ork" {
+		t.Fatalf("GetRun returned %s@%s, want ork-foreign-1 / hello_ork",
 			run.GetId(), run.GetOrkflowName())
 	}
 	if run.GetStatus() != orkstackv1.Status_STATUS_SUCCEEDED {
@@ -475,7 +475,7 @@ func TestListRuns_AnswersForRunsThisReplicaNeverSaw(t *testing.T) {
 
 	// The filters have to reach the record too, not a local index of them.
 	filtered, err := f.runClient().ListRuns(ctx, connect.NewRequest(&orkstackv1.ListRunsRequest{
-		Filters: filters(t, "orkflow_name=something-else"),
+		Filters: filters(t, "orkflow_name=something_else"),
 	}))
 	must.OKf(t, err, "ListRuns(orkflow_name)")
 	if len(filtered.Msg.GetRuns()) != 0 {
@@ -696,7 +696,7 @@ func TestReads_IgnoreAStaleProcessLocalSnapshot(t *testing.T) {
 		RunId: "ork-foreign-1",
 	}))
 	must.OKf(t, err, "GetRun")
-	if name := got.Msg.GetRun().GetOrkflowName(); name != "hello-ork" {
+	if name := got.Msg.GetRun().GetOrkflowName(); name != "hello_ork" {
 		t.Fatalf("GetRun answered from the process-local store (%s), not the record", name)
 	}
 	if status := got.Msg.GetRun().GetStatus(); status != orkstackv1.Status_STATUS_SUCCEEDED {

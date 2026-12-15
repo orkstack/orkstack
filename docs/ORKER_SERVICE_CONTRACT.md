@@ -108,7 +108,7 @@ image that declares the root user and ends before its first status fails
   "namespace": "payments",
   "instance": { "index": 0, "of": 2, "key": "prod-eu/payments/order-created/0", "run": "12-1" },
   "lanes": 4,
-  "eventSource": { "id": "evs-4a1c9e0b7d2f6a35", "name": "order-created", "key": "prod-eu/payments/order-created", "delivery": "at-least-once" },
+  "eventSource": { "id": "evs-4a1c9e0b7d2f6a35", "name": "order_created", "key": "prod-eu/payments/order-created", "delivery": "at-least-once" },
   "limits": {
     "statusSeconds": 30, "startupSeconds": 60, "stopSeconds": 20,
     "aliveSeconds": 10, "orphanSeconds": 60,
@@ -123,7 +123,9 @@ image that declares the root user and ends before its first status fails
 `contract` and `profile` are the highest versions the image and its Orker
 share. `instance.key` is the same on every start of this instance, and is
 **not** unique among running containers: while an instance is replaced, two
-carry it. `instance.run` is different for every start of any container.
+carry it. `instance.run` is different for every start of any container. A
+key may contain `/`, `.` and `_`, so derive any broker-side name from a hash of
+it.
 `limits` holds every bound the Orker enforces and every deadline it keeps.
 
 ## The conversation
@@ -147,9 +149,16 @@ Every step obeys these rules:
    its bound at a name the Orker reads is a contract violation.
 5. **One closing step** ends an exchange; any later file of that `seq` is
    ignored by both sides. The exception is a second answer to one poll: the
-   other answer file carrying the closed poll's `seq` (`message.json` beside
-   `empty.json`) is a contract violation, looked for when the poll closes and
-   again at the start of the next one.
+   other answer file carrying the `seq` of a poll that one closed
+   (`message.json` beside `empty.json`) is a contract violation. The Orker
+   reads both files when a poll closes, at the start of the next one and
+   while a poll is open, and a file whose `seq` is above the last one that
+   file closed and at or below the last poll closed is that second answer,
+   however late it lands. This is best effort: a second answer that the next
+   answer in the same file overwrites before the Orker looks cannot be seen,
+   and so cannot one that lands after the lane's last poll, when the container
+   is stopped. The files are not read while a message waits for its verdict
+   and settlement.
 
 **How the Orker reads.** It holds one handle on the `answer` mount, opened
 once from the verified container process, and opens every file relative to

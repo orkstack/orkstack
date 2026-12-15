@@ -50,9 +50,9 @@ func TestIntegration_ConcurrencyCancelOldestSupersedesTheHolder(t *testing.T) {
 	gate := s.gate(key)
 	a, b := s.id("ca"), s.id("cb")
 
-	s.start(a, concurrencyDocument("conc-cold", "hold"), s.supersedePlan(key, engine.ConcurrencyStrategyCancelOldest))
+	s.start(a, concurrencyDocument("conc_cold", "hold"), s.supersedePlan(key, engine.ConcurrencyStrategyCancelOldest))
 	s.waitFor(a+" holding", func() bool { return s.holds.holding(a) })
-	s.start(b, concurrencyDocument("conc-cold", "hold"), s.supersedePlan(key, engine.ConcurrencyStrategyCancelOldest))
+	s.start(b, concurrencyDocument("conc_cold", "hold"), s.supersedePlan(key, engine.ConcurrencyStrategyCancelOldest))
 	s.requireSuperseded(a, b, "superseded by run "+b+" under key "+key)
 	s.waitFor(b+" holding", func() bool { return s.holds.holding(b) })
 	s.holds.let(b)
@@ -72,11 +72,11 @@ func TestIntegration_ConcurrencyReplaceSupersedesTheQueuedRun(t *testing.T) {
 	a, b, c := s.id("ra"), s.id("rb"), s.id("rc")
 	plan := s.supersedePlan(key, engine.ConcurrencyStrategyReplace)
 
-	s.start(a, concurrencyDocument("conc-repl", "hold"), plan)
+	s.start(a, concurrencyDocument("conc_repl", "hold"), plan)
 	s.waitFor(a+" holding", func() bool { return s.holds.holding(a) })
-	s.start(b, concurrencyDocument("conc-repl", "hold"), plan)
+	s.start(b, concurrencyDocument("conc_repl", "hold"), plan)
 	s.waitGate(gate, b+" queued", func(v engine.GateStateView) bool { return slices.Equal(waiting(v), []string{b}) })
-	s.start(c, concurrencyDocument("conc-repl", "hold"), plan)
+	s.start(c, concurrencyDocument("conc_repl", "hold"), plan)
 	s.requireSuperseded(b, c, "replaced in the queue for key "+key+" by run "+c)
 	if s.holds.holding(b) {
 		t.Fatalf("replaced run %s ran", b)
@@ -107,7 +107,7 @@ func TestIntegration_ConcurrencyCancelOldestSupersedesAHolderThatCarriedOn(t *te
 	planA := concurrencyRunPlan(s.canStack, key, 120, time.Minute, &budget, nil)
 	planA.Concurrency.Slots[0].Strategy = engine.ConcurrencyStrategyCancelOldest
 
-	s.start(a, concurrencyDocument("conc-coldcan", "c1", "c2", "c3", "c4", "c5", "c6", "c7", "c8", "hold"), planA)
+	s.start(a, concurrencyDocument("conc_coldcan", "c1", "c2", "c3", "c4", "c5", "c6", "c7", "c8", "hold"), planA)
 	first, err := describeExecution(s.client, ctx, a, "")
 	must.OKf(t, err, "describe %s", a)
 	firstRun := first.GetWorkflowExecutionInfo().GetExecution().GetRunId()
@@ -118,7 +118,7 @@ func TestIntegration_ConcurrencyCancelOldestSupersedesAHolderThatCarriedOn(t *te
 		t.Fatalf("run %s holds in its first generation; the test needs it to have carried on", a)
 	}
 
-	s.start(b, concurrencyDocument("conc-coldcan", "hold"), s.supersedePlan(key, engine.ConcurrencyStrategyCancelOldest))
+	s.start(b, concurrencyDocument("conc_coldcan", "hold"), s.supersedePlan(key, engine.ConcurrencyStrategyCancelOldest))
 	s.requireSuperseded(a, b, "superseded by run "+b+" under key "+key)
 	s.waitFor(b+" holding", func() bool { return s.holds.holding(b) })
 	s.holds.let(b)
@@ -158,7 +158,7 @@ func TestIntegration_ConcurrencySupersedingRunsAreSubmittedAtAFullKey(t *testing
 	})
 	for _, strategy := range []string{engine.ConcurrencyStrategyCancelOldest, engine.ConcurrencyStrategyReplace} {
 		t.Run(strategy, func(t *testing.T) {
-			name := "sub-" + strings.ReplaceAll(strategy, "_", "-") + "-" + s.stamp
+			name := "sub_" + strategy + "_" + s.stamp
 			doc := strings.Replace(concurrencyDocument(name, "hold"), "  limit: 1\n", "  limit: 1\n  on_limit: "+strategy+"\n", 1)
 			_, err := svc.ApplyOrkflow(ctx, connect.NewRequest(&orkstackv1.ApplyOrkflowRequest{Yaml: doc}))
 			must.OKf(t, err, "apply %s", name)

@@ -12,7 +12,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file orkstack/v1/filter.proto.
  */
 export const file_orkstack_v1_filter: GenFile = /*@__PURE__*/
-  fileDesc("ChhvcmtzdGFjay92MS9maWx0ZXIucHJvdG8SC29ya3N0YWNrLnYxIlUKC0ZpZWxkRmlsdGVyEg0KBWZpZWxkGAEgASgJEicKAm9wGAIgASgOMhsub3Jrc3RhY2sudjEuRmlsdGVyT3BlcmF0b3ISDgoGdmFsdWVzGAMgAygJIo8CCg9GaWx0ZXJhYmxlRmllbGQSDAoEcGF0aBgBIAEoCRINCgVsYWJlbBgCIAEoCRIuCglvcGVyYXRvcnMYAyADKA4yGy5vcmtzdGFjay52MS5GaWx0ZXJPcGVyYXRvchIWCg5hbGxvd2VkX3ZhbHVlcxgEIAMoCRIdChVrZXB0X3doZW5fdW5hdmFpbGFibGUYBSABKAgSEAoIcmVxdWlyZXMYBiABKAkSMAoKdmFsdWVfcnVsZRgHIAEoDjIcLm9ya3N0YWNrLnYxLkZpbHRlclZhbHVlUnVsZRIPCgdpbmRleGVkGAggASgIEgwKBGZsYWcYCSABKAgSFQoNZW5kZWRfbWF0Y2hlcxgKIAEoCCJrCg5MaXN0RmlsdGVyU3BlYxIQCghyZXNvdXJjZRgBIAEoCRIsCgZmaWVsZHMYAiADKAsyHC5vcmtzdGFjay52MS5GaWx0ZXJhYmxlRmllbGQSGQoRdW5hdmFpbGFibGVfZmllbGQYAyABKAkq/AEKDkZpbHRlck9wZXJhdG9yEh8KG0ZJTFRFUl9PUEVSQVRPUl9VTlNQRUNJRklFRBAAEhoKFkZJTFRFUl9PUEVSQVRPUl9FUVVBTFMQARIeChpGSUxURVJfT1BFUkFUT1JfTk9UX0VRVUFMUxACEhYKEkZJTFRFUl9PUEVSQVRPUl9JThADEhwKGEZJTFRFUl9PUEVSQVRPUl9DT05UQUlOUxAEEhoKFkZJTFRFUl9PUEVSQVRPUl9QUkVGSVgQBRIfChtGSUxURVJfT1BFUkFUT1JfQVRfT1JfQUZURVIQBhIaChZGSUxURVJfT1BFUkFUT1JfQkVGT1JFEAcqcAoPRmlsdGVyVmFsdWVSdWxlEiEKHUZJTFRFUl9WQUxVRV9SVUxFX1VOU1BFQ0lGSUVEEAASGgoWRklMVEVSX1ZBTFVFX1JVTEVfTkFNRRABEh4KGkZJTFRFUl9WQUxVRV9SVUxFX09SS0VSX0lEEAI6XgoKZmlsdGVyYWJsZRIfLmdvb2dsZS5wcm90b2J1Zi5NZXNzYWdlT3B0aW9ucxi0hwMgASgLMhsub3Jrc3RhY2sudjEuTGlzdEZpbHRlclNwZWNSCmZpbHRlcmFibGVCpwEKD2NvbS5vcmtzdGFjay52MUILRmlsdGVyUHJvdG9QAVo6Z2l0aHViLmNvbS9vcmtzdGFjay9vcmtzdGFjay9nZW4vZ28vb3Jrc3RhY2svdjE7b3Jrc3RhY2t2MaICA09YWKoCC09ya3N0YWNrLlYxygILT3Jrc3RhY2tcVjHiAhdPcmtzdGFja1xWMVxHUEJNZXRhZGF0YeoCDE9ya3N0YWNrOjpWMWIGcHJvdG8z", [file_google_protobuf_descriptor]);
+  fileDesc("ChhvcmtzdGFjay92MS9maWx0ZXIucHJvdG8SC29ya3N0YWNrLnYxIlUKC0ZpZWxkRmlsdGVyEg0KBWZpZWxkGAEgASgJEicKAm9wGAIgASgOMhsub3Jrc3RhY2sudjEuRmlsdGVyT3BlcmF0b3ISDgoGdmFsdWVzGAMgAygJIo8CCg9GaWx0ZXJhYmxlRmllbGQSDAoEcGF0aBgBIAEoCRINCgVsYWJlbBgCIAEoCRIuCglvcGVyYXRvcnMYAyADKA4yGy5vcmtzdGFjay52MS5GaWx0ZXJPcGVyYXRvchIWCg5hbGxvd2VkX3ZhbHVlcxgEIAMoCRIdChVrZXB0X3doZW5fdW5hdmFpbGFibGUYBSABKAgSEAoIcmVxdWlyZXMYBiABKAkSMAoKdmFsdWVfcnVsZRgHIAEoDjIcLm9ya3N0YWNrLnYxLkZpbHRlclZhbHVlUnVsZRIPCgdpbmRleGVkGAggASgIEgwKBGZsYWcYCSABKAgSFQoNZW5kZWRfbWF0Y2hlcxgKIAEoCCJrCg5MaXN0RmlsdGVyU3BlYxIQCghyZXNvdXJjZRgBIAEoCRIsCgZmaWVsZHMYAiADKAsyHC5vcmtzdGFjay52MS5GaWx0ZXJhYmxlRmllbGQSGQoRdW5hdmFpbGFibGVfZmllbGQYAyABKAkq/AEKDkZpbHRlck9wZXJhdG9yEh8KG0ZJTFRFUl9PUEVSQVRPUl9VTlNQRUNJRklFRBAAEhoKFkZJTFRFUl9PUEVSQVRPUl9FUVVBTFMQARIeChpGSUxURVJfT1BFUkFUT1JfTk9UX0VRVUFMUxACEhYKEkZJTFRFUl9PUEVSQVRPUl9JThADEhwKGEZJTFRFUl9PUEVSQVRPUl9DT05UQUlOUxAEEhoKFkZJTFRFUl9PUEVSQVRPUl9QUkVGSVgQBRIfChtGSUxURVJfT1BFUkFUT1JfQVRfT1JfQUZURVIQBhIaChZGSUxURVJfT1BFUkFUT1JfQkVGT1JFEAcqkQEKD0ZpbHRlclZhbHVlUnVsZRIhCh1GSUxURVJfVkFMVUVfUlVMRV9VTlNQRUNJRklFRBAAEhoKFkZJTFRFUl9WQUxVRV9SVUxFX05BTUUQARIeChpGSUxURVJfVkFMVUVfUlVMRV9PUktFUl9JRBACEh8KG0ZJTFRFUl9WQUxVRV9SVUxFX05BTUVTUEFDRRADOl4KCmZpbHRlcmFibGUSHy5nb29nbGUucHJvdG9idWYuTWVzc2FnZU9wdGlvbnMYtIcDIAEoCzIbLm9ya3N0YWNrLnYxLkxpc3RGaWx0ZXJTcGVjUgpmaWx0ZXJhYmxlQqcBCg9jb20ub3Jrc3RhY2sudjFCC0ZpbHRlclByb3RvUAFaOmdpdGh1Yi5jb20vb3Jrc3RhY2svb3Jrc3RhY2svZ2VuL2dvL29ya3N0YWNrL3YxO29ya3N0YWNrdjGiAgNPWFiqAgtPcmtzdGFjay5WMcoCC09ya3N0YWNrXFYx4gIXT3Jrc3RhY2tcVjFcR1BCTWV0YWRhdGHqAgxPcmtzdGFjazo6VjFiBnByb3RvMw", [file_google_protobuf_descriptor]);
 
 /**
  * FieldFilter is one predicate over one field of the listed object.
@@ -274,11 +274,11 @@ export enum FilterValueRule {
   UNSPECIFIED = 0,
 
   /**
-   * An OrkStack name — a namespace, Orkflow, task id or pool, or a trigger,
-   * schedule or webhook name, all of which the API already holds to it —
-   * by dsl.ValidSlug (^[a-z][a-z0-9-]*$, at most 200 bytes). The empty value
-   * is also accepted: it is what an unset name reads as, e.g. the namespace
-   * of a deployment-wide webhook.
+   * An OrkStack name — an Orkflow, task id or pool, or a trigger, schedule or
+   * webhook name, all of which the API already holds to it — by pkg/names
+   * (^[a-z][a-z0-9_]*$, at most 200 bytes): no dot. The empty value is also
+   * accepted: it is what an unset name reads as. A field whose value is a
+   * namespace declares FILTER_VALUE_RULE_NAMESPACE instead.
    *
    * @generated from enum value: FILTER_VALUE_RULE_NAME = 1;
    */
@@ -291,6 +291,18 @@ export enum FilterValueRule {
    * @generated from enum value: FILTER_VALUE_RULE_ORKER_ID = 2;
    */
   ORKER_ID = 2,
+
+  /**
+   * An OrkStack namespace, by pkg/names (names joined by ".":
+   * ^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)*$, at most 200 bytes), as in
+   * team_a.prod. The empty value is also accepted: it is what an unset
+   * namespace reads as, e.g. the namespace of a deployment-wide webhook. It is
+   * declared on the fields whose value is a namespace and on no other: the
+   * audit list's and the webhook lists' namespace and ListNamespaces' name.
+   *
+   * @generated from enum value: FILTER_VALUE_RULE_NAMESPACE = 3;
+   */
+  NAMESPACE = 3,
 }
 
 /**

@@ -18,10 +18,10 @@ func testSourceAdmission() SourceAdmission {
 		BuiltBy: SourceBuiltBySave,
 		Table: []SourceAdmitted{
 			{Name: "broker", Audience: "https://broker.example"},
-			{Name: "queue", Grant: "sqs-read", Provider: "aws-prod", Principal: "arn:aws:iam::1:role/r"},
+			{Name: "queue", Grant: "sqs_read", Provider: "aws_prod", Principal: "arn:aws:iam::1:role/r"},
 		},
 		Writer:        "alice",
-		WriterBinding: SourceWriterBinding{Name: "payments-writers", Selector: "group:payments", Role: "editor", Scope: "namespace:payments", ScopeID: "ns-1"},
+		WriterBinding: SourceWriterBinding{Name: "payments_writers", Selector: "group:payments", Role: "editor", Scope: "namespace:payments", ScopeID: "ns-1"},
 		SubjectFormat: SubjectFormatOrk,
 		AdmittedAt:    time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC),
 		Build:         "b1",

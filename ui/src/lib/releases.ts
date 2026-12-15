@@ -7,7 +7,7 @@ import {
 	type RampReleaseResponse,
 	type Release
 } from './gen/orkstack/v1/system_service_pb';
-import { shellQuote } from './runDetail';
+import { cliLine } from './runDetail';
 import { fmtTimestamp } from './status';
 
 // Admin → Releases' rendering rules, shared by the page and its tests
@@ -128,8 +128,8 @@ export function releaseCommand(
 	abandonIdentityRuns = false,
 	abandonEncryptedRuns = false
 ): string {
-	if (verb === 'ramp') return `orkctl release ramp ${shellQuote(build)} --percent ${percent ?? 0}`;
-	return `orkctl release ${verb} ${shellQuote(build)}${abandonIdentityRuns ? ' --abandon-identity-runs' : ''}${abandonEncryptedRuns ? ' --abandon-encrypted-runs' : ''}`;
+	if (verb === 'ramp') return cliLine(['orkctl', 'release', 'ramp'], [build], ['--percent', String(percent ?? 0)]);
+	return cliLine(['orkctl', 'release', verb], [build], [...(abandonIdentityRuns ? ['--abandon-identity-runs'] : []), ...(abandonEncryptedRuns ? ['--abandon-encrypted-runs'] : [])]);
 }
 
 /**
@@ -212,8 +212,8 @@ export function releaseRowCommands(release: Release): { label: string; command: 
 		...(canRollBack(release) ? [{ label: 'Roll back to it', command: releaseCommand('rollback', build) }] : []),
 		...(canRamp(release) ? [{ label: 'Ramp it', command: releaseCommand('ramp', build, 10) }] : []),
 		...(release.role === ReleaseRole.RAMPING ? [{ label: 'Stop the ramp', command: releaseCommand('ramp', build, 0) }] : []),
-		...(release.role === ReleaseRole.PREVIOUS ? [{ label: 'Wait for it to drain', command: `orkctl release wait ${shellQuote(build)}` }] : []),
-		...pinHosts.map((orker) => ({ label: `Drain ${orker}, which hosts an open pin`, command: `orkctl orker drain ${shellQuote(orker)}` }))
+		...(release.role === ReleaseRole.PREVIOUS ? [{ label: 'Wait for it to drain', command: cliLine(['orkctl', 'release', 'wait'], [build]) }] : []),
+		...pinHosts.map((orker) => ({ label: `Drain ${orker}, which hosts an open pin`, command: cliLine(['orkctl', 'orker', 'drain'], [orker]) }))
 	];
 }
 

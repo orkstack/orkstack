@@ -21,7 +21,7 @@ import (
 	"github.com/orkstack/orkstack/internal/testsupport/must"
 )
 
-// TestIntegration_RecordRefusedRouteHistories records the refused-route
+// TestIntegration_RecordRefusedRouteHistories records the refused_route
 // fixtures from REAL runs on a real cluster, by a versioned worker: for each
 // shape (a plain dispatch, a pin's opening, a definition with a failure
 // handler) a run whose plan has no route for a task's pool, once by today's

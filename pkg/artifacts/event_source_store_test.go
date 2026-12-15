@@ -148,10 +148,10 @@ func TestEventSourceStore_ReadsStrictly(t *testing.T) {
 		}
 	}
 	write("newer", `{"format":2,"eventSource":{"namespace":"payments","name":"newer"}}`)
-	write("unknown-field", `{"format":1,"eventSource":{"namespace":"payments","name":"unknown-field","future":1}}`)
+	write("unknown_field", `{"format":1,"eventSource":{"namespace":"payments","name":"unknown_field","future":1}}`)
 	write("moved", `{"format":1,"eventSource":{"namespace":"payments","name":"elsewhere"}}`)
 	write("good", `{"format":1,"eventSource":{"namespace":"payments","name":"good","orkflowName":"f"}}`)
-	for _, name := range []string{"newer", "unknown-field", "moved"} {
+	for _, name := range []string{"newer", "unknown_field", "moved"} {
 		var unreadable *eventsources.UnreadableError
 		if _, err := store.Get(ctx, "payments", name); !errors.As(err, &unreadable) {
 			t.Errorf("Get(%s) = %v, want unreadable", name, err)

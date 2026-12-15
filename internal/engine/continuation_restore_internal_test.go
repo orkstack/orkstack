@@ -54,7 +54,7 @@ tasks:
     with: {op: exec}
 `))
 	must.OK(t, err)
-	wf.Namespace = "team-a"
+	wf.Namespace = "team_a"
 	return wf
 }
 
@@ -64,7 +64,7 @@ tasks:
 func restoredRows() *orkstackv1.Run {
 	now := timestamppb.New(time.Date(2026, 10, 1, 12, 0, 0, 0, time.UTC))
 	return &orkstackv1.Run{
-		Id: refusalWorkflowID, Namespace: "team-a", OrkflowName: "pipeline", OrkflowVersion: "v1",
+		Id: refusalWorkflowID, Namespace: "team_a", OrkflowName: "pipeline", OrkflowVersion: "v1",
 		Status: orkstackv1.Status_STATUS_RUNNING, CreatedAt: now, StartedAt: now,
 		TaskRuns: []*orkstackv1.TaskRun{
 			{TaskId: "build", Status: orkstackv1.Status_STATUS_SUCCEEDED, ValuesRef: &orkstackv1.ArtifactRef{Uri: "s3://x/values.json"}},
@@ -118,7 +118,7 @@ func restoreOutcome(t *testing.T, store *memSnapshotStore, plan RunPlan, carry *
 // from where it switched.
 func TestContinuation_RestoreAdoptsAValidState(t *testing.T) {
 	store := newMemSnapshotStore()
-	carry := carryOver(t, store, restoredRows(), "team-a", refusalWorkflowID)
+	carry := carryOver(t, store, restoredRows(), "team_a", refusalWorkflowID)
 	h, err := restoreOutcome(t, store, refusalRoutedPlan(t), carry)
 	must.OKf(t, err, "a valid saved state was not adopted")
 	h.mu.Lock()
@@ -147,7 +147,7 @@ func requireRestoreRefused(t *testing.T, c restoreRefusal) {
 	if c.mutate != nil {
 		c.mutate(run)
 	}
-	namespace, runID := "team-a", refusalWorkflowID
+	namespace, runID := "team_a", refusalWorkflowID
 	if c.namespace != "" {
 		namespace = c.namespace
 	}
@@ -159,7 +159,7 @@ func requireRestoreRefused(t *testing.T, c restoreRefusal) {
 	if foreign {
 		// The segment reference is this run's own, so only the saved state
 		// names another's.
-		carry.Segments[0].Object = segmentObjectForTest(t, "team-a", refusalWorkflowID)
+		carry.Segments[0].Object = segmentObjectForTest(t, "team_a", refusalWorkflowID)
 	}
 	h, err := restoreOutcome(t, store, refusalRoutedPlan(t), carry)
 	requireRunStateError(t, err, RunStateCorruptCode)
@@ -205,13 +205,13 @@ func TestContinuation_RestoreRefusesASettledCountMismatch(t *testing.T) {
 
 func TestContinuation_RestoreRefusesACheckpointOfAnotherRun(t *testing.T) {
 	requireRestoreRefused(t, restoreRefusal{runID: "ork-1700000000-43"})
-	requireRestoreRefused(t, restoreRefusal{namespace: "team-b"})
+	requireRestoreRefused(t, restoreRefusal{namespace: "team_b"})
 }
 
 func TestContinuation_RestoreRefusesASwitchSnapshotOfAnotherRun(t *testing.T) {
 	store := newMemSnapshotStore()
-	carry := carryOver(t, store, restoredRows(), "team-a", refusalWorkflowID)
-	_, other := gzipObjectForTest(t, restoredRows(), "team-a", "ork-1700000000-43", 0, artifacts.ContinuationKindSnapshot)
+	carry := carryOver(t, store, restoredRows(), "team_a", refusalWorkflowID)
+	_, other := gzipObjectForTest(t, restoredRows(), "team_a", "ork-1700000000-43", 0, artifacts.ContinuationKindSnapshot)
 	carry.Snapshot = other
 	_, err := restoreOutcome(t, store, refusalRoutedPlan(t), carry)
 	requireRunStateError(t, err, RunStateCorruptCode)
@@ -252,7 +252,7 @@ func TestRestore_NeverPanicsOnAMalformedCarryOrPlan(t *testing.T) {
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
 			store := newMemSnapshotStore()
-			carry := carryOver(t, store, restoredRows(), "team-a", refusalWorkflowID)
+			carry := carryOver(t, store, restoredRows(), "team_a", refusalWorkflowID)
 			plan := refusalRoutedPlan(t)
 			if c.plan != nil {
 				plan = c.plan(plan)
@@ -388,7 +388,7 @@ var _ = task.DefaultPool
 // (leastOfRuns), scaled by raceSlowdown under the race detector.
 func TestReadyLoop_HeldTasksCostConstantPerPass(t *testing.T) {
 	const tasks, dispatched = 4000, 586
-	wf := &orkstackv1.Orkflow{Name: "flat", Version: "v1", Namespace: "team-a"}
+	wf := &orkstackv1.Orkflow{Name: "flat", Version: "v1", Namespace: "team_a"}
 	for i := 0; i < tasks; i++ {
 		wf.Tasks = append(wf.Tasks, &orkstackv1.Task{Id: fmt.Sprintf("t%d", i), Image: &orkstackv1.ImageRef{Reference: "alpine"}})
 	}
@@ -498,7 +498,7 @@ tasks:
     with: {op: exec}
 `))
 	must.OK(t, err)
-	wf.Namespace = "team-a"
+	wf.Namespace = "team_a"
 	return wf
 }
 
@@ -520,7 +520,7 @@ func awaitedRestoreRows(open int) *orkstackv1.Run {
 	}
 	rows = append(rows, &orkstackv1.TaskRun{TaskId: "publish", Status: orkstackv1.Status_STATUS_PENDING})
 	return &orkstackv1.Run{
-		Id: refusalWorkflowID, Namespace: "team-a", OrkflowName: "awaited", OrkflowVersion: "v1",
+		Id: refusalWorkflowID, Namespace: "team_a", OrkflowName: "awaited", OrkflowVersion: "v1",
 		Status: orkstackv1.Status_STATUS_RUNNING, CreatedAt: now, StartedAt: now, TaskRuns: rows,
 	}
 }
@@ -547,10 +547,10 @@ tasks:
     with: {op: exec}
 `))
 	must.OK(t, err)
-	wf.Namespace = "team-a"
+	wf.Namespace = "team_a"
 	began := time.Date(2026, 10, 1, 12, 0, 0, 0, time.UTC)
 	now, due := timestamppb.New(began), timestamppb.New(began.Add(10*time.Minute))
-	run := &orkstackv1.Run{Id: refusalWorkflowID, Namespace: "team-a", OrkflowName: "handlers", OrkflowVersion: "v1",
+	run := &orkstackv1.Run{Id: refusalWorkflowID, Namespace: "team_a", OrkflowName: "handlers", OrkflowVersion: "v1",
 		Status: orkstackv1.Status_STATUS_RUNNING, CreatedAt: now, StartedAt: now, TaskRuns: []*orkstackv1.TaskRun{
 			{TaskId: "build", Status: orkstackv1.Status_STATUS_SUCCEEDED, ValuesRef: &orkstackv1.ArtifactRef{Uri: "s3://x/values.json"}},
 			{TaskId: "hold", Status: orkstackv1.Status_STATUS_AWAITING, Await: &orkstackv1.TaskAwait{Deadline: due}},
@@ -559,7 +559,7 @@ tasks:
 			{TaskId: "work", Status: orkstackv1.Status_STATUS_PENDING},
 		}}
 	store := newMemSnapshotStore()
-	carry := carryOver(t, store, run, "team-a", refusalWorkflowID)
+	carry := carryOver(t, store, run, "team_a", refusalWorkflowID)
 	h := newRefusalHarnessOver(t, store)
 	h.env.SetStartTime(began.Add(time.Minute))
 	h.env.OnActivity(task.ActivityExecuteTask, mock.Anything, mock.Anything).Return(
@@ -598,7 +598,7 @@ func restoreProbeOf(t *testing.T, wf *orkstackv1.Orkflow, plan RunPlan, run *ork
 	inspect func(s *runState, code string, reads int)) {
 	t.Helper()
 	store := newMemSnapshotStore()
-	carry := carryOver(t, store, run, "team-a", refusalWorkflowID)
+	carry := carryOver(t, store, run, "team_a", refusalWorkflowID)
 	runGuardWorkflow(t, func(env *testsuite.TestWorkflowEnvironment) {
 		env.SetCurrentHistoryLength(restoreProbeLength)
 		env.RegisterActivityWithOptions(NewSnapshotActivities(store).ReadContinuationChunk,
@@ -762,7 +762,7 @@ func TestRestore_RunTimeoutPastDueOnlyAwaitsOpen(t *testing.T) {
 	run := awaitedRestoreRows(3)
 	deadline := run.GetStartedAt().AsTime().Add(6 * time.Hour)
 	run.Timeout = &orkstackv1.RunTimeout{Seconds: 21600, Deadline: timestamppb.New(deadline)}
-	carry := carryOver(t, store, run, "team-a", refusalWorkflowID)
+	carry := carryOver(t, store, run, "team_a", refusalWorkflowID)
 	h := newRefusalHarnessOver(t, store)
 	h.env.ExecuteWorkflow(RunWorkflowType, "", timedRestoreOrkflow(t), (*orkstackv1.Payload)(nil), timedRestorePlan(), carry)
 	if !h.env.IsWorkflowCompleted() {

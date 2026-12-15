@@ -447,11 +447,13 @@ devices:
       deviceNodes:
         - {path: /dev/nvidia1, hostPath: /dev/nvidia1, permissions: rwm}
       env: [LD_PRELOAD=/x.so]
+containerEdits:
+  env: [NVIDIA_VISIBLE_DEVICES=void]
 `
 	h := unknownHost(nvidiaTestHost(t))
 	_, err := auditGPUSpecs([]string{specDir(t, map[string]string{"n.yaml": spec})}, nvidiaKind, []string{"0", "1"}, h)
-	if err == nil || errors.Is(err, errHookBuildUnknown) || !strings.Contains(err.Error(), DetailCDIEditRefused) {
-		t.Fatalf("auditGPUSpecs = %v, want the later unit's %s, not HOOK_BUILD_UNKNOWN", err, DetailCDIEditRefused)
+	if err == nil || errors.Is(err, errHookBuildUnknown) || !strings.Contains(err.Error(), DetailCDIEditRefused) || !strings.Contains(err.Error(), "LD_PRELOAD") {
+		t.Fatalf("auditGPUSpecs = %v, want the later unit's %s naming LD_PRELOAD, not HOOK_BUILD_UNKNOWN", err, DetailCDIEditRefused)
 	}
 	// Without the refusal the unlisted build is what is reported.
 	clean := strings.Replace(spec, "      env: [LD_PRELOAD=/x.so]\n", "", 1)

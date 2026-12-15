@@ -61,7 +61,7 @@ const UI_ORIGIN = ENGINE;
 const STAMP = Date.now().toString(36);
 const TEMPORAL_NAMESPACE = `ork-ui-shell-${STAMP}`;
 const BUCKET = ownBucket('shell');
-const FLOW = `shell-hello-${STAMP}`;
+const FLOW = `shell_hello_${STAMP}`;
 
 const PROOF_DIR = process.env.ORK_PROOF_DIR
 	? path.join(process.env.ORK_PROOF_DIR, 'shell')

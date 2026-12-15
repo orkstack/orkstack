@@ -24,7 +24,7 @@ import (
 func TestIntegration_AnIDBelongsToOneIncarnation(t *testing.T) {
 	s := startScopeStack(t, nil, nil)
 	fmt.Fprintf(&s.log, "# ids of namespaces and Orkflows (%s)\nengine %s\n\n", time.Now().UTC().Format(time.RFC3339), s.engine.addr)
-	ns := "ids-" + fmt.Sprint(time.Now().UnixNano()%1_000_000_000)
+	ns := "ids_" + fmt.Sprint(time.Now().UnixNano()%1_000_000_000)
 
 	namespaceID := func(step string) string {
 		t.Helper()

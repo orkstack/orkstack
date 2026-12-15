@@ -117,7 +117,7 @@ tasks:
 
 const APPROVAL_ORKFLOW = `apiVersion: orkstack/v1
 kind: Orkflow
-name: approve-then-mint
+name: approve_then_mint
 tasks:
   - id: approval
     await:
@@ -305,7 +305,7 @@ test('an auditor sees the keys with Retire disabled, and the permission it needs
 });
 
 test('Namespace → Identity edits audiences and a grant with the policy’s own etag', async ({ page }) => {
-	await signIn(page, '/admin/namespaces/default', 'admin@example.test');
+	await signIn(page, '/admin/namespaces/show?name=default', 'admin@example.test');
 	await expect(page.getByTestId('ns-identity-attempts-max-default')).toContainText('The deployment allows at most');
 	await page.getByTestId('ns-identity-edit-default').click();
 	await page.getByTestId('ns-identity-form-audiences').fill(AUDIENCE);
@@ -351,7 +351,7 @@ test('a run’s task shows its identity, what its attempt was issued, and the to
 
 test('an approval of a run whose results the engine records reads from the engine’s record', async ({ page }) => {
 	await call('OrkflowService/ApplyOrkflow', { yaml: APPROVAL_ORKFLOW, namespace: 'default' });
-	const { run } = await call<{ run: { id: string } }>('RunService/SubmitRun', { namespace: 'default', orkflowName: 'approve-then-mint' });
+	const { run } = await call<{ run: { id: string } }>('RunService/SubmitRun', { namespace: 'default', orkflowName: 'approve_then_mint' });
 	approvalRunId = run.id;
 	await signIn(page, `/runs/${run.id}`, 'admin@example.test');
 	await expect(page.getByTestId('task-approval-status')).toHaveText('Awaiting', { timeout: 120_000 });
@@ -373,19 +373,19 @@ test('an approval of a run whose results the engine records reads from the engin
 test('a binding pinned to a namespace says to which, and goes stale when the name is made again', async ({ page }) => {
 	await call('NamespaceService/CreateNamespace', { namespace: { name: 'pinned' } });
 	const access = await call<{ document: { etag?: string } }>('AccessService/GetAccess', {});
-	await call('AccessService/CreateBinding', { binding: { name: 'pinned-viewers', role: 'viewer', scope: 'namespace:pinned', subjects: ['group:people:viewers'] }, etag: access.document.etag ?? '' });
+	await call('AccessService/CreateBinding', { binding: { name: 'pinned_viewers', role: 'viewer', scope: 'namespace:pinned', subjects: ['group:people:viewers'] }, etag: access.document.etag ?? '' });
 	await signIn(page, '/admin/access', 'admin@example.test');
-	await expect(page.getByTestId('binding-pinned-pinned-viewers')).toContainText('Pinned to ns_');
-	const first = (await page.getByTestId('binding-pinned-pinned-viewers').textContent()) ?? '';
+	await expect(page.getByTestId('binding-pinned-pinned_viewers')).toContainText('Pinned to ns_');
+	const first = (await page.getByTestId('binding-pinned-pinned_viewers').textContent()) ?? '';
 	await call('NamespaceService/DeleteNamespace', { name: 'pinned' });
 	await call('NamespaceService/CreateNamespace', { namespace: { name: 'pinned' } });
 	await page.reload();
-	await expect(page.getByTestId('binding-pinned-pinned-viewers')).toContainText('Was pinned to ns_');
+	await expect(page.getByTestId('binding-pinned-pinned_viewers')).toContainText('Was pinned to ns_');
 	await shot(page, 'binding-stale.png');
-	await page.getByTestId('binding-repin-pinned-viewers').click();
+	await page.getByTestId('binding-repin-pinned_viewers').click();
 	await page.getByTestId('binding-repin-confirm').click();
-	await expect(page.getByTestId('binding-pinned-pinned-viewers')).toContainText('Pinned to ns_');
-	expect(await page.getByTestId('binding-pinned-pinned-viewers').textContent()).not.toBe(first);
+	await expect(page.getByTestId('binding-pinned-pinned_viewers')).toContainText('Pinned to ns_');
+	expect(await page.getByTestId('binding-pinned-pinned_viewers').textContent()).not.toBe(first);
 });
 
 test('a trigger says who bound it, from its binding record and as verified', async ({ page }) => {

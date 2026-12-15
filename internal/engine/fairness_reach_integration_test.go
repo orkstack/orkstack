@@ -29,8 +29,8 @@ func TestIntegration_PinsAndCarriedGenerationsCarryTheFairnessKey(t *testing.T) 
 	s := startCANStack(t, ctx, "fair-reach", false, canFixtureBehavior)
 	budget := engine.DefaultContinuationBudget(40, 1<<20, 5*time.Minute)
 	plan := s.plan(1000, &budget)
-	plan.Fairness = &engine.FairnessSelection{Key: "e1-reach", Weight: 2, PinRequests: true}
-	want := temporal.Priority{FairnessKey: "e1-reach", FairnessWeight: 2}
+	plan.Fairness = &engine.FairnessSelection{Key: "e1_reach", Weight: 2, PinRequests: true}
+	want := temporal.Priority{FairnessKey: "e1_reach", FairnessWeight: 2}
 	runID := fmt.Sprintf("ork-fair-reach-%d", time.Now().UnixNano())
 	must.OKf(t, s.starter.StartRun(ctx, runID, compile(t, carriedFairDocument), spreadInput(t, 8), plan), "StartRun")
 	must.OKf(t, s.client.GetWorkflow(ctx, runID, "").Get(ctx, nil), "the run failed")

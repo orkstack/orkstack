@@ -96,7 +96,7 @@ func TestIntegration_MaskingAndTheValuesCheck(t *testing.T) {
 	}
 
 	t.Run("refused", func(t *testing.T) {
-		got := run(t, "mask-refused", `printf '{"token":"%s"}' "$(cat $s)" > /orkstack/output/values.json`)
+		got := run(t, "mask_refused", `printf '{"token":"%s"}' "$(cat $s)" > /orkstack/output/values.json`)
 		if got.err == nil || !strings.Contains(got.err.Error(), orker.ReasonValuesContainSecret) {
 			t.Fatalf("err = %v; want %s", got.err, orker.ReasonValuesContainSecret)
 		}
@@ -132,7 +132,7 @@ func TestIntegration_MaskingAndTheValuesCheck(t *testing.T) {
 	})
 
 	t.Run("control", func(t *testing.T) {
-		got := run(t, "mask-control", `printf '{"secret":"db"}' > /orkstack/output/values.json`)
+		got := run(t, "mask_control", `printf '{"secret":"db"}' > /orkstack/output/values.json`)
 		must.OKf(t, got.err, "a result naming the secret")
 		if got := string(got.result.GetValuesJson()); got != `{"secret":"db"}` {
 			t.Fatalf("values = %q; want the result as the task wrote it", got)

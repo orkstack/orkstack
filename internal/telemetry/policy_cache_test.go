@@ -512,7 +512,7 @@ func TestPolicyCache_RefreshReadsABoundedBatch(t *testing.T) {
 		must.OK(t, f.cache.Refresh(ctx))
 	}
 	for i := range 9 {
-		name := fmt.Sprintf("ns-%02d", i)
+		name := fmt.Sprintf("ns_%02d", i)
 		if p, _ := f.cache.Policy(name); p.Sink != "" {
 			t.Errorf("%s still has its old sink after four refreshes of batch 3", name)
 		}

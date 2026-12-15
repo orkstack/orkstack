@@ -5,8 +5,9 @@
 // else; the server checks every rule, and these only catch, before a
 // request, what it would surely refuse.
 import { create } from '@bufbuild/protobuf';
+import { grantName, matches } from './names.gen';
 import { GrantSchema, NamespaceIdentitySchema, type Grant, type NamespaceIdentity, type PayloadEncryption } from '#lib/gen/orkstack/v1/namespace_pb.ts';
-import { shellQuote } from '#lib/runDetail.ts';
+import { cliLine } from '#lib/runDetail.ts';
 
 /** The kinds of start a grant may serve (Grant.origins); empty serves every kind. */
 export const GRANT_ORIGINS = ['submit', 'schedule', 'trigger', 'event-source', 'parent-run', 'run-again'] as const;
@@ -75,7 +76,8 @@ export function policyFrom(e: PolicyEdit, etag: string, kept?: PayloadEncryption
 	});
 }
 
-const GRANT_NAME = /^[a-z][a-z0-9-]*$/;
+// A grant's name: pkg/names at 63 bytes (provider.ValidGrantName).
+const GRANT_NAME = grantName.regex;
 
 /** policyProblems names each field the server would refuse; max is the deployment's bound on the allowance, where the answer gave one. */
 export function policyProblems(e: PolicyEdit, max?: number): string[] {
@@ -83,7 +85,7 @@ export function policyProblems(e: PolicyEdit, max?: number): string[] {
 	const seen = new Set<string>();
 	for (const g of e.grants) {
 		const name = g.name.trim();
-		if (!GRANT_NAME.test(name) || name.length > 200) out.push(`Grant name “${name}”: lowercase letters, digits and -, starting with a letter.`);
+		if (!matches(grantName, name)) out.push(`Grant name “${name}”: lowercase letters, digits and _, starting with a letter, at most 63 characters.`);
 		if (seen.has(name)) out.push(`Two grants are named “${name}”.`);
 		seen.add(name);
 		if (!g.provider.trim() || !g.principal.trim()) out.push(`Grant “${name}” needs a provider and a principal.`);
@@ -105,19 +107,19 @@ export function grantWords(g: Grant): { orkflows: string; origins: string; versi
 
 /** policyCommand is the `orkctl namespace update` line that sets what the form holds. */
 export function policyCommand(namespace: string, e: PolicyEdit): string {
-	const words = ['orkctl namespace update', shellQuote(namespace), '--clear-audiences'];
-	for (const a of lines(e.audiences)) words.push('--audience', shellQuote(a));
+	const words = ['--clear-audiences'];
+	for (const a of lines(e.audiences)) words.push('--audience', a);
 	for (const g of e.grants) {
 		const name = g.name.trim();
-		words.push('--grant', shellQuote(`${name}=${g.provider.trim()}:${g.principal.trim()}`));
-		for (const o of lines(g.orkflows)) words.push('--grant-orkflow', shellQuote(`${name}=${o}`));
-		for (const o of g.origins) words.push('--grant-origin', shellQuote(`${name}=${o}`));
-		if (g.currentOnly) words.push('--grant-current-only', shellQuote(name));
+		words.push('--grant', `${name}=${g.provider.trim()}:${g.principal.trim()}`);
+		for (const o of lines(g.orkflows)) words.push('--grant-orkflow', `${name}=${o}`);
+		for (const o of g.origins) words.push('--grant-origin', `${name}=${o}`);
+		if (g.currentOnly) words.push('--grant-current-only', name);
 	}
 	if (e.identitiesCurrentOnly) words.push('--identities-current-only');
 	const extra = e.attemptsExtra.trim();
 	words.push(...(extra === '' ? ['--clear-attempts-extra'] : ['--attempts-extra', extra]));
-	return words.join(' ');
+	return cliLine(['orkctl', 'namespace', 'update'], [namespace], words);
 }
 
 /**

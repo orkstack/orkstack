@@ -10,7 +10,7 @@ OrkStack's processes on the host for working on them.
 <p align="center">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/ui-demo-dark.webp">
-  <img alt="The OrkStack UI: the each-fan-out Orkflow is created from the Create Orkflow page, its run is planned and submitted, the run page follows it live until it succeeds, and the merge task's merged.txt artifact is opened with its provenance." src="images/ui-demo-light.webp" width="880">
+  <img alt="The OrkStack UI: the each_fan_out Orkflow is created from the Create Orkflow page, its run is planned and submitted, the run page follows it live until it succeeds, and the merge task's merged.txt artifact is opened with its provenance." src="images/ui-demo-light.webp" width="880">
 </picture>
 </p>
 
@@ -116,7 +116,7 @@ The stack runs what a deployment would and OrkStack's defaults leave off:
   deletes the files no kept run holds. Cleanup passes run every minute,
   where a deployment's default is an hour, so a namespace that keeps its
   runs for less sees them retired within minutes
-  ([examples/run-retention.ork.yaml](../examples/run-retention.ork.yaml);
+  ([examples/run_retention.ork.yaml](../examples/run_retention.ork.yaml);
   [DEPLOY.md](./DEPLOY.md), "Run retention"). `make up` does the same.
 - Webhooks may be delivered to the stack's own network, `172.29.71.0/24`
   (`ORKSTACK_SUBNET` moves it), and to no other private address. A
@@ -134,7 +134,7 @@ The stack runs what a deployment would and OrkStack's defaults leave off:
 - Payload encryption is on, with two development keys: one in Moto's KMS
   and one in Vault's Transit engine. Only the namespaces that
   [examples/automation/encrypted.ork.yaml](../examples/automation/encrypted.ork.yaml)
-  and [examples/automation/encrypted-vault.ork.yaml](../examples/automation/encrypted-vault.ork.yaml)
+  and [examples/automation/encrypted_vault.ork.yaml](../examples/automation/encrypted_vault.ork.yaml)
   select use them; every other run is stored in plain form
   ([PAYLOAD_ENCRYPTION.md](./PAYLOAD_ENCRYPTION.md)).
 - The Orker hosts event sources although the stack's cluster asks its clients
@@ -201,12 +201,12 @@ artifacts").
 
 ## 4. Create an Orkflow
 
-An Orkflow is a YAML document. [`examples/each-fan-out.ork.yaml`](../examples/each-fan-out.ork.yaml)
+An Orkflow is a YAML document. [`examples/each_fan_out.ork.yaml`](../examples/each_fan_out.ork.yaml)
 computes a list in one task, converts each element as its own durable item,
 and merges the results:
 
 ```bash
-orkctl orkflow create examples/each-fan-out.ork.yaml
+orkctl orkflow create examples/each_fan_out.ork.yaml
 ```
 
 Creating an Orkflow compiles the document, checks it (names, the dependency graph, every
@@ -215,16 +215,16 @@ immutable version. Nothing runs yet.
 
 <p align="center">
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="../site/public/media/ui-orkflow-dark-2x.webp">
-  <img alt="The each-fan-out Orkflow’s page in the OrkStack UI after it is created: its graph of list, convert and merge, its stored version, and its three tasks with their image digests." src="../site/public/media/ui-orkflow-light-2x.webp" width="880">
+  <source media="(prefers-color-scheme: dark)" srcset="https://orkstack.io/media/ui-orkflow-dark-2x.webp">
+  <img alt="The each_fan_out Orkflow’s page in the OrkStack UI after it is created: its graph of list, convert and merge, its stored version, and its three tasks with their image digests." src="https://orkstack.io/media/ui-orkflow-light-2x.webp" width="880">
 </picture>
 </p>
 
 ## 5. Plan it, then run it
 
 ```bash
-orkctl run plan each-fan-out
-orkctl run submit each-fan-out -w
+orkctl run plan each_fan_out
+orkctl run submit each_fan_out -w
 ```
 
 It needs no inputs, and [`examples/README.md`](../examples/README.md) lists what
@@ -249,8 +249,8 @@ admin key. `make up` ([CONTRIBUTING.md](../CONTRIBUTING.md)) does the same.
 
 <p align="center">
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="../site/public/media/ui-run-live-dark-2x.webp">
-  <img alt="A run of each-fan-out in the OrkStack UI while it runs: the graph with list done, convert running and merge pending, and the Tasks card with a row for each task and a grid of convert’s items." src="../site/public/media/ui-run-live-light-2x.webp" width="840">
+  <source media="(prefers-color-scheme: dark)" srcset="https://orkstack.io/media/ui-run-live-dark-2x.webp">
+  <img alt="A run of each_fan_out in the OrkStack UI while it runs: the graph with list done, convert running and merge pending, and the Tasks card with a row for each task and a grid of convert’s items." src="https://orkstack.io/media/ui-run-live-light-2x.webp" width="840">
 </picture>
 </p>
 
@@ -259,8 +259,8 @@ The fan-out task runs one item per element of the list, two at a time
 
 <p align="center">
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="../site/public/media/ui-fanout-dark-2x.webp">
-  <img alt="The convert task’s fan-out in the Tasks card: a grid of four items, convert[2] selected, and its log below." src="../site/public/media/ui-fanout-light-2x.webp" width="830">
+  <source media="(prefers-color-scheme: dark)" srcset="https://orkstack.io/media/ui-fanout-dark-2x.webp">
+  <img alt="The convert task’s fan-out in the Tasks card: a grid of four items, convert[2] selected, and its log below." src="https://orkstack.io/media/ui-fanout-light-2x.webp" width="830">
 </picture>
 </p>
 
@@ -278,8 +278,8 @@ under Inspect its values and artifacts.
 
 <p align="center">
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="../site/public/media/ui-run-finished-dark-2x.webp">
-  <img alt="The merge task of a finished each-fan-out run selected on the run page: under its row in the Tasks card, its attempts, Orker, pool, what it reserved, its timing, its phases and its log." src="../site/public/media/ui-run-finished-light-2x.webp" width="880">
+  <source media="(prefers-color-scheme: dark)" srcset="https://orkstack.io/media/ui-run-finished-dark-2x.webp">
+  <img alt="The merge task of a finished each_fan_out run selected on the run page: under its row in the Tasks card, its attempts, Orker, pool, what it reserved, its timing, its phases and its log." src="https://orkstack.io/media/ui-run-finished-light-2x.webp" width="880">
 </picture>
 </p>
 

@@ -16,8 +16,8 @@ const sourcesDoc = `apiVersion: orkstack/v1
 kind: Automation
 namespace: payments
 event_sources:
-  order-created:
-    orkflow: handle-order
+  order_created:
+    orkflow: handle_order
     version: "1.4.0"
     uses: ghcr.io/acme/source:1
     with:
@@ -64,12 +64,12 @@ func mustStruct(t *testing.T, m map[string]any) *structpb.Struct {
 
 func TestParse_EventSources(t *testing.T) {
 	doc := parsed(t, sourcesDoc)
-	entry, ok := doc.EventSources["order-created"]
+	entry, ok := doc.EventSources["order_created"]
 	if !ok {
 		t.Fatal("the entry was not read")
 	}
 	src := entry.Source
-	if src.GetNamespace() != "payments" || src.GetName() != "order-created" || src.GetOrkflowName() != "handle-order" || src.GetOrkflowVersion() != "1.4.0" {
+	if src.GetNamespace() != "payments" || src.GetName() != "order_created" || src.GetOrkflowName() != "handle_order" || src.GetOrkflowVersion() != "1.4.0" {
 		t.Fatalf("identity %v", src)
 	}
 	if src.GetFormat() != orkstackv1.MessageFormat_MESSAGE_FORMAT_JSON || src.GetInstances() != 2 || src.GetResources().GetMemory() != "128Mi" {
@@ -97,6 +97,8 @@ func TestParse_EventSourceRefusals(t *testing.T) {
 		{"bad delivery", "    orkflow: f\n    uses: r\n    delivery: sometimes\n", "event_sources.e.delivery"},
 		{"null value", "    orkflow: f\n    uses: r\n    pool: ~\n", "event_sources.e.pool"},
 		{"wrong type", "    orkflow: f\n    uses: r\n    instances: many\n", "event_sources.e.instances"},
+		{"hyphenated pool", "    orkflow: f\n    uses: r\n    pool: build-x\n", "event_sources.e.pool"},
+		{"reserved pool suffix", "    orkflow: f\n    uses: r\n    pool: x__internal_session_creation\n", "event_sources.e.pool"},
 		{"a bound", "    orkflow: f\n    uses: r\n    concurrency: 65\n", "event_sources.e.concurrency"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
@@ -121,41 +123,41 @@ func TestParse_EventSourceRefusals(t *testing.T) {
 }
 
 func liveSource(name, id string) *orkstackv1.EventSource {
-	return &orkstackv1.EventSource{Id: id, Namespace: "payments", Name: name, OrkflowName: "handle-order", Uses: "ghcr.io/acme/source:1",
+	return &orkstackv1.EventSource{Id: id, Namespace: "payments", Name: name, OrkflowName: "handle_order", Uses: "ghcr.io/acme/source:1",
 		Pool: "sources", Instances: 3, Etag: "e1"}
 }
 
 func TestPlan_EventSourceSteps(t *testing.T) {
 	doc := parsed(t, sourcesDoc)
-	refs := map[OrkflowRef]bool{{Name: "handle-order", Version: "1.4.0"}: true}
+	refs := map[OrkflowRef]bool{{Name: "handle_order", Version: "1.4.0"}: true}
 	ns := &orkstackv1.Namespace{Name: "payments"}
 
 	steps, issues := Plan(doc, Live{Namespace: ns, Orkflows: refs}, Options{})
 	if HasErrors(issues) {
 		t.Fatal(issues)
 	}
-	create := sourceStep(t, steps, "order-created")
+	create := sourceStep(t, steps, "order_created")
 	if create.GetAction() != actionCreate || create.GetCreateEventSource().GetEventSource().GetNamespace() != "payments" {
 		t.Fatalf("create %v", create)
 	}
 
-	stored := proto.Clone(doc.EventSources["order-created"].Source).(*orkstackv1.EventSource)
+	stored := proto.Clone(doc.EventSources["order_created"].Source).(*orkstackv1.EventSource)
 	stored.Id, stored.Etag = "evs-0123456789abcdef", "e1"
 	steps, _ = Plan(doc, Live{Namespace: ns, Orkflows: refs, EventSources: []*orkstackv1.EventSource{stored}}, Options{})
-	if got := sourceStep(t, steps, "order-created"); got.GetAction() != actionUnchanged || len(got.GetChanges()) != 0 {
+	if got := sourceStep(t, steps, "order_created"); got.GetAction() != actionUnchanged || len(got.GetChanges()) != 0 {
 		t.Fatalf("an unchanged source plans %v", got)
 	}
 
 	stored.Instances = 4
 	steps, _ = Plan(doc, Live{Namespace: ns, Orkflows: refs, EventSources: []*orkstackv1.EventSource{stored}}, Options{})
-	update := sourceStep(t, steps, "order-created")
+	update := sourceStep(t, steps, "order_created")
 	if update.GetAction() != actionUpdate || update.GetUpdateEventSource().GetEventSource().GetEtag() != "e1" || update.GetChanges()[0].GetField() != "instances" {
 		t.Fatalf("update %v", update)
 	}
 
 	stored.OrkflowName = "other"
 	_, issues = Plan(doc, Live{Namespace: ns, Orkflows: refs, EventSources: []*orkstackv1.EventSource{stored}}, Options{})
-	if !errorOn(issues, "event_sources.order-created.orkflow") {
+	if !errorOn(issues, "event_sources.order_created.orkflow") {
 		t.Fatalf("issues %v", issues)
 	}
 }
@@ -203,7 +205,7 @@ func TestEventSourceEntry_NamespaceAndRoundTrip(t *testing.T) {
 		t.Fatal(err)
 	}
 	doc := parsed(t, text)
-	refs := map[OrkflowRef]bool{{Name: "handle-order"}: true}
+	refs := map[OrkflowRef]bool{{Name: "handle_order"}: true}
 	steps, issues := Plan(doc, Live{Namespace: ns, EventSources: live, Orkflows: refs}, Options{Prune: true})
 	if HasErrors(issues) {
 		t.Fatal(issues)
@@ -220,7 +222,7 @@ func TestEventSourceEntry_NamespaceAndRoundTrip(t *testing.T) {
 
 func TestExport_EventSourcesBlockStyle(t *testing.T) {
 	src := liveSource("orders", "evs-0123456789abcdef")
-	src.Match = parsed(t, sourcesDoc).EventSources["order-created"].Source.GetMatch()
+	src.Match = parsed(t, sourcesDoc).EventSources["order_created"].Source.GetMatch()
 	text, _, err := Export("payments", Live{Namespace: &orkstackv1.Namespace{Name: "payments"}, EventSources: []*orkstackv1.EventSource{src}})
 	if err != nil {
 		t.Fatal(err)
@@ -249,7 +251,7 @@ func TestEventSources_WhatIsOrkStacksIsNoOnesText(t *testing.T) {
 	if got := export(kept); got != text {
 		t.Errorf("the export of what the engine keeps differs:\n%s\n%s", got, text)
 	}
-	live := Live{Namespace: ns, EventSources: []*orkstackv1.EventSource{kept}, Orkflows: map[OrkflowRef]bool{{Name: "handle-order"}: true}}
+	live := Live{Namespace: ns, EventSources: []*orkstackv1.EventSource{kept}, Orkflows: map[OrkflowRef]bool{{Name: "handle_order"}: true}}
 	steps, issues := Plan(parsed(t, text), live, Options{})
 	if HasErrors(issues) {
 		t.Fatal(issues)

@@ -24,13 +24,13 @@ func TestWebhookStore_RoundTripsScopeThroughTheLocalRecord(t *testing.T) {
 		Events:      []webhooks.Event{webhooks.EventTaskSucceeded},
 		Secret:      "s3cr3t",
 		Namespace:   "analytics",
-		OrkflowName: "nightly-etl",
+		OrkflowName: "nightly_etl",
 		TaskID:      "extract",
 	})
 	if err != nil {
 		t.Fatalf("Register: %v", err)
 	}
-	if created.Secret != "s3cr3t" || created.Namespace != "analytics" || created.OrkflowName != "nightly-etl" || created.TaskID != "extract" {
+	if created.Secret != "s3cr3t" || created.Namespace != "analytics" || created.OrkflowName != "nightly_etl" || created.TaskID != "extract" {
 		t.Fatalf("Register returned %+v, want the scope and the secret", created)
 	}
 
@@ -38,8 +38,8 @@ func TestWebhookStore_RoundTripsScopeThroughTheLocalRecord(t *testing.T) {
 	if err != nil || !ok {
 		t.Fatalf("Get(%s) = %v, %v", created.ID, ok, err)
 	}
-	if got.Namespace != "analytics" || got.OrkflowName != "nightly-etl" || got.TaskID != "extract" {
-		t.Errorf("Get returned scope %q/%q/%q, want analytics/nightly-etl/extract", got.Namespace, got.OrkflowName, got.TaskID)
+	if got.Namespace != "analytics" || got.OrkflowName != "nightly_etl" || got.TaskID != "extract" {
+		t.Errorf("Get returned scope %q/%q/%q, want analytics/nightly_etl/extract", got.Namespace, got.OrkflowName, got.TaskID)
 	}
 	if got.Secret != "" {
 		t.Errorf("Get disclosed the secret %q", got.Secret)
@@ -48,7 +48,7 @@ func TestWebhookStore_RoundTripsScopeThroughTheLocalRecord(t *testing.T) {
 	if err != nil || len(listed) != 1 {
 		t.Fatalf("List = %+v, %v", listed, err)
 	}
-	if listed[0].Namespace != "analytics" || listed[0].OrkflowName != "nightly-etl" || listed[0].TaskID != "extract" || listed[0].Secret != "" {
+	if listed[0].Namespace != "analytics" || listed[0].OrkflowName != "nightly_etl" || listed[0].TaskID != "extract" || listed[0].Secret != "" {
 		t.Errorf("List returned %+v, want the scope without the secret", listed[0])
 	}
 
@@ -56,7 +56,7 @@ func TestWebhookStore_RoundTripsScopeThroughTheLocalRecord(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read record: %v", err)
 	}
-	for _, key := range []string{`"namespace": "analytics"`, `"orkflowName": "nightly-etl"`, `"taskId": "extract"`} {
+	for _, key := range []string{`"namespace": "analytics"`, `"orkflowName": "nightly_etl"`, `"taskId": "extract"`} {
 		if !strings.Contains(string(raw), key) {
 			t.Errorf("record does not contain %s:\n%s", key, raw)
 		}

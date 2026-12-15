@@ -25,9 +25,9 @@ import {
 test('a slug that starts with a digit or holds uppercase is refused, same as the registry', () => {
 	expect(slugError('namespace name', '9ops')).toContain('must match');
 	expect(slugError('namespace name', 'Payments')).toContain('must match');
-	expect(slugError('namespace name', 'pay_ments')).toContain('must match');
+	expect(slugError('namespace name', 'pay-ments')).toContain('must match');
 	expect(slugError('namespace name', 'payments')).toBe(null);
-	expect(slugError('namespace name', 'ops-2')).toBe(null);
+	expect(slugError('namespace name', 'ops_2')).toBe(null);
 });
 
 test('an empty slug is refused by name, not by the pattern', () => {

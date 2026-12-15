@@ -54,7 +54,7 @@ const UI_ORIGIN = ENGINE;
 const TEMPORAL_NAMESPACE = temporalNamespace('fan-out-lines');
 const IMAGE = process.env.ORK_TEST_CONTAINER_IMAGE ?? activityRef('shell');
 const STAMP = Date.now().toString(36);
-const LINES = `fan-out-lines-${STAMP}`;
+const LINES = `fan_out_lines_${STAMP}`;
 
 const PROOF_DIR = process.env.ORK_PROOF_DIR
 	? path.join(process.env.ORK_PROOF_DIR, 'fan-out-lines')

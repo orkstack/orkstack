@@ -59,7 +59,7 @@ func TestRenderTriggerCreated_ShowsTheSecretOnceWithARunnableCurl(t *testing.T) 
 	var out bytes.Buffer
 	trigger := &orkstackv1.Trigger{
 		Id:          "trg-0123456789abcdef",
-		Namespace:   "team-a",
+		Namespace:   "team_a",
 		OrkflowName: "hello",
 		Description: "nightly kickoff",
 		CreatedAt:   timestamppb.New(fixedNow),
@@ -68,7 +68,7 @@ func TestRenderTriggerCreated_ShowsTheSecretOnceWithARunnableCurl(t *testing.T) 
 
 	for _, fragment := range []string{
 		"Created trigger trg-0123456789abcdef",
-		"team-a",
+		"team_a",
 		"hello@current",
 		"nightly kickoff",
 		"s3cr3t",
@@ -107,7 +107,7 @@ func TestRenderTriggerList_RendersAnUnpinnedVersionAsCurrent(t *testing.T) {
 			CreatedAt: timestamppb.New(fixedNow),
 		},
 		{
-			Id: "trg-bbb", Namespace: "default", OrkflowName: "http-post", OrkflowVersion: "2",
+			Id: "trg-bbb", Namespace: "default", OrkflowName: "http_post", OrkflowVersion: "2",
 			Description: "from CI", CreatedAt: timestamppb.New(fixedNow),
 		},
 	})

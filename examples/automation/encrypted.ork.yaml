@@ -11,7 +11,7 @@
 # quickstart, which declare Moto as the provider aws, turn payload encryption
 # on and allow that one key (scripts/stack.sh, compose.yaml). Moto stands in for AWS and checks no role,
 # so this shows the mechanism, never a deployment's trust. Then run
-# examples/encrypted-run.ork.yaml in it, as that file's header says:
+# examples/encrypted_run.ork.yaml in it, as that file's header says:
 #   orkctl automation apply examples/automation/encrypted.ork.yaml --dry-run
 #   orkctl automation apply examples/automation/encrypted.ork.yaml
 apiVersion: orkstack/v1
@@ -19,7 +19,7 @@ kind: Automation
 namespace: encrypted
 
 settings:
-  description: "Runs whose data the cluster holds only encrypted (examples/encrypted-run.ork.yaml)"
+  description: "Runs whose data the cluster holds only encrypted (examples/encrypted_run.ork.yaml)"
   identity:
     # The audience the engine's token for the key carries: STS's own.
     audiences:

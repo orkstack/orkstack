@@ -18,7 +18,7 @@ import (
 const tenThousandDocument = `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: ten-thousand
+name: ten_thousand
 tasks:
   - id: list
     uses: shell

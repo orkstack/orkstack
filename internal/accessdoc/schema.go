@@ -3,6 +3,7 @@ package accessdoc
 import (
 	"fmt"
 
+	"github.com/orkstack/orkstack/internal/authz"
 	"github.com/orkstack/orkstack/internal/dsl"
 )
 
@@ -11,7 +12,7 @@ import (
 // document's shape: whether a role, a scope or a permission exists is
 // decided by `orkctl access apply --dry-run` (docs/ACCESS.md).
 func Schema() (map[string]any, error) {
-	slug := func(text string) map[string]any {
+	name := func(text string) map[string]any {
 		return map[string]any{"type": "string", "pattern": dsl.SlugPattern(), "maxLength": dsl.MaxSlug, "description": text}
 	}
 	str := func(text string) map[string]any { return map[string]any{"type": "string", "description": text} }
@@ -19,15 +20,15 @@ func Schema() (map[string]any, error) {
 		return map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": text}
 	}
 	described := map[string]map[string]any{
-		"role.name":             slug("the role's name, unique among roles"),
+		"role.name":             name("the role's name, unique among roles"),
 		"role.description":      str("what the role is for"),
 		"role.permissions":      strs("the permissions the role grants (docs/ACCESS.md)"),
-		"binding.name":          slug("the binding's name, unique among bindings"),
+		"binding.name":          name("the binding's name, unique among bindings"),
 		"binding.role":          str("the role it grants: a built-in role or one of roles"),
 		"binding.scope":         str("where it grants it: `deployment`, `namespace:NAME`, `orkflow:NAMESPACE/NAME` or `pool:NAME`"),
 		"binding.subjects":      strs("the principals it grants it to, such as `user:ISSUER:SUBJECT` or `group:ISSUER:GROUP`"),
 		"binding.orker_ids_any": {"type": "boolean", "description": "a binding to the `orker` role for a credential a pool's Orkers share, which names no Orker"},
-		"account.name":          slug("the service account's name, unique among service accounts"),
+		"account.name":          {"type": "string", "pattern": authz.PrincipalNamePattern(), "maxLength": authz.MaxServiceAccountNameBytes, "description": "the service account's name, unique among service accounts"},
 		"account.description":   str("what the service account is for"),
 		"account.keys":          {"type": "array", "items": map[string]any{"$ref": "#/definitions/accessServiceAccountKey"}, "description": "the public keys its assertions are signed with, at most four"},
 		"account.orker_id":      str("the one Orker this account's credential names"),

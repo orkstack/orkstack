@@ -24,7 +24,7 @@ func sampleDelivery() webhooks.Delivery {
 		ID:          "dlv-1",
 		Event:       webhooks.EventRunSucceeded,
 		RunID:       "ork-1755302400123456789-1",
-		OrkflowName: "hello-ork",
+		OrkflowName: "hello_ork",
 		Status:      "SUCCEEDED",
 		Timestamp:   time.Unix(1755302400, 0).UTC(),
 		Sequence:    7,
@@ -107,7 +107,7 @@ func TestDelivery_BodyCarriesRunIdOrkflowNameStatusTimestampSequenceAndRun(t *te
 	if flat.RunID != "ork-1755302400123456789-1" {
 		t.Errorf("runId = %q", flat.RunID)
 	}
-	if flat.OrkflowName != "hello-ork" {
+	if flat.OrkflowName != "hello_ork" {
 		t.Errorf("orkflowName = %q", flat.OrkflowName)
 	}
 	if flat.Status != "SUCCEEDED" {

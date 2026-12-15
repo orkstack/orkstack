@@ -200,7 +200,7 @@ ork:namespace:<namespace>:event-source:<name>:grant:<grant>
 ```
 
 The third form is a shared Orkflow, named by its owner. A name holds no `:`
-and no `/`, so a subject parses one way. A subject longer than 255 bytes is
+and no `/`, so a subject parses one way. A namespace may hold `.`, so a relying party that matches the namespace with a glob (`ork:namespace:team_a*`) also matches `team_a.prod`: match the namespace segment exactly (`ork:namespace:team_a:`). A subject longer than 255 bytes is
 refused, `IDENTITY_SUBJECT_TOO_LONG`, naming the task: when the Orkflow is
 created, when one that composes it is, and at every submit, for every Orkflow
 the run composes. Each login through a grant has a subject of its own. A
@@ -216,6 +216,8 @@ deployment's trust domain, and a token is a JWT-SVID:
 spiffe://<trust domain>/ork/ns/<namespace>/orkflow/<orkflow>/task/<task>[/grant/<grant>]
 spiffe://<trust domain>/ork/ns/<namespace>/shared/<owner>/<orkflow>/task/<task>[/grant/<grant>]
 ```
+
+A namespace may hold `.`, so a relying party that matches a SPIFFE ID with a glob (`spiffe://td/ork/ns/team_a*`) also matches `team_a.prod`: match the namespace segment exactly, with its trailing `/` (`spiffe://td/ork/ns/team_a/`).
 
 `identity.spiffe.trust_domain` is lowercase letters, digits, `.`, `-` and
 `_`, from 1 to 220 bytes, with no scheme, port or path: a longer one would

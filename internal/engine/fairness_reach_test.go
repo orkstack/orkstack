@@ -218,7 +218,7 @@ func runPinned(t *testing.T, document string, plan engine.RunPlan) *dispatchCapt
 const carriedFairDocument = `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: carried-fair
+name: carried_fair
 inputs:
   parts: {type: array}
 pins:

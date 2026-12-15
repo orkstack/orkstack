@@ -59,7 +59,7 @@ func TestSubmitRunPinsDurabilityConfigurationIntoRunPlan(t *testing.T) {
 			if _, err := svc.ApplyOrkflow(context.Background(), connect.NewRequest(&orkstackv1.ApplyOrkflowRequest{Yaml: `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: plan-test
+name: plan_test
 version: 1.0.0
 tasks:
   - id: build
@@ -69,7 +69,7 @@ tasks:
 				t.Fatalf("ApplyOrkflow: %v", err)
 			}
 			if _, err := svc.SubmitRun(context.Background(), connect.NewRequest(&orkstackv1.SubmitRunRequest{
-				OrkflowName: "plan-test",
+				OrkflowName: "plan_test",
 			})); err != nil {
 				t.Fatalf("SubmitRun: %v", err)
 			}

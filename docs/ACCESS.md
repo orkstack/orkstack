@@ -96,7 +96,7 @@ to `internal/authz/testdata/catalogue.golden`.
 | `viewer` | read-only access | `orkflow.read`, `run.read`, `schedule.read`, `trigger.read`, `eventsource.read`, `webhook.read`, `stats.read`, `namespace.read`; bound at the deployment also `orker.read` and `system.read` |
 | `operator` | running and unblocking | `viewer`, and `run.submit`, `run.cancel`, `run.await.resolve`, `run.logs.read`, `run.artifacts.read`, `run.resume`, `run.pause`, `schedule.operate`, `eventsource.operate`, `eventsource.logs.read`, `webhook.redeliver` |
 | `developer` | authoring | `operator`, and `orkflow.validate`, `orkflow.write`, `orkflow.promote`, `schedule.write`, `trigger.write`, `eventsource.write`, `cache.purge`, `automation.plan`, `run.evidence.export` |
-| `namespace-admin` | a tenant's own administration | `developer`, and `orkflow.delete`, `webhook.write`, `namespace.update`, `audit.read`, `access.bind`, `run.cancel.force`, `run.cancel.bulk`, `concurrency.reset`, `payload.keys.manage` |
+| `namespace_admin` | a tenant's own administration | `developer`, and `orkflow.delete`, `webhook.write`, `namespace.update`, `audit.read`, `access.bind`, `run.cancel.force`, `run.cancel.bulk`, `concurrency.reset`, `payload.keys.manage` |
 | `auditor` | evidence | every `*.read` but `run.logs.read`, `run.artifacts.read` and `eventsource.logs.read`, and `run.evidence.export` |
 | `admin` | the deployment | every permission but an Orker's four |
 | `orker` | an Orker, at pool scope | `identity.token.mint`, `task.result.commit`, `payload.key.use`, `eventsource.host` |
@@ -113,12 +113,12 @@ writes it, by compare-and-swap on the etag a read returned.
 
 ```yaml
 roles:
-  - name: release-manager
+  - name: release_manager
     permissions:
       - orkflow.read
       - orkflow.promote
 bindings:
-  - name: payments-developers
+  - name: payments_developers
     role: developer
     scope: namespace:payments
     subjects:
@@ -157,7 +157,7 @@ A principal under `disabled` is refused whatever it presents
 ### Bounds and validation
 
 256 custom roles, 4096 bindings, 64 subjects a binding, 256 service
-accounts, 4 MiB in all. Names are slugs, validated and never sanitized. A
+accounts, 4 MiB in all. Names are snake_case (`^[a-z][a-z0-9_]*$`), validated and never sanitized; a namespace is one or more such names joined by `.` (`team_a.prod`), and a scope on `team_a` does not cover `team_a.prod`. A service account's name and a trusted issuer's name are the exceptions: they keep the hyphenated `^[a-z][a-z0-9-]*$`, since they are part of a principal. A
 write is refused for an unknown permission, a binding to an unknown role, a
 namespace scope naming no namespace (an Orkflow or pool scope that does not
 exist yet is a warning), a stored field that is output only, and a change
@@ -253,13 +253,13 @@ The document can be authored as YAML, kept in Git and reviewed like code
 apiVersion: orkstack/v1
 kind: Access
 roles:
-  - name: release-manager
+  - name: release_manager
     description: Promote and roll back, nothing else
     permissions:
       - orkflow.read
       - orkflow.promote
 bindings:
-  - name: payments-developers
+  - name: payments_developers
     role: developer
     scope: namespace:payments
     subjects:
@@ -476,6 +476,35 @@ at most `auth.policy_stale_limit` (5 min; `0` closes at once). Past it every
 request is refused `unavailable`, except those of `auth.admins` and
 break-glass, which live in configuration. A binding removed while the store
 is unreachable stays effective on a replica for that window.
+
+### A document this release cannot use
+
+A document an earlier release stored can hold names this one refuses (a role
+such as `namespace-admin`, now `namespace_admin`, or a binding or scope with a
+hyphen). Such a head does not compile, and an engine never decides from it,
+and never from an older copy of the document either. From the first read of
+that head on, only configuration's bindings grant, and what the head disables
+stays refused:
+
+- Its `disabled` list is read without compiling the rest: those entries are
+  principal ids, not role or scope names. Every principal, and every
+  `orker:<id>` credential, it names stays refused, whatever configuration
+  (`auth.orkers`, `auth.admins`) grants it.
+- A head that does not decode at all names nobody that can be trusted, so
+  every principal except those `auth.admins` and break-glass make admin is
+  refused. Those admins keep reading and administering everything else.
+- An engine that has not read a head yet, because the store answered with
+  an error other than not found, is in the same state until it reads one.
+  A store with no document is not: configuration grants and nobody is
+  disabled.
+- Every check that asks for an id alone (a sign-in, a schedule's, trigger's
+  or event source's recorded binder, the principals list) is refused the
+  same way, for an id `auth.admins` does not name.
+- Each such read logs at error, naming the document, the revision and the
+  reason, and counts `ork.auth.document.uncompilable{reason,document}`
+  (`does_not_compile`, `unreadable` or `unread`). Alert on any; the shipped alert rules do not cover it.
+- Open streams are decided again as soon as a head turns unusable.
+- The restrictions end at the first read of a head that compiles.
 
 ## How a request is decided
 

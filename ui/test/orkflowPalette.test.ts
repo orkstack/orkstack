@@ -11,10 +11,10 @@ import { PROVIDER_LIMIT } from '../src/lib/palette/context';
 function setup(tasks: string[], tab = 'overview') {
 	const opened: string[] = [];
 	const options = {
-		name: 'order-saga',
+		name: 'order_saga',
 		tab,
 		tasks: () => tasks,
-		hrefOf: (t: string) => `/orkflows/order-saga?ns=default${t === 'overview' ? '' : `&tab=${t}`}`,
+		hrefOf: (t: string) => `/orkflows/order_saga?ns=default${t === 'overview' ? '' : `&tab=${t}`}`,
 		canSubmit: true,
 		openSubmit: () => opened.push('submit')
 	};
@@ -34,8 +34,8 @@ test('with nothing typed: Submit a run and the other tabs, never the tab you are
 	expect(opened).toEqual(['submit']);
 	// The tabs navigate, keeping the namespace.
 	const versions = out.find((c) => c.label === 'Show versions')!;
-	expect(versions.action).toEqual({ kind: 'navigate', href: '/orkflows/order-saga?ns=default&tab=versions' });
-	expect(versions.href).toBe('/orkflows/order-saga?ns=default&tab=versions');
+	expect(versions.action).toEqual({ kind: 'navigate', href: '/orkflows/order_saga?ns=default&tab=versions' });
+	expect(versions.href).toBe('/orkflows/order_saga?ns=default&tab=versions');
 	// On another tab, the overview is offered instead of that tab.
 	const fromVersions = orkflowPageCommands(setup(['a'], 'versions').options, '').map((c) => c.label);
 	expect(fromVersions).toContain('Show overview');
@@ -54,12 +54,12 @@ test('a task id jumps to its row in the register, on the overview', () => {
 	const jump = out.find((c) => c.id === 'orkflow-task-charge')!;
 	expect(jump.label).toBe('Jump to task charge');
 	expect(jump.group).toBe('Tasks');
-	expect(jump.action).toEqual({ kind: 'navigate', href: '/orkflows/order-saga?ns=default#task-row-charge' });
+	expect(jump.action).toEqual({ kind: 'navigate', href: '/orkflows/order_saga?ns=default#task-row-charge' });
 	// From another tab the jump goes back to the overview's register.
 	const fromEdit = orkflowPageCommands(setup(['charge'], 'edit').options, 'charge');
 	expect(fromEdit.find((c) => c.id === 'orkflow-task-charge')!.action).toEqual({
 		kind: 'navigate',
-		href: '/orkflows/order-saga?ns=default#task-row-charge'
+		href: '/orkflows/order_saga?ns=default#task-row-charge'
 	});
 });
 

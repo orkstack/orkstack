@@ -47,9 +47,9 @@ import { fillYaml } from './yaml';
 //      outside the floor, pinned by digest) and the tag
 //      refusal to tasks[0].uses; `uses: shell` validates clean, applies in
 //      prod, and its run SUCCEEDS (the Orker verified the signature);
-//   5. prod moved to cosign:e2e-other: Submit a run shows the server's
+//   5. prod moved to cosign:e2e_other: Submit a run shows the server's
 //      failed_precondition sentence verbatim;
-//   6. removing e2e-other while prod names it is refused naming prod; after
+//   6. removing e2e_other while prod names it is refused naming prod; after
 //      prod is set to None the removal succeeds and one key remains;
 //   7. the audit page's image_policy.update records carry fingerprints and
 //      no PEM.
@@ -66,8 +66,8 @@ const ENGINE = 'http://127.0.0.1:18337';
 const UI_ORIGIN = ENGINE;
 const STAMP = Date.now().toString(36);
 const TEMPORAL_NAMESPACE = `ork-ui-image-policy-${STAMP}`;
-const PROD = `prod-${STAMP}`;
-const SANDBOX = `sandbox-${STAMP}`;
+const PROD = `prod_${STAMP}`;
+const SANDBOX = `sandbox_${STAMP}`;
 const BUCKET = ownBucket('image-policy');
 const PROOF_DIR = process.env.ORK_PROOF_DIR
 	? path.join(process.env.ORK_PROOF_DIR, 'image-policy')
@@ -116,7 +116,7 @@ test.beforeAll(async () => {
 
 	ensureActivityImages();
 	// The image is signed AFTER it is pushed (a push can move the tag), with
-	// this run's own key; e2e-other signs nothing.
+	// this run's own key; e2e_other signs nothing.
 	note(cosignSign(['keygen', KEYS]).trim());
 	note(cosignSign(['keygen', OTHER_KEYS]).trim());
 	note(cosignSign(['sign', '--key', path.join(KEYS, 'cosign.key'), activityRef('shell')]).trim());
@@ -186,7 +186,7 @@ test('1: the Image policy page shows the empty policy, then a saved one with ork
 	await page.getByTestId('image-policy-form-key-name').fill('e2e');
 	await page.getByTestId('image-policy-form-key-pem').fill(readFileSync(path.join(KEYS, 'cosign.pub'), 'utf8'));
 	await page.getByTestId('image-policy-form-add-key').click();
-	await page.getByTestId('image-policy-form-key-name').fill('e2e-other');
+	await page.getByTestId('image-policy-form-key-name').fill('e2e_other');
 	await page
 		.getByTestId('image-policy-form-key-pem')
 		.fill(readFileSync(path.join(OTHER_KEYS, 'cosign.pub'), 'utf8'));
@@ -320,13 +320,13 @@ test('4: Validate anchors both refusals to tasks[0].uses; a signed catalog image
 	await page.screenshot({ path: out('screenshot-signed-run-succeeded.png'), fullPage: true });
 });
 
-test('5: with prod moved to cosign:e2e-other, Submit a run shows the refusal verbatim', async ({ page }) => {
+test('5: with prod moved to cosign:e2e_other, Submit a run shows the refusal verbatim', async ({ page }) => {
 	await openNamespaces(page);
 	await openNamespaceEdit(page, PROD);
-	await chooseSigner(page, `ns-edit-require-signed-by-${PROD}`, 'cosign:e2e-other');
+	await chooseSigner(page, `ns-edit-require-signed-by-${PROD}`, 'cosign:e2e_other');
 	await page.getByTestId(`ns-edit-save-${PROD}`).click();
 	await openNamespacePage(page, PROD);
-	await expect(page.getByTestId(`namespace-require-signed-by-${PROD}`)).toHaveText('cosign:e2e-other');
+	await expect(page.getByTestId(`namespace-require-signed-by-${PROD}`)).toHaveText('cosign:e2e_other');
 
 	await page.goto(`${UI_ORIGIN}/orkflows/deploy?ns=${PROD}`);
 	await page.getByTestId('orkflow-submit-run').click();
@@ -335,19 +335,19 @@ test('5: with prod moved to cosign:e2e-other, Submit a run shows the refusal ver
 	await page.getByTestId('run-submit-submit').click();
 	const error = page.getByTestId('run-submit-error');
 	await expect(error).toContainText('failed_precondition');
-	await expect(error).toContainText('none verifies with key "e2e-other"');
-	await expect(error).toContainText(`namespace "${PROD}" requires cosign:e2e-other`);
+	await expect(error).toContainText('none verifies with key "e2e_other"');
+	await expect(error).toContainText(`namespace "${PROD}" requires cosign:e2e_other`);
 	note(`submit refusal shown: ${await error.innerText()}`);
 	await page.screenshot({ path: out('screenshot-submit-refusal.png'), fullPage: true });
 });
 
 test('6: removing a key a namespace names is refused naming it; after clearing, it succeeds', async ({ page }) => {
 	await openPolicy(page);
-	await page.getByTestId('image-policy-form-remove-key-e2e-other').click();
+	await page.getByTestId('image-policy-form-remove-key-e2e_other').click();
 	await page.getByTestId('image-policy-form-submit').click();
 	const refusal = page.getByTestId('image-policy-set-error');
 	await expect(refusal).toContainText(
-		`signing key "e2e-other" is still required by namespace(s) ${PROD}; clear their require_signed_by first`
+		`signing key "e2e_other" is still required by namespace(s) ${PROD}; clear their require_signed_by first`
 	);
 	note(`key removal refused: ${await refusal.innerText()}`);
 	await page.screenshot({ path: out('screenshot-key-removal-refused.png'), fullPage: true });
@@ -360,7 +360,7 @@ test('6: removing a key a namespace names is refused naming it; after clearing, 
 	await expect(page.getByTestId(`namespace-require-signed-by-${PROD}`)).toHaveText('—');
 
 	await openPolicy(page);
-	await page.getByTestId('image-policy-form-remove-key-e2e-other').click();
+	await page.getByTestId('image-policy-form-remove-key-e2e_other').click();
 	await page.getByTestId('image-policy-form-submit').click();
 	await expect(page.getByTestId('image-policy-set-success')).toBeVisible();
 	await expect(page.getByTestId('image-policy-signing-keys').locator('div')).toHaveCount(1);

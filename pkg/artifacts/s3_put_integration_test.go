@@ -39,7 +39,7 @@ func fileWith(t *testing.T, data []byte) *os.File {
 func TestS3Store_AWrongExpectedDigestIsRefusedByTheServer(t *testing.T) {
 	st, cfg := newS3Store(t)
 	ctx := context.Background()
-	prov := testRun(t, "digest-flow", "emit")
+	prov := testRun(t, "digest_flow", "emit")
 	data := []byte("the bytes actually on disk\n")
 	wrongSum := sha256.Sum256([]byte("the bytes that were hashed\n"))
 	wrong := hex.EncodeToString(wrongSum[:])
@@ -64,7 +64,7 @@ func TestS3Store_AWrongExpectedDigestIsRefusedByTheServer(t *testing.T) {
 func TestS3Store_LargeFileMultipartRoundTrip(t *testing.T) {
 	st, _ := newS3Store(t)
 	ctx := context.Background()
-	prov := testRun(t, "multipart-flow", "emit")
+	prov := testRun(t, "multipart_flow", "emit")
 	data := make([]byte, 200<<20)
 	for i := range data {
 		data[i] = byte(i*31 + i>>13)

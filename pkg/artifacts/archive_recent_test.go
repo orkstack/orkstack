@@ -34,7 +34,7 @@ func seedRecent(t *testing.T, archive RunArchive, n int) []RunIndexEntry {
 	t.Helper()
 	ctx := context.Background()
 	base := time.Date(2026, 10, 1, 0, 0, 0, 0, time.UTC)
-	orkflows := []string{"reconcile", "ingest", "nightly-build"}
+	orkflows := []string{"reconcile", "ingest", "nightly_build"}
 	statuses := []string{"succeeded", "failed"}
 	rng := rand.New(rand.NewSource(int64(n)))
 	var all []RunIndexEntry
@@ -143,7 +143,7 @@ func TestRunArchive_RecentPagingVisitsEveryRunOnceInTheFullScansOrder(t *testing
 				{Namespace: "payments", Since: window, Until: window.Add(40 * time.Second)},
 				{Namespace: "payments", Keep: func(e RunIndexEntry) bool { return e.Orkflow != "reconcile" }},
 				// Both pinned: the run-index subtree answers; Recent is ignored.
-				{Namespace: "payments", Orkflow: "nightly-build", Status: "succeeded"},
+				{Namespace: "payments", Orkflow: "nightly_build", Status: "succeeded"},
 			} {
 				for _, limit := range []int{1, 7, 50} {
 					q.Limit = limit

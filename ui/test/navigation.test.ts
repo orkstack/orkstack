@@ -11,8 +11,8 @@ const routes = `${import.meta.dir}/../src/routes`;
 scanTest('every admin page has exactly one Operate entry and a palette command', () => {
 	const pages = listTree(`${routes}/admin`)
 		.filter((rel) => rel.endsWith('+page.svelte'))
-		// One namespace's page is reached from its row, on the page that lists it.
-		.filter((rel) => !rel.includes('['))
+		// One namespace's page (namespaces/show, ?name=) is reached from its row, on the page that lists it.
+		.filter((rel) => !rel.includes('[') && rel !== 'namespaces/show/+page.svelte')
 		// Access's screens are tabs of its one entry.
 		.filter((rel) => !rel.startsWith('access/') || rel === 'access/+page.svelte')
 		// So are Identity's (Issuer, Providers).

@@ -52,7 +52,7 @@ func TestHostPolicy_TheListenerRefusesAForeignHostOnEveryRoute(t *testing.T) {
 	const runID = "run-hosts"
 	runs := engine.NewRunStore()
 	bus := engine.NewEventBus()
-	runs.Save(&orkstackv1.Run{Id: runID, OrkflowName: "hello-ork", Status: orkstackv1.Status_STATUS_RUNNING})
+	runs.Save(&orkstackv1.Run{Id: runID, OrkflowName: "hello_ork", Status: orkstackv1.Status_STATUS_RUNNING})
 	bus.Publish(&orkstackv1.Event{RunId: runID, Type: orkstackv1.EventType_EVENT_TYPE_RUN_STARTED,
 		Status: orkstackv1.Status_STATUS_RUNNING}, "")
 	svc := api.NewService(api.Config{Orkflows: engine.NewMemoryOrkflowStore(), Runs: runs, Bus: bus, Starter: &fakeStarter{}})

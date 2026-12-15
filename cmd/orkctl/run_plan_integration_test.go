@@ -27,7 +27,7 @@ import (
 )
 
 // planBranchesYAML is a three-branch conditional Orkflow on the shell fixture
-// image. One branch is chosen by input; smoke-eu also branches on build's
+// image. One branch is chosen by input; smoke_eu also branches on build's
 // REAL values.json (the shell image writes exitCode), which the plan is told
 // through an assumed output.
 func planBranchesYAML(name string) string {
@@ -47,7 +47,7 @@ tasks:
     with:
       op: exec
       command: ["sh", "-c", "echo build"]
-  - id: deploy-eu
+  - id: deploy_eu
     uses: shell
     needs: [build]
     condition: '{{ eq .inputs.region "eu" }}'
@@ -55,7 +55,7 @@ tasks:
     with:
       op: exec
       command: ["sh", "-c", "echo eu"]
-  - id: deploy-us
+  - id: deploy_us
     uses: shell
     needs: [build]
     condition: '{{ eq .inputs.region "us" }}'
@@ -63,7 +63,7 @@ tasks:
     with:
       op: exec
       command: ["sh", "-c", "echo us"]
-  - id: deploy-ap
+  - id: deploy_ap
     uses: shell
     needs: [build]
     condition: '{{ eq .inputs.region "ap" }}'
@@ -71,17 +71,17 @@ tasks:
     with:
       op: exec
       command: ["sh", "-c", "echo ap"]
-  - id: smoke-eu
+  - id: smoke_eu
     uses: shell
-    needs: [deploy-eu]
+    needs: [deploy_eu]
     condition: '{{ eq .tasks.build.output.exitCode 0.0 }}'
     timeout_seconds: 60
     with:
       op: exec
       command: ["sh", "-c", "echo smoke"]
-  - id: smoke-us
+  - id: smoke_us
     uses: shell
-    needs: [deploy-us]
+    needs: [deploy_us]
     timeout_seconds: 60
     with:
       op: exec
@@ -157,7 +157,7 @@ func startPlanCluster(ctx context.Context, t *testing.T, withOrker bool) *planCl
 }
 
 func planOrkflowName(prefix string) string {
-	return fmt.Sprintf("%s-%d-%d", prefix, os.Getpid(), time.Now().UnixNano()%1_000_000_000)
+	return fmt.Sprintf("%s_%d_%d", prefix, os.Getpid(), time.Now().UnixNano()%1_000_000_000)
 }
 
 // A plan and a real run of the same input agree on every task.
@@ -168,7 +168,7 @@ func TestRunPlan_AgreesWithARealRun(t *testing.T) {
 	isolateCLIEnv(t)
 	server := "http://" + cluster.a.addr
 
-	name := planOrkflowName("run-plan-agree")
+	name := planOrkflowName("run_plan_agree")
 	file := filepath.Join(t.TempDir(), name+".ork.yaml")
 	must.OK(t, os.WriteFile(file, []byte(planBranchesYAML(name)), 0o644))
 	planCLI(t, server, "orkflow", "create", file).requireExit(t, exitOK)
@@ -236,7 +236,7 @@ func TestRunPlan_SecondReplicaAnswersForAnOrkflowItNeverApplied(t *testing.T) {
 	defer cancel()
 	cluster := startPlanCluster(ctx, t, false)
 
-	name := planOrkflowName("run-plan-replica")
+	name := planOrkflowName("run_plan_replica")
 	if _, err := cluster.a.flows.ApplyOrkflow(ctx, connect.NewRequest(&orkstackv1.ApplyOrkflowRequest{
 		Yaml: planBranchesYAML(name),
 	})); err != nil {
@@ -269,7 +269,7 @@ func TestRunPlan_LeavesNoRunBehind(t *testing.T) {
 	cluster := startPlanCluster(ctx, t, false)
 	temporalClient := cluster.temporal
 
-	name := planOrkflowName("run-plan-nothing")
+	name := planOrkflowName("run_plan_nothing")
 	if _, err := cluster.a.flows.ApplyOrkflow(ctx, connect.NewRequest(&orkstackv1.ApplyOrkflowRequest{
 		Yaml: planBranchesYAML(name),
 	})); err != nil {

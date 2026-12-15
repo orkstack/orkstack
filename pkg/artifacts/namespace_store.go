@@ -5,9 +5,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"math"
 	"net/http"
-	"regexp"
 	"sort"
 	"strings"
 	"sync/atomic"
@@ -26,6 +26,7 @@ import (
 	"github.com/orkstack/orkstack/internal/dsl"
 	"github.com/orkstack/orkstack/internal/stablejson"
 	"github.com/orkstack/orkstack/internal/task"
+	"github.com/orkstack/orkstack/pkg/names"
 )
 
 // NamespaceStore is the registry of namespaces: one JSON document per name,
@@ -143,34 +144,25 @@ func ParseNamespaceKey(key string) (name string, ok bool) {
 	return name, true
 }
 
-// namespaceNamePattern is the rule for a namespace name.
+// validNamespaceName holds a namespace to the namespace rule of pkg/names:
+// one or more names joined by '.'.
 //
-// It is the DSL's slug rule (internal/dsl.slugPattern), not the
-// cleanComponentPattern that validates a stored VERSION string. A version is a
-// semver or a content hash and may be neither lower-case nor slug-shaped; a
-// namespace is a NAME, and the only way an orkflow enters one is a
-// `namespace:` in a document. cleanComponentPattern accepted `Payments`,
-// `pay.ments`, `1payments` and `a_b` — every one refused by the compiler — so
-// each was a namespace that could be created, written to, and then never named
-// in YAML. This package does not import the compiler — it is public and the
-// compiler is internal, and a program that only stores artifacts should not
-// have to build a YAML front end to do it — so the two rules are held
-// together by measurement instead: TestNamespaceName_RegistryAndCompilerAgree
-// runs one corpus through this rule and through the compiler and fails on any
-// disagreement, in either direction. Being a test, it can import what this
-// file will not, at no cost to any importer.
-var namespaceNamePattern = regexp.MustCompile(`^[a-z][a-z0-9-]*$`)
-
+// It is not cleanComponentPattern, which validates a stored VERSION string: a
+// version is a semver or a content hash and may be neither lower-case nor
+// slug-shaped; a namespace is a NAME, and the only way an orkflow enters one is
+// a `namespace:` in a document. The rule is names.CheckNamespace's, the one the
+// compiler also holds, and TestNamespaceName_RegistryAndCompilerAgree runs one
+// corpus through this rule and through the compiler to keep them together.
+//
+// The dot only names. No segment is "." or "..", because each begins with a
+// letter, and a name ending in ".json" cannot collide with another namespace's
+// document, because one suffix is cut.
 func validNamespaceName(name string) error {
-	switch {
-	case name == "":
+	if name == "" {
 		return fmt.Errorf("artifacts: namespace name is empty: %w", ErrInvalidNamespace)
-	case len(name) > maxOrkflowComponent:
-		return fmt.Errorf("artifacts: namespace %q exceeds %d bytes: %w",
-			name, maxOrkflowComponent, ErrInvalidNamespace)
-	case !namespaceNamePattern.MatchString(name):
-		return fmt.Errorf("artifacts: namespace %q must match %s: %w",
-			name, namespaceNamePattern, ErrInvalidNamespace)
+	}
+	if err := names.CheckNamespace(name); err != nil {
+		return fmt.Errorf("artifacts: %w: %w", err, ErrInvalidNamespace)
 	}
 	return nil
 }
@@ -351,22 +343,46 @@ func ValidateNamespaceSpec(ns *orkstackv1.Namespace) error {
 	if ns == nil {
 		return fmt.Errorf("artifacts: encode namespace: %w: nil namespace", ErrInvalidNamespace)
 	}
-	for _, check := range []func(*orkstackv1.Namespace) error{
-		validNamespacePools,
-		validNamespaceRetention,
-		validNamespaceTelemetry,
-		ValidNamespaceSecrets,
-		ValidNamespaceSigner,
-		validNamespaceHold,
-		validNamespaceMaxRunning,
-		validNamespaceFairShareWeight,
-		validNamespaceBudget,
+	for _, check := range []struct {
+		field string
+		run   func(*orkstackv1.Namespace) error
+	}{
+		{"", validNamespacePools}, // names its own field: the default or the allow-list
+		{"run_retention", validNamespaceRetention},
+		{"telemetry", validNamespaceTelemetry},
+		{"allowed_secrets", ValidNamespaceSecrets},
+		{"require_signed_by", ValidNamespaceSigner},
+		{"", validNamespaceHold},
+		{"max_running", validNamespaceMaxRunning},
+		{"", validNamespaceFairShareWeight},
+		{"budget", validNamespaceBudget},
 	} {
-		if err := check(ns); err != nil {
-			return err
+		if err := check.run(ns); err != nil {
+			return specField(check.field, err)
 		}
 	}
 	return nil
+}
+
+// NamespaceSpecError is a refusal of ValidateNamespaceSpec together with the
+// settings key it is about ("budget", "default_pool"; empty when no one key
+// is). A caller anchors the refusal on Field and never on the words of the
+// message, which can hold the caller's own text.
+type NamespaceSpecError struct {
+	Field string
+	Err   error
+}
+
+func (e *NamespaceSpecError) Error() string { return e.Err.Error() }
+func (e *NamespaceSpecError) Unwrap() error { return e.Err }
+
+// specField attaches field to err unless err already names a field.
+func specField(field string, err error) error {
+	var named *NamespaceSpecError
+	if errors.As(err, &named) {
+		return err
+	}
+	return &NamespaceSpecError{Field: field, Err: err}
 }
 
 // clock is the store's time source, defaulting to the wall clock so a
@@ -388,18 +404,6 @@ func (s *S3NamespaceStore) clock() time.Time {
 // import it — a test dependency reaches no importer.
 const DefaultPool = "main"
 
-// poolNamePattern is the rule for a pool name this registry will store.
-//
-// It is TIGHTER than cleanComponentPattern, which validated these two fields
-// until review measured what that let through: "GPU", "Main", "gpu.1" and
-// "1gpu" were all stored, and every one of them is refused by the only
-// pool->queue translation in the tree (internal/task.QueueForPool) and by the
-// DSL. A registry that stores a routing target no dispatch can honour is the
-// same "stored field nothing can honour" defect as a namespace no read path
-// reaches — and internal/engine.DefaultPoolFor is what reads default_pool, so
-// it would be the one handed the unroutable name.
-var poolNamePattern = regexp.MustCompile(`^[a-z][a-z0-9-]*$`)
-
 // maxPoolName bounds a pool name. It is internal/task.MaxPoolName and the
 // DSL's dsl.MaxSlug, the same 200: a pattern with no bound is half a rule, and
 // the half that was missing is the one a corpus of short names cannot see.
@@ -409,13 +413,8 @@ const maxPoolName = 200
 // the pool was written, so an allow-list entry and a default_pool report
 // differently.
 func validPoolName(field, pool string) error {
-	switch {
-	case len(pool) > maxPoolName:
-		return fmt.Errorf("artifacts: %s of %d bytes exceeds the %d-byte limit (%.32q…): %w",
-			field, len(pool), maxPoolName, pool, ErrInvalidNamespace)
-	case !poolNamePattern.MatchString(pool):
-		return fmt.Errorf("artifacts: %s %q must match %s: %w",
-			field, pool, poolNamePattern, ErrInvalidNamespace)
+	if err := names.CheckPool(pool); err != nil {
+		return fmt.Errorf("artifacts: %s: %w: %w", field, err, ErrInvalidNamespace)
 	}
 	return nil
 }
@@ -431,7 +430,7 @@ func validNamespacePools(ns *orkstackv1.Namespace) error {
 	}
 	if err := validPoolName(
 		fmt.Sprintf("namespace %q default pool", ns.GetName()), defaultPool); err != nil {
-		return err
+		return specField("default_pool", err)
 	}
 	allowed := ns.GetAllowedPools()
 	if len(allowed) == 0 {
@@ -441,7 +440,7 @@ func validNamespacePools(ns *orkstackv1.Namespace) error {
 	for _, pool := range allowed {
 		if err := validPoolName(
 			fmt.Sprintf("namespace %q allowed pool", ns.GetName()), pool); err != nil {
-			return err
+			return specField("allowed_pools", err)
 		}
 		if pool == defaultPool {
 			foundDefault = true
@@ -450,8 +449,8 @@ func validNamespacePools(ns *orkstackv1.Namespace) error {
 	if foundDefault {
 		return nil
 	}
-	return fmt.Errorf("artifacts: namespace %q allows pools %s but defaults to %q: %w",
-		ns.GetName(), strings.Join(allowed, ", "), defaultPool, ErrInvalidNamespace)
+	return specField("allowed_pools", fmt.Errorf("artifacts: namespace %q allows pools %s but defaults to %q: %w",
+		ns.GetName(), strings.Join(allowed, ", "), defaultPool, ErrInvalidNamespace))
 }
 
 // validNamespaceRetention enforces what the document can be held to on its
@@ -706,9 +705,10 @@ func (s *S3NamespaceStore) List(ctx context.Context) ([]*orkstackv1.Namespace, e
 // by NAME. It reads no document: the names are the keys.
 //
 // The sort is not a formality. S3 lists keys in byte order of the whole key,
-// suffix included, and `-` sorts before `.`: `a-b.json` is listed before
-// `a.json`, while the name `a` sorts before `a-b`. A cursor over raw keys
-// would therefore skip or repeat a name; a cursor over these names cannot.
+// suffix included: after `a.`, the `b` of `a.b.json` sorts before the `j` of
+// `a.json`, so `a.b.json` is listed first, while the name `a` sorts before
+// `a.b`. A cursor over raw keys would therefore skip or repeat a name; a
+// cursor over these names cannot.
 func (s *S3NamespaceStore) ListNames(ctx context.Context) ([]string, error) {
 	stored, err := s.storedNames(ctx)
 	if err != nil {
@@ -738,13 +738,35 @@ func (s *S3NamespaceStore) storedNames(ctx context.Context) ([]string, error) {
 			return nil, fmt.Errorf("artifacts: list namespaces %q: %w",
 				s.uri(NamespacePrefix+"/"), err)
 		}
+		keys := make([]string, 0, len(page.Contents))
 		for _, object := range page.Contents {
-			if name, ok := ParseNamespaceKey(aws.ToString(object.Key)); ok {
-				names = append(names, name)
-			}
+			keys = append(keys, aws.ToString(object.Key))
 		}
+		names = append(names, namespaceNamesFromKeys(keys)...)
 	}
 	return names, nil
+}
+
+// namespaceNamesFromKeys is storedNames' parse of one page. An object that
+// is not a namespace document at all is skipped silently; a document key
+// whose name fails the namespace rule (one an earlier release wrote, such as
+// `team-a`) is skipped with one warning naming it, so it is not left
+// unlisted without a word.
+func namespaceNamesFromKeys(keys []string) []string {
+	var out []string
+	for _, key := range keys {
+		if name, ok := ParseNamespaceKey(key); ok {
+			out = append(out, name)
+			continue
+		}
+		rest, underPrefix := strings.CutPrefix(key, NamespacePrefix+"/")
+		if !underPrefix || !strings.HasSuffix(rest, namespaceSuffix) {
+			continue
+		}
+		slog.Default().Warn("namespace document skipped: its name is not a namespace, so it is not listed and its namespace is not served",
+			"key", key)
+	}
+	return out
 }
 
 // Delete removes a namespace document.

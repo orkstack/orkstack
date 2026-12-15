@@ -57,11 +57,11 @@ func TestCreate_DeviceContractsBeforeDigests(t *testing.T) {
 		t.Fatalf("sensor@2 stored %v, want %v", same.GetDeviceContracts(), task.GetDeviceContracts())
 	}
 	_, err = svc.ApplyOrkflow(context.Background(), connect.NewRequest(&orkstackv1.ApplyOrkflowRequest{
-		Yaml: strings.Replace(profiledDoc("[sensor@3]"), "name: reader", "name: wrong-pin", 1)}))
+		Yaml: strings.Replace(profiledDoc("[sensor@3]"), "name: reader", "name: wrong_pin", 1)}))
 	if connect.CodeOf(err) != connect.CodeInvalidArgument || !strings.Contains(err.Error(), "declares contract 2 of sensor") {
 		t.Fatalf("a pin the image contradicts = %v, want InvalidArgument naming the image's contract", err)
 	}
-	requireNothingStored(t, svc, "wrong-pin")
+	requireNothingStored(t, svc, "wrong_pin")
 }
 
 // TestCreate_AnImagesProfileTheTaskDoesNotNameIsRefused: validate and create

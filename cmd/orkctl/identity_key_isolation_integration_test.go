@@ -31,7 +31,7 @@ func TestIntegration_AnIdempotencyKeyIsItsPrincipals(t *testing.T) {
 		"-iss", "orkstack-dev", "-aud", "orkstack", "-sub", "pipeline", "-ttl", "1h", "-out", other); code != 0 {
 		t.Fatalf("devtoken: exit %d: %s", code, stderr)
 	}
-	s.cli("admin", "binding", "create", "pipeline-admin", "--role", "admin", "--scope", "deployment", "--subject", "claims:dev:sub=pipeline")
+	s.cli("admin", "binding", "create", "pipeline_admin", "--role", "admin", "--scope", "deployment", "--subject", "claims:dev:sub=pipeline")
 	submit := func(addr, token string) string {
 		t.Helper()
 		args := []string{"-n", "default", "run", "submit", "deploy", "--idempotency-key", "nightly-2026-12-02", "--server", "http://" + addr}

@@ -33,13 +33,13 @@ func TestWebhookAPI_RegisterWithScopeListsTheScope(t *testing.T) {
 		Url:         "https://example.test/scoped",
 		Events:      []orkstackv1.EventType{orkstackv1.EventType_EVENT_TYPE_TASK_SUCCEEDED},
 		Namespace:   "analytics",
-		OrkflowName: "nightly-etl",
+		OrkflowName: "nightly_etl",
 		TaskId:      "extract",
 	}))
 	must.OKf(t, err, "RegisterWebhook")
 	hook := registered.Msg.GetWebhook()
-	if hook.GetNamespace() != "analytics" || hook.GetOrkflowName() != "nightly-etl" || hook.GetTaskId() != "extract" {
-		t.Errorf("registered scope = %q/%q/%q, want analytics/nightly-etl/extract",
+	if hook.GetNamespace() != "analytics" || hook.GetOrkflowName() != "nightly_etl" || hook.GetTaskId() != "extract" {
+		t.Errorf("registered scope = %q/%q/%q, want analytics/nightly_etl/extract",
 			hook.GetNamespace(), hook.GetOrkflowName(), hook.GetTaskId())
 	}
 	if _, err := f.webhookClient().RegisterWebhook(ctx, connect.NewRequest(&orkstackv1.RegisterWebhookRequest{
@@ -53,7 +53,7 @@ func TestWebhookAPI_RegisterWithScopeListsTheScope(t *testing.T) {
 	var sawScoped bool
 	for _, w := range listed.Msg.GetWebhooks() {
 		if w.GetId() == hook.GetId() {
-			sawScoped = w.GetNamespace() == "analytics" && w.GetOrkflowName() == "nightly-etl" && w.GetTaskId() == "extract"
+			sawScoped = w.GetNamespace() == "analytics" && w.GetOrkflowName() == "nightly_etl" && w.GetTaskId() == "extract"
 		}
 	}
 	if !sawScoped {
@@ -75,7 +75,7 @@ func TestWebhookAPI_RegisterWithScopeListsTheScope(t *testing.T) {
 	}
 	for _, w := range envelope.Webhooks {
 		if w["id"] == hook.GetId() {
-			if w["namespace"] != "analytics" || w["orkflowName"] != "nightly-etl" || w["taskId"] != "extract" {
+			if w["namespace"] != "analytics" || w["orkflowName"] != "nightly_etl" || w["taskId"] != "extract" {
 				t.Errorf("JSON adapter row %v, want namespace/orkflowName/taskId keys", w)
 			}
 			continue
@@ -163,7 +163,7 @@ func TestWebhookNotifier_DeliversATaskOutcomeWithTaskIdAndAttempt(t *testing.T) 
 		t.Fatalf("Register: %v", err)
 	}
 	run := &orkstackv1.Run{
-		Id: "ork-1755302400123456789-1", OrkflowName: "nightly-etl", Status: orkstackv1.Status_STATUS_RUNNING,
+		Id: "ork-1755302400123456789-1", OrkflowName: "nightly_etl", Status: orkstackv1.Status_STATUS_RUNNING,
 		TaskRuns: []*orkstackv1.TaskRun{
 			{TaskId: "extract", Status: orkstackv1.Status_STATUS_SUCCEEDED, Attempt: 2, ValuesRef: &orkstackv1.ArtifactRef{Name: "values.json", Uri: "s3://bucket/values.json"}},
 			{TaskId: "load", Status: orkstackv1.Status_STATUS_PENDING},
@@ -212,7 +212,7 @@ func TestWebhookNotifier_OmitsAttemptWhenTheTaskHasNone(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("Register: %v", err)
 	}
-	run := &orkstackv1.Run{Id: "ork-1-1", OrkflowName: "nightly-etl",
+	run := &orkstackv1.Run{Id: "ork-1-1", OrkflowName: "nightly_etl",
 		TaskRuns: []*orkstackv1.TaskRun{{TaskId: "extract", Status: orkstackv1.Status_STATUS_RUNNING}}}
 	f.adapter.NotifyRunEvent(context.Background(), &orkstackv1.Event{
 		RunId: run.GetId(), Type: orkstackv1.EventType_EVENT_TYPE_TASK_SCHEDULED, TaskId: "extract",
@@ -240,8 +240,8 @@ func TestWebhookNotifier_ScopesByNamespaceTreatingEmptyAsDefault(t *testing.T) {
 	analyticsHook, err := f.registry.Register(webhooks.Registration{URL: f.server.URL + "/analytics", Namespace: "analytics"})
 	must.OKf(t, err, "Register analytics")
 	for _, run := range []*orkstackv1.Run{
-		{Id: "ork-1-1", OrkflowName: "hello-ork", Namespace: ""},
-		{Id: "ork-1-2", OrkflowName: "hello-ork", Namespace: "analytics"},
+		{Id: "ork-1-1", OrkflowName: "hello_ork", Namespace: ""},
+		{Id: "ork-1-2", OrkflowName: "hello_ork", Namespace: "analytics"},
 	} {
 		f.adapter.NotifyRunEvent(context.Background(), &orkstackv1.Event{
 			RunId: run.GetId(), Type: orkstackv1.EventType_EVENT_TYPE_RUN_STARTED, Status: orkstackv1.Status_STATUS_RUNNING,
@@ -282,7 +282,7 @@ func TestWebhookNotifier_IgnoresEventsThatAreNotSubscribable(t *testing.T) {
 			}); err != nil {
 				t.Fatalf("Register: %v", err)
 			}
-			run := &orkstackv1.Run{Id: "ork-1-1", OrkflowName: "hello-ork",
+			run := &orkstackv1.Run{Id: "ork-1-1", OrkflowName: "hello_ork",
 				TaskRuns: []*orkstackv1.TaskRun{{TaskId: "sibling", Status: tc.status}}}
 			f.adapter.NotifyRunEvent(context.Background(),
 				&orkstackv1.Event{RunId: run.GetId(), Type: tc.event, Status: tc.status, TaskId: "sibling"}, run)
@@ -301,7 +301,7 @@ func TestWebhookNotifier_RunTransitionBodyUnchangedForUnscopedSubscription(t *te
 	if _, err := f.registry.Register(webhooks.Registration{URL: f.server.URL}); err != nil {
 		t.Fatalf("Register: %v", err)
 	}
-	run := &orkstackv1.Run{Id: "ork-1-1", OrkflowName: "hello-ork", Status: orkstackv1.Status_STATUS_SUCCEEDED,
+	run := &orkstackv1.Run{Id: "ork-1-1", OrkflowName: "hello_ork", Status: orkstackv1.Status_STATUS_SUCCEEDED,
 		TaskRuns: []*orkstackv1.TaskRun{{TaskId: "fetch", Status: orkstackv1.Status_STATUS_SUCCEEDED, Attempt: 1}}}
 	f.adapter.NotifyRunEvent(context.Background(), &orkstackv1.Event{
 		RunId: run.GetId(), Type: orkstackv1.EventType_EVENT_TYPE_RUN_SUCCEEDED, Status: orkstackv1.Status_STATUS_SUCCEEDED,

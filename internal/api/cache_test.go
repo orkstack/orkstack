@@ -29,7 +29,7 @@ import (
 const cachedYAML = `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: cached-pipeline
+name: cached_pipeline
 tasks:
   - id: featurize
     uses: busybox:latest
@@ -71,7 +71,7 @@ func TestSubmitRun_PlanCarriesCacheOnlyWhenDeclared(t *testing.T) {
 	svc := api.NewService(api.Config{Starter: starter, CacheMaxTTL: 48 * time.Hour})
 	applyYAML(t, svc, cachedYAML)
 	applyYAML(t, svc, uncachedYAML)
-	plan := submitPlan(t, svc, starter, &orkstackv1.SubmitRunRequest{OrkflowName: "cached-pipeline"})
+	plan := submitPlan(t, svc, starter, &orkstackv1.SubmitRunRequest{OrkflowName: "cached_pipeline"})
 	if plan.Cache == nil || plan.Cache.MaxTTLSeconds != 48*3600 || plan.Cache.Refresh {
 		t.Fatalf("plan.Cache = %+v", plan.Cache)
 	}
@@ -89,7 +89,7 @@ func TestSubmitRun_PlanCarriesCacheOnlyWhenDeclared(t *testing.T) {
 	// The default cap when none is configured.
 	defaulted := api.NewService(api.Config{Starter: starter})
 	applyYAML(t, defaulted, cachedYAML)
-	if got := submitPlan(t, defaulted, starter, &orkstackv1.SubmitRunRequest{OrkflowName: "cached-pipeline"}); got.Cache.MaxTTLSeconds != 168*3600 {
+	if got := submitPlan(t, defaulted, starter, &orkstackv1.SubmitRunRequest{OrkflowName: "cached_pipeline"}); got.Cache.MaxTTLSeconds != 168*3600 {
 		t.Fatalf("default cap = %d", got.Cache.MaxTTLSeconds)
 	}
 }
@@ -98,7 +98,7 @@ func TestSubmitRun_NoCacheSetsRefresh(t *testing.T) {
 	starter := &fakeStarter{}
 	svc := api.NewService(api.Config{Starter: starter})
 	applyYAML(t, svc, cachedYAML)
-	plan := submitPlan(t, svc, starter, &orkstackv1.SubmitRunRequest{OrkflowName: "cached-pipeline", NoCache: true})
+	plan := submitPlan(t, svc, starter, &orkstackv1.SubmitRunRequest{OrkflowName: "cached_pipeline", NoCache: true})
 	if plan.Cache == nil || !plan.Cache.Refresh {
 		t.Fatalf("plan.Cache = %+v, want refresh", plan.Cache)
 	}
@@ -123,7 +123,7 @@ func TestSubmitRun_ComposedChildPlansInheritNoCache(t *testing.T) {
 		"  - id: sign\n    uses: shell\n    cache: {enabled: true}\n", 1))
 	f.mustApply(t, composeParentYAML)
 	if _, err := f.runClient().SubmitRun(context.Background(), connect.NewRequest(&orkstackv1.SubmitRunRequest{
-		OrkflowName: "deploy", Namespace: "team-a", NoCache: true,
+		OrkflowName: "deploy", Namespace: "team_a", NoCache: true,
 	})); err != nil {
 		t.Fatalf("SubmitRun: %v", err)
 	}
@@ -161,7 +161,7 @@ func TestSubmitRun_PoolWithoutCacheSupportIsFailedPreconditionAndMintsNothing(t 
 	applyYAML(t, svc, strings.ReplaceAll(cachedYAML, "uses: busybox:latest", "uses: busybox:latest\n    pool: gpu"))
 	for _, noCache := range []bool{false, true} {
 		_, err := svc.SubmitRun(context.Background(), connect.NewRequest(&orkstackv1.SubmitRunRequest{
-			OrkflowName: "cached-pipeline", AllowEmptyPool: true, NoCache: noCache}))
+			OrkflowName: "cached_pipeline", AllowEmptyPool: true, NoCache: noCache}))
 		if connect.CodeOf(err) != connect.CodeFailedPrecondition || !strings.Contains(err.Error(), "predates task caching (cache:)") {
 			t.Fatalf("no_cache=%v submit = %v", noCache, err)
 		}
@@ -230,7 +230,7 @@ func TestValidateOrkflow_CachedTaskWithSecretsWarns(t *testing.T) {
 		"    cache: {enabled: true, ttl_seconds: 86400}\n    secrets: [{name: db, source: 'env:DB'}]", 1)
 	issue := issueAt(warningsFor(t, svc, yaml), "tasks[0].secrets")
 	want := `task "featurize": a cached task's key covers its secrets' names, sources, grants and ciphertexts, never their values — ` +
-		`rotating a secret does not invalidate its memos; purge them with orkctl cache purge --orkflow cached-pipeline --task featurize`
+		`rotating a secret does not invalidate its memos; purge them with orkctl cache purge --orkflow cached_pipeline --task featurize`
 	if issue == nil || issue.GetMessage() != want || issue.GetSeverity() != orkstackv1.ValidationSeverity_VALIDATION_SEVERITY_WARNING {
 		t.Fatalf("issue = %v\nwant %s", issue, want)
 	}
@@ -300,18 +300,18 @@ func newCacheFixture(t *testing.T) *cacheFixture {
 
 func (f *cacheFixture) seed(t *testing.T) {
 	t.Helper()
-	f.cacheRun(t, "ml", "cached-pipeline", cacheNow.Add(-2*time.Hour), map[string]*orkstackv1.CacheResult{
+	f.cacheRun(t, "ml", "cached_pipeline", cacheNow.Add(-2*time.Hour), map[string]*orkstackv1.CacheResult{
 		"featurize": cacheMiss, "train": cacheMiss, "stamp": nil})
-	f.cacheRun(t, "ml", "cached-pipeline", cacheNow.Add(-time.Hour), map[string]*orkstackv1.CacheResult{
+	f.cacheRun(t, "ml", "cached_pipeline", cacheNow.Add(-time.Hour), map[string]*orkstackv1.CacheResult{
 		"featurize": cacheHit("ork-1", 8*time.Minute), "train": cacheMiss})
 	f.cacheRun(t, "ml", "nightly", cacheNow.Add(-time.Hour), map[string]*orkstackv1.CacheResult{
 		"warm": {Outcome: orkstackv1.CacheOutcome_CACHE_OUTCOME_BYPASSED}})
 	// Out of the window, and another namespace: not the population.
-	f.cacheRun(t, "ml", "cached-pipeline", cacheNow.Add(-72*time.Hour), map[string]*orkstackv1.CacheResult{"featurize": cacheMiss})
-	f.cacheRun(t, "beta", "cached-pipeline", cacheNow.Add(-time.Hour), map[string]*orkstackv1.CacheResult{"featurize": cacheMiss})
-	putTestMemo(t, f.memos, orkstackv1.CacheScope_CACHE_SCOPE_ORKFLOW, "cached-pipeline", "featurize", '1')
-	putTestMemo(t, f.memos, orkstackv1.CacheScope_CACHE_SCOPE_ORKFLOW, "cached-pipeline", "featurize", '2')
-	putTestMemo(t, f.memos, orkstackv1.CacheScope_CACHE_SCOPE_ORKFLOW, "cached-pipeline", "train", '3')
+	f.cacheRun(t, "ml", "cached_pipeline", cacheNow.Add(-72*time.Hour), map[string]*orkstackv1.CacheResult{"featurize": cacheMiss})
+	f.cacheRun(t, "beta", "cached_pipeline", cacheNow.Add(-time.Hour), map[string]*orkstackv1.CacheResult{"featurize": cacheMiss})
+	putTestMemo(t, f.memos, orkstackv1.CacheScope_CACHE_SCOPE_ORKFLOW, "cached_pipeline", "featurize", '1')
+	putTestMemo(t, f.memos, orkstackv1.CacheScope_CACHE_SCOPE_ORKFLOW, "cached_pipeline", "featurize", '2')
+	putTestMemo(t, f.memos, orkstackv1.CacheScope_CACHE_SCOPE_ORKFLOW, "cached_pipeline", "train", '3')
 	putTestMemo(t, f.memos, orkstackv1.CacheScope_CACHE_SCOPE_NAMESPACE, "other", "toolchain", '4')
 }
 
@@ -352,16 +352,16 @@ func TestGetCacheStats_UsageAndInventory(t *testing.T) {
 	f.seed(t)
 	resp := f.stats(t, f.handler(0), cacheStatsReq(""))
 	wantUsage := []string{
-		"cached-pipeline/featurize 1/1/0 true 8m0s",
-		"cached-pipeline/train 0/2/0 true 0s",
+		"cached_pipeline/featurize 1/1/0 true 8m0s",
+		"cached_pipeline/train 0/2/0 true 0s",
 		"nightly/warm 0/0/1 false 0s",
 	}
 	if fmt.Sprint(usageLines(resp)) != fmt.Sprint(wantUsage) {
 		t.Fatalf("usage = %q\nwant %q", usageLines(resp), wantUsage)
 	}
 	wantInventory := []string{
-		"CACHE_SCOPE_ORKFLOW cached-pipeline/featurize 2",
-		"CACHE_SCOPE_ORKFLOW cached-pipeline/train 1",
+		"CACHE_SCOPE_ORKFLOW cached_pipeline/featurize 2",
+		"CACHE_SCOPE_ORKFLOW cached_pipeline/train 1",
 		"CACHE_SCOPE_NAMESPACE /toolchain 1",
 	}
 	if fmt.Sprint(inventoryLines(resp)) != fmt.Sprint(wantInventory) {
@@ -376,7 +376,7 @@ func TestGetCacheStats_UsageAndInventory(t *testing.T) {
 func TestGetCacheStats_OrkflowFilterOmitsNamespaceScopedMemos(t *testing.T) {
 	f := newCacheFixture(t)
 	f.seed(t)
-	resp := f.stats(t, f.handler(0), cacheStatsReq("cached-pipeline"))
+	resp := f.stats(t, f.handler(0), cacheStatsReq("cached_pipeline"))
 	if len(resp.GetUsage()) != 2 || resp.GetRunsInWindow() != 2 {
 		t.Fatalf("usage = %q, runs %d", usageLines(resp), resp.GetRunsInWindow())
 	}
@@ -445,7 +445,7 @@ func TestGetCacheStats_MemoBudgetIsResourceExhausted(t *testing.T) {
 func TestGetCacheStats_MissingBodyIsSkippedAndCounted(t *testing.T) {
 	f := newCacheFixture(t)
 	f.seed(t)
-	id := f.cacheRun(t, "ml", "cached-pipeline", cacheNow.Add(-30*time.Minute), map[string]*orkstackv1.CacheResult{"featurize": cacheMiss})
+	id := f.cacheRun(t, "ml", "cached_pipeline", cacheNow.Add(-30*time.Minute), map[string]*orkstackv1.CacheResult{"featurize": cacheMiss})
 	f.bodies.absent[id] = true
 	resp := f.stats(t, f.handler(0), cacheStatsReq(""))
 	if resp.GetRunsInWindow() != 4 || resp.GetRunsScanned() != 3 {
@@ -456,7 +456,7 @@ func TestGetCacheStats_MissingBodyIsSkippedAndCounted(t *testing.T) {
 func TestGetCacheStats_BodyReadErrorIsUnavailable(t *testing.T) {
 	f := newCacheFixture(t)
 	f.seed(t)
-	id := f.cacheRun(t, "ml", "cached-pipeline", cacheNow.Add(-30*time.Minute), map[string]*orkstackv1.CacheResult{"featurize": cacheMiss})
+	id := f.cacheRun(t, "ml", "cached_pipeline", cacheNow.Add(-30*time.Minute), map[string]*orkstackv1.CacheResult{"featurize": cacheMiss})
 	f.bodies.broken[id] = errors.New("bucket timeout")
 	_, err := f.handler(0).GetCacheStats(context.Background(), connect.NewRequest(cacheStatsReq("")))
 	if connect.CodeOf(err) != connect.CodeUnavailable || !strings.Contains(err.Error(), id) {
@@ -547,7 +547,7 @@ func TestPurgeCache_Selectors(t *testing.T) {
 	}
 	// An Orkflow that is not stored may still be purged.
 	f.seed(t)
-	resp, err := purge(t, h, &orkstackv1.PurgeCacheRequest{Namespace: "ml", OrkflowName: "cached-pipeline", TaskId: "featurize"})
+	resp, err := purge(t, h, &orkstackv1.PurgeCacheRequest{Namespace: "ml", OrkflowName: "cached_pipeline", TaskId: "featurize"})
 	if err != nil || resp.GetDeleted() != 2 || resp.GetNamespace() != "ml" {
 		t.Fatalf("purge = %v, %v", resp, err)
 	}
@@ -681,7 +681,7 @@ func TestAudit_PurgeCacheIsRecorded(t *testing.T) {
 	f := newAuditFixture(t, auditOptions{memos: memos})
 	if err := memos.PutMemo(context.Background(), &orkstackv1.CacheMemo{
 		SchemaVersion: 1, Key: strings.Repeat("a", 64), Namespace: "default",
-		Scope: orkstackv1.CacheScope_CACHE_SCOPE_ORKFLOW, OrkflowName: "cached-pipeline", TaskId: "featurize",
+		Scope: orkstackv1.CacheScope_CACHE_SCOPE_ORKFLOW, OrkflowName: "cached_pipeline", TaskId: "featurize",
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -694,7 +694,7 @@ func TestAudit_PurgeCacheIsRecorded(t *testing.T) {
 		t.Fatalf("a read was recorded: %v", records)
 	}
 	if _, err := client.PurgeCache(context.Background(), connect.NewRequest(&orkstackv1.PurgeCacheRequest{
-		OrkflowName: "cached-pipeline", TaskId: "featurize", OlderThan: durationpb.New(0)})); err != nil {
+		OrkflowName: "cached_pipeline", TaskId: "featurize", OlderThan: durationpb.New(0)})); err != nil {
 		t.Fatalf("PurgeCache: %v", err)
 	}
 	f.now = f.now.Add(time.Second)
@@ -707,7 +707,7 @@ func TestAudit_PurgeCacheIsRecorded(t *testing.T) {
 		t.Fatalf("records = %v", records)
 	}
 	refused, done := records[0], records[1]
-	if done.GetAction() != "cache.purge" || done.GetNamespace() != "default" || done.GetTarget() != "orkflow/cached-pipeline/featurize" ||
+	if done.GetAction() != "cache.purge" || done.GetNamespace() != "default" || done.GetTarget() != "orkflow/cached_pipeline/featurize" ||
 		done.GetDetail() != "older_than=- deleted=1 kept=0 more=false" || !done.GetSucceeded() {
 		t.Fatalf("purge record = %v", done)
 	}
@@ -743,7 +743,7 @@ func TestDiffRuns_ComparesCached(t *testing.T) {
 func TestGetCacheStats_RunsWhoseRowsTheArchiveDroppedAreCountedAndSaySo(t *testing.T) {
 	f := newCacheFixture(t)
 	f.seed(t)
-	f.reducedRun(t, "ml", "cached-pipeline", orkstackv1.Status_STATUS_SUCCEEDED, cacheNow.Add(-30*time.Minute))
+	f.reducedRun(t, "ml", "cached_pipeline", orkstackv1.Status_STATUS_SUCCEEDED, cacheNow.Add(-30*time.Minute))
 	resp := f.stats(t, f.handler(0), cacheStatsReq(""))
 	if resp.GetRunsInWindow() != 4 || resp.GetRunsScanned() != 4 {
 		t.Fatalf("runs %d of %d, want every run scanned", resp.GetRunsScanned(), resp.GetRunsInWindow())
@@ -752,8 +752,8 @@ func TestGetCacheStats_RunsWhoseRowsTheArchiveDroppedAreCountedAndSaySo(t *testi
 		t.Fatalf("runs_reduced = %d, want the 1 run whose task rows the archive dropped", resp.GetRunsReduced())
 	}
 	wantUsage := []string{
-		"cached-pipeline/featurize 1/1/0 true 8m0s",
-		"cached-pipeline/train 0/2/0 true 0s",
+		"cached_pipeline/featurize 1/1/0 true 8m0s",
+		"cached_pipeline/train 0/2/0 true 0s",
 		"nightly/warm 0/0/1 false 0s",
 	}
 	if fmt.Sprint(usageLines(resp)) != fmt.Sprint(wantUsage) {

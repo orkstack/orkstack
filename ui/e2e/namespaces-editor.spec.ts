@@ -36,12 +36,12 @@ const TEMPORAL_NAMESPACE =
 
 // Two OrkStack namespaces, fixed so the registry does not grow by two on every
 // run, plus a per-run orkflow name so the version lineage is always fresh.
-const ALPHA = 'editor-alpha';
-const BETA = 'editor-beta';
+const ALPHA = 'editor_alpha';
+const BETA = 'editor_beta';
 const DEFAULT_NS = 'default';
 const STAMP = Date.now().toString(36);
-const ORKFLOW = `editable-${STAMP}`;
-const BETA_ORKFLOW = `beta-only-${STAMP}`;
+const ORKFLOW = `editable_${STAMP}`;
+const BETA_ORKFLOW = `beta_only_${STAMP}`;
 
 const PROOF_DIR = process.env.ORK_PROOF_DIR
 	? path.join(process.env.ORK_PROOF_DIR, 'namespaces-editor')
@@ -131,7 +131,7 @@ async function purgeOwnOrkflows(): Promise<void> {
 				{ namespace, pageSize: 100, pageToken }
 			);
 			for (const o of page.orkflows ?? []) {
-				if (/^(editable|beta-only)-/.test(o.name)) names.push(o.name);
+				if (/^(editable|beta_only)_/.test(o.name)) names.push(o.name);
 			}
 			pageToken = page.nextPageToken ?? '';
 		} while (pageToken);

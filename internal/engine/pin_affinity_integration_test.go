@@ -335,12 +335,12 @@ func TestIntegration_PinnedTasksShareOneOrkerAndNeverFailOverItsPinAffinity(t *t
 	// parallel agent's run must never be picked up by them — and, just as
 	// important, this test asserts EXACTLY three Orkers on its pool, which no
 	// shared name could survive.
-	token := fmt.Sprintf("%d-%d", os.Getpid(), time.Now().UnixNano()%1_000_000)
+	token := fmt.Sprintf("%d_%d", os.Getpid(), time.Now().UnixNano()%1_000_000)
 	temporalNamespace := fmt.Sprintf("ork-pin-affinity-%d", os.Getpid())
 	temporalClient := dialVersioningCluster(t, ctx, temporalNamespace)
 	awaitNamespaceReadyForCommitE2E(t, ctx, temporalClient, temporalNamespace)
 
-	pool := "pinhosts-" + token
+	pool := "pinhosts_" + token
 	queue, err := task.QueueForPool(pool, "")
 	must.OKf(t, err, "QueueForPool(%q)", pool)
 
@@ -351,7 +351,7 @@ func TestIntegration_PinnedTasksShareOneOrkerAndNeverFailOverItsPinAffinity(t *t
 	if err != nil {
 		infraAbsent(t, "cannot open the namespace registry: %v", err)
 	}
-	nsName := "pin-affinity-" + token
+	nsName := "pin_affinity_" + token
 	if _, err := namespaceStore.Put(ctx, &orkstackv1.Namespace{
 		Name:         nsName,
 		Description:  "pin affinity and non-failover acceptance",
@@ -516,7 +516,7 @@ func TestIntegration_PinnedTasksShareOneOrkerAndNeverFailOverItsPinAffinity(t *t
 		creationQueue, settled.Round(time.Millisecond))
 
 	// ═══ PROOF 1: affinity under real contention ══════════════════════════
-	roundTripName := "pin-roundtrip-" + token
+	roundTripName := "pin_roundtrip_" + token
 	must.OKf(t, dep.storeOrkflow(ctx, roundTripName, pinRoundTripYAML), "store the round-trip orkflow")
 
 	transcript.section("1. affinity: every task of a pin on ONE Orker, over " +
@@ -557,7 +557,7 @@ func TestIntegration_PinnedTasksShareOneOrkerAndNeverFailOverItsPinAffinity(t *t
 	// its own host.
 	transcript.section(fmt.Sprintf("1b. %d pins open at once, at most %d per host",
 		pinAffinityOpenPins, pinAffinityMaxPins))
-	gatedName := "pin-gated-" + token
+	gatedName := "pin_gated_" + token
 	must.OKf(t, dep.storeOrkflow(ctx, gatedName, pinGatedRoundTripYAML), "store the gated round-trip orkflow")
 	gated := make([]string, 0, pinAffinityOpenPins)
 	for range pinAffinityOpenPins {
@@ -624,7 +624,7 @@ func TestIntegration_PinnedTasksShareOneOrkerAndNeverFailOverItsPinAffinity(t *t
 
 	// ═══ PROOF 2: no failover when the pin host dies mid-pin ══════════════
 	transcript.section("2. no failover: the pin host is killed mid-pin")
-	holdName := "pin-hostloss-" + token
+	holdName := "pin_hostloss_" + token
 	must.OKf(t, dep.storeOrkflow(ctx, holdName, pinHoldYAML), "store the host-loss orkflow")
 
 	submitted, err := dep.runs.SubmitRun(ctx, connect.NewRequest(&orkstackv1.SubmitRunRequest{

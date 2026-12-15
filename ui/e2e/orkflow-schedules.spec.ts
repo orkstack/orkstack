@@ -44,7 +44,7 @@ const ENGINE = 'http://127.0.0.1:18094';
 const UI = ENGINE;
 const TEMPORAL_NAMESPACE = `${temporalNamespace('schedules')}-ui-schedules`;
 const STAMP = Date.now().toString(36);
-const NS = `sched-${STAMP}`;
+const NS = `sched_${STAMP}`;
 const NAME = 'hello';
 const PROOF_DIR = process.env.ORK_PROOF_DIR
 	? path.join(process.env.ORK_PROOF_DIR, 'orkflow-schedules')

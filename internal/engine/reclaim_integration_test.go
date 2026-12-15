@@ -47,7 +47,7 @@ type gcFixture struct {
 	raw       *s3.Client
 }
 
-const gcNamespace = "gc-e2e"
+const gcNamespace = "gc_e2e"
 
 func newGCFixture(t *testing.T) *gcFixture {
 	t.Helper()
@@ -106,7 +106,7 @@ func (f *gcFixture) produce(t *testing.T, runID string, names ...string) []*orks
 	var refs []*orkstackv1.ArtifactRef
 	for _, name := range names {
 		ref, err := f.objects.Put(f.ctx, name, strings.NewReader("bytes of "+name), artifacts.PutOptions{
-			Metadata: artifacts.Provenance{RunID: runID, TaskID: "build", Orkflow: "gc-flow"}.Metadata(nil),
+			Metadata: artifacts.Provenance{RunID: runID, TaskID: "build", Orkflow: "gc_flow"}.Metadata(nil),
 		})
 		must.OKf(t, err, "put %s", name)
 		refs = append(refs, &orkstackv1.ArtifactRef{Name: ref.Name, Uri: ref.URI, Sha256: ref.SHA256, SizeBytes: ref.SizeBytes})
@@ -118,7 +118,7 @@ func (f *gcFixture) produce(t *testing.T, runID string, names ...string) []*orks
 // finished at finished, recording refs as its task's outputs.
 func (f *gcFixture) archived(t *testing.T, runID string, finished time.Time, refs ...*orkstackv1.ArtifactRef) {
 	t.Helper()
-	run := &orkstackv1.Run{Id: runID, Namespace: gcNamespace, OrkflowName: "gc-flow", Status: orkstackv1.Status_STATUS_SUCCEEDED,
+	run := &orkstackv1.Run{Id: runID, Namespace: gcNamespace, OrkflowName: "gc_flow", Status: orkstackv1.Status_STATUS_SUCCEEDED,
 		CreatedAt: timestamppb.New(finished.Add(-time.Minute)), FinishedAt: timestamppb.New(finished),
 		TaskRuns: []*orkstackv1.TaskRun{{TaskId: "build", Status: orkstackv1.Status_STATUS_SUCCEEDED, Artifacts: refs}}}
 	must.OKf(t, f.runs.Archive(f.ctx, run, nil), "archive %s", runID)

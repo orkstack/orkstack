@@ -24,19 +24,19 @@ func identicalLive() Live {
 			RunRetention: durationpb.New(168 * time.Hour), Etag: "etag-1",
 		},
 		Schedules: []*orkstackv1.Schedule{{
-			Id: "sch-4a1c0e2b7d3f8156", Name: "nightly-reconcile", Namespace: "payments", OrkflowName: "reconcile",
+			Id: "sch-4a1c0e2b7d3f8156", Name: "nightly_reconcile", Namespace: "payments", OrkflowName: "reconcile",
 			Input: &orkstackv1.Payload{Data: input},
 			Spec: &orkstackv1.ScheduleSpec{
 				Cron: []string{"0 2 * * *"}, Timezone: "Europe/Lisbon", Overlap: orkstackv1.OverlapPolicy_OVERLAP_POLICY_SKIP,
 			},
 		}},
 		Triggers: []*orkstackv1.Trigger{{
-			Id: "trg-3b81d9e0c2f4a617", Name: "github-deploy", Namespace: "payments", OrkflowName: "deploy",
+			Id: "trg-3b81d9e0c2f4a617", Name: "github_deploy", Namespace: "payments", OrkflowName: "deploy",
 			Description: "GitHub Actions deploy hook",
 		}},
 		Webhooks: []*orkstackv1.Webhook{{
-			Id: "wh-9f2e07c1a4b3d58e", Name: "etl-loader", Url: "https://hooks.acme.dev/etl", Namespace: "payments",
-			OrkflowName: "nightly-etl",
+			Id: "wh-9f2e07c1a4b3d58e", Name: "etl_loader", Url: "https://hooks.acme.dev/etl", Namespace: "payments",
+			OrkflowName: "nightly_etl",
 			Events:      []orkstackv1.EventType{orkstackv1.EventType_EVENT_TYPE_TASK_SUCCEEDED, orkstackv1.EventType_EVENT_TYPE_RUN_FAILED},
 		}},
 		Orkflows: map[OrkflowRef]bool{{Name: "reconcile"}: true, {Name: "deploy"}: true},
@@ -83,7 +83,7 @@ func TestPlan_EmptyNamespaceCreatesEverythingInOrder(t *testing.T) {
 	want := []struct {
 		kind orkstackv1.AutomationObjectKind
 		name string
-	}{{kindNamespace, "payments"}, {kindSchedule, "nightly-reconcile"}, {kindTrigger, "github-deploy"}, {kindWebhook, "etl-loader"}}
+	}{{kindNamespace, "payments"}, {kindSchedule, "nightly_reconcile"}, {kindTrigger, "github_deploy"}, {kindWebhook, "etl_loader"}}
 	if len(steps) != len(want) {
 		t.Fatalf("steps = %v", steps)
 	}
@@ -101,12 +101,12 @@ func TestPlan_EmptyNamespaceCreatesEverythingInOrder(t *testing.T) {
 		sched.GetInput().GetData().GetFields()["mode"].GetStringValue() != "full" {
 		t.Errorf("create_schedule = %v", sched)
 	}
-	if tr := steps[2].GetCreateTrigger(); tr.GetName() != "github-deploy" || tr.GetOrkflowName() != "deploy" || tr.GetNamespace() != "payments" {
+	if tr := steps[2].GetCreateTrigger(); tr.GetName() != "github_deploy" || tr.GetOrkflowName() != "deploy" || tr.GetNamespace() != "payments" {
 		t.Errorf("create_trigger = %v", tr)
 	}
 	hook := steps[3].GetRegisterWebhook()
 	if hook.GetSecret() != "" || steps[3].GetSecretEnv() != "ETL_WEBHOOK_SECRET" || hook.GetNamespace() != "payments" ||
-		hook.GetName() != "etl-loader" || hook.GetOrkflowName() != "nightly-etl" {
+		hook.GetName() != "etl_loader" || hook.GetOrkflowName() != "nightly_etl" {
 		t.Errorf("register_webhook = %v, secret_env %q", hook, steps[3].GetSecretEnv())
 	}
 	if c := changeOf(steps[2], "description"); c == nil || c.GetBefore() != "" || c.GetAfter() != `"GitHub Actions deploy hook"` {
@@ -139,7 +139,7 @@ func TestPlan_ScheduleSpecChangeIsAnUpdateWithFieldChanges(t *testing.T) {
 	live.Schedules[0].Spec.Jitter = durationpb.New(0)
 	steps, issues := plan(t, summaryDoc, live, false)
 	requireNoErrors(t, issues)
-	step := stepFor(t, steps, kindSchedule, "nightly-reconcile")
+	step := stepFor(t, steps, kindSchedule, "nightly_reconcile")
 	if step.GetAction() != actionUpdate || step.GetId() != "sch-4a1c0e2b7d3f8156" {
 		t.Fatalf("step = %v", step)
 	}
@@ -150,7 +150,7 @@ func TestPlan_ScheduleSpecChangeIsAnUpdateWithFieldChanges(t *testing.T) {
 		t.Errorf("change = %v", c)
 	}
 	req := step.GetUpdateSchedule()
-	if req.GetName() != "nightly-reconcile" || req.GetNamespace() != "payments" || req.GetSpec().GetCron()[0] != "0 2 * * *" ||
+	if req.GetName() != "nightly_reconcile" || req.GetNamespace() != "payments" || req.GetSpec().GetCron()[0] != "0 2 * * *" ||
 		req.GetInput() == nil {
 		t.Errorf("update_schedule = %v (a full replacement)", req)
 	}
@@ -160,7 +160,7 @@ func TestPlan_ScheduleUnspecifiedOverlapComparesAsSkip(t *testing.T) {
 	live := identicalLive()
 	live.Schedules[0].Spec.Overlap = orkstackv1.OverlapPolicy_OVERLAP_POLICY_UNSPECIFIED
 	steps, _ := plan(t, summaryDoc, live, false)
-	if step := stepFor(t, steps, kindSchedule, "nightly-reconcile"); step.GetAction() != actionUnchanged {
+	if step := stepFor(t, steps, kindSchedule, "nightly_reconcile"); step.GetAction() != actionUnchanged {
 		t.Errorf("UNSPECIFIED vs skip = %v, want UNCHANGED", step.GetAction())
 	}
 }
@@ -171,10 +171,10 @@ func TestPlan_TriggerVersionChangeIsAnInPlaceUpdate(t *testing.T) {
 	source := strings.Replace(summaryDoc, "    orkflow: deploy\n", "    orkflow: deploy\n    version: 1.4.0\n", 1)
 	steps, issues := plan(t, source, live, false)
 	requireNoErrors(t, issues)
-	step := stepFor(t, steps, kindTrigger, "github-deploy")
+	step := stepFor(t, steps, kindTrigger, "github_deploy")
 	req := step.GetUpdateTrigger()
 	if step.GetAction() != actionUpdate || req.GetId() != "trg-3b81d9e0c2f4a617" || req.GetOrkflowVersion() != "1.4.0" ||
-		req.GetName() != "github-deploy" || req.GetDescription() != "GitHub Actions deploy hook" {
+		req.GetName() != "github_deploy" || req.GetDescription() != "GitHub Actions deploy hook" {
 		t.Fatalf("step = %v", step)
 	}
 	if c := changeOf(step, "version"); c == nil || c.GetBefore() != "current" || c.GetAfter() != `"1.4.0"` {
@@ -187,13 +187,13 @@ func TestPlan_WebhookScopeChangeIsAnInPlaceUpdate(t *testing.T) {
 	live.Webhooks[0].OrkflowName = ""
 	steps, issues := plan(t, summaryDoc, live, false)
 	requireNoErrors(t, issues)
-	step := stepFor(t, steps, kindWebhook, "etl-loader")
+	step := stepFor(t, steps, kindWebhook, "etl_loader")
 	req := step.GetUpdateWebhook()
-	if step.GetAction() != actionUpdate || req.GetId() != "wh-9f2e07c1a4b3d58e" || req.GetOrkflowName() != "nightly-etl" ||
-		req.GetNamespace() != "payments" || req.GetName() != "etl-loader" {
+	if step.GetAction() != actionUpdate || req.GetId() != "wh-9f2e07c1a4b3d58e" || req.GetOrkflowName() != "nightly_etl" ||
+		req.GetNamespace() != "payments" || req.GetName() != "etl_loader" {
 		t.Fatalf("step = %v", step)
 	}
-	if c := changeOf(step, "orkflow"); c == nil || c.GetBefore() != `""` || c.GetAfter() != `"nightly-etl"` {
+	if c := changeOf(step, "orkflow"); c == nil || c.GetBefore() != `""` || c.GetAfter() != `"nightly_etl"` {
 		t.Errorf("change = %v", step.GetChanges())
 	}
 	if len(step.GetNotes()) != 1 || step.GetNotes()[0] != secretEnvNote {
@@ -206,10 +206,10 @@ func TestPlan_BindingChangeIsAnErrorNeverAReplacement(t *testing.T) {
 	live.Triggers[0].OrkflowName = "rollback"
 	live.Schedules[0].OrkflowName = "audit"
 	steps, issues := plan(t, summaryDoc, live, true)
-	requireIssue(t, issues, "triggers.github-deploy.orkflow", "starts rollback", "fixed at creation", "orkctl trigger delete trg-3b81d9e0c2f4a617 -n payments")
-	requireIssue(t, issues, "schedules.nightly-reconcile.orkflow", "starts audit", "orkctl schedule delete nightly-reconcile -n payments")
+	requireIssue(t, issues, "triggers.github_deploy.orkflow", "starts rollback", "fixed at creation", "orkctl trigger delete trg-3b81d9e0c2f4a617 -n payments")
+	requireIssue(t, issues, "schedules.nightly_reconcile.orkflow", "starts audit", "orkctl schedule delete nightly_reconcile -n payments")
 	for _, step := range steps {
-		if step.GetName() == "github-deploy" || step.GetName() == "nightly-reconcile" {
+		if step.GetName() == "github_deploy" || step.GetName() == "nightly_reconcile" {
 			t.Errorf("a binding change produced a step: %v", step)
 		}
 	}
@@ -217,13 +217,13 @@ func TestPlan_BindingChangeIsAnErrorNeverAReplacement(t *testing.T) {
 
 func TestPlan_UndeclaredIsKeptWithoutPruneAndDeletedWithPrune(t *testing.T) {
 	live := identicalLive()
-	live.Triggers = append(live.Triggers, &orkstackv1.Trigger{Id: "trg-19c0aaaaaaaaaaaa", Name: "manual-hook", Namespace: "payments", OrkflowName: "deploy"})
+	live.Triggers = append(live.Triggers, &orkstackv1.Trigger{Id: "trg-19c0aaaaaaaaaaaa", Name: "manual_hook", Namespace: "payments", OrkflowName: "deploy"})
 	steps, _ := plan(t, summaryDoc, live, false)
-	if step := stepFor(t, steps, kindTrigger, "manual-hook"); step.GetAction() != actionUndeclared || step.GetRequest() != nil {
+	if step := stepFor(t, steps, kindTrigger, "manual_hook"); step.GetAction() != actionUndeclared || step.GetRequest() != nil {
 		t.Errorf("without --prune = %v", step)
 	}
 	steps, _ = plan(t, summaryDoc, live, true)
-	step := stepFor(t, steps, kindTrigger, "manual-hook")
+	step := stepFor(t, steps, kindTrigger, "manual_hook")
 	if step.GetAction() != actionDelete || step.GetDeleteTrigger().GetId() != "trg-19c0aaaaaaaaaaaa" || step.GetDeleteTrigger().GetNamespace() != "payments" {
 		t.Errorf("with --prune = %v", step)
 	}
@@ -251,7 +251,7 @@ func TestPlan_EmptySectionWithPruneDeletesEveryNamedObject(t *testing.T) {
 	if !deleted[kindSchedule] || !deleted[kindTrigger] || !deleted[kindWebhook] {
 		t.Errorf("deleted = %v, want every named object", deleted)
 	}
-	if s := stepFor(t, steps, kindWebhook, "etl-loader"); s.GetDeleteWebhook().GetId() != "wh-9f2e07c1a4b3d58e" {
+	if s := stepFor(t, steps, kindWebhook, "etl_loader"); s.GetDeleteWebhook().GetId() != "wh-9f2e07c1a4b3d58e" {
 		t.Errorf("delete_webhook = %v", s)
 	}
 }
@@ -291,12 +291,12 @@ func TestPlan_DeploymentWideWebhooksAreNeverRead(t *testing.T) {
 
 func TestPlan_DuplicateLiveNamesAreAnError(t *testing.T) {
 	live := identicalLive()
-	live.Triggers = append(live.Triggers, &orkstackv1.Trigger{Id: "trg-0000000000000009", Name: "github-deploy", Namespace: "payments", OrkflowName: "deploy"})
+	live.Triggers = append(live.Triggers, &orkstackv1.Trigger{Id: "trg-0000000000000009", Name: "github_deploy", Namespace: "payments", OrkflowName: "deploy"})
 	steps, issues := plan(t, summaryDoc, live, true)
-	requireIssue(t, issues, "triggers", `trigger name "github-deploy" is held by two triggers (trg-0000000000000009, trg-3b81d9e0c2f4a617)`,
+	requireIssue(t, issues, "triggers", `trigger name "github_deploy" is held by two triggers (trg-0000000000000009, trg-3b81d9e0c2f4a617)`,
 		"orkctl trigger delete ID -n payments")
 	for _, step := range steps {
-		if step.GetName() == "github-deploy" {
+		if step.GetName() == "github_deploy" {
 			t.Errorf("a step was produced for a shared name: %v", step)
 		}
 	}
@@ -304,18 +304,18 @@ func TestPlan_DuplicateLiveNamesAreAnError(t *testing.T) {
 
 func TestPlan_UnavailableScheduleIsAnErrorWhenDeclared(t *testing.T) {
 	live := identicalLive()
-	live.Schedules[0] = &orkstackv1.Schedule{Id: "sch-4a1c0e2b7d3f8156", Name: "nightly-reconcile", OrkflowName: "reconcile", UnavailableReason: "describe timed out"}
+	live.Schedules[0] = &orkstackv1.Schedule{Id: "sch-4a1c0e2b7d3f8156", Name: "nightly_reconcile", OrkflowName: "reconcile", UnavailableReason: "describe timed out"}
 	_, issues := plan(t, summaryDoc, live, false)
-	requireIssue(t, issues, "schedules.nightly-reconcile", "schedule could not be read: describe timed out")
+	requireIssue(t, issues, "schedules.nightly_reconcile", "schedule could not be read: describe timed out")
 }
 
 func TestPlan_UnavailableScheduleIsDeletableWhenUndeclared(t *testing.T) {
 	live := identicalLive()
-	live.Schedules[0] = &orkstackv1.Schedule{Id: "sch-4a1c0e2b7d3f8156", Name: "nightly-reconcile", OrkflowName: "reconcile", UnavailableReason: "describe timed out"}
+	live.Schedules[0] = &orkstackv1.Schedule{Id: "sch-4a1c0e2b7d3f8156", Name: "nightly_reconcile", OrkflowName: "reconcile", UnavailableReason: "describe timed out"}
 	steps, issues := plan(t, header+"schedules: {}\n", live, true)
 	requireNoErrors(t, issues)
-	step := stepFor(t, steps, kindSchedule, "nightly-reconcile")
-	if step.GetAction() != actionDelete || step.GetDeleteSchedule().GetName() != "nightly-reconcile" ||
+	step := stepFor(t, steps, kindSchedule, "nightly_reconcile")
+	if step.GetAction() != actionDelete || step.GetDeleteSchedule().GetName() != "nightly_reconcile" ||
 		len(step.GetNotes()) != 1 || !strings.Contains(step.GetNotes()[0], "could not be described: describe timed out") {
 		t.Errorf("step = %v", step)
 	}
@@ -452,7 +452,7 @@ func TestPlan_StepsAreOrderedAdditiveFirstDestructiveLast(t *testing.T) {
 	live.Namespace.RunRetention = nil
 	live.Triggers[0].Description = "old"
 	live.Triggers = append(live.Triggers,
-		&orkstackv1.Trigger{Id: "trg-0000000000000001", Name: "zz-old", Namespace: "payments", OrkflowName: "deploy"},
+		&orkstackv1.Trigger{Id: "trg-0000000000000001", Name: "zz_old", Namespace: "payments", OrkflowName: "deploy"},
 		&orkstackv1.Trigger{Id: "trg-0000000000000002", Namespace: "payments", OrkflowName: "deploy"})
 	live.Webhooks = nil
 	steps, _ := plan(t, summaryDoc, live, true)
@@ -468,17 +468,17 @@ func TestPlan_StepsAreOrderedAdditiveFirstDestructiveLast(t *testing.T) {
 
 func TestPlan_ProbableRenameWarns(t *testing.T) {
 	live := identicalLive()
-	live.Triggers[0].Name = "gh-deploy"
+	live.Triggers[0].Name = "gh_deploy"
 	steps, issues := plan(t, summaryDoc, live, false)
 	requireNoErrors(t, issues)
-	if stepFor(t, steps, kindTrigger, "github-deploy").GetAction() != actionCreate {
+	if stepFor(t, steps, kindTrigger, "github_deploy").GetAction() != actionCreate {
 		t.Fatal("the renamed entry is not a create")
 	}
 	found := false
 	for _, issue := range issues {
-		if issue.GetSeverity() == orkstackv1.ValidationSeverity_VALIDATION_SEVERITY_WARNING && issue.GetField() == "triggers.github-deploy" &&
-			strings.Contains(issue.GetMessage(), "matches undeclared trigger gh-deploy (trg-3b81d9e0c2f4a617)") &&
-			strings.Contains(issue.GetMessage(), "orkctl trigger update trg-3b81d9e0c2f4a617 -n payments --name github-deploy") {
+		if issue.GetSeverity() == orkstackv1.ValidationSeverity_VALIDATION_SEVERITY_WARNING && issue.GetField() == "triggers.github_deploy" &&
+			strings.Contains(issue.GetMessage(), "matches undeclared trigger gh_deploy (trg-3b81d9e0c2f4a617)") &&
+			strings.Contains(issue.GetMessage(), "orkctl trigger update trg-3b81d9e0c2f4a617 -n payments --name github_deploy") {
 			found = true
 		}
 	}
@@ -492,36 +492,36 @@ func TestPlan_ProbableRenameWarns(t *testing.T) {
 func TestPlan_ProbableScheduleRenameWarns(t *testing.T) {
 	warning := func(issues []*orkstackv1.ValidationIssue) string {
 		for _, issue := range issues {
-			if issue.GetSeverity() == orkstackv1.ValidationSeverity_VALIDATION_SEVERITY_WARNING && issue.GetField() == "schedules.nightly-reconcile" {
+			if issue.GetSeverity() == orkstackv1.ValidationSeverity_VALIDATION_SEVERITY_WARNING && issue.GetField() == "schedules.nightly_reconcile" {
 				return issue.GetMessage()
 			}
 		}
 		return ""
 	}
 	live := identicalLive()
-	live.Schedules[0].Name = "old-nightly"
+	live.Schedules[0].Name = "old_nightly"
 	id := live.Schedules[0].GetId()
 	steps, issues := plan(t, summaryDoc, live, false)
 	requireNoErrors(t, issues)
-	if stepFor(t, steps, kindSchedule, "nightly-reconcile").GetAction() != actionCreate {
+	if stepFor(t, steps, kindSchedule, "nightly_reconcile").GetAction() != actionCreate {
 		t.Fatal("the renamed entry is not a create")
 	}
-	want := "schedule nightly-reconcile matches undeclared schedule old-nightly (" + id + "); a schedule cannot be renamed, " +
-		"so this creates a new schedule and old-nightly keeps firing until it is deleted"
+	want := "schedule nightly_reconcile matches undeclared schedule old_nightly (" + id + "); a schedule cannot be renamed, " +
+		"so this creates a new schedule and old_nightly keeps firing until it is deleted"
 	if got := warning(issues); got != want {
 		t.Errorf("warning = %q, want %q", got, want)
 	}
 
 	live.Schedules[0].Paused = true
 	_, issues = plan(t, summaryDoc, live, true)
-	want = "schedule nightly-reconcile matches undeclared schedule old-nightly (" + id + "); a schedule cannot be renamed, " +
-		"so this creates a new schedule and deletes old-nightly; old-nightly is paused, and nightly-reconcile would start unpaused"
+	want = "schedule nightly_reconcile matches undeclared schedule old_nightly (" + id + "); a schedule cannot be renamed, " +
+		"so this creates a new schedule and deletes old_nightly; old_nightly is paused, and nightly_reconcile would start unpaused"
 	if got := warning(issues); got != want {
 		t.Errorf("pruned, paused warning = %q, want %q", got, want)
 	}
 
 	live = identicalLive()
-	live.Schedules[0].Name = "old-nightly"
+	live.Schedules[0].Name = "old_nightly"
 	live.Schedules[0].Description = "something else"
 	if _, issues = plan(t, summaryDoc, live, false); warning(issues) != "" {
 		t.Errorf("a schedule that differs warned: %q", warning(issues))
@@ -533,11 +533,11 @@ func TestPlan_NotesForPausedHoldAndSecretEnv(t *testing.T) {
 	live.Schedules[0].Paused = true
 	live.Schedules[0].Note = "Q3 close"
 	steps, _ := plan(t, summaryDoc, live, false)
-	if notes := stepFor(t, steps, kindSchedule, "nightly-reconcile").GetNotes(); len(notes) != 1 ||
+	if notes := stepFor(t, steps, kindSchedule, "nightly_reconcile").GetNotes(); len(notes) != 1 ||
 		notes[0] != `paused: "Q3 close" — operational state; this document does not manage it` {
 		t.Errorf("schedule notes = %v", notes)
 	}
-	if notes := stepFor(t, steps, kindWebhook, "etl-loader").GetNotes(); len(notes) != 1 || notes[0] != secretEnvNote {
+	if notes := stepFor(t, steps, kindWebhook, "etl_loader").GetNotes(); len(notes) != 1 || notes[0] != secretEnvNote {
 		t.Errorf("webhook notes = %v", notes)
 	}
 }
@@ -549,7 +549,7 @@ func TestPlan_ShowsTheJSONAYAMLInputBecomes(t *testing.T) {
 		"    input:\n      z: 1\n      a: [true, null]\n      m:\n        k: v\n", 1)
 	steps, issues := plan(t, source, identicalLive(), false)
 	requireNoErrors(t, issues)
-	step := stepFor(t, steps, kindSchedule, "nightly-reconcile")
+	step := stepFor(t, steps, kindSchedule, "nightly_reconcile")
 	for _, change := range step.GetChanges() {
 		if change.GetField() == "input" {
 			if got, want := change.GetAfter(), `{"a":[true,null],"m":{"k":"v"},"z":1}`; got != want {
@@ -629,7 +629,7 @@ func TestPlan_ANewNamespacesIdentityIsItsOwnStep(t *testing.T) {
 // Orkflow it binds.
 func TestIdentity_AGrantsEventSources(t *testing.T) {
 	doc := "apiVersion: orkstack/v1\nkind: Automation\nnamespace: payments\nsettings:\n" +
-		"  identity:\n    grants:\n      sqs-read:\n        provider: aws\n        principal: arn:aws:iam::1:role/r\n" +
+		"  identity:\n    grants:\n      sqs_read:\n        provider: aws\n        principal: arn:aws:iam::1:role/r\n" +
 		"        event_sources:\n          - source: orders\n            orkflow: ingest\n"
 	live := Live{Namespace: &orkstackv1.Namespace{Name: "payments", Etag: "e1",
 		Identity: &orkstackv1.NamespaceIdentity{NamespaceId: "ns_1", Etag: "3", Revision: 3}}}
@@ -637,14 +637,14 @@ func TestIdentity_AGrantsEventSources(t *testing.T) {
 	requireNoErrors(t, issues)
 	var grant *orkstackv1.Grant
 	for _, s := range steps {
-		if g := s.GetUpdateNamespace().GetNamespace().GetIdentity().GetGrants()["sqs-read"]; g != nil {
+		if g := s.GetUpdateNamespace().GetNamespace().GetIdentity().GetGrants()["sqs_read"]; g != nil {
 			grant = g
 		}
 	}
 	if es := grant.GetEventSources(); len(es) != 1 || es[0].GetSource() != "orders" || es[0].GetOrkflow() != "ingest" {
 		t.Fatalf("grant = %+v", grant)
 	}
-	raw, err := yaml.Marshal(exportIdentity(&orkstackv1.Namespace{Identity: &orkstackv1.NamespaceIdentity{Grants: map[string]*orkstackv1.Grant{"sqs-read": grant}}}))
+	raw, err := yaml.Marshal(exportIdentity(&orkstackv1.Namespace{Identity: &orkstackv1.NamespaceIdentity{Grants: map[string]*orkstackv1.Grant{"sqs_read": grant}}}))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -652,7 +652,7 @@ func TestIdentity_AGrantsEventSources(t *testing.T) {
 	if !strings.Contains(exported, "event_sources:") || !strings.Contains(exported, "source: orders") || !strings.Contains(exported, "orkflow: ingest") {
 		t.Fatalf("exported:\n%s", exported)
 	}
-	if !strings.Contains(renderIdentity(&orkstackv1.Namespace{Identity: &orkstackv1.NamespaceIdentity{Grants: map[string]*orkstackv1.Grant{"sqs-read": grant}}}), "event source orders (ingest)") {
+	if !strings.Contains(renderIdentity(&orkstackv1.Namespace{Identity: &orkstackv1.NamespaceIdentity{Grants: map[string]*orkstackv1.Grant{"sqs_read": grant}}}), "event source orders (ingest)") {
 		t.Fatal("the rendering does not name the grant's source")
 	}
 	a := &orkstackv1.NamespaceIdentity{Grants: map[string]*orkstackv1.Grant{"g": {EventSources: []*orkstackv1.GrantEventSource{{Source: "orders", Orkflow: "a"}}}}}
@@ -666,7 +666,7 @@ func TestIdentity_AGrantsEventSources(t *testing.T) {
 		"        event_sources: orders\n",
 	} {
 		doc := "apiVersion: orkstack/v1\nkind: Automation\nnamespace: payments\nsettings:\n" +
-			"  identity:\n    grants:\n      sqs-read:\n        provider: aws\n        principal: p\n" + bad
+			"  identity:\n    grants:\n      sqs_read:\n        provider: aws\n        principal: p\n" + bad
 		if _, issues := Parse([]byte(doc)); !HasErrors(issues) {
 			t.Errorf("%q was read", bad)
 		}

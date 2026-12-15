@@ -15,13 +15,13 @@ import (
 	"github.com/orkstack/orkstack/internal/testsupport/must"
 )
 
-// submitWithURL submits hello-ork with its one string input set to url.
+// submitWithURL submits hello_ork with its one string input set to url.
 func submitWithURL(t *testing.T, f *runIDFixture, url string) error {
 	t.Helper()
 	data, err := structpb.NewStruct(map[string]any{"url": url})
 	must.OKf(t, err, "input")
 	_, err = f.svc.SubmitRun(context.Background(), connect.NewRequest(&orkstackv1.SubmitRunRequest{
-		OrkflowName: "hello-ork",
+		OrkflowName: "hello_ork",
 		Input:       &orkstackv1.Payload{Data: data},
 	}))
 	return err
@@ -89,7 +89,7 @@ func TestSubmitRun_MeasuresTheInputAsSent(t *testing.T) {
 func TestSubmitRun_RefusesADefinitionOverThePayloadBound(t *testing.T) {
 	starter := &fakeStarter{}
 	f := newRunIDFixture(t, starter, nil)
-	yaml := "apiVersion: orkstack/v1\nkind: Orkflow\nname: big-ork\nversion: \"1.0.0\"\ndescription: \"" +
+	yaml := "apiVersion: orkstack/v1\nkind: Orkflow\nname: big_ork\nversion: \"1.0.0\"\ndescription: \"" +
 		strings.Repeat("d", task.MaxActivityInputBytes+1) + "\"\n" +
 		"tasks:\n  - id: one\n    uses: shell\n    with: {op: exec, command: [\"true\"]}\n"
 	if _, err := f.svc.ApplyOrkflow(context.Background(),
@@ -97,9 +97,9 @@ func TestSubmitRun_RefusesADefinitionOverThePayloadBound(t *testing.T) {
 		t.Fatalf("ApplyOrkflow: %v", err)
 	}
 	_, err := f.svc.SubmitRun(context.Background(),
-		connect.NewRequest(&orkstackv1.SubmitRunRequest{OrkflowName: "big-ork"}))
+		connect.NewRequest(&orkstackv1.SubmitRunRequest{OrkflowName: "big_ork"}))
 	if connect.CodeOf(err) != connect.CodeFailedPrecondition ||
-		!strings.Contains(fmt.Sprint(err), "orkflow big-ork@1.0.0 serializes to") {
+		!strings.Contains(fmt.Sprint(err), "orkflow big_ork@1.0.0 serializes to") {
 		t.Fatalf("SubmitRun = %v, want FailedPrecondition naming the definition", err)
 	}
 	if started := starter.startedRuns(); len(started) != 0 {

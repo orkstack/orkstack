@@ -56,7 +56,7 @@ func TestDispatcher_AWatcherThatCannotStartIsWarnedAndCounted(t *testing.T) {
 		var counted []string
 		dispatcher.StopWatchFailures = func(stage string) { counted = append(counted, stage) }
 		dispatcher.Commits = artifacts.NewMemoryCommitStore()
-		in := baseExportInput("watch-failed")
+		in := baseExportInput("watch_failed")
 		key, err := artifacts.CommitKey("default", in.GetRunId(), in.GetTaskId())
 		must.OK(t, err)
 		in.CommitUri = "mem://commits/" + key

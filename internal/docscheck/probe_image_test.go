@@ -12,7 +12,7 @@ import (
 // TestDocs_NoDocSaysProbeImageIsRequired: orker.profiles.probe_image is
 // optional on a release Orker, which defaults to its own release image, and
 // required only on one built from source. No sentence, list item or table
-// row of the reference docs, the site or the examples may say it is required
+// row of the reference docs or the examples may say it is required
 // without naming that case.
 func TestDocs_NoDocSaysProbeImageIsRequired(t *testing.T) {
 	root := repoRoot(t)
@@ -20,7 +20,7 @@ func TestDocs_NoDocSaysProbeImageIsRequired(t *testing.T) {
 	// A unit is one sentence, list item or table row: what one claim can
 	// span.
 	units := regexp.MustCompile(`\.\s+|\n\s*\n|\n\s*(?:[-*|]|\d+\.)\s`)
-	for _, dir := range []string{"docs", "site/content", "examples"} {
+	for _, dir := range []string{"docs", "examples"} {
 		err := filepath.WalkDir(filepath.Join(root, dir), func(path string, d fs.DirEntry, err error) error {
 			if err != nil {
 				return err

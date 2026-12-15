@@ -162,12 +162,7 @@ type resolvedCheck struct {
 // says which.
 func (a *AccessControl) policy(ctx context.Context) (p *authz.Policy, unavailable bool) {
 	if a.Policies != nil {
-		if p, err := a.Policies.Policy(ctx); err == nil {
-			return p, false
-		}
-		if last := a.Policies.Last(); last != nil {
-			return last.ConfigurationOnly(), true
-		}
+		return a.Policies.Decide(ctx)
 	}
 	p, _ = authz.Compile(nil, a.Configured, a.Now())
 	return p, true

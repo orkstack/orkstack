@@ -158,10 +158,10 @@ func TestSigningKeyFingerprint_IsSha256OverDER(t *testing.T) {
 func TestValidSigningKeys_BoundsNamesAndPEM(t *testing.T) {
 	keys := map[string]string{}
 	for i := 0; i < MaxSigningKeys; i++ {
-		keys[fmt.Sprintf("key-%d", i)] = FixedSigningKeyPEM
+		keys[fmt.Sprintf("key_%d", i)] = FixedSigningKeyPEM
 	}
 	must.OKf(t, ValidSigningKeys(keys), "16 keys")
-	keys["key-16"] = FixedSigningKeyPEM
+	keys["key_16"] = FixedSigningKeyPEM
 	if err := ValidSigningKeys(keys); err == nil || !strings.Contains(err.Error(), "17 entries") {
 		t.Fatalf("17 keys: %v", err)
 	}
@@ -175,11 +175,11 @@ func TestValidSigningKeys_BoundsNamesAndPEM(t *testing.T) {
 }
 
 func TestImagePolicy_OnlyCosignIsASigner(t *testing.T) {
-	scheme, name, err := ParseSigner("cosign:acme-release")
-	if err != nil || scheme != SignerSchemeCosign || name != "acme-release" {
-		t.Fatalf("cosign:acme-release = %q %q %v", scheme, name, err)
+	scheme, name, err := ParseSigner("cosign:acme_release")
+	if err != nil || scheme != SignerSchemeCosign || name != "acme_release" {
+		t.Fatalf("cosign:acme_release = %q %q %v", scheme, name, err)
 	}
-	for _, bad := range []string{"notary:x", "cosign:", "cosign:Acme", "acme-release"} {
+	for _, bad := range []string{"notary:x", "cosign:", "cosign:Acme", "acme_release", "cosign:acme-release"} {
 		_, _, err := ParseSigner(bad)
 		want := fmt.Sprintf("require_signed_by %q is not cosign:<key-name>; cosign is the only signer this deployment understands", bad)
 		if err == nil || err.Error() != want {

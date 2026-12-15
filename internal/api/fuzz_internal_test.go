@@ -169,8 +169,10 @@ func FuzzOriginReference(f *testing.F) {
 func FuzzRegisterWebhook(f *testing.F) {
 	for _, seed := range []string{
 		`{"url":"https://example.test/hooks"}`,
+		`{"url":"https://example.test/h","namespace":"team_a.prod","name":"a_b"}`, `{"url":"https://example.test/h","namespace":"a..b"}`,
+		`{"url":"https://example.test/h","namespace":"a.b-c"}`, `{"url":"https://example.test/h","namespace":"a-b"}`,
 		`{"url":" https://example.test/hooks ","events":["run_failed","RUN_FAILED","EVENT_TYPE_TASK_FAILED"],"secret":"mine"}`,
-		`{"url":"https://example.test/h","namespace":"analytics","orkflowName":"nightly-etl","taskId":"extract","events":["TASK_SUCCEEDED"],"name":"ci"}`,
+		`{"url":"https://example.test/h","namespace":"analytics","orkflowName":"nightly_etl","taskId":"extract","events":["TASK_SUCCEEDED"],"name":"ci"}`,
 		`{"url":"https://example.test/h","taskId":"extract"}`, `{"url":"https://example.test/h","name":"ci"}`, `{"events":["RUN_FAILED"]}`,
 		`{"url":"/hooks"}`, `{"url":"https://example.test","events":["RUN_EXPLODED"]}`, `{"url":"https://example.test"}{"url":"https://other.test"}`,
 		`{"url":"https://example.test","secret":"s\ud800"}`, "{\"url\":\"https://example.test/\xff\",\"secret\":\"s\xff\"}", `{"url":"https://example.test","events":null}`,
@@ -251,10 +253,13 @@ func FuzzRegisterWebhook(f *testing.F) {
 				hook.TaskID != sent.TaskID || hook.Name != sent.Name {
 				t.Fatalf("stored %+v from %+v", hook, sent)
 			}
-			for _, field := range []string{hook.Namespace, hook.OrkflowName, hook.TaskID, hook.Name} {
+			for _, field := range []string{hook.OrkflowName, hook.TaskID, hook.Name} {
 				if field != "" && !isSlug(field) {
 					t.Fatalf("stored the scope or name %q, which is not a slug", field)
 				}
+			}
+			if hook.Namespace != "" && !isNamespace(hook.Namespace) {
+				t.Fatalf("stored the namespace %q, which is not a namespace", hook.Namespace)
 			}
 			if hook.Name != "" && hook.Namespace == "" {
 				t.Fatalf("stored the name %q without a namespace", hook.Name)
@@ -273,6 +278,19 @@ func FuzzRegisterWebhook(f *testing.F) {
 	})
 }
 
+// isNamespace is the namespace rule as a byte loop: names joined by '.'.
+func isNamespace(s string) bool {
+	if s == "" || len(s) > 200 {
+		return false
+	}
+	for _, seg := range strings.Split(s, ".") {
+		if !isSlug(seg) {
+			return false
+		}
+	}
+	return true
+}
+
 // isSlug is AGENTS.md §7's name rule as a byte loop.
 func isSlug(s string) bool {
 	if s == "" || len(s) > 200 || s[0] < 'a' || s[0] > 'z' {
@@ -280,7 +298,7 @@ func isSlug(s string) bool {
 	}
 	for i := 1; i < len(s); i++ {
 		c := s[i]
-		if !(c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || c == '-') {
+		if !(c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || c == '_') {
 			return false
 		}
 	}
@@ -352,9 +370,9 @@ func FuzzJSONCodec_RoundTripsAnyMessage(f *testing.F) {
 		f.Add(uint8(which), wire)
 	}
 	opaque, _ := structpb.NewStruct(map[string]any{"status": "running", "kind": "STATUS_FAILED", "n": 1.5, "list": []any{"failed", nil, true}})
-	seed(0, &orkstackv1.Run{Id: "ork-1-1", OrkflowName: "hello-ork", Status: orkstackv1.Status_STATUS_FAILED, Input: &orkstackv1.Payload{Data: opaque}})
+	seed(0, &orkstackv1.Run{Id: "ork-1-1", OrkflowName: "hello_ork", Status: orkstackv1.Status_STATUS_FAILED, Input: &orkstackv1.Payload{Data: opaque}})
 	seed(1, &orkstackv1.Event{RunId: "ork-1", Sequence: 7, Type: orkstackv1.EventType_EVENT_TYPE_RUN_STARTED, Status: orkstackv1.Status_STATUS_RUNNING})
-	seed(2, &orkstackv1.SubmitRunRequest{OrkflowName: "hello-ork", Input: &orkstackv1.Payload{Data: opaque}, OriginReference: "ci-1"})
+	seed(2, &orkstackv1.SubmitRunRequest{OrkflowName: "hello_ork", Input: &orkstackv1.Payload{Data: opaque}, OriginReference: "ci-1"})
 	seed(3, &orkstackv1.ListRunsRequest{Filters: []*orkstackv1.FieldFilter{{Field: "status", Op: orkstackv1.FilterOperator_FILTER_OPERATOR_IN, Values: []string{"failed", "RUNNING"}}}})
 	seed(4, &orkstackv1.Namespace{Name: "payments", Labels: map[string]string{"team": "running", "status": "STATUS_FAILED"}})
 	seed(6, &orkstackv1.Payload{Data: opaque})

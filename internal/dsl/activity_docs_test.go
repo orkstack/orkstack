@@ -87,7 +87,7 @@ func TestParseDocsLabel_RefusesEveryRuleItStates(t *testing.T) {
 		{"a paragraph separator", docs(`"fields":{"a":"a` + esc("2029") + `b"}`), "U+2029"},
 		{"a bad key", docs(`"fields":{"a b":"x"}`), `fields: key "a b" is not a valid with: key`},
 		{"a bad value key", docs(`"values":{"-a":"x"}`), `values: key "-a" is not a valid with: key`},
-		{"a bad op", docs(`"ops":{"Copy":{"description":"x"}}`), `op "Copy" is not a lowercase op name`},
+		{"a bad op", docs(`"ops":{"Copy":{"description":"x"}}`), `op name "Copy" is not a name`},
 		{"a bad op key", docs(`"ops":{"copy":{"fields":{"a/b":"x"}}}`), `ops.copy.fields: key "a/b" is not a valid with: key`},
 		{"too many ops", docs(`"ops":{` + entries(MaxInterfaceOps+1, `"op%d":{}`) + `}`), "65 ops"},
 		{"too many keys", docs(`"values":{` + entries(MaxInterfaceFields+1, `"k%d":"x"`) + `}`), "257 keys"},

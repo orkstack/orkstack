@@ -23,7 +23,7 @@ import (
 const composedChildOnAPinDocument = `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: release-block
+name: release_block
 version: "2.1.0"
 inputs:
   image: { type: string, required: true }

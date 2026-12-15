@@ -15,7 +15,7 @@ defineRunPageCeilingSpec({
 	title: 'the run page at a reduced task ceiling is interactive within its budget, live and finished',
 	tasks: REDUCED_CEILING,
 	enginePort: 18474,
-	orkflowPrefix: 'run-page-reduced',
+	orkflowPrefix: 'run_page_reduced',
 	engineEnv: { ORK_ORKFLOW_MAX_TASKS: String(REDUCED_CEILING) },
 	sizeNote: `engine.orkflow_max_tasks lowered to ${REDUCED_CEILING}, the ceiling this run is at`
 });

@@ -13,7 +13,7 @@ import (
 )
 
 func TestCompile_SleepTaskCompiles(t *testing.T) {
-	wf, err := dsl.CompileFile("testdata/orkflows/sleeping-soak.ork.yaml")
+	wf, err := dsl.CompileFile("testdata/orkflows/sleeping_soak.ork.yaml")
 	must.OKf(t, err, "compile the fixture")
 	byID := map[string]*orkstackv1.Task{}
 	for _, task := range wf.GetTasks() {
@@ -32,9 +32,9 @@ func TestCompile_SleepTaskCompiles(t *testing.T) {
 	if got := soak.GetNeeds(); len(got) != 1 || got[0] != "canary" {
 		t.Fatalf("needs = %v, want [canary]", got)
 	}
-	cool := byID["cool-down"]
+	cool := byID["cool_down"]
 	if cool.GetSleep().GetSeconds() != 60 || cool.GetJoin() != orkstackv1.JoinPolicy_JOIN_POLICY_ALL_DONE {
-		t.Fatalf("cool-down = %v, want a 60 s sleep with join all_done", cool)
+		t.Fatalf("cool_down = %v, want a 60 s sleep with join all_done", cool)
 	}
 	if byID["canary"].GetSleep() != nil {
 		t.Fatal("a container task compiled with a SleepSpec")

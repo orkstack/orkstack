@@ -1,12 +1,12 @@
 {
-  "orkflowName": "advanced-demo",
+  "orkflowName": "advanced_demo",
   "orkflowVersion": "1.0.1",
   "namespace": "default",
-  "definitionDigest": "sha256:f0066bf169a7ffa3f6a3c20e703d78a30d519fbdd5460a927c403b1ba02d1865",
+  "definitionDigest": "sha256:a740871f7ea84153778e90d0bd67f43473feaaa8c61b3bdf15132cc71b9b7dcf",
   "input": {
     "data": {
       "enable_secret_check": false,
-      "greeting": "hello from advanced-demo",
+      "greeting": "hello from advanced_demo",
       "log_lines": 120
     }
   },

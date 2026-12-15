@@ -292,9 +292,9 @@ func TestAuthz_PermissionMatrix(t *testing.T) {
 				var bindings []*orkstackv1.Binding
 				roles := []*orkstackv1.Role{}
 				for i, c := range checks {
-					role := fmt.Sprintf("only-%d", i)
+					role := fmt.Sprintf("only_%d", i)
 					roles = append(roles, &orkstackv1.Role{Name: role, Permissions: []string{string(c.perm)}})
-					bindings = append(bindings, &orkstackv1.Binding{Name: fmt.Sprintf("b-%d", i), Role: role,
+					bindings = append(bindings, &orkstackv1.Binding{Name: fmt.Sprintf("b_%d", i), Role: role,
 						Scope: scopeString(c.resource), Subjects: []string{"user:corp:alice"}})
 				}
 				a, _ := accessFor(t, authn.ModeEnforce, roles, bindings...)
@@ -334,8 +334,8 @@ func TestAuthz_PermissionMatrix(t *testing.T) {
 						}
 						// Held at a namespace: it admits a request of that
 						// namespace, and one that names none is refused.
-						a, _ := accessFor(t, authn.ModeEnforce, []*orkstackv1.Role{{Name: "only-alt", Permissions: []string{string(alt.perm)}}},
-							&orkstackv1.Binding{Name: "b", Role: "only-alt", Scope: "namespace:payments", Subjects: []string{"user:corp:alice"}})
+						a, _ := accessFor(t, authn.ModeEnforce, []*orkstackv1.Role{{Name: "only_alt", Permissions: []string{string(alt.perm)}}},
+							&orkstackv1.Binding{Name: "b", Role: "only_alt", Scope: "namespace:payments", Subjects: []string{"user:corp:alice"}})
 						s.access = a
 						_, err = a.decide(asAlice(authn.ModeEnforce), s, procedure, msg)
 						switch {
@@ -345,8 +345,8 @@ func TestAuthz_PermissionMatrix(t *testing.T) {
 							t.Errorf("%s held at a namespace admitted a request that names none", alt.perm)
 						}
 					}
-					a, _ := accessFor(t, authn.ModeEnforce, []*orkstackv1.Role{{Name: "all-but", Permissions: others}},
-						&orkstackv1.Binding{Name: "b", Role: "all-but", Scope: "deployment", Subjects: []string{"user:corp:alice"}})
+					a, _ := accessFor(t, authn.ModeEnforce, []*orkstackv1.Role{{Name: "all_but", Permissions: others}},
+						&orkstackv1.Binding{Name: "b", Role: "all_but", Scope: "deployment", Subjects: []string{"user:corp:alice"}})
 					s.access = a
 					_, err := a.decide(asAlice(authn.ModeEnforce), s, procedure, msg)
 					if err == nil {
@@ -1485,7 +1485,7 @@ func TestPolicyCache_UnexpectedHeads(t *testing.T) {
 // (final security re-check M2).
 func TestAuthz_ARefusalNamesOnlyWhatTheCallerAsked(t *testing.T) {
 	s := newAccessService(t)
-	trig, _, err := s.triggers.Create(context.Background(), triggers.Registration{Namespace: "payments", OrkflowName: "settle-ledger"})
+	trig, _, err := s.triggers.Create(context.Background(), triggers.Registration{Namespace: "payments", OrkflowName: "settle_ledger"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1493,7 +1493,7 @@ func TestAuthz_ARefusalNamesOnlyWhatTheCallerAsked(t *testing.T) {
 	s.access = a
 	_, err = a.decide(asAlice(authn.ModeEnforce), s, orkstackv1connect.TriggerServiceDeleteTriggerProcedure,
 		&orkstackv1.DeleteTriggerRequest{Id: trig.ID, Namespace: "payments"})
-	if err == nil || strings.Contains(err.Error(), "settle-ledger") {
+	if err == nil || strings.Contains(err.Error(), "settle_ledger") {
 		t.Fatalf("a refusal = %v; it must not name the trigger's Orkflow", err)
 	}
 }

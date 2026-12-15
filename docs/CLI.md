@@ -482,7 +482,7 @@ than pass it through.
 Filters (--filter FIELD OP VALUE, repeatable; every filter must hold):
   FIELD                OPERATORS       VALUES
   at                   >= <            RFC 3339 instant with a zone (2026-10-09T00:00:00Z)
-  namespace            = != =a,b ~ ^   a name (a-z, 0-9, -; at most 200 bytes) or empty
+  namespace            = != =a,b ~ ^   a namespace (names joined by '.', as team_a.prod; each a-z, 0-9, _ and starting with a letter; at most 200 bytes) or empty
   action               = != =a,b ~ ^   text
   principal            = != =a,b ~ ^   text
   target               = != =a,b ~ ^   text
@@ -2242,7 +2242,7 @@ Show what a source image declares
 
 images reads one source image's labels: the contract and profile versions it
 implements and its declared interface. A reference is a registry reference
-or a first-party name (nats, nats-jetstream, sqs). With no reference it
+or a first-party name (nats, nats_jetstream, sqs). With no reference it
 lists every first-party name and the image it resolves to.
 
 Inherited flags:
@@ -2266,10 +2266,10 @@ List the event sources of a namespace
 Filters (--filter FIELD OP VALUE, repeatable; every filter must hold):
   FIELD          OPERATORS       VALUES
   id             = != =a,b       text
-  name           = != =a,b ~ ^   a name (a-z, 0-9, -; at most 200 bytes) or empty
-  orkflow_name   = != =a,b ~ ^   a name (a-z, 0-9, -; at most 200 bytes) or empty
+  name           = != =a,b ~ ^   a name (a-z, 0-9, _; starts with a letter; no dot; at most 200 bytes) or empty
+  orkflow_name   = != =a,b ~ ^   a name (a-z, 0-9, _; starts with a letter; no dot; at most 200 bytes) or empty
   uses           = != =a,b ~ ^   text
-  pool           = != =a,b       a name (a-z, 0-9, -; at most 200 bytes) or empty
+  pool           = != =a,b       a name (a-z, 0-9, _; starts with a letter; no dot; at most 200 bytes) or empty
   delivery       = != =a,b       AT_LEAST_ONCE AT_MOST_ONCE
   paused         =               true false
   created_at     >= <            RFC 3339 instant with a zone (2026-10-09T00:00:00Z)
@@ -2745,10 +2745,10 @@ are presentation.
 
 Filters (--filter FIELD OP VALUE, repeatable; every filter must hold):
   FIELD               OPERATORS       VALUES
-  name                = != =a,b ~ ^   a name (a-z, 0-9, -; at most 200 bytes) or empty
+  name                = != =a,b ~ ^   a namespace (names joined by '.', as team_a.prod; each a-z, 0-9, _ and starting with a letter; at most 200 bytes) or empty
   description         = != =a,b ~ ^   text
   labels.KEY          = != =a,b ~ ^   text
-  default_pool        = != =a,b ~ ^   a name (a-z, 0-9, -; at most 200 bytes) or empty
+  default_pool        = != =a,b ~ ^   a name (a-z, 0-9, _; starts with a letter; no dot; at most 200 bytes) or empty
   hold.reason         = != =a,b ~ ^   text
   require_signed_by   = != =a,b ~ ^   text
   telemetry.sink      = != =a,b ~ ^   text
@@ -3016,7 +3016,7 @@ principal it reported. Both are the Orker's own report, never a decision:
 Filters (--filter FIELD OP VALUE, repeatable; every filter must hold):
   FIELD      OPERATORS       VALUES
   orker_id   = != =a,b ~ ^   an Orker id
-  pool       = != =a,b ~ ^   a name (a-z, 0-9, -; at most 200 bytes) or empty; an unreachable row is kept
+  pool       = != =a,b ~ ^   a name (a-z, 0-9, _; starts with a letter; no dot; at most 200 bytes) or empty; an unreachable row is kept
   build_id   = != =a,b ~ ^   text; an unreachable row is kept
   cordoned   =               true false; an unreachable row is kept
   attestor   = != =a,b       text; an unreachable row is kept
@@ -3313,7 +3313,7 @@ command.
 
 Filters (--filter FIELD OP VALUE, repeatable; every filter must hold):
   FIELD               OPERATORS       VALUES
-  name                = != =a,b ~ ^   a name (a-z, 0-9, -; at most 200 bytes) or empty
+  name                = != =a,b ~ ^   a name (a-z, 0-9, _; starts with a letter; no dot; at most 200 bytes) or empty
   version             = != =a,b ~ ^   text
   description         = != =a,b ~ ^   text
   labels.KEY          = != =a,b ~ ^   text
@@ -3469,7 +3469,7 @@ heard.
 
 Filters (--filter FIELD OP VALUE, repeatable; every filter must hold):
   FIELD        OPERATORS       VALUES
-  name         = != =a,b ~ ^   a name (a-z, 0-9, -; at most 200 bytes) or empty
+  name         = != =a,b ~ ^   a name (a-z, 0-9, _; starts with a letter; no dot; at most 200 bytes) or empty
   is_default   =               true false
 Operators: = equals, != not equals, =a,b in, ~ contains, ^ prefix, >= at or after, < before.
 A label is labels.KEY. \ escapes the next character; a comma inside a value is \,.
@@ -3946,7 +3946,7 @@ Exit codes with --filter:
 
 Filters (--filter FIELD OP VALUE, repeatable; every filter must hold):
   FIELD                OPERATORS       VALUES
-  orkflow_name         = != =a,b ~ ^   a name (a-z, 0-9, -; at most 200 bytes) or empty
+  orkflow_name         = != =a,b ~ ^   a name (a-z, 0-9, _; starts with a letter; no dot; at most 200 bytes) or empty
   status               = != =a,b       PENDING RUNNING PAUSED SUCCEEDED FAILED CANCELED SKIPPED
   created_at           >= <            RFC 3339 instant with a zone (2026-10-09T00:00:00Z)
   origin.kind          =               SUBMIT TRIGGER SCHEDULE PARENT_RUN RUN_AGAIN EVENT_SOURCE
@@ -4226,7 +4226,7 @@ chain, however deep. The root itself holds no root, so it is not listed.
 
 Filters (--filter FIELD OP VALUE, repeatable; every filter must hold):
   FIELD                OPERATORS       VALUES
-  orkflow_name         = != =a,b ~ ^   a name (a-z, 0-9, -; at most 200 bytes) or empty
+  orkflow_name         = != =a,b ~ ^   a name (a-z, 0-9, _; starts with a letter; no dot; at most 200 bytes) or empty
   status               = != =a,b       PENDING RUNNING PAUSED SUCCEEDED FAILED CANCELED SKIPPED
   created_at           >= <            RFC 3339 instant with a zone (2026-10-09T00:00:00Z)
   origin.kind          =               SUBMIT TRIGGER SCHEDULE PARENT_RUN RUN_AGAIN EVENT_SOURCE
@@ -4932,8 +4932,8 @@ filter on a field it could not report.
 Filters (--filter FIELD OP VALUE, repeatable; every filter must hold):
   FIELD             OPERATORS       VALUES
   id                = != =a,b       text
-  name              = != =a,b ~ ^   a name (a-z, 0-9, -; at most 200 bytes) or empty
-  orkflow_name      = != =a,b ~ ^   a name (a-z, 0-9, -; at most 200 bytes) or empty
+  name              = != =a,b ~ ^   a name (a-z, 0-9, _; starts with a letter; no dot; at most 200 bytes) or empty
+  orkflow_name      = != =a,b ~ ^   a name (a-z, 0-9, _; starts with a letter; no dot; at most 200 bytes) or empty
   orkflow_version   = != =a,b ~ ^   text; an unreachable row is kept
   description       = != =a,b ~ ^   text; an unreachable row is kept
   paused            =               true false; an unreachable row is kept
@@ -5433,7 +5433,7 @@ Flags:
 
 - `--consent STRING` — consent to what the Orkflow asks for, by the digest you were shown (c1:…)
 - `--description STRING` — operator label for this trigger
-- `--name STRING` — handle an automation document addresses this trigger by (a slug, unique in the namespace)
+- `--name STRING` — handle an automation document addresses this trigger by (a name, unique in the namespace)
 - `--orkflow STRING` — orkflow this trigger starts (required)
 - `--version STRING` — orkflow version to pin (default: the current one at invoke time)
 
@@ -5488,8 +5488,8 @@ the output of `trigger create`.
 Filters (--filter FIELD OP VALUE, repeatable; every filter must hold):
   FIELD             OPERATORS       VALUES
   id                = != =a,b       text
-  name              = != =a,b ~ ^   a name (a-z, 0-9, -; at most 200 bytes) or empty
-  orkflow_name      = != =a,b ~ ^   a name (a-z, 0-9, -; at most 200 bytes) or empty
+  name              = != =a,b ~ ^   a name (a-z, 0-9, _; starts with a letter; no dot; at most 200 bytes) or empty
+  orkflow_name      = != =a,b ~ ^   a name (a-z, 0-9, _; starts with a letter; no dot; at most 200 bytes) or empty
   orkflow_version   = != =a,b ~ ^   text
   description       = != =a,b ~ ^   text
   created_at        >= <            RFC 3339 instant with a zone (2026-10-09T00:00:00Z)
@@ -5705,7 +5705,7 @@ will scan for one page is refused — narrow it.
 Filters (--filter FIELD OP VALUE, repeatable; every filter must hold):
   FIELD        OPERATORS       VALUES
   created_at   >= <            RFC 3339 instant with a zone (2026-10-09T00:00:00Z)
-  namespace    = != =a,b ~ ^   a name (a-z, 0-9, -; at most 200 bytes) or empty
+  namespace    = != =a,b ~ ^   a namespace (names joined by '.', as team_a.prod; each a-z, 0-9, _ and starting with a letter; at most 200 bytes) or empty
   run_id       = != =a,b       text
   webhook_id   = != =a,b       text
   event        = != =a,b       RUN_QUEUED RUN_STARTED RUN_SUCCEEDED RUN_FAILED RUN_CANCELED TASK_QUEUED TASK_SCHEDULED TASK_STARTED TASK_AWAITING TASK_RESOLVED TASK_SLEEPING TASK_SUCCEEDED TASK_FAILED RUN_PAUSED RUN_UNPAUSED RUN_RESUMED RUN_RESULTS_KEPT
@@ -5761,11 +5761,11 @@ list shows the deployment's webhook subscriptions, narrowed by --filter
 Filters (--filter FIELD OP VALUE, repeatable; every filter must hold):
   FIELD          OPERATORS       VALUES
   id             = != =a,b       text
-  name           = != =a,b ~ ^   a name (a-z, 0-9, -; at most 200 bytes) or empty
+  name           = != =a,b ~ ^   a name (a-z, 0-9, _; starts with a letter; no dot; at most 200 bytes) or empty
   url            = != =a,b ~ ^   text
-  namespace      = != =a,b ~ ^   a name (a-z, 0-9, -; at most 200 bytes) or empty
-  orkflow_name   = != =a,b ~ ^   a name (a-z, 0-9, -; at most 200 bytes) or empty
-  task_id        = != =a,b ~ ^   a name (a-z, 0-9, -; at most 200 bytes) or empty
+  namespace      = != =a,b ~ ^   a namespace (names joined by '.', as team_a.prod; each a-z, 0-9, _ and starting with a letter; at most 200 bytes) or empty
+  orkflow_name   = != =a,b ~ ^   a name (a-z, 0-9, _; starts with a letter; no dot; at most 200 bytes) or empty
+  task_id        = != =a,b ~ ^   a name (a-z, 0-9, _; starts with a letter; no dot; at most 200 bytes) or empty
   created_at     >= <            RFC 3339 instant with a zone (2026-10-09T00:00:00Z)
 Operators: = equals, != not equals, =a,b in, ~ contains, ^ prefix, >= at or after, < before.
 A label is labels.KEY. \ escapes the next character; a comma inside a value is \,.

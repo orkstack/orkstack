@@ -183,7 +183,7 @@ func TestIntegration_ACommittedRetryIsAdoptedOnASmallerOrker(t *testing.T) {
 			return artifacts.CommitRecord{}, errors.New("orker A was killed after its commit")
 		}), s.dial("orker-a", proxyA.Addr()), cappedPolicy("2"), nil)
 
-	wf := realTaskDocument(t, "placement-committed-retry", pinnedAlpineForCommitE2E(t),
+	wf := realTaskDocument(t, "placement_committed_retry", pinnedAlpineForCommitE2E(t),
 		`printf '{"ok":true}' > /orkstack/output/values.json`, "maximum_attempts: 3")
 	for _, tk := range wf.GetTasks() {
 		tk.Resources = &orkstackv1.ResourceRequest{Cpu: "2"}
@@ -309,7 +309,7 @@ func TestIntegration_AMemoHitIsReusedOnASmallerOrker(t *testing.T) {
 			c.startCacheOrkerOn(idBig, "big", bigQueue, cappedPolicy("2"), nil, nil)
 			seed := c.startCacheOrkerOn(idSeed, task.DefaultPool, c.orkerQueue, v.seed, nil, nil)
 
-			wf := placementMemoOrkflow(t, c, label, v.secrets)
+			wf := placementMemoOrkflow(t, c, strings.ReplaceAll(label, "-", "_"), v.secrets)
 			plan := c.cachePlan(false)
 			plan.Routes["big"] = bigQueue
 			start := func(runID string, rows int) (*orkstackv1.Run, *containerStarts) {

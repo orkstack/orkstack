@@ -101,7 +101,7 @@ func TestIntegration_TemporalStall_ClientFailureMetricAndCodes(t *testing.T) {
 		RawQueue: fmt.Sprintf("ork-codes-tasks-%d", token),
 		NewRunID: newRunID,
 	})
-	name := fmt.Sprintf("temporal-codes-%d", token)
+	name := fmt.Sprintf("temporal_codes_%d", token)
 	_, err = svc.ApplyOrkflow(ctx, connect.NewRequest(&orkstackv1.ApplyOrkflowRequest{Yaml: "apiVersion: orkstack/v1\n" +
 		"kind: Orkflow\nname: " + name + "\nversion: \"1\"\ntasks:\n  - id: work\n    uses: shell\n" +
 		"    with:\n      command: \"true\"\n"}))

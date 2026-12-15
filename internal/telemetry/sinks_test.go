@@ -372,3 +372,10 @@ func TestParseSinks_RefusesASecondDocument(t *testing.T) {
 		t.Fatalf("ParseSinks of one document = %v, %v", table.Names(), err)
 	}
 }
+
+func TestParseSinks_AHyphenatedNameIsRefusedWithTheSnakeSpelling(t *testing.T) {
+	_, err := ParseSinks([]byte("sinks:\n  team-a:\n    endpoint: http://x:4318\n"))
+	if err == nil || !strings.Contains(err.Error(), "write it team_a") {
+		t.Fatalf("ParseSinks = %v, want it to offer team_a", err)
+	}
+}

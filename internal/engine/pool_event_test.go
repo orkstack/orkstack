@@ -26,7 +26,7 @@ import (
 const poolDocument = `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: pool-routing
+name: pool_routing
 tasks:
   - id: crunch
     uses: shell
@@ -124,7 +124,7 @@ func TestRunWorkflow_ExecuteTaskInputCarriesNamespaceAndPool(t *testing.T) {
 apiVersion: orkstack/v1
 kind: Orkflow
 namespace: payments
-name: pool-input
+name: pool_input
 tasks:
   - id: crunch
     uses: shell
@@ -178,7 +178,7 @@ func TestRunWorkflow_TheReportedPoolNamesTheOrkersTheTaskReached(t *testing.T) {
 	const document = `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: pool-agreement
+name: pool_agreement
 tasks:
   - id: silent
     uses: shell

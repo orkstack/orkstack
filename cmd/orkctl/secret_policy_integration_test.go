@@ -79,7 +79,7 @@ func newSecretStack(ctx context.Context, t *testing.T, label string) *secretStac
 	s := &secretStack{
 		cfg:        cfg,
 		temporal:   temporalClient,
-		namespace:  fmt.Sprintf("sandbox-%d-%d", os.Getpid(), time.Now().UnixNano()%1_000_000_000),
+		namespace:  fmt.Sprintf("sandbox_%d_%d", os.Getpid(), time.Now().UnixNano()%1_000_000_000),
 		sandboxTok: mintHex(t),
 		prodPass:   mintHex(t),
 	}
@@ -521,9 +521,9 @@ func TestIntegration_ATightenedListNeverTouchesARunAlreadyAccepted(t *testing.T)
 	defer s.writeTranscript(t, "secret-policy-accepted-run.txt")
 
 	s.cli(t, s.a, exitOK, "namespace", "create", s.namespace, "--allow-secret", "env:SANDBOX_*")
-	s.cli(t, s.a, exitOK, "orkflow", "create", s.document(t, fetchYAML("slow-fetch",
+	s.cli(t, s.a, exitOK, "orkflow", "create", s.document(t, fetchYAML("slow_fetch",
 		"sleep 20; sha256sum /orkstack/input/secrets/token")), "-n", s.namespace)
-	runID := s.submitID(t, s.a, "slow-fetch")
+	runID := s.submitID(t, s.a, "slow_fetch")
 	s.awaitStatus(ctx, t, s.a, runID, orkstackv1.Status_STATUS_RUNNING)
 
 	// Tightened to exclude the source while the run is in flight.
@@ -536,7 +536,7 @@ func TestIntegration_ATightenedListNeverTouchesARunAlreadyAccepted(t *testing.T)
 	s.note("list tightened while run %s was %s", runID, got.Msg.GetRun().GetStatus())
 	s.awaitStatus(ctx, t, s.b, runID, orkstackv1.Status_STATUS_SUCCEEDED)
 
-	_, stderr := s.cli(t, s.a, exitError, "run", "submit", "slow-fetch", "-n", s.namespace)
+	_, stderr := s.cli(t, s.a, exitError, "run", "submit", "slow_fetch", "-n", s.namespace)
 	if !strings.Contains(stderr, secretRefusal(s.namespace, "env:SANDBOX_TOKEN", "fetch", "token", "env:ANALYTICS_*")) {
 		t.Fatalf("the next submit = %q, want the refusal", stderr)
 	}

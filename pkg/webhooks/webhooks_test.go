@@ -394,7 +394,7 @@ func TestValidateName_RequiresANamespaceScope(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "a name requires a namespace scope") {
 		t.Fatalf("ValidateName(x, \"\") = %v, want the namespace-scope refusal", err)
 	}
-	if err := webhooks.ValidateName("etl-loader", "payments"); err != nil {
+	if err := webhooks.ValidateName("etl_loader", "payments"); err != nil {
 		t.Fatalf("ValidateName with a namespace = %v", err)
 	}
 	if err := webhooks.ValidateName("", ""); err != nil {
@@ -417,9 +417,9 @@ func TestRegistry_UpdateInMemoryKeepsIDAndSecret(t *testing.T) {
 		t.Fatalf("Register: %v", err)
 	}
 	updated, ok, err := registry.UpdateContext(ctx, created.ID, func(w *webhooks.Webhook) error {
-		w.Name = "etl-loader"
+		w.Name = "etl_loader"
 		w.URL = "https://b.example/hook"
-		w.OrkflowName = "nightly-etl"
+		w.OrkflowName = "nightly_etl"
 		w.Events = []webhooks.Event{webhooks.EventRunFailed, webhooks.EventTaskSucceeded, webhooks.EventRunFailed}
 		return nil
 	})
@@ -429,14 +429,14 @@ func TestRegistry_UpdateInMemoryKeepsIDAndSecret(t *testing.T) {
 	if updated.Secret != "" {
 		t.Fatal("UpdateContext returned the signing secret; it must answer with a Public copy")
 	}
-	if updated.ID != created.ID || updated.Name != "etl-loader" || updated.URL != "https://b.example/hook" {
+	if updated.ID != created.ID || updated.Name != "etl_loader" || updated.URL != "https://b.example/hook" {
 		t.Errorf("updated = %+v", updated)
 	}
 	if got := updated.Events; len(got) != 2 || got[0] != webhooks.EventTaskSucceeded || got[1] != webhooks.EventRunFailed {
 		t.Errorf("events = %v, want lifecycle order without duplicates", got)
 	}
 	matched, err := registry.MatchingContext(ctx, webhooks.Match{
-		Event: webhooks.EventRunFailed, Namespace: "payments", OrkflowName: "nightly-etl",
+		Event: webhooks.EventRunFailed, Namespace: "payments", OrkflowName: "nightly_etl",
 	})
 	if err != nil || len(matched) != 1 {
 		t.Fatalf("MatchingContext = %v, %v; want the updated hook", matched, err)
@@ -492,7 +492,7 @@ func TestRegistry_DurableUpdateCallsStoreUpdate(t *testing.T) {
 	}}
 	registry := webhooks.NewDurableRegistry(store, webhooks.WithDestinationPolicy(webhooktest.LoopbackPolicy()))
 	updated, ok, err := registry.UpdateContext(context.Background(), "wh-0011223344556677", func(w *webhooks.Webhook) error {
-		w.Name = "etl-loader"
+		w.Name = "etl_loader"
 		return nil
 	})
 	if err != nil || !ok {
@@ -501,7 +501,7 @@ func TestRegistry_DurableUpdateCallsStoreUpdate(t *testing.T) {
 	if store.updateCalls() != 1 {
 		t.Fatalf("store.Update calls = %d, want 1", store.updateCalls())
 	}
-	if updated.Secret != "" || updated.Name != "etl-loader" {
+	if updated.Secret != "" || updated.Name != "etl_loader" {
 		t.Errorf("updated = %+v, want the name and no secret", updated)
 	}
 }

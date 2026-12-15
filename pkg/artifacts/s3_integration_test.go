@@ -179,7 +179,7 @@ var nonSlugRunes = regexp.MustCompile(`[^a-z0-9]+`)
 func TestS3Store_PutsRunArtifactsUnderOrkflowTaskAndRun(t *testing.T) {
 	st, cfg := newS3Store(t)
 	ctx := context.Background()
-	prov := testRun(t, "hello-ork", "fetch")
+	prov := testRun(t, "hello_ork", "fetch")
 	data := []byte(`{"slideshow": {"title": "Sample Slide Show"}}`)
 
 	ref := putS3(t, st, prov, "body", data, artifacts.PutOptions{ContentType: "application/json"})
@@ -239,8 +239,8 @@ func TestS3Store_LifecycleRuleExpiresExactlyOneOrkflow(t *testing.T) {
 	raw := newRawS3Client(t, cfg)
 
 	const (
-		deprecated       = "deprecated-flow"
-		kept             = "kept-flow"
+		deprecated       = "deprecated_flow"
+		kept             = "kept_flow"
 		artifactPrefix   = "orkflows/" + deprecated + "/"
 		manifestPrefix   = "manifests/orkflows/" + deprecated + "/"
 		lifecycleRuleIDs = "expire-deprecated-flow"
@@ -263,8 +263,8 @@ func TestS3Store_LifecycleRuleExpiresExactlyOneOrkflow(t *testing.T) {
 		putS3(t, st, saveRun, "nested/report copy.txt", []byte("deprecated nested"), artifacts.PutOptions{}),
 	}
 	survivor := putS3(t, st, keptRun, "result.txt", []byte("kept result"), artifacts.PutOptions{})
-	recordProofURI(t, "lifecycle deprecated-flow", doomed...)
-	recordProofURI(t, "lifecycle kept-flow", survivor)
+	recordProofURI(t, "lifecycle deprecated_flow", doomed...)
+	recordProofURI(t, "lifecycle kept_flow", survivor)
 
 	// 1. The policy an operator would write, applied to the real server.
 	policy := &s3types.BucketLifecycleConfiguration{Rules: []s3types.LifecycleRule{
@@ -359,7 +359,7 @@ func TestS3Store_LifecycleRuleExpiresExactlyOneOrkflow(t *testing.T) {
 func TestS3Store_PutGetRoundTripIsByteIdentical(t *testing.T) {
 	st, cfg := newS3Store(t)
 	ctx := context.Background()
-	prov := testRun(t, "roundtrip-flow", "emit")
+	prov := testRun(t, "roundtrip_flow", "emit")
 	data := bytes.Repeat([]byte("orkstack-s3-roundtrip\n"), 5000)
 
 	ref := putS3(t, st, prov, "roundtrip.txt", data, artifacts.PutOptions{
@@ -414,7 +414,7 @@ func TestS3Store_PutGetRoundTripIsByteIdentical(t *testing.T) {
 func TestS3Store_ListByPrefix(t *testing.T) {
 	st, _ := newS3Store(t)
 	ctx := context.Background()
-	prov := testRun(t, "list-flow", "emit")
+	prov := testRun(t, "list_flow", "emit")
 	prefix := uniquePrefix(t)
 
 	a := putS3(t, st, prov, prefix+"/dir-a/one.txt", []byte("one"), artifacts.PutOptions{})
@@ -457,7 +457,7 @@ func TestS3Store_ListByPrefix(t *testing.T) {
 func TestS3Store_DeleteRemovesObject(t *testing.T) {
 	st, _ := newS3Store(t)
 	ctx := context.Background()
-	prov := testRun(t, "delete-flow", "emit")
+	prov := testRun(t, "delete_flow", "emit")
 	name := uniquePrefix(t) + "/delete-me.txt"
 
 	ref := putS3(t, st, prov, name, []byte("delete me"), artifacts.PutOptions{})
@@ -486,7 +486,7 @@ func TestS3Store_DeleteRemovesObject(t *testing.T) {
 func TestS3Store_PresignedGetURLReturnsBytes(t *testing.T) {
 	st, _ := newS3Store(t)
 	ctx := context.Background()
-	prov := testRun(t, "presign-flow", "emit")
+	prov := testRun(t, "presign_flow", "emit")
 	data := []byte("presigned-payload-" + strings.Repeat("z", 1024))
 
 	ref := putS3(t, st, prov, "presign.txt", data, artifacts.PutOptions{ContentType: "text/plain"})
@@ -560,7 +560,7 @@ func TestS3Store_PreservesOpaqueNames(t *testing.T) {
 		t.Run(tc.label, func(t *testing.T) {
 			st, cfg := newS3Store(t)
 			ctx := context.Background()
-			prov := testRun(t, "opaque-flow", "emit")
+			prov := testRun(t, "opaque_flow", "emit")
 			data := []byte(uniquePrefix(t) + ": opaque s3 name: " + tc.name)
 			opts := artifacts.PutOptions{Metadata: map[string]string{"case": tc.label}}
 
@@ -651,12 +651,12 @@ func TestS3Store_PreservesOpaqueNames(t *testing.T) {
 func TestS3Store_PreservesVeryLongNameWithBoundedKey(t *testing.T) {
 	st, cfg := newS3Store(t)
 	ctx := context.Background()
-	prov := testRun(t, "long-name-flow", "emit")
+	prov := testRun(t, "long_name_flow", "emit")
 	name := strings.Repeat("long-name/", 410)
 	data := []byte("bounded S3 key with binary name manifest")
 	opts := artifacts.PutOptions{
 		ContentType: "text/plain",
-		Metadata:    prov.Metadata(map[string]string{"case": "very-long-name"}),
+		Metadata:    prov.Metadata(map[string]string{"case": "very_long_name"}),
 	}
 
 	ref, err := st.Put(ctx, name, nonSeekableReader{bytes.NewReader(data)}, opts)
@@ -706,7 +706,7 @@ func TestS3Store_PreservesVeryLongNameWithBoundedKey(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Stat: %v", err)
 	}
-	if stat.Name != name || stat.Metadata["case"] != "very-long-name" || stat.SHA256 != hexSHA(data) {
+	if stat.Name != name || stat.Metadata["case"] != "very_long_name" || stat.SHA256 != hexSHA(data) {
 		t.Errorf("Stat did not restore exact long name and attributes: name bytes=%d exact=%t ref=%+v", len(stat.Name), stat.Name == name, stat)
 	}
 	refs, err := st.List(ctx, name[:128])
@@ -756,7 +756,7 @@ func TestS3Store_PreservesVeryLongNameWithBoundedKey(t *testing.T) {
 func TestS3Store_DistinctNamesNeverShareAnObject(t *testing.T) {
 	st, _ := newS3Store(t)
 	ctx := context.Background()
-	prov := testRun(t, "collision-flow", "emit")
+	prov := testRun(t, "collision_flow", "emit")
 	seed := uniquePrefix(t)
 
 	first := putS3(t, st, prov, "foo", []byte(seed+": first"), artifacts.PutOptions{})
@@ -846,7 +846,7 @@ func readAllS3(t *testing.T, ctx context.Context, st artifacts.Store, uri string
 func TestS3Store_RejectsRawQueryAndFragmentInURI(t *testing.T) {
 	st, cfg := newS3Store(t)
 	ctx := context.Background()
-	prov := testRun(t, "reject-flow", "emit")
+	prov := testRun(t, "reject_flow", "emit")
 	ref := putS3(t, st, prov, "plain.txt", []byte("plain"), artifacts.PutOptions{})
 
 	digest := strings.Repeat("a", 64)
@@ -855,8 +855,8 @@ func TestS3Store_RejectsRawQueryAndFragmentInURI(t *testing.T) {
 		ref.URI + "#raw",
 		// A content-hash layout this store never writes.
 		fmt.Sprintf("s3://%s/objects/%s/%s", cfg.S3Bucket, digest, digest),
-		fmt.Sprintf("s3://%s/orkflows/hello-ork/fetch/ork-1-1/dir/body", cfg.S3Bucket),
-		fmt.Sprintf("s3://%s/orkflows/hello-ork/fetch/body", cfg.S3Bucket),
+		fmt.Sprintf("s3://%s/orkflows/hello_ork/fetch/ork-1-1/dir/body", cfg.S3Bucket),
+		fmt.Sprintf("s3://%s/orkflows/hello_ork/fetch/body", cfg.S3Bucket),
 	}
 	for _, uri := range cases {
 		if _, err := st.Stat(ctx, uri); !errors.Is(err, artifacts.ErrInvalidURI) {
@@ -867,7 +867,7 @@ func TestS3Store_RejectsRawQueryAndFragmentInURI(t *testing.T) {
 
 func TestS3Store_StatMissingReturnsErrNotFound(t *testing.T) {
 	st, cfg := newS3Store(t)
-	prov := testRun(t, "missing-flow", "emit")
+	prov := testRun(t, "missing_flow", "emit")
 	uri := s3URIForTest(t, cfg.S3Bucket, prov, "absent.txt", strings.Repeat("0", 64))
 
 	if _, err := st.Stat(context.Background(), uri); !errors.Is(err, artifacts.ErrNotFound) {
@@ -876,7 +876,7 @@ func TestS3Store_StatMissingReturnsErrNotFound(t *testing.T) {
 	if _, err := st.Get(context.Background(), uri); !errors.Is(err, artifacts.ErrNotFound) {
 		t.Errorf("Get missing err = %v, want ErrNotFound", err)
 	}
-	foreign := "s3://other-bucket/orkflows/hello-ork/fetch/ork-1-1/body"
+	foreign := "s3://other-bucket/orkflows/hello_ork/fetch/ork-1-1/body"
 	if _, err := st.Stat(context.Background(), foreign); !errors.Is(err, artifacts.ErrInvalidURI) {
 		t.Errorf("Stat foreign bucket err = %v, want ErrInvalidURI", err)
 	}

@@ -24,7 +24,7 @@ func (p failingProbe) ObservePool(context.Context, string) (engine.PoolLiveness,
 const mixedAwaitDocument = `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: mixed-await
+name: mixed_await
 tasks:
   - id: crunch
     uses: shell
@@ -36,7 +36,7 @@ tasks:
 `
 
 func TestPoolResolverPlan_SkipsAwaitTasks(t *testing.T) {
-	t.Run("an await-only definition plans with empty routes and no probe", func(t *testing.T) {
+	t.Run("an await_only definition plans with empty routes and no probe", func(t *testing.T) {
 		resolver := &engine.PoolResolver{Probe: failingProbe{t}}
 		planned, plan, err := resolver.Plan(context.Background(), nil, compile(t, awaitOnlyDocument), false)
 		must.OKf(t, err, "Plan")
@@ -63,7 +63,7 @@ func TestPoolResolverPlan_SkipsAwaitTasks(t *testing.T) {
 	t.Run("CheckAllowedPools ignores the await", func(t *testing.T) {
 		ns := &orkstackv1.Namespace{Name: "payments", AllowedPools: []string{"batch"}}
 		resolver := &engine.PoolResolver{}
-		must.OKf(t, resolver.CheckAllowedPools(ns, compile(t, awaitOnlyDocument)), "CheckAllowedPools refused an await-only orkflow")
+		must.OKf(t, resolver.CheckAllowedPools(ns, compile(t, awaitOnlyDocument)), "CheckAllowedPools refused an await_only orkflow")
 	})
 }
 

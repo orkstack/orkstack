@@ -72,9 +72,9 @@ func TestIntegration_ARunIDOfOneNamespaceIsNotReadableOrCancellableFromAnother(t
 	}
 	waitForEngine(t, engineExited, cli)
 
-	token := fmt.Sprintf("%d-%d", os.Getpid(), time.Now().UnixNano()%1_000_000)
-	alpha := "scope-alpha-" + token
-	bravo := "scope-bravo-" + token
+	token := fmt.Sprintf("%d_%d", os.Getpid(), time.Now().UnixNano()%1_000_000)
+	alpha := "scope_alpha_" + token
+	bravo := "scope_bravo_" + token
 	t.Cleanup(func() {
 		cleanupCtx, cleanupCancel := context.WithTimeout(context.Background(), 60*time.Second)
 		defer cleanupCancel()
@@ -89,7 +89,7 @@ func TestIntegration_ARunIDOfOneNamespaceIsNotReadableOrCancellableFromAnother(t
 		}
 	}
 
-	const orkflowName = "slow-deploy"
+	const orkflowName = "slow_deploy"
 	document := writeSleepingOrkflow(t, orkflowName, pool)
 	if stdout, stderr, code := cli("orkflow", "create", document, "-n", alpha); code != 0 {
 		t.Fatalf("apply into %s exit = %d\nstdout:\n%s\nstderr:\n%s", alpha, code, stdout, stderr)

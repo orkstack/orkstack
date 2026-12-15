@@ -34,7 +34,7 @@ import (
 const awaitedYAML = `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: awaited-api
+name: awaited_api
 version: "1.0.0"
 tasks:
   - id: a
@@ -59,7 +59,7 @@ tasks:
 const awaitOnlyYAML = `
 apiVersion: orkstack/v1
 kind: Orkflow
-name: await-only-api
+name: await_only_api
 version: "1.0.0"
 tasks:
   - id: gate
@@ -290,7 +290,7 @@ func TestSubmitRun_MintsOneCallbackPerCallbackAwait(t *testing.T) {
 	f := newAwaitFixture(t)
 	f.apply(t, awaitedYAML)
 	resp, err := f.svc.SubmitRun(context.Background(),
-		connect.NewRequest(&orkstackv1.SubmitRunRequest{OrkflowName: "awaited-api"}))
+		connect.NewRequest(&orkstackv1.SubmitRunRequest{OrkflowName: "awaited_api"}))
 	must.OKf(t, err, "SubmitRun")
 	runID := resp.Msg.GetRun().GetId()
 	callbacks := resp.Msg.GetAwaitCallbacks()
@@ -344,7 +344,7 @@ func TestSubmitRun_KeyedRepeatDisclosesNoCallback(t *testing.T) {
 	f.apply(t, awaitedYAML)
 	submit := func() *orkstackv1.SubmitRunResponse {
 		resp, err := f.svc.SubmitRun(context.Background(), connect.NewRequest(&orkstackv1.SubmitRunRequest{
-			OrkflowName: "awaited-api", IdempotencyKey: "nightly",
+			OrkflowName: "awaited_api", IdempotencyKey: "nightly",
 		}))
 		must.OKf(t, err, "SubmitRun")
 		return resp.Msg
@@ -373,7 +373,7 @@ func TestSubmitRun_ReissuedRunIDDisclosesPathsForTheNewID(t *testing.T) {
 		t.Fatalf("ApplyOrkflow: %v", err)
 	}
 	resp, err := svc.SubmitRun(context.Background(),
-		connect.NewRequest(&orkstackv1.SubmitRunRequest{OrkflowName: "awaited-api"}))
+		connect.NewRequest(&orkstackv1.SubmitRunRequest{OrkflowName: "awaited_api"}))
 	must.OKf(t, err, "SubmitRun")
 	rejected, started := starter.attempts()
 	if len(rejected) != 1 || len(started) != 1 || rejected[0] == started[0] {
@@ -392,7 +392,7 @@ func TestSubmitRun_AwaitOnlyOrkflowNeedsNoLivePool(t *testing.T) {
 	f := newAwaitFixture(t, func(cfg *api.Config) { cfg.Pools = livePools{} })
 	f.apply(t, awaitOnlyYAML)
 	resp, err := f.svc.SubmitRun(context.Background(),
-		connect.NewRequest(&orkstackv1.SubmitRunRequest{OrkflowName: "await-only-api"}))
+		connect.NewRequest(&orkstackv1.SubmitRunRequest{OrkflowName: "await_only_api"}))
 	must.OKf(t, err, "an await-only orkflow was refused with no Orker anywhere")
 	f.starter.mu.Lock()
 	plan := f.starter.plans[0]
@@ -411,7 +411,7 @@ func TestSubmitRun_RefusedSubmissionMintsNothing(t *testing.T) {
 	f := newAwaitFixture(t, func(cfg *api.Config) { cfg.Pools = livePools{} })
 	f.apply(t, awaitedYAML)
 	resp, err := f.svc.SubmitRun(context.Background(),
-		connect.NewRequest(&orkstackv1.SubmitRunRequest{OrkflowName: "awaited-api"}))
+		connect.NewRequest(&orkstackv1.SubmitRunRequest{OrkflowName: "awaited_api"}))
 	if err == nil {
 		t.Fatalf("SubmitRun into an empty pool succeeded: %v", resp.Msg)
 	}
@@ -530,7 +530,7 @@ func TestResolveAwait_StoresExactBytesBeforeDelivering(t *testing.T) {
 		t.Fatalf("stored %+v, want the request's exact bytes %q", puts, body)
 	}
 	// The provenance an Orker records for the same (orkflow, run, task).
-	want := artifacts.Provenance{Orkflow: "awaited-api", TaskID: "gate", RunID: "ork-await-2"}.Metadata(nil)
+	want := artifacts.Provenance{Orkflow: "awaited_api", TaskID: "gate", RunID: "ork-await-2"}.Metadata(nil)
 	want["artifact"] = "values.json"
 	if puts[0].name != "values.json" || puts[0].opts.ContentType != "application/json" || fmt.Sprint(puts[0].opts.Metadata) != fmt.Sprint(want) {
 		t.Fatalf("put %q %q %v, want values.json application/json %v", puts[0].name, puts[0].opts.ContentType, puts[0].opts.Metadata, want)
@@ -690,7 +690,7 @@ func TestAwaitDoor_StatusTable(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			f := newAwaitFixture(t)
-			f.seedRun(t, run, "team-a", c.seed)
+			f.seedRun(t, run, "team_a", c.seed)
 			status, body := f.door(t, c.path, c.token, c.body, nil)
 			if status != c.status {
 				t.Fatalf("status = %d, want %d: %s", status, c.status, body)
@@ -706,7 +706,7 @@ func TestAwaitDoor_StatusTable(t *testing.T) {
 			if err := json.Unmarshal(body, &resp); err != nil {
 				t.Fatalf("decode 202 body: %v (%s)", err, body)
 			}
-			if resp["runId"] != run || resp["namespace"] != "team-a" || resp["taskId"] != "gate" {
+			if resp["runId"] != run || resp["namespace"] != "team_a" || resp["taskId"] != "gate" {
 				t.Fatalf("202 body = %s", body)
 			}
 			if _, carriesRun := resp["run"]; carriesRun {
@@ -746,13 +746,13 @@ func TestAwaitDoor_StatusTable(t *testing.T) {
 
 func TestAwaitDoor_NamespaceComesFromTheRunNeverTheRequest(t *testing.T) {
 	f := newAwaitFixture(t)
-	f.seedRun(t, "ork-door-ns", "team-a", map[string]orkstackv1.Status{"gate": orkstackv1.Status_STATUS_AWAITING})
+	f.seedRun(t, "ork-door-ns", "team_a", map[string]orkstackv1.Status{"gate": orkstackv1.Status_STATUS_AWAITING})
 	status, body := f.door(t, awaitPath("ork-door-ns", "gate")+"?namespace=other", bearer(awaitToken),
 		`{"approved":true,"namespace":"other"}`, map[string]string{"Ork-Namespace": "other"})
 	if status != 202 {
 		t.Fatalf("status %d: %s", status, body)
 	}
-	if !strings.Contains(string(body), `"namespace":"team-a"`) {
+	if !strings.Contains(string(body), `"namespace":"team_a"`) {
 		t.Fatalf("body %s does not name the run's own namespace", body)
 	}
 	if puts := f.store.recorded(); len(puts) != 1 || puts[0].opts.Metadata[artifacts.MetaRunID] != "ork-door-ns" {
@@ -854,7 +854,7 @@ func TestStreamTaskLogs_RefusesAnAwaitedTask(t *testing.T) {
 func TestAwaitDoor_AnUnreadableRunSaysNothingOfWhy(t *testing.T) {
 	f := newAwaitFixture(t)
 	const run = "ork-door-down"
-	f.seedRun(t, run, "team-a", nil)
+	f.seedRun(t, run, "team_a", nil)
 	f.reader.startErr = errors.New("payload key: describe run: dial 10.0.0.7:7233")
 	status, body := f.door(t, awaitPath(run, "gate"), bearer("nope"), `{}`, nil)
 	if status != 503 || !strings.Contains(string(body), "the run could not be read; try again") ||
