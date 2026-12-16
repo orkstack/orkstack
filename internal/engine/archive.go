@@ -103,8 +103,9 @@ const UnpublishedEventsReason = "the run's history holds no event under these nu
 func (g EventGap) Unpublished() bool { return g.Reason == UnpublishedEventsReason }
 
 // ErrArchivedEventsLost reports an archived run whose stream records a gap:
-// events lost from object storage before it was archived, or numbers it never
-// published. The run's outcome and its other events are intact.
+// events lost from object storage before it was archived, numbers it never
+// published, or events too large to keep in its archive. The run's outcome
+// and its other events are intact.
 var ErrArchivedEventsLost = errors.New("events of the run are missing from its archive")
 
 // ArchivedEventsLostError names every range an archived run's stream does not

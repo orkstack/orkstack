@@ -125,6 +125,9 @@ func (r *TemporalRunReader) fillSetAside(
 	lostBefore := func(seq int64) error {
 		for _, gap := range gaps {
 			if !st.tolerateLostSegments && !gap.Unpublished() && gap.First > st.lastSequence && gap.First < seq && gap.Last > fromSequence {
+				if gap.TooLarge() {
+					return &eventsTooLargeError{runID: runID, first: gap.First, last: gap.Last}
+				}
 				return fmt.Errorf("%w: run %s: events %d–%d: %s", ErrEventSegmentLost, runID, gap.First, gap.Last, gap.Reason)
 			}
 		}

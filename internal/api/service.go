@@ -3013,8 +3013,8 @@ func (s *Service) ArchivedEvents(
 
 // archivedEventsBeforeLoss is ArchivedEvents' body: the archived events after
 // fromSequence, and — when the requested range overlaps a gap the archive
-// records (events lost from object storage before the run was archived, or
-// numbers it never published) —
+// records (events lost from object storage before the run was archived,
+// numbers it never published, or events too large to keep in its archive) —
 // only the events below the first overlapping gap, with a CodeDataLoss error
 // naming every overlapping range. A gap entirely at or below fromSequence is
 // not part of the request and costs nothing.
@@ -3067,7 +3067,8 @@ func archivedLossError(runID string, gaps []engine.EventGap) error {
 }
 
 // streamGapError is a read over gaps in a run's stream: events lost from
-// object storage before the run was archived, or numbers it never published.
+// object storage before the run was archived, numbers it never published, or
+// events too large to keep in its archive.
 // Its message is the one sentence every such read gives, in run vocabulary
 // only; closeReason is a shortened form of it that fits a WebSocket close
 // frame.
@@ -3128,10 +3129,11 @@ const maxCloseReason = 123
 // run is the socket's own, so it is "this run". It never carries the
 // reasons, which no frame can hold beside a range. When the frame cannot
 // hold every range, the closing clause goes first; then each cause keeps its
-// first range and counts the rest; and last, for ranges too long to name
-// beside both causes, each cause counts its ranges. Every form names each
-// cause, and the last fits the frame for any count a slice can hold. A tier
-// is built only when the one before it does not fit.
+// first range and counts the rest; then, for ranges too long to name beside
+// the other causes, each cause counts its ranges; and last, for counts too
+// long to hold beside every cause, each cause is named alone. Every form
+// names each cause, and the last fits the frame whatever the gaps: it holds
+// no number. A tier is built only when the one before it does not fit.
 func (e *streamGapError) closeReason() string {
 	if len(e.gaps) == 0 {
 		return "the stream of this run ended at a gap it could not name"
@@ -3141,12 +3143,13 @@ func (e *streamGapError) closeReason() string {
 		func() string { return every + "; its outcome and other events are intact" },
 		func() string { return every },
 		e.firstRangesReason,
+		e.countedReason,
 	} {
 		if r := reason(); len(r) <= maxCloseReason {
 			return r
 		}
 	}
-	return e.countedReason()
+	return e.causesReason()
 }
 
 // gapCause is one cause of a gap with its ranges, in sequence order.
@@ -3222,6 +3225,21 @@ func (e *streamGapError) countedReason() string {
 		}
 	}
 	return b.String()
+}
+
+// causesReason names each cause and nothing else: "events of this run were
+// lost from object storage; others never published; others too large to
+// keep". With all three causes it is 98 bytes, so it fits the frame for any
+// gaps.
+func (e *streamGapError) causesReason() string {
+	var shorts []string
+	for _, c := range e.gapCauses() {
+		shorts = append(shorts, c.short)
+	}
+	if len(shorts) == 0 {
+		return "the stream of this run ended at a gap it could not name"
+	}
+	return "events of this run were " + strings.Join(shorts, "; others ")
 }
 
 // rangeCount is "1 range" or "n ranges", with an adjective between.

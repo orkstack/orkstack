@@ -17,14 +17,16 @@ const wsCloseReasonMax = 125 - 2
 const (
 	lostFromStorage = "lost from object storage"
 	neverPublished  = "never published"
+	tooLargeToKeep  = "too large to keep"
 )
 
 // requireCloseReasonProperties holds a close reason to what the bridge
 // promises whatever the gaps: a sentence that fits a close frame and is valid
 // UTF-8, that says for each gap why its events are missing and says nothing
-// of a cause none of the gaps has — a gap the run never published is never
-// called lost — and that never carries a gap's own reason text, which no
-// frame can hold beside a range. It returns the reason.
+// of a cause none of the gaps has — a gap the run never published, or one the
+// archive replaced because its events were too large to keep, is never called
+// lost (docs/STORAGE.md) — and that never carries a gap's own reason text,
+// which no frame can hold beside a range. It returns the reason.
 func requireCloseReasonProperties(t testing.TB, gaps []engine.EventGap) string {
 	t.Helper()
 	got := (&streamGapError{runID: "ork-gap", gaps: gaps}).closeReason()
@@ -32,11 +34,14 @@ func requireCloseReasonProperties(t testing.TB, gaps []engine.EventGap) string {
 		t.Fatalf("close reason %q: %d bytes (valid UTF-8 %v), want a sentence of at most %d valid bytes",
 			got, len(got), utf8.ValidString(got), wsCloseReasonMax)
 	}
-	var lost, unpublished bool
+	var lost, unpublished, tooLarge bool
 	for _, gap := range gaps {
-		if gap.Unpublished() {
+		switch {
+		case gap.Unpublished():
 			unpublished = true
-		} else {
+		case gap.TooLarge():
+			tooLarge = true
+		default:
 			lost = true
 		}
 		if gap.Reason != "" && strings.Contains(got, gap.Reason) {
@@ -50,6 +55,10 @@ func requireCloseReasonProperties(t testing.TB, gaps []engine.EventGap) string {
 	if unpublished != strings.Contains(got, neverPublished) {
 		t.Fatalf("close reason %q: says never published %v, but an unpublished gap is present %v",
 			got, strings.Contains(got, neverPublished), unpublished)
+	}
+	if tooLarge != strings.Contains(got, tooLargeToKeep) {
+		t.Fatalf("close reason %q: says too large to keep %v, but a too-large gap is present %v",
+			got, strings.Contains(got, tooLargeToKeep), tooLarge)
 	}
 	if again := (&streamGapError{runID: "ork-gap", gaps: gaps}).closeReason(); again != got {
 		t.Fatalf("close reason differs between calls: %q then %q", got, again)
@@ -73,6 +82,25 @@ var closeReasonCases = func() []struct {
 	}
 	unpublished := func(first, last int64) engine.EventGap {
 		return engine.EventGap{First: first, Last: last, Reason: engine.UnpublishedEventsReason}
+	}
+	tooLarge := func(first, last int64) engine.EventGap {
+		return engine.EventGap{First: first, Last: last, Reason: engine.EventsTooLargeReason}
+	}
+	// manyGaps is lost, then never published, then too-large gaps of one
+	// event each, apart, in that many ranges.
+	manyGaps := func(lostN, unpublishedN, tooLargeN int) []engine.EventGap {
+		var gaps []engine.EventGap
+		seq := int64(1)
+		for _, n := range []struct {
+			count int
+			gap   func(first, last int64) engine.EventGap
+		}{{lostN, lost}, {unpublishedN, unpublished}, {tooLargeN, tooLarge}} {
+			for range n.count {
+				gaps = append(gaps, n.gap(seq, seq))
+				seq += 2
+			}
+		}
+		return gaps
 	}
 	const big = int64(1_000_000_000_000_000_000)
 	const intact = "outcome and other events are intact"
@@ -109,6 +137,14 @@ var closeReasonCases = func() []struct {
 		{name: "both causes in ranges too long to name",
 			gaps:  []engine.EventGap{unpublished(1, big-1), lost(big, 2*big-1)},
 			omits: []string{"1000000000000000000"}},
+		{name: "too large to keep is not lost", gaps: []engine.EventGap{tooLarge(1201, 2400)},
+			names: []string{"1201–2400", tooLargeToKeep}, omits: []string{lostFromStorage}},
+		{name: "every cause at once is named by its own",
+			gaps:  []engine.EventGap{lost(1, 1), unpublished(1201, 2400), tooLarge(3601, 4800)},
+			names: []string{lostFromStorage, neverPublished, tooLargeToKeep}},
+		{name: "every cause in ranges too many to count beside the others still fits the frame",
+			gaps:  manyGaps(13, 246, 13),
+			names: []string{lostFromStorage, neverPublished, tooLargeToKeep}},
 		{name: "no gaps at all still closes with a sentence", gaps: nil},
 	}
 }()
@@ -138,7 +174,8 @@ func TestStreamGapError_CloseReasonFitsTheFrameAndNamesEveryCause(t *testing.T) 
 	}
 }
 
-// gapRecord is the bytes of one gap in a fuzz input: its kind, then its first
+// gapRecord is the bytes of one gap in a fuzz input: its kind (bit 0 never
+// published, else bit 1 too large to keep, else lost), then its first
 // number and the distance to its last, each shifted two bits down on reading
 // so the sum fits an int64 for any bytes.
 const gapRecord = 1 + 8 + 8
@@ -147,8 +184,11 @@ func encodeGaps(gaps []engine.EventGap) []byte {
 	var data []byte
 	for _, gap := range gaps {
 		record := make([]byte, gapRecord)
-		if gap.Unpublished() {
+		switch {
+		case gap.Unpublished():
 			record[0] = 1
+		case gap.TooLarge():
+			record[0] = 2
 		}
 		binary.BigEndian.PutUint64(record[1:], uint64(gap.First)<<2)
 		binary.BigEndian.PutUint64(record[9:], uint64(gap.Last-gap.First)<<2)

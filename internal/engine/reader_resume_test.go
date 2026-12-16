@@ -425,6 +425,28 @@ func TestResumedRun_AReadPastWhatIsLost(t *testing.T) {
 	}
 }
 
+// TestResumedRun_AReadOverEventsTooLargeToKeep: events the earlier ending's
+// archive replaced because they were too large to keep end a live read over
+// them as a permanent loss does, and the error says they were too large to
+// keep, never that they were lost from object storage (docs/STORAGE.md).
+func TestResumedRun_AReadOverEventsTooLargeToKeep(t *testing.T) {
+	ctx := context.Background()
+	big := &fakeEndings{events: setAside(6, 4, 5), gaps: []EventGap{{First: 4, Last: 5, Reason: EventsTooLargeReason}}}
+	reader, _ := resumedHistory(t, 7, enumspb.EVENT_TYPE_WORKFLOW_EXECUTION_COMPLETED, carriedOn(7, 6)...)
+	reader = reader.WithEndings(big)
+	_, err := reader.Events(ctx, "ork-r", 2)
+	if !errors.Is(err, ErrEventSegmentLost) || !errors.Is(err, ErrEventSegmentUnavailable) {
+		t.Fatalf("over it = %v, want the permanent class", err)
+	}
+	if msg := err.Error(); !strings.Contains(msg, "4–5 were too large to keep in its archive") || strings.Contains(msg, "lost from object storage") {
+		t.Fatalf("over it says %q, want too large to keep and not lost", msg)
+	}
+	events, err := reader.Events(ctx, "ork-r", 5)
+	if err != nil || eventTypesOf(events) != "[6:RUN_FAILED 7:RUN_RESUMED 8:RUN_RESULTS_KEPT 9:RUN_SUCCEEDED]" {
+		t.Fatalf("past it = %s, %v", eventTypesOf(events), err)
+	}
+}
+
 // TestResumedRun_AnArchiveIsNotWrittenBlind: a reader with no archive to read
 // the earlier ending from archives no resumed run without it.
 func TestResumedRun_AnArchiveIsNotWrittenBlind(t *testing.T) {

@@ -36,6 +36,25 @@ var ErrEventSegmentUnavailable = errors.New("engine: an earlier part of the run'
 // errors.Is(lost, ErrEventSegmentUnavailable) holds.
 var ErrEventSegmentLost = fmt.Errorf("%w: it was lost from object storage", ErrEventSegmentUnavailable)
 
+// eventsTooLargeError is a read over events an earlier ending's archive
+// replaced because they were too large to keep (EventsTooLargeReason). It is
+// ErrEventSegmentLost's class, since no retry brings them back, but it says
+// what happened to them: they were not lost from object storage, and its
+// sentence never says so (docs/STORAGE.md).
+type eventsTooLargeError struct {
+	runID       string
+	first, last int64
+}
+
+func (e *eventsTooLargeError) Error() string {
+	return fmt.Sprintf("%v: run %s: events %d–%d were too large to keep in its archive",
+		ErrEventSegmentUnavailable, e.runID, e.first, e.last)
+}
+
+// Unwrap makes errors.Is hold for ErrEventSegmentLost and, through it, for
+// ErrEventSegmentUnavailable, the class every caller branches on.
+func (e *eventsTooLargeError) Unwrap() error { return ErrEventSegmentLost }
+
 // scanState is what one scan carries across the executions of a chain.
 type scanState struct {
 	projection *runProjection
