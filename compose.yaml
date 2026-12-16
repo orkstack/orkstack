@@ -91,7 +91,7 @@ x-telemetry: &telemetry
 
 services:
   temporal:
-    image: temporalio/temporal:1.10.1@sha256:b228dadf9cdb6c7c02a1394b89dd76f827aac9760e458fce42f0899a10141225
+    image: temporalio/temporal:1.10.2@sha256:ab03d4a30532dab7c630599232e4c85b860e8bc874e0d3cb839855d7c373ac00
     command:
       - server
       - start-dev
@@ -115,7 +115,7 @@ services:
   # an upload to a bucket that does not exist. With no keys set this store checks
   # none, and with them auto-create would let an admin's upload make that bucket.
   seaweedfs:
-    image: chrislusf/seaweedfs:4.53@sha256:ccad23e18639c8b98cee17e7100b95830a06077b56d8e5b006d6dcf8ec5e94a0
+    image: chrislusf/seaweedfs:4.57@sha256:ac75168c58bd25cb9a01ae7e41647373c53a20894ed5696f3aa2d17f12a29e6f
     command: ["mini", "-dir=/data", "-bucket=orkstack-artifacts", "-s3.autoCreateBucket=false"]
     environment:
       AWS_ACCESS_KEY_ID: orkstack
@@ -150,7 +150,7 @@ services:
   # schedule and an identity record (403), and fails unless all answer so. The actions are the Orker policy rendered for
   # this bucket (test/tools/seaweedscope), which a test holds this list to.
   orker-store-key:
-    image: chrislusf/seaweedfs:4.53@sha256:ccad23e18639c8b98cee17e7100b95830a06077b56d8e5b006d6dcf8ec5e94a0
+    image: chrislusf/seaweedfs:4.57@sha256:ac75168c58bd25cb9a01ae7e41647373c53a20894ed5696f3aa2d17f12a29e6f
     network_mode: service:seaweedfs
     entrypoint: ["sh", "-ec"]
     environment:
@@ -201,7 +201,7 @@ services:
         condition: service_completed_successfully
 
   registry:
-    image: registry:3@sha256:82f6ff4a7f982960c8aa51617fea3aabc485df6e55cce80d22deb1de36f1bc3c
+    image: registry:3@sha256:478f5cb50b0be69cec368703677c25cfc92f69b47dc35ad0d79f797f461f00d2
     ports:
       - "127.0.0.1:${ORKSTACK_REGISTRY_PORT-5002}:5000"
     volumes:
@@ -238,7 +238,7 @@ services:
       retries: 30
 
   moto:
-    image: motoserver/moto:5.2.5@sha256:59a1965d845249b04def37a0e2565f9cc6c44543cb89b68e90f28f344b3b0d1a
+    image: motoserver/moto:5.2.7@sha256:9d6a02f85c40484818cece7a5f54cb27ca4a5eabcfe395c8da1462dcd4997219
     ports:
       - "${ORK_DEV_BRIDGE_ADDR-127.0.0.1}:${ORKSTACK_MOTO_PORT-4566}:5000"
       # Moto on loopback for the Orker's provider aws, which may reach plain
@@ -351,7 +351,7 @@ services:
   # image to probe with, and hosts no event source without one
   # (docs/DEPLOY.md, "Source hosts").
   activities:
-    image: docker:29.9.3-cli@sha256:5a7af0dcb0e46c803efe9b45371dd21cb500e5b4453250394ac6f06d49b6e6f1
+    image: docker:29.10.2-cli@sha256:7033d6e9290fd5ef08d3844decb87257ec87670a62865d5be57f8fa10bbb3a08
     entrypoint: ["sh", "-ec"]
     environment:
       ORKER_BUILT: ${COMPOSE_PROJECT_NAME}-orker
@@ -514,7 +514,7 @@ services:
   # catalog's references to digests. It lives in the engine's network
   # namespace, so it restarts whenever the engine does.
   registry-forward:
-    image: alpine/socat:1.8.1.3@sha256:603174b77eebaba25ba8f8ebb15e1234d6600409554e95d6fb203fd106150287
+    image: alpine/socat:1.8.1.3@sha256:2443f596b9f49110a2c7de7d55cf64f5398caa1943b9552ff11469afab3137ed
     network_mode: service:ork
     command: ["TCP4-LISTEN:${ORKSTACK_REGISTRY_PORT-5002},bind=127.0.0.1,fork,reuseaddr", "TCP:registry:5000"]
     depends_on:
@@ -550,7 +550,7 @@ services:
   # the browser and the engine alike: dex-forward serves the same port on
   # the engine's own 127.0.0.1.
   dex:
-    image: ghcr.io/dexidp/dex:v2.45.1@sha256:8499afd690c437f52301efd2b05b2455da5bd2dfc20332cd697dc9937f808462
+    image: ghcr.io/dexidp/dex:v2.46.1@sha256:65b72ca0f4b0bf6d4ada84ec21da8851782563404ac7b8f926923d27ceced9ab
     user: "65532:65532"
     entrypoint: ["sh", "-ec"]
     command:
@@ -575,7 +575,7 @@ services:
   # Dex's port on the engine's own 127.0.0.1, as registry-forward serves the
   # registry's.
   dex-forward:
-    image: alpine/socat:1.8.1.3@sha256:603174b77eebaba25ba8f8ebb15e1234d6600409554e95d6fb203fd106150287
+    image: alpine/socat:1.8.1.3@sha256:2443f596b9f49110a2c7de7d55cf64f5398caa1943b9552ff11469afab3137ed
     network_mode: service:ork
     command: ["TCP4-LISTEN:${ORKSTACK_DEX_PORT-5556},bind=127.0.0.1,fork,reuseaddr", "TCP:dex:5554"]
     depends_on:
@@ -590,7 +590,7 @@ services:
   # Orker reaches it on. socat
   # (alpine/socat, pinned by digest), as the other forwarders.
   moto-forward:
-    image: alpine/socat:1.8.1.3@sha256:603174b77eebaba25ba8f8ebb15e1234d6600409554e95d6fb203fd106150287
+    image: alpine/socat:1.8.1.3@sha256:2443f596b9f49110a2c7de7d55cf64f5398caa1943b9552ff11469afab3137ed
     network_mode: service:ork
     command: ["TCP4-LISTEN:${ORKSTACK_MOTO_LOOPBACK_PORT-4567},bind=127.0.0.1,fork,reuseaddr", "TCP:moto:5000"]
     depends_on:
@@ -604,7 +604,7 @@ services:
   # on, so both read one provider declaration (x-providers). TLS passes
   # through: the certificate names 127.0.0.1.
   vault-forward:
-    image: alpine/socat:1.8.1.3@sha256:603174b77eebaba25ba8f8ebb15e1234d6600409554e95d6fb203fd106150287
+    image: alpine/socat:1.8.1.3@sha256:2443f596b9f49110a2c7de7d55cf64f5398caa1943b9552ff11469afab3137ed
     network_mode: service:ork
     command: ["TCP4-LISTEN:${ORKSTACK_VAULT_PORT-8200},bind=127.0.0.1,fork,reuseaddr", "TCP:vault:8200"]
     depends_on:
@@ -617,7 +617,7 @@ services:
   # The engine's API on a loopback of its own, for the release step and
   # orkctl, which present a token only to https or loopback http.
   engine-forward:
-    image: alpine/socat:1.8.1.3@sha256:603174b77eebaba25ba8f8ebb15e1234d6600409554e95d6fb203fd106150287
+    image: alpine/socat:1.8.1.3@sha256:2443f596b9f49110a2c7de7d55cf64f5398caa1943b9552ff11469afab3137ed
     command: ["TCP4-LISTEN:8080,bind=127.0.0.1,fork,reuseaddr", "TCP:ork:8080"]
     depends_on:
       ork:
@@ -789,7 +789,7 @@ services:
   # The Collector and Loki images carry no probe of their own, so `up --wait`
   # sees them running.
   otel-collector:
-    image: otel/opentelemetry-collector-contrib:0.165.0@sha256:e40d61f10c9a617cca1ffd1be4d7e2b3a4b0f0001798ff07e58cabe82e618cea
+    image: otel/opentelemetry-collector-contrib:0.167.0@sha256:f563e1c93442c64c14b6922c9ec92ef611b74af509987e17014e685d64f2b8d0
     command: ["--config=/etc/otel-collector.yaml"]
     volumes:
       - ./deploy/observability/otel-collector.yaml:/etc/otel-collector.yaml:ro
@@ -805,14 +805,14 @@ services:
         condition: service_healthy
 
   loki:
-    image: grafana/loki:3.7.10@sha256:b43c257ccfc925d4a50b8717cac61a3b51df8c48d01847936057e5c4075a24a7
+    image: grafana/loki:3.7.11@sha256:4c86f2ad5003304c8da84d29da2279b04eb999d716f8089c88e4fa4a44b0781e
     command: ["-config.file=/etc/loki/loki.yaml"]
     volumes:
       - ./deploy/observability/loki.yaml:/etc/loki/loki.yaml:ro
       - loki-data:/loki
 
   tempo:
-    image: grafana/tempo:3.1.1@sha256:64e2fbd56d9c2b3412a4b430a58ea59e91a670b1e75f920a0c702213ad145044
+    image: grafana/tempo:3.1.2@sha256:9864b014568ad47fb5e8aab0a7b177c93fd4c0de73d80b2d7375a17cf0b0a731
     command: ["-config.file=/etc/tempo.yaml"]
     volumes:
       - ./deploy/observability/tempo.yaml:/etc/tempo.yaml:ro
@@ -824,7 +824,7 @@ services:
       retries: 30
 
   prometheus:
-    image: prom/prometheus:v3.16.0@sha256:e04987641b57704f408e31f6373ba4138ecf27cb4a165d24aabb6c38fddd0f06
+    image: prom/prometheus:v3.17.0@sha256:a6f2ddb4d32d78318cb4b13444db5bc15121785be19b74599ae1067a9a20761c
     command:
       - --config.file=/etc/prometheus/prometheus.yml
       - --web.enable-otlp-receiver
@@ -840,7 +840,7 @@ services:
       retries: 30
 
   grafana:
-    image: grafana/grafana:13.3.1@sha256:0615ec4fbd4072004b7d86b46ded63013a74b7d6eb1119273dd89e8fa25c13cf
+    image: grafana/grafana:13.4.0@sha256:0dcf4655bb133fe9f477dadc16c89b28d3da234b4598221ea693c391ac0d68b2
     environment:
       # Anonymous Viewer, on loopback only: anyone who reaches it can read
       # every signal, and save nothing (deploy/observability/README.md).
