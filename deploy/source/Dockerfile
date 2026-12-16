@@ -72,7 +72,7 @@ ENTRYPOINT ["/usr/local/bin/orkctl"]
 # The Orker drives the docker CLI against the host's daemon, through the
 # socket compose.yaml mounts: that makes it root on the host whatever user it
 # runs as, so it runs as root and says so.
-FROM docker:29.9.3-cli@sha256:5a7af0dcb0e46c803efe9b45371dd21cb500e5b4453250394ac6f06d49b6e6f1 AS docker-cli
+FROM docker:29.10.2-cli@sha256:cc8dfc3346c62e18fef4a763004e6a4a09edbe23c2796b5a531bc416fea27439 AS docker-cli
 
 FROM gcr.io/distroless/static-debian13:latest@sha256:1a64f46364620465ef9e9a8f5413757dfdf22695e050bbfd7303eeaf17a59383 AS orker
 ARG COMMIT=

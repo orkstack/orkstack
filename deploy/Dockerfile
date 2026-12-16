@@ -43,7 +43,7 @@ ENTRYPOINT ["/usr/local/bin/orkctl"]
 # images"): that makes it root on the host whatever user it runs as, so it
 # runs as root and says so. The CLI is the static binary of the docker image
 # whose version this pins.
-FROM docker:29.9.3-cli@sha256:5a7af0dcb0e46c803efe9b45371dd21cb500e5b4453250394ac6f06d49b6e6f1 AS docker-cli
+FROM docker:29.10.2-cli@sha256:cc8dfc3346c62e18fef4a763004e6a4a09edbe23c2796b5a531bc416fea27439 AS docker-cli
 
 #
 # org.orkstack.build is the commit its binary was built from, which `make dist`

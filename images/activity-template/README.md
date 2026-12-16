@@ -406,4 +406,8 @@ breakdown.
 
 Known advisories: gomplate 5.3.1 bundles go-jose 4.1.4 (GHSA-mgcc-cww5-fp2q,
 high, fixed in 4.1.6), which the nightly image scan waives with a review date;
-the waiver lifts when a gomplate release carries go-jose 4.1.6.
+the waiver lifts when a gomplate release carries go-jose 4.1.6. The scan also
+waives gomplate 5.3.1's Go standard library 1.27.3 (GO-2026-7051, GO-2026-7052,
+GO-2026-7037 and GO-2026-7038, high, fixed in 1.27.5) and golang.org/x/net
+0.61.0 (GO-2026-7051, high, fixed in 0.64.0) until a gomplate release carries
+the fixes.

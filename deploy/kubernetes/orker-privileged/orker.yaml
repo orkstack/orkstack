@@ -43,7 +43,7 @@ spec:
         # probe, before the Orker boots, and it stops only after the Orker
         # has exited, so a task is never left without its daemon.
         - name: engine
-          image: docker:29.9.3-dind@sha256:7bf70dcb85c822e3fa6f2d332143e474b99147b9d7b39102b0cfe8b04a7dd61b
+          image: docker:29.10.2-dind@sha256:13e787938caa6db4659ffe840640dddf1c406e2cff139d315df75c3407345ca5
           restartPolicy: Always
           command:
             - sh

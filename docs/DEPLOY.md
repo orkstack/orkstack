@@ -4806,7 +4806,7 @@ shows the overlay.
 
 **What a pod holds.**
 
-- `engine` runs `docker:29.9.3-dind` by digest, the Docker release whose CLI the
+- `engine` runs `docker:29.10.2-dind` by digest, the Docker release whose CLI the
   `orker` image carries. It is a native sidecar, an init container with
   `restartPolicy: Always`. It starts, and answers `docker info`, before the
   Orker boots. It stops only after the Orker has exited, so deleting a pod

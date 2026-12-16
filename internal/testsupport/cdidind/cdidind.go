@@ -42,7 +42,7 @@ import (
 // DindImage is the dind the release's privileged Orker manifest pins
 // (deploy/kubernetes/orker-privileged/orker.yaml), held to it by
 // TestDindImage_IsTheManifestsPin.
-const DindImage = "docker:29.9.3-dind@sha256:7bf70dcb85c822e3fa6f2d332143e474b99147b9d7b39102b0cfe8b04a7dd61b"
+const DindImage = "docker:29.10.2-dind@sha256:13e787938caa6db4659ffe840640dddf1c406e2cff139d315df75c3407345ca5"
 
 // GlibcImage is the glibc the hook is given inside the musl dind: distroless
 // base on Debian 13, the generation of the release images' own distroless

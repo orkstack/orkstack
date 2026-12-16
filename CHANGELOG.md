@@ -16,7 +16,7 @@ the version's own, and its text is the release's notes on GitHub, word for word.
 
 ## [Unreleased]
 
-## [0.4.1] - 2026-12-14
+## [0.4.1] - 2026-12-16
 
 ### Features
 
@@ -27,7 +27,7 @@ the version's own, and its text is the release's notes on GitHub, word for word.
 - Quickstart task logs in Grafana, and traces open in Explore.
 - Event sources in the web UI's Automation page.
 
-**Upgrading:** read the three **BREAKING** security entries (template, condition and plan limits) first, and open pull requests against `develop`, not `main` ([UPGRADING.md](https://github.com/orkstack/orkstack/blob/main/docs/UPGRADING.md)).
+**Upgrading:** read the **BREAKING** entries first, especially the snake_case rename: v0.4.1 does not read data from earlier releases; open pull requests against `develop`, not `main` ([UPGRADING.md](https://github.com/orkstack/orkstack/blob/main/docs/UPGRADING.md)).
 
 ### Added
 
@@ -62,6 +62,7 @@ the version's own, and its text is the release's notes on GitHub, word for word.
 - **BREAKING** Templates over 64 KiB, or conditions over 256 KiB in all, are refused; a `condition:` calls only `eq ne lt le gt ge and or not index len slice`; stored ones over a limit fail at run time ([DSL.md](https://github.com/orkstack/orkstack/blob/main/docs/DSL.md#templating)).
 - **BREAKING** `orkctl run plan` and the plan call refuse a document or input over 256 KiB, and stop when the caller goes away.
 - **BREAKING** A template that does over about a million steps, builds a string over 1 MiB or prints over 8 MiB now fails with `TEMPLATE_BUDGET_EXCEEDED` ([DSL.md](https://github.com/orkstack/orkstack/blob/main/docs/DSL.md#templating)).
+- The `orker` image now carries Docker CLI 29.10.2, built with Go 1.27.5, which fixes vulnerabilities in the bundled CLI.
 - A trigger too large to read, stored by an earlier release, could be deleted from any namespace; now only from its own ([STORAGE.md](https://github.com/orkstack/orkstack/blob/main/docs/STORAGE.md#read-ceilings)).
 - An Orker refuses to start with an `nvidia.com` CDI spec whose own env does not set `NVIDIA_VISIBLE_DEVICES=void` (`CDI_EDIT_REFUSED`); regenerate it with `nvidia-ctk cdi generate` ([SECURITY_MODEL.md](https://github.com/orkstack/orkstack/blob/main/docs/SECURITY_MODEL.md)).
 

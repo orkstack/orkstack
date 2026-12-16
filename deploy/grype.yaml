@@ -69,3 +69,63 @@ ignore:
       version: v1.19.2
       type: go-module
       location: /usr/local/bin/gomplate
+  - vulnerability: GO-2026-7051
+    reason: >-
+      review-by 2027-01-15: golang.org/x/net v0.61.0 is built into gomplate
+      v5.3.1, its latest release (built with Go 1.27.3 and x/net v0.61.0), and
+      is fixed in x/net v0.64.0, which gomplate's main already carries with Go
+      1.27.5; remove this waiver when gomplate releases with Go 1.27.5 and
+      x/net v0.64.0 or later.
+    package:
+      name: golang.org/x/net
+      version: v0.61.0
+      type: go-module
+      location: /usr/local/bin/gomplate
+  - vulnerability: GO-2026-7051
+    reason: >-
+      review-by 2027-01-15: the Go standard library go1.27.3 is built into
+      gomplate v5.3.1, its latest release (built with Go 1.27.3 and x/net
+      v0.61.0), and is fixed in Go 1.27.5, which gomplate's main already
+      carries with x/net v0.64.0; remove this waiver when gomplate releases
+      with Go 1.27.5 and x/net v0.64.0 or later.
+    package:
+      name: stdlib
+      version: go1.27.3
+      type: go-module
+      location: /usr/local/bin/gomplate
+  - vulnerability: GO-2026-7052
+    reason: >-
+      review-by 2027-01-15: the Go standard library go1.27.3 is built into
+      gomplate v5.3.1, its latest release (built with Go 1.27.3 and x/net
+      v0.61.0), and is fixed in Go 1.27.5, which gomplate's main already
+      carries with x/net v0.64.0; remove this waiver when gomplate releases
+      with Go 1.27.5 and x/net v0.64.0 or later.
+    package:
+      name: stdlib
+      version: go1.27.3
+      type: go-module
+      location: /usr/local/bin/gomplate
+  - vulnerability: GO-2026-7037
+    reason: >-
+      review-by 2027-01-15: the Go standard library go1.27.3 is built into
+      gomplate v5.3.1, its latest release (built with Go 1.27.3 and x/net
+      v0.61.0), and is fixed in Go 1.27.5, which gomplate's main already
+      carries with x/net v0.64.0; remove this waiver when gomplate releases
+      with Go 1.27.5 and x/net v0.64.0 or later.
+    package:
+      name: stdlib
+      version: go1.27.3
+      type: go-module
+      location: /usr/local/bin/gomplate
+  - vulnerability: GO-2026-7038
+    reason: >-
+      review-by 2027-01-15: the Go standard library go1.27.3 is built into
+      gomplate v5.3.1, its latest release (built with Go 1.27.3 and x/net
+      v0.61.0), and is fixed in Go 1.27.5, which gomplate's main already
+      carries with x/net v0.64.0; remove this waiver when gomplate releases
+      with Go 1.27.5 and x/net v0.64.0 or later.
+    package:
+      name: stdlib
+      version: go1.27.3
+      type: go-module
+      location: /usr/local/bin/gomplate
