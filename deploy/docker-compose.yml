@@ -53,7 +53,7 @@ services:
   # Values are JSON, so a duration string keeps its quotes
   # (docs/DEPLOY.md §4, "Underneath"; TestDevCompose_Temporal...).
   temporal:
-    image: temporalio/temporal:1.10.1@sha256:b228dadf9cdb6c7c02a1394b89dd76f827aac9760e458fce42f0899a10141225
+    image: temporalio/temporal:1.10.2@sha256:ab03d4a30532dab7c630599232e4c85b860e8bc874e0d3cb839855d7c373ac00
     command:
       - server
       - start-dev
@@ -94,7 +94,7 @@ services:
   # signs with. With them set, auto-create would let an admin's first upload make a
   # missing bucket, so it is off. Both apply to a store's existing volume.
   seaweedfs:
-    image: chrislusf/seaweedfs:4.53@sha256:ccad23e18639c8b98cee17e7100b95830a06077b56d8e5b006d6dcf8ec5e94a0
+    image: chrislusf/seaweedfs:4.57@sha256:ac75168c58bd25cb9a01ae7e41647373c53a20894ed5696f3aa2d17f12a29e6f
     command: ["mini", "-dir=/data", "-bucket=orkstack-artifacts", "-s3.autoCreateBucket=false"]
     environment:
       AWS_ACCESS_KEY_ID: orkstack
@@ -133,7 +133,7 @@ services:
   # images only by digest, and a floating tag is what AGENTS.md §11.1 forbids.
   # An update is a PR that runs the proof (Dependabot opens it).
   registry:
-    image: registry:3@sha256:82f6ff4a7f982960c8aa51617fea3aabc485df6e55cce80d22deb1de36f1bc3c
+    image: registry:3@sha256:478f5cb50b0be69cec368703677c25cfc92f69b47dc35ad0d79f797f461f00d2
     ports:
       - "127.0.0.1:5001:5000"
     volumes:
@@ -172,7 +172,7 @@ services:
   # Moto keeps what it is told in memory: a restart forgets the queues and
   # keys, and `make up` seeds them again.
   moto:
-    image: motoserver/moto:5.2.5@sha256:59a1965d845249b04def37a0e2565f9cc6c44543cb89b68e90f28f344b3b0d1a
+    image: motoserver/moto:5.2.7@sha256:9d6a02f85c40484818cece7a5f54cb27ca4a5eabcfe395c8da1462dcd4997219
     ports:
       - "127.0.0.1:4566:5000"
     healthcheck:
@@ -212,7 +212,7 @@ services:
   # above: each image by its release tag and its multi-arch index digest.
 
   otel-collector:
-    image: otel/opentelemetry-collector-contrib:0.165.0@sha256:e40d61f10c9a617cca1ffd1be4d7e2b3a4b0f0001798ff07e58cabe82e618cea
+    image: otel/opentelemetry-collector-contrib:0.167.0@sha256:f563e1c93442c64c14b6922c9ec92ef611b74af509987e17014e685d64f2b8d0
     profiles: ["observability"]
     command: ["--config=/etc/otel-collector.yaml"]
     volumes:
@@ -225,7 +225,7 @@ services:
       - prometheus
 
   loki:
-    image: grafana/loki:3.7.10@sha256:b43c257ccfc925d4a50b8717cac61a3b51df8c48d01847936057e5c4075a24a7
+    image: grafana/loki:3.7.11@sha256:4c86f2ad5003304c8da84d29da2279b04eb999d716f8089c88e4fa4a44b0781e
     profiles: ["observability"]
     command: ["-config.file=/etc/loki/loki.yaml"]
     volumes:
@@ -233,7 +233,7 @@ services:
       - loki-data:/loki
 
   tempo:
-    image: grafana/tempo:3.1.1@sha256:64e2fbd56d9c2b3412a4b430a58ea59e91a670b1e75f920a0c702213ad145044
+    image: grafana/tempo:3.1.2@sha256:9864b014568ad47fb5e8aab0a7b177c93fd4c0de73d80b2d7375a17cf0b0a731
     profiles: ["observability"]
     command: ["-config.file=/etc/tempo.yaml"]
     volumes:
@@ -241,7 +241,7 @@ services:
       - tempo-data:/var/tempo
 
   prometheus:
-    image: prom/prometheus:v3.16.0@sha256:e04987641b57704f408e31f6373ba4138ecf27cb4a165d24aabb6c38fddd0f06
+    image: prom/prometheus:v3.17.0@sha256:a6f2ddb4d32d78318cb4b13444db5bc15121785be19b74599ae1067a9a20761c
     profiles: ["observability"]
     command:
       - --config.file=/etc/prometheus/prometheus.yml
@@ -255,7 +255,7 @@ services:
       - prometheus-data:/prometheus
 
   grafana:
-    image: grafana/grafana:13.3.1@sha256:0615ec4fbd4072004b7d86b46ded63013a74b7d6eb1119273dd89e8fa25c13cf
+    image: grafana/grafana:13.4.0@sha256:0dcf4655bb133fe9f477dadc16c89b28d3da234b4598221ea693c391ac0d68b2
     profiles: ["observability"]
     environment:
       # Anonymous Viewer, for a local stack only: anyone who reaches it can
