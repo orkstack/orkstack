@@ -9,7 +9,7 @@
 # docs/EVENT_SOURCE_IMAGES.md): digest-pinned bases, one static binary, a
 # non-root user and no shell. The Orker runs it as its own uid whatever this
 # file says.
-FROM --platform=$BUILDPLATFORM golang:1.27.5-alpine@sha256:373193bcdbf03ded14f4fce730caddd5fd877bebf719d7829c50a75589e45c8d AS build
+FROM --platform=$BUILDPLATFORM golang:1.27.5-alpine@sha256:116c17d8c68fa18fe4d06e6701246279c4640780f2b45d91282fa33b3bc8e3b1 AS build
 ARG TARGETOS
 ARG TARGETARCH
 WORKDIR /src
@@ -18,7 +18,7 @@ RUN go mod download
 COPY . .
 RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags='-s -w' -o /out/source-sqs ./cmd/source-sqs
 
-FROM gcr.io/distroless/static-debian13:nonroot@sha256:aafe993665bf6200db38a02c11a9351e782a84b6a45e7f33b6695638c88e3931
+FROM gcr.io/distroless/static-debian13:nonroot@sha256:8ce6dd87e9823c5b48dcfb2c8604714ccb351ce59607327bcc4957448da279b5
 COPY --from=build /out/source-sqs /usr/local/bin/source-sqs
 USER 65532:65532
 ENTRYPOINT ["/usr/local/bin/source-sqs"]
