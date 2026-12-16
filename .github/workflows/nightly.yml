@@ -69,7 +69,7 @@ jobs:
         timeout-minutes: 3
         with:
           persist-credentials: false
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         timeout-minutes: 5
         with:
           go-version: "1.27.5"
@@ -124,7 +124,7 @@ jobs:
       - name: registry mirror
         uses: ./.github/actions/registry-mirror
         timeout-minutes: 3
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         timeout-minutes: 5
         with:
           go-version: "1.27.5"
@@ -169,7 +169,7 @@ jobs:
           # Every tag, so the ancestor mode can tell which releases this
           # commit holds.
           fetch-depth: 0
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         timeout-minutes: 5
         with:
           go-version: "1.27.5"
@@ -206,7 +206,7 @@ jobs:
         timeout-minutes: 3
         with:
           persist-credentials: false
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         timeout-minutes: 5
         with:
           go-version: "1.27.5"
