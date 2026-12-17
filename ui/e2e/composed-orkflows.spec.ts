@@ -312,11 +312,11 @@ test('a grandchild links its root run beside its parent, and a child of the root
 	await expect(page.getByTestId('run-origin-root-started')).toHaveText('started by submit');
 
 	// The grandchild, three levels down: its parent and, separately, its root.
-	const leafId = await childRunId(page, 'release');
-	// The middle run goes on past release, to announce: the link is still
-	// there to click once it has. Waiting for the run to end makes that order
-	// certain, where a slow browser otherwise meets it only by chance.
+	// Waiting for the middle run to end before selecting release keeps the
+	// click off a task list that is re-laying out as auto-selection moves on
+	// to announce; the link is still there to click once the run has ended.
 	await expect(page.getByTestId('run-status')).toHaveText('Succeeded', { timeout: 120_000 });
+	const leafId = await childRunId(page, 'release');
 	await expect(page.getByTestId('task-release-child-link')).toBeVisible();
 	await page.getByTestId('task-release-child-link').click();
 	await page.waitForURL(new RegExp(`/runs/${leafId}`));
