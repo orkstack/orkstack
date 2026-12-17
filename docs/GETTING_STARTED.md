@@ -9,8 +9,8 @@ OrkStack's processes on the host for working on them.
 
 <p align="center">
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="images/ui-demo-dark.webp">
-  <img alt="The OrkStack UI: the each_fan_out Orkflow is created from the Create Orkflow page, its run is planned and submitted, the run page follows it live until it succeeds, and the merge task's merged.txt artifact is opened with its provenance." src="images/ui-demo-light.webp" width="880">
+  <source media="(prefers-color-scheme: dark)" srcset="https://orkstack.io/media/readme/ui-demo-dark.webp">
+  <img alt="The OrkStack UI: the each_fan_out Orkflow is created from the Create Orkflow page, its run is planned and submitted, the run page follows it live until it succeeds, and the merge task's merged.txt artifact is opened with its provenance." src="https://orkstack.io/media/readme/ui-demo-light.webp" width="880">
 </picture>
 </p>
 

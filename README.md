@@ -23,7 +23,7 @@
 </p>
 
 <p align="center">
-  <a href="https://orkstack.github.io/orkstack/"><strong>Documentation</strong></a>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<a href="./docs/GETTING_STARTED.md">Getting started</a>&emsp;
+  <a href="https://orkstack.io/"><strong>Documentation</strong></a>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<a href="./docs/GETTING_STARTED.md">Getting started</a>&emsp;
   <a href="./examples/README.md">Examples</a>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<a href="./CHANGELOG.md">Changelog</a>
 </p>
 
@@ -84,8 +84,8 @@ The same Orkflow created, planned, run and read on the local stack:
 
 <p align="center">
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/cli-quickstart-dark.gif">
-  <img alt="A terminal recording: orkctl creates the each_fan_out Orkflow, plans it, submits it and watches it to SUCCEEDED, then prints the merge task's log." src="docs/images/cli-quickstart-light.gif" width="880">
+  <source media="(prefers-color-scheme: dark)" srcset="https://orkstack.io/media/readme/cli-quickstart-dark.gif">
+  <img alt="A terminal recording: orkctl creates the each_fan_out Orkflow, plans it, submits it and watches it to SUCCEEDED, then prints the merge task's log." src="https://orkstack.io/media/readme/cli-quickstart-light.gif" width="880">
 </picture>
 </p>
 
@@ -98,14 +98,14 @@ to the end, and its merged artifact opened:
 
 <p align="center">
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/ui-demo-dark.webp">
-  <img alt="The OrkStack UI: the each_fan_out Orkflow is created from the Create Orkflow page, its run is planned and submitted, the run page follows it live until it succeeds, and the merge task's merged.txt artifact is shown with its provenance." src="docs/images/ui-demo-light.webp" width="880">
+  <source media="(prefers-color-scheme: dark)" srcset="https://orkstack.io/media/readme/ui-demo-dark.webp">
+  <img alt="The OrkStack UI: the each_fan_out Orkflow is created from the Create Orkflow page, its run is planned and submitted, the run page follows it live until it succeeds, and the merge task's merged.txt artifact is shown with its provenance." src="https://orkstack.io/media/readme/ui-demo-light.webp" width="880">
 </picture>
 </p>
 
-The [landing page](https://orkstack.github.io/orkstack/#reel-title) has
+The [landing page](https://orkstack.io/#reel-title) has
 recordings of a task waiting for capacity, an Orkflow going from YAML to a run,
-and finding why a run failed. The [docs](https://orkstack.github.io/orkstack/docs/)
+and finding why a run failed. The [docs](https://orkstack.io/docs/)
 show more: a fan-out, an awaited task, a failure handler, `orkctl activity test`,
 and schedules and triggers.
 
@@ -266,7 +266,7 @@ omission, with its setting and its reason.
 ## Docs
 
 The documentation is published at
-**[orkstack.github.io/orkstack](https://orkstack.github.io/orkstack/)**: short,
+**[orkstack.io](https://orkstack.io/)**: short,
 task-first pages that cite the documents below, which stay the full
 reference.
 

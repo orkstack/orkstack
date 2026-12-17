@@ -4,5 +4,5 @@
 blank_issues_enabled: false
 contact_links:
   - name: Documentation
-    url: https://orkstack.github.io/orkstack/docs/
+    url: https://orkstack.io/docs/
     about: Getting started, the DSL reference, deployment and troubleshooting.

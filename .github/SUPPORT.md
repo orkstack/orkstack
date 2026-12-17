@@ -8,7 +8,7 @@
   [Report a vulnerability](https://github.com/orkstack/orkstack/security/advisories/new)
   ([SECURITY.md](../SECURITY.md)).
 
-Before asking, the [documentation](https://orkstack.github.io/orkstack/docs/)
+Before asking, the [documentation](https://orkstack.io/docs/)
 may already answer it, Troubleshooting and FAQ in particular. OrkStack is
 maintained on a best-effort basis; there is no support
 commitment and no response time is promised.
