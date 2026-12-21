@@ -4,12 +4,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strings"
 	"time"
 
 	"connectrpc.com/connect"
 
 	orkstackv1 "github.com/orkstack/orkstack/gen/go/orkstack/v1"
+	"github.com/orkstack/orkstack/internal/dsl"
 	"github.com/orkstack/orkstack/internal/runstatus"
 	"github.com/orkstack/orkstack/pkg/artifacts"
 )
@@ -228,33 +228,43 @@ func (s *Service) streamRunTaskLogs(
 			"run %q: this engine has no task log store configured; "+
 				"set ORK_ARTIFACT_BACKEND (and the ORK_S3_* settings for s3)", q.RunID))
 	}
-	taskRun, ok := taskRunOf(run, q.TaskID)
-	if !ok {
-		// A typo must not look like a quiet task.
-		return connect.NewError(connect.CodeNotFound, fmt.Errorf(
-			"run %q has no task %q (tasks: %s)", q.RunID, q.TaskID, taskIDsOf(run)))
-	}
-	if taskRun.GetAwait() != nil {
-		// A follower would otherwise wait on chunks nobody will ever write.
-		return connect.NewError(connect.CodeFailedPrecondition, fmt.Errorf(
-			"task %q of run %q is an awaited task: it runs no container and writes no logs", q.TaskID, q.RunID))
-	}
-	if taskRun.GetSleep() != nil {
-		return connect.NewError(connect.CodeFailedPrecondition, fmt.Errorf(
-			"task %q of run %q is a sleeping task: it runs no container and writes no logs", q.TaskID, q.RunID))
-	}
-	// A composed task starts a child run; its logs are the child's.
-	if err := composedTaskLogRefusal(q.RunID, taskRun); err != nil {
-		return err
-	}
-	// The item selector (each.go): a fan-out's own row writes
-	// no logs, its items do, so a fan-out requires `item`.
-	if _, err := itemRunOf(run, q.TaskID, q.Item); err != nil {
-		return err
-	}
-	if q.Item == nil {
-		if err := needsItem(run, q.TaskID, fmt.Sprintf("orkctl run logs %s --task %s", q.RunID, q.TaskID)); err != nil {
+	rows, _, rowsErr := taskRowsOf(run)
+	if rowsErr != nil {
+		// With no rows a plain task id is checked against the pinned
+		// definition; a fan-out item index, a composed task or a fan-out
+		// cannot be checked without rows and answers RUN_TASKS_UNREADABLE.
+		if err := s.checkTaskLogsByDefinition(ctx, q, rowsErr); err != nil {
 			return err
+		}
+	} else {
+		taskRun, ok := taskRowIn(rows, q.TaskID)
+		if !ok {
+			// A typo must not look like a quiet task.
+			return connect.NewError(connect.CodeNotFound, fmt.Errorf(
+				"run %q has no task %q (tasks: %s)", q.RunID, q.TaskID, taskIDsIn(rows)))
+		}
+		if taskRun.GetAwait() != nil {
+			// A follower would otherwise wait on chunks nobody will ever write.
+			return connect.NewError(connect.CodeFailedPrecondition, fmt.Errorf(
+				"task %q of run %q is an awaited task: it runs no container and writes no logs", q.TaskID, q.RunID))
+		}
+		if taskRun.GetSleep() != nil {
+			return connect.NewError(connect.CodeFailedPrecondition, fmt.Errorf(
+				"task %q of run %q is a sleeping task: it runs no container and writes no logs", q.TaskID, q.RunID))
+		}
+		// A composed task starts a child run; its logs are the child's.
+		if err := composedTaskLogRefusal(q.RunID, taskRun); err != nil {
+			return err
+		}
+		// The item selector (each.go): a fan-out's own row writes
+		// no logs, its items do, so a fan-out requires `item`.
+		if _, err := itemRunOf(run, q.TaskID, q.Item); err != nil {
+			return err
+		}
+		if q.Item == nil {
+			if err := needsItem(run, q.TaskID, fmt.Sprintf("orkctl run logs %s --task %s", q.RunID, q.TaskID)); err != nil {
+				return err
+			}
 		}
 	}
 
@@ -463,7 +473,13 @@ func (s *Service) taskIsTerminal(ctx context.Context, q TaskLogQuery) (bool, err
 	if isTerminalStatus(run.GetStatus()) {
 		return true, nil
 	}
-	taskRun, ok := taskRunOf(run, q.TaskID)
+	rows, _, rowsErr := taskRowsOf(run)
+	if rowsErr != nil {
+		// Unreadable rows: the follower ends only on the run's terminal
+		// status, which the check above answered.
+		return false, nil
+	}
+	taskRun, ok := taskRowIn(rows, q.TaskID)
 	if !ok {
 		return false, nil
 	}
@@ -481,25 +497,43 @@ func (s *Service) taskIsTerminal(ctx context.Context, q TaskLogQuery) (bool, err
 
 func isTerminalStatus(status orkstackv1.Status) bool { return runstatus.IsTerminal(status) }
 
-// taskRunOf finds one task's execution record inside a run snapshot.
-func taskRunOf(run *orkstackv1.Run, taskID string) (*orkstackv1.TaskRun, bool) {
-	for _, taskRun := range run.GetTaskRuns() {
-		if taskRun.GetTaskId() == taskID {
-			return taskRun, true
+// checkTaskLogsByDefinition is StreamTaskLogs' answer when the run's task rows
+// cannot be read: a plain task id is checked against the pinned definition
+// and streams by task id; a fan-out item index, a composed task or a fan-out
+// cannot be checked without rows and answers RUN_TASKS_UNREADABLE.
+func (s *Service) checkTaskLogsByDefinition(ctx context.Context, q TaskLogQuery, rowsErr error) error {
+	if q.Item != nil {
+		return rowsErr
+	}
+	binding, err := s.locate(ctx, q.RunID)
+	if err != nil {
+		return err
+	}
+	start, err := awaitStartOf(ctx, binding, q.RunID)
+	if err != nil {
+		return err
+	}
+	var task *orkstackv1.Task
+	for _, t := range start.Orkflow.GetTasks() {
+		if t.GetId() == q.TaskID {
+			task = t
+			break
 		}
 	}
-	return nil, false
-}
-
-// taskIDsOf names the tasks a run has, so a mistyped task id is answered with
-// the ones that exist.
-func taskIDsOf(run *orkstackv1.Run) string {
-	ids := make([]string, 0, len(run.GetTaskRuns()))
-	for _, taskRun := range run.GetTaskRuns() {
-		ids = append(ids, taskRun.GetTaskId())
+	if task == nil {
+		return connect.NewError(connect.CodeNotFound, fmt.Errorf(
+			"run %q has no task %q (tasks: its saved state could not be read)", q.RunID, q.TaskID))
 	}
-	if len(ids) == 0 {
-		return "none yet"
+	if task.GetAwait() != nil {
+		return connect.NewError(connect.CodeFailedPrecondition, fmt.Errorf(
+			"task %q of run %q is an awaited task: it runs no container and writes no logs", q.TaskID, q.RunID))
 	}
-	return strings.Join(ids, ", ")
+	if task.GetSleep() != nil {
+		return connect.NewError(connect.CodeFailedPrecondition, fmt.Errorf(
+			"task %q of run %q is a sleeping task: it runs no container and writes no logs", q.TaskID, q.RunID))
+	}
+	if dsl.IsComposedTask(task) || task.GetEach() != nil {
+		return rowsErr
+	}
+	return nil
 }

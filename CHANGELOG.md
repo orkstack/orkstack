@@ -16,6 +16,34 @@ the version's own, and its text is the release's notes on GitHub, word for word.
 
 ## [Unreleased]
 
+### Added
+
+- A metric and a critical alert cover finished runs that cannot be archived because no engine holds their payload key; the archive alerts' runbooks say what to do.
+
+### Changed
+
+- **BREAKING** Idempotency keys now use a durable CAS claim-head record; abnormal or terminated claims retire the key permanently and never start a second run. ([DEPLOY.md](https://github.com/orkstack/orkstack/blob/main/docs/DEPLOY.md#5-ops-notes))
+- **BREAKING** Claim workflows admit starts per attempt and own their lifecycle without an execution timeout; unresolved starts hold the key until the internal deadline. ([DEPLOY.md](https://github.com/orkstack/orkstack/blob/main/docs/DEPLOY.md#5-ops-notes))
+- **BREAKING** Idempotency claim heads are scoped by deployment, Temporal namespace and namespace incarnation; recreated namespaces get a fresh key space. ([STORAGE.md](https://github.com/orkstack/orkstack/blob/main/docs/STORAGE.md))
+- **BREAKING** Keyed submissions need the deployment activation record `active` (else `CLAIM_PROTOCOL_UNAVAILABLE`); old claim workers and legacy claim type are refused until activation/migration. ([DEPLOY.md](https://github.com/orkstack/orkstack/blob/main/docs/DEPLOY.md#5-ops-notes))
+- **BREAKING** Release routing/rollback reserve in activation record; builds without `idempotency-head-1` refused in `activating`/`active` or reserved `pre_protocol`; allowed unreserved `pre_protocol`. ([DEPLOY.md](https://github.com/orkstack/orkstack/blob/main/docs/DEPLOY.md#5-ops-notes))
+- **BREAKING** With task identity on, a dedicated keyed check requires every live Orker credential to pass the `metadata/idempotency/` sentinel/GetObject probe; keyed refusals stay until confirmed. ([DEPLOY.md](https://github.com/orkstack/orkstack/blob/main/docs/DEPLOY.md#an-orkers-own-storage-credential))
+- **BREAKING** Running again a run whose archive lost its input with an empty input object is refused, as with no input ([API.md](https://github.com/orkstack/orkstack/blob/main/docs/API.md#submitrunrequest)).
+- A run whose saved state cannot be read answers degraded with `read_losses`; task doors answer `RUN_TASKS_UNREADABLE`, a store error fails the read, and await callbacks get Retry-After ([STORAGE.md](https://github.com/orkstack/orkstack/blob/main/docs/STORAGE.md#read-ceilings)).
+- Authentication mode changes serialize shared and caller-owned claims through the claim-head record; a verified caller first uses its own owner slot and other owners' active slots block shared claims. ([AUTHENTICATION.md](https://github.com/orkstack/orkstack/blob/main/docs/AUTHENTICATION.md#idempotency-keys))
+- An idempotency example submits the same key twice and starts one run, documenting claim-head retry behavior ([DEPLOY.md](https://github.com/orkstack/orkstack/blob/main/docs/DEPLOY.md#5-ops-notes)).
+
+### Fixed
+
+- A resumed run that ends from its earlier archive no longer drops the other losses that archive recorded, only keeping its own reductions ([STORAGE.md](https://github.com/orkstack/orkstack/blob/main/docs/STORAGE.md#read-ceilings)).
+- A run read without its saved state still says whether its results are recorded, and an evidence export from an engine keeping no identity records refuses a run whose results were recorded ([RUN_EVIDENCE.md](https://github.com/orkstack/orkstack/blob/main/docs/RUN_EVIDENCE.md#records)).
+- Error replies from keyed submissions, run reads and await doors no longer name a cluster or store address or an internal workflow id.
+- A run with many tasks rewrites a lost saved state at its next event; new alerts AwaitStateUnreadable, SnapshotStateLost and SnapshotBaseCheckFailing say when a run's state could not be read ([DEPLOY.md](https://github.com/orkstack/orkstack/blob/main/docs/DEPLOY.md#snapshot-overlays)).
+- A retry under the same idempotency key is answered with its run even while the namespace is held or full ([DEPLOY.md](https://github.com/orkstack/orkstack/blob/main/docs/DEPLOY.md#5-ops-notes)).
+- `orkctl run again` with a key finds its run after the source was archived without its input or removed ([CLI.md](https://github.com/orkstack/orkstack/blob/main/docs/CLI.md#orkctl-run-again)).
+- The artifact GC reclaims a reduced run's objects from the run's own prefix when its object list is gone ([STORAGE.md](https://github.com/orkstack/orkstack/blob/main/docs/STORAGE.md#reclaiming-space)).
+- A failure breakdown narrowed by category counts only that category's reduced runs in `runs_reduced` ([API.md](https://github.com/orkstack/orkstack/blob/main/docs/API.md#getfailurebreakdownresponse)).
+
 ## [0.4.1] - 2026-12-16
 
 ### Features

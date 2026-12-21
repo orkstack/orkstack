@@ -362,10 +362,12 @@ tasks:
 			&orkstackv1.Namespace{Name: "alpha"},
 			&orkstackv1.Namespace{Name: "bravo"},
 		),
-		Runs:        engine.NewRunStore(),
-		Bus:         engine.NewEventBus(),
-		Starter:     starter,
-		Idempotency: claimer,
+		Runs:         engine.NewRunStore(),
+		Bus:          engine.NewEventBus(),
+		Starter:      starter,
+		Idempotency:  claimer,
+		Capabilities: &fakeCapabilities{},
+		Incarnations: testIncarnationStore(t),
 		NewRunID: func() string {
 			counter++
 			return fmt.Sprintf("run-%03d", counter)

@@ -3616,6 +3616,10 @@ type Run struct {
 	// so a run with no task rows is never read as one that had none; so does
 	// a run archived from a history that lost part of its record. Output only.
 	ArchiveLosses []string `protobuf:"bytes,45,rep,name=archive_losses,json=archiveLosses,proto3" json:"archive_losses,omitempty"`
+	// read_losses is what this read could not show of a live run: set only on
+	// a run read while it is open, at most 16 sentences; never stored,
+	// published or archived.
+	ReadLosses    []string `protobuf:"bytes,46,rep,name=read_losses,json=readLosses,proto3" json:"read_losses,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -3947,6 +3951,13 @@ func (x *Run) GetPayloadKeySince() *timestamppb.Timestamp {
 func (x *Run) GetArchiveLosses() []string {
 	if x != nil {
 		return x.ArchiveLosses
+	}
+	return nil
+}
+
+func (x *Run) GetReadLosses() []string {
+	if x != nil {
+		return x.ReadLosses
 	}
 	return nil
 }
@@ -6897,7 +6908,7 @@ const file_orkstack_v1_run_proto_rawDesc = "" +
 	"identities\x12@\n" +
 	"\vcredentials\x18\x19 \x03(\v2\x1e.orkstack.v1.AttemptCredentialR\vcredentials\x12-\n" +
 	"\x12masked_occurrences\x18\x1a \x01(\x03R\x11maskedOccurrencesB\a\n" +
-	"\x05_item\"\x9d\x11\n" +
+	"\x05_item\"\xbe\x11\n" +
 	"\x03Run\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12!\n" +
 	"\forkflow_name\x18\x02 \x01(\tR\vorkflowName\x12'\n" +
@@ -6949,7 +6960,9 @@ const file_orkstack_v1_run_proto_rawDesc = "" +
 	"\x11payload_key_state\x18* \x01(\x0e2\x1c.orkstack.v1.PayloadKeyStateR\x0fpayloadKeyState\x12,\n" +
 	"\x12payload_key_detail\x18+ \x01(\tR\x10payloadKeyDetail\x12F\n" +
 	"\x11payload_key_since\x18, \x01(\v2\x1a.google.protobuf.TimestampR\x0fpayloadKeySince\x12%\n" +
-	"\x0earchive_losses\x18- \x03(\tR\rarchiveLossesJ\x04\b\x1c\x10\x1dJ\x04\b\"\x10#R\x18interruptions_off_reasonR\x0fpause_slot_kept\"w\n" +
+	"\x0earchive_losses\x18- \x03(\tR\rarchiveLosses\x12\x1f\n" +
+	"\vread_losses\x18. \x03(\tR\n" +
+	"readLossesJ\x04\b\x1c\x10\x1dJ\x04\b\"\x10#R\x18interruptions_off_reasonR\x0fpause_slot_kept\"w\n" +
 	"\x10RunCancelRequest\x12\x16\n" +
 	"\x06format\x18\x01 \x01(\x05R\x06format\x12\x1c\n" +
 	"\tprincipal\x18\x02 \x01(\tR\tprincipal\x12-\n" +

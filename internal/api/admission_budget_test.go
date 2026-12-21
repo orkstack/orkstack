@@ -226,18 +226,21 @@ func TestSubmitRun_AllowEmptyPoolDoesNotBypassABudget(t *testing.T) {
 	f.assertNothingBehind(t, 0)
 }
 
-func TestSubmitRun_AKeyedRepeatDuringABudgetRefusalIsRefusedNotAnswered(t *testing.T) {
+func TestSubmitRun_KeyedRetryUnderABudgetRefusalIsAnswered(t *testing.T) {
 	f := newBudgetFixture(t, 0)
 	f.setBudget(t, 10, true)
 	first, err := f.submit("order-42", false)
 	must.OKf(t, err, "keyed submit under budget")
 	f.spend(t, 12)
-	_, err = f.submit("order-42", false)
-	requireRefusal(t, err, connect.CodeFailedPrecondition, budgetSentence)
+	repeat, err := f.submit("order-42", false)
+	must.OKf(t, err, "a keyed retry is answered with its run while a budget refuses new runs")
+	if repeat.GetId() != first.GetId() {
+		t.Errorf("repeat answered %s, want %s", repeat.GetId(), first.GetId())
+	}
 	got, err := f.runClient().GetRun(context.Background(),
 		connect.NewRequest(&orkstackv1.GetRunRequest{RunId: first.GetId(), Namespace: "payments"}))
 	if err != nil || got.Msg.GetRun().GetId() != first.GetId() {
-		t.Fatalf("GetRun(%s) after a refused repeat = %v / %v", first.GetId(), got, err)
+		t.Fatalf("GetRun(%s) after an answered repeat = %v / %v", first.GetId(), got, err)
 	}
 	if started := f.starter.startedRuns(); len(started) != 1 {
 		t.Errorf("started = %v, want only the first", started)

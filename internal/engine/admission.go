@@ -76,11 +76,16 @@ func (e *AdmissionRefusedError) Error() string {
 		if !cpuReached(e.Budget, e.Usage) {
 			unit, flag, used, bound = "GiB-seconds", "--budget-gib-seconds", e.Usage.GiBSeconds, e.Budget.GetGibSeconds()
 		}
+		reduced := ""
+		if e.Usage.RunsReduced > 0 {
+			reduced = fmt.Sprintf(" %d runs of the period were archived without their task rows, and their usage is not counted.",
+				e.Usage.RunsReduced)
+		}
 		return fmt.Sprintf("namespace %q has reserved %.0f %s over the last %s, at or above its enforced budget of %d "+
-			"(measured %s). New runs are refused until the period's usage falls below the budget; raise it with "+
+			"(measured %s).%s New runs are refused until the period's usage falls below the budget; raise it with "+
 			"`orkctl namespace update %s %s N`, or stop enforcing with `orkctl namespace update %s --budget-enforce=false`",
 			e.Namespace, used, unit, e.Budget.GetPeriod().AsDuration(), bound,
-			e.Usage.MeasuredAt.UTC().Format(time.RFC3339), e.Namespace, flag, e.Namespace)
+			e.Usage.MeasuredAt.UTC().Format(time.RFC3339), reduced, e.Namespace, flag, e.Namespace)
 	case AdmissionBudgetUnmeasurable:
 		return fmt.Sprintf("namespace %q enforces a budget over %s and its usage could not be measured: %v. "+
 			"New runs are refused while an enforced budget cannot be measured; shorten the period with "+
@@ -125,6 +130,10 @@ type BudgetUsage struct {
 	CPUSeconds float64
 	GiBSeconds float64
 	MeasuredAt time.Time // the measurement's computed_at
+	// RunsReduced is how many scanned runs of the period were archived
+	// without their task rows. Their usage is counted as zero, so a nonzero
+	// value means the totals understate what those runs used.
+	RunsReduced int64
 }
 
 // BudgetReached reports whether u has reached any dimension b bounds:

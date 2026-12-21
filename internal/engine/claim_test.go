@@ -1,8 +1,11 @@
 package engine_test
 
 import (
+	"context"
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -64,7 +67,7 @@ func claimEnv(t *testing.T, requests ...engine.ClaimRequest) []claimOutcome {
 	env := generousDeadlock(suite.NewTestWorkflowEnvironment())
 	env.SetTestTimeout(30 * time.Second)
 	env.RegisterWorkflowWithOptions(engine.IdempotencyClaimWorkflow,
-		workflow.RegisterOptions{Name: engine.ClaimWorkflowType})
+		workflow.RegisterOptions{Name: engine.LegacyClaimWorkflowType})
 
 	outcomes := make([]claimOutcome, len(requests))
 	for i, request := range requests {
@@ -74,7 +77,7 @@ func claimEnv(t *testing.T, requests ...engine.ClaimRequest) []claimOutcome {
 		}, time.Duration(i))
 	}
 
-	env.ExecuteWorkflow(engine.ClaimWorkflowType,
+	env.ExecuteWorkflow(engine.LegacyClaimWorkflowType,
 		engine.ClaimWorkflowInput{Key: "order-42", TTL: time.Hour})
 	if !env.IsWorkflowCompleted() {
 		t.Fatal("claim workflow did not complete")
@@ -184,7 +187,7 @@ func TestClaimWorkflow_HoldsTheKeyForItsWholeTTLAndThenFreesIt(t *testing.T) {
 	env := generousDeadlock(suite.NewTestWorkflowEnvironment())
 	env.SetTestTimeout(30 * time.Second)
 	env.RegisterWorkflowWithOptions(engine.IdempotencyClaimWorkflow,
-		workflow.RegisterOptions{Name: engine.ClaimWorkflowType})
+		workflow.RegisterOptions{Name: engine.LegacyClaimWorkflowType})
 
 	var outcome claimOutcome
 	env.RegisterDelayedCallback(func() {
@@ -201,7 +204,7 @@ func TestClaimWorkflow_HoldsTheKeyForItsWholeTTLAndThenFreesIt(t *testing.T) {
 	}, ttl-time.Minute)
 
 	start := env.Now()
-	env.ExecuteWorkflow(engine.ClaimWorkflowType,
+	env.ExecuteWorkflow(engine.LegacyClaimWorkflowType,
 		engine.ClaimWorkflowInput{Key: "order-42", TTL: ttl})
 
 	if !env.IsWorkflowCompleted() {
@@ -237,7 +240,7 @@ func TestClaimWorkflow_CancellationFreesAStrandedKeyEarly(t *testing.T) {
 	env := generousDeadlock(suite.NewTestWorkflowEnvironment())
 	env.SetTestTimeout(30 * time.Second)
 	env.RegisterWorkflowWithOptions(engine.IdempotencyClaimWorkflow,
-		workflow.RegisterOptions{Name: engine.ClaimWorkflowType})
+		workflow.RegisterOptions{Name: engine.LegacyClaimWorkflowType})
 
 	var outcome claimOutcome
 	env.RegisterDelayedCallback(func() {
@@ -247,7 +250,7 @@ func TestClaimWorkflow_CancellationFreesAStrandedKeyEarly(t *testing.T) {
 	env.RegisterDelayedCallback(env.CancelWorkflow, time.Minute)
 
 	start := env.Now()
-	env.ExecuteWorkflow(engine.ClaimWorkflowType,
+	env.ExecuteWorkflow(engine.LegacyClaimWorkflowType,
 		engine.ClaimWorkflowInput{Key: "order-42", TTL: ttl})
 
 	if !env.IsWorkflowCompleted() {
@@ -315,9 +318,9 @@ func TestClaimWorkflow_HoldsTheKeyForItsTTLOrTheDefault(t *testing.T) {
 			var suite testsuite.WorkflowTestSuite
 			env := generousDeadlock(suite.NewTestWorkflowEnvironment())
 			env.RegisterWorkflowWithOptions(engine.IdempotencyClaimWorkflow,
-				workflow.RegisterOptions{Name: engine.ClaimWorkflowType})
+				workflow.RegisterOptions{Name: engine.LegacyClaimWorkflowType})
 			start := env.Now()
-			env.ExecuteWorkflow(engine.ClaimWorkflowType, engine.ClaimWorkflowInput{Key: "order-42", TTL: tc.ttl})
+			env.ExecuteWorkflow(engine.LegacyClaimWorkflowType, engine.ClaimWorkflowInput{Key: "order-42", TTL: tc.ttl})
 			if !env.IsWorkflowCompleted() || env.GetWorkflowError() != nil {
 				t.Fatalf("claim workflow: completed=%v err=%v", env.IsWorkflowCompleted(), env.GetWorkflowError())
 			}
@@ -336,7 +339,7 @@ func TestClaimWorkflow_TheBindingQueryReadsTheWinnerAndItsFingerprint(t *testing
 	env := generousDeadlock(suite.NewTestWorkflowEnvironment())
 	env.SetTestTimeout(30 * time.Second)
 	env.RegisterWorkflowWithOptions(engine.IdempotencyClaimWorkflow,
-		workflow.RegisterOptions{Name: engine.ClaimWorkflowType})
+		workflow.RegisterOptions{Name: engine.LegacyClaimWorkflowType})
 
 	query := func() engine.Claim {
 		t.Helper()
@@ -356,7 +359,7 @@ func TestClaimWorkflow_TheBindingQueryReadsTheWinnerAndItsFingerprint(t *testing
 		env.UpdateWorkflow(engine.ClaimUpdateName, "", claimRecorder{outcome: &outcome}, req)
 	}, 2*time.Second)
 	env.RegisterDelayedCallback(func() { after = query() }, time.Minute)
-	env.ExecuteWorkflow(engine.ClaimWorkflowType,
+	env.ExecuteWorkflow(engine.LegacyClaimWorkflowType,
 		engine.ClaimWorkflowInput{Key: "order-42", TTL: time.Hour})
 	must.OKf(t, env.GetWorkflowError(), "claim workflow")
 
@@ -368,5 +371,42 @@ func TestClaimWorkflow_TheBindingQueryReadsTheWinnerAndItsFingerprint(t *testing
 	}
 	if outcome.winner.Fingerprint != "fp-a" {
 		t.Errorf("the update's answer dropped the fingerprint: %+v", outcome.winner)
+	}
+}
+
+// TestClaimWorkflow_NeverContinuesAsNew pins the two facts a reset check and
+// a claim's life depend on: the claim workflow never carries its binding into
+// a new execution (so FirstRunId differing from the execution is a reset
+// only), and its start options carry no RetryPolicy (so the server's recorded
+// execution timeout is the life the claim was made with, never stretched by a
+// retry). A change to either needs a gate of its own.
+func TestClaimWorkflow_NeverContinuesAsNew(t *testing.T) {
+	matches, err := filepath.Glob("*claim*.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	idem, err := filepath.Glob("*idempotency*.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range append(matches, idem...) {
+		if strings.HasSuffix(name, "_test.go") {
+			continue
+		}
+		body, err := os.ReadFile(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(string(body), "NewContinueAsNewError") {
+			t.Errorf("%s names NewContinueAsNewError; the claim workflow never continues as new", name)
+		}
+	}
+
+	c := &recordingClaimClient{winner: claimOf("ork-1-1"), handleRunID: "claim-exec-1"}
+	if _, err := engine.NewTemporalIdempotency(c, "", time.Hour).Claim(context.Background(), "k", claimOf("ork-1-1")); err != nil {
+		t.Fatalf("Claim: %v", err)
+	}
+	if c.startOptions.RetryPolicy != nil {
+		t.Errorf("claim start options carry RetryPolicy %+v; a claim's execution timeout must be the life it was made with", c.startOptions.RetryPolicy)
 	}
 }

@@ -12,37 +12,35 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/types/known/timestamppb"
 
 	orkstackv1 "github.com/orkstack/orkstack/gen/go/orkstack/v1"
 	"github.com/orkstack/orkstack/internal/engine"
 	"github.com/orkstack/orkstack/pkg/artifacts"
 )
 
-// The submit path after prepare: claim a key, start a run, and decide what a
-// start whose answer was lost means (docs/API.md, "Idempotency keys").
+// The submit path after prepare: coordinate the claim head, admit and start a
+// run, and decide what a start whose answer was lost means (docs/API.md,
+// "Idempotency keys"; docs/DEPLOY.md §5).
 //
-// It rests on one fact the cluster guarantees: a run id is started at most
-// once (StartRun's REJECT_DUPLICATE and CONFLICT_POLICY_FAIL), and one the
-// archive adds: a run the cluster has let go is still in the archive, whose
-// bodies are never removed. An idempotency key names one run id. So whoever
-// acts for a key reads that id in both, and starts it only when both say it
-// never was; the cluster lets exactly one start in.
+// It rests on two authorities. The claim-head record (artifacts.ClaimHeadStore)
+// is the single compare-and-swap point that decides which claim execution
+// holds a slot and whether the raw key is retired. The per-token claim
+// execution (engine.ClaimHeadWorkflow) is the start authority: no keyed
+// StartRun is issued without a successful AdmitClaimStart, and a run id is
+// started at most once by the cluster. An archive body survives after the
+// cluster forgets a run.
 
 // submitWorkBound is how long the engine spends, on its own clock, on a
 // submission's claim and start once it has a candidate. The caller's
 // deadline decides only whether it hears the answer: a caller that left
-// learns the outcome by submitting again under its key.
+// learns the outcome by submitting again under its key. It also bounds the
+// claim-head CAS retry loop.
 const submitWorkBound = 30 * time.Second
 
 // clusterRetentionMaxAge is how old the cluster's reported retention may be
 // when a claim's age is compared with it.
 const clusterRetentionMaxAge = time.Minute
-
-// claimRetryFirst and claimRetryMax space the claim's repeats after an error.
-const (
-	claimRetryFirst = 200 * time.Millisecond
-	claimRetryMax   = 2 * time.Second
-)
 
 // idState is what the two reads of a key's run id say of it.
 type idState int
@@ -139,10 +137,7 @@ func (s *Service) submitUnkeyed(
 }
 
 // profileCensusFresh refuses, Unavailable, to mint a run whose plan pinned
-// profile contracts from a census older than engine.ProfileCensusMaxAge:
-// asked just before each mint, so a run's created_at is never far past the
-// Orkers its plan was judged on (docs/DEPLOY.md, "Changing a profile"). A
-// plan that pinned none passes. Nothing is minted or claimed before it.
+// profile contracts from a census older than engine.ProfileCensusMaxAge.
 func (s *Service) profileCensusFresh(sub submission) error {
 	read := sub.plan.ProfileCensusReadAt()
 	if read.IsZero() || s.now().Sub(read) <= engine.ProfileCensusMaxAge {
@@ -161,128 +156,626 @@ func submitAgain(sub submission) string {
 	return "submit again under the same key"
 }
 
-// submitKeyed runs a keyed submission: look the key up, claim it, and read
-// what it names.
-func (s *Service) submitKeyed(
+// submitKeyedWith is the keyed start path. The peek's unbound answer is only
+// an optimization hint: the claim head is always read and CASed fresh here,
+// and no candidate, run id, admission or StartRun is made until the rules
+// say to create or continue a claimed id (design.md §2.3, §3, §5).
+func (s *Service) submitKeyedWith(
 	ctx context.Context,
 	sub submission,
+	peekedUnbound bool,
 ) (*connect.Response[orkstackv1.SubmitRunResponse], error) {
-	// From here the engine finishes what it began, on its own clock.
+	_ = peekedUnbound // the head is authoritative; a peeked unbound never skips it
 	work, cancel := context.WithTimeout(context.WithoutCancel(ctx), submitWorkBound)
 	defer cancel()
-	// Ask what the key names before minting anything. Any error is no
-	// answer, and the claim, which is the authority, decides instead; but not
-	// where a change of mode gave the key two coordinates.
-	if sub.claim.other != "" {
-		if resp, bound, err := s.lookupBoth(work, sub); bound || err != nil {
+	if err := validateClaimKey(sub.key); err != nil {
+		return nil, err
+	}
+	if err := s.checkKeyedEntryGate(work); err != nil {
+		return nil, err
+	}
+	c, err := s.resolveClaimCoords(work, sub.namespace, sub.key, sub.origin)
+	if err != nil {
+		return nil, err
+	}
+	sub.claim = c
+	return s.claimKeyedLoop(work, sub)
+}
+
+// claimKeyedLoop is the claim-head CAS coordinator: read the head, evaluate
+// the atomic rules, answer/inspect/poison/rebind/create, and re-read on a
+// lost CAS while the request's work bound lasts. A store outage or exhausted
+// contention fails closed STORE_REFUSED with no claim or start.
+func (s *Service) claimKeyedLoop(ctx context.Context, sub submission) (*connect.Response[orkstackv1.SubmitRunResponse], error) {
+	c := sub.claim
+	for {
+		if err := ctx.Err(); err != nil {
+			return nil, s.storeRefused(sub.key, "coordinated", err)
+		}
+		head, etag, exists, err := s.readClaimHeadRaw(ctx, c.headKey)
+		if err != nil {
+			return nil, s.claimHeadReadError(sub.key, err)
+		}
+		if head == nil {
+			head = prepareHeadWrite(nil)
+			exists = false
+		}
+		slot, createSlot, selErr := claimSlotFor(head, c)
+		if selErr != nil {
+			return nil, selErr
+		}
+		if slot == nil && createSlot == "" {
+			return s.retiredNoSlot(ctx, sub, head)
+		}
+		if slot == nil && createSlot != "" {
+			if head.State == artifacts.ClaimHeadStateRetired {
+				return s.retiredNoSlot(ctx, sub, head)
+			}
+			if len(head.Slots) >= artifacts.ClaimHeadMaxSlots {
+				return nil, errSlotTableFull(sub.key)
+			}
+			resp, err := s.createClaimSlot(ctx, &sub, head, etag, exists, createSlot)
+			if errors.Is(err, errClaimHeadRetry) {
+				continue
+			}
 			return resp, err
 		}
-	} else {
-		binding, bound, lookupErr := s.idempotency.Lookup(ctx, sub.claim.own)
-		if lookupErr != nil {
-			s.logger.Debug("idempotency lookup gave no answer; the claim decides",
-				"key", sub.key, "err", lookupErr)
-		} else if bound {
-			return s.answerBinding(work, sub, binding)
+		// A shared slot's authorization is checked before any comparison or
+		// disclosure of its metadata.
+		if slot.Slot == artifacts.ClaimSlotShared {
+			if err := s.mayTakeSharedSlot(ctx, sub.namespace, sub.key, sub.origin, slot, c.enforce); err != nil {
+				return nil, err
+			}
+		}
+		if slot.SlotState == artifacts.ClaimSlotStatePoisoned {
+			reason := slot.PoisonReason
+			if slot.Slot == artifacts.ClaimSlotShared && head.State != artifacts.ClaimHeadStateRetired {
+				if _, applied, err := s.poisonSlotCAS(ctx, c, head, etag, exists, slot.Slot, reason); err != nil {
+					return nil, err
+				} else if !applied {
+					continue
+				}
+			}
+			return s.answerRetiredOrRefuse(ctx, answerCtxOf(sub), slot, reason)
+		}
+		if head.State == artifacts.ClaimHeadStateRetired {
+			return s.answerRetiredOrRefuse(ctx, answerCtxOf(sub), slot, head.RetiredReason)
+		}
+
+		obs, err := s.observeClaimSlot(ctx, c, slot, true)
+		if err != nil {
+			return nil, err
+		}
+		switch obs.kind {
+		case obsAbnormal:
+			reason := obs.reason
+			next, applied, perr := s.poisonSlotCAS(ctx, c, head, etag, exists, slot.Slot, reason)
+			if perr != nil {
+				return nil, perr
+			}
+			if !applied || next == nil {
+				continue
+			}
+			return s.answerRetiredOrRefuse(ctx, answerCtxOf(sub), next.Slot(slot.Slot), reason)
+		case obsCompletedLingering:
+			// A normal COMPLETED claim should have released its slot itself.
+			// Re-read the head once; if the slot is gone proceed as free, if it
+			// is still present poison/retire as inconsistent (never remove, never
+			// answer as a normal free key).
+			fresh, freshETag, freshExists, ferr := s.readClaimHeadRaw(ctx, c.headKey)
+			if ferr != nil {
+				return nil, s.claimHeadReadError(sub.key, ferr)
+			}
+			if fresh == nil || fresh.Slot(slot.Slot) == nil ||
+				fresh.Slot(slot.Slot).Token != slot.Token || fresh.Slot(slot.Slot).ClaimExecution != slot.ClaimExecution {
+				continue
+			}
+			next, applied, perr := s.poisonSlotCAS(ctx, c, fresh, freshETag, freshExists, slot.Slot, "completed_slot_lingering")
+			if perr != nil {
+				return nil, perr
+			}
+			if !applied || next == nil {
+				continue
+			}
+			return s.answerRetiredOrRefuse(ctx, answerCtxOf(sub), next.Slot(slot.Slot), "completed_slot_lingering")
+		case obsLegacyRunning:
+			return s.answerLegacyRunning(ctx, sub, slot)
+		case obsRebindPending:
+			next, perr := s.reconcilePendingRebind(ctx, &sub, head, etag, exists, slot)
+			resp, err := next, perr
+			if errors.Is(err, errClaimHeadRetry) {
+				continue
+			}
+			return resp, err
+		case obsSealing:
+			a := answerCtxOf(sub)
+			match, merr := s.matchSlot(ctx, a, slot)
+			if merr != nil {
+				return nil, merr
+			}
+			if match.kind == slotMatchExact || match.kind == slotMatchRunAgain {
+				if resp, answered, rerr := s.answerSlotRead(ctx, a, c, slot, match, true, true); rerr != nil {
+					return nil, unavailableRead(sub.key, slot.RunID, rerr)
+				} else if answered {
+					if match.kind == slotMatchExact {
+						s.confirmSlotStarted(ctx, slot, sub.key)
+					}
+					return resp, nil
+				}
+			}
+			if obs.life.PendingCount > 0 {
+				s.noteStartPending(ctx, "pending")
+				if s.claimMetrics.StartPendingAge != nil && obs.life.AttachedAt != nil {
+					age := s.claimNow().Sub(*obs.life.AttachedAt).Seconds()
+					if age < 0 {
+						age = 0
+					}
+					s.claimMetrics.StartPendingAge(ctx, age)
+				}
+				return nil, errKeyStartPending(sub.key, slot.RunID)
+			}
+			return nil, errKeyHeldClaiming(sub.key, "sealing")
+		case obsActive:
+			resp, err := s.startOrAnswerActiveSlot(ctx, sub, head, etag, exists, slot, obs.life)
+			if errors.Is(err, errClaimHeadRetry) {
+				continue
+			}
+			return resp, err
+		case obsUnattached:
+			// Claim path always allows Attach; obsUnattached only arises if the
+			// workflow returned unattached after Attach was attempted.
+			return nil, errKeyHeldClaiming(sub.key, "attaching")
 		}
 	}
+}
 
-	if err := s.profileCensusFresh(sub); err != nil {
+// startOrAnswerActiveSlot handles an active, attached, synced slot before its
+// TTL: answer a matching existing run, start a claimed id whose run is
+// absent, or rebind a foreign holder through the head.
+func (s *Service) startOrAnswerActiveSlot(ctx context.Context, sub submission, head *artifacts.ClaimHead, etag string, exists bool,
+	slot *artifacts.ClaimSlot, life engine.ClaimLife) (*connect.Response[orkstackv1.SubmitRunResponse], error) {
+	c := sub.claim
+	a := answerCtxOf(sub)
+	match, err := s.matchSlot(ctx, a, slot)
+	if err != nil {
+		return nil, err
+	}
+	switch match.kind {
+	case slotMatchNone:
+		return nil, errKeyUsedElsewhere(sub.key)
+	case slotMatchRunAgain:
+		read, _, rerr := s.readSlotRun(ctx, sub.binding, slot, true)
+		if rerr != nil {
+			return nil, unavailableRead(sub.key, slot.RunID, rerr)
+		}
+		if read.state != idOwn && read.state != idArchived {
+			return nil, errKeyUsedElsewhere(sub.key)
+		}
+		if match.versionMismatch {
+			return nil, slotVersionMismatch(sub.key, slot)
+		}
+		if read.state == idArchived {
+			s.confirmSlotStarted(ctx, slot, sub.key)
+			return connect.NewResponse(&orkstackv1.SubmitRunResponse{Run: read.archived}), nil
+		}
+		s.confirmSlotStarted(ctx, slot, sub.key)
+		fallback := s.claimSnapshotFallback(ctx, c, sub.key, slot)
+		return s.answerKeyedRun(ctx, sub.key, slot.RunID, fallback)
+	case slotMatchExact:
+		read, _, rerr := s.readSlotRun(ctx, sub.binding, slot, true)
+		if rerr != nil {
+			return nil, unavailableRead(sub.key, slot.RunID, rerr)
+		}
+		switch read.state {
+		case idOwn:
+			s.confirmSlotStarted(ctx, slot, sub.key)
+			fallback := s.claimSnapshotFallback(ctx, c, sub.key, slot)
+			return s.answerKeyedRun(ctx, sub.key, slot.RunID, fallback)
+		case idArchived:
+			s.confirmSlotStarted(ctx, slot, sub.key)
+			return connect.NewResponse(&orkstackv1.SubmitRunResponse{Run: read.archived}), nil
+		case idForeign:
+			return s.rebindClaimSlot(ctx, &sub, slot, slot.RunID)
+		default: // idAbsent
+			return s.startExistingClaimSlot(ctx, sub, slot, life)
+		}
+	}
+	return nil, errKeyUsedElsewhere(sub.key)
+}
+
+// retiredNoSlot answers a retired head or blocked shared request with no
+// selected slot: other owners' poison answers IDEMPOTENCY_KEY_RETIRED
+// uniformly; active other owners answer IDEMPOTENCY_KEY_HELD uniformly (no
+// metadata, no timestamp); a retired head with no slots answers retired (or
+// CLAIM_RESET for a reset reason).
+func (s *Service) retiredNoSlot(ctx context.Context, sub submission, head *artifacts.ClaimHead) (*connect.Response[orkstackv1.SubmitRunResponse], error) {
+	if head.State == artifacts.ClaimHeadStateRetired {
+		return nil, retiredRefusal(sub.key, head.RetiredReason)
+	}
+	hasPoisoned := false
+	for i := range head.Slots {
+		if head.Slots[i].SlotState == artifacts.ClaimSlotStatePoisoned {
+			hasPoisoned = true
+			break
+		}
+	}
+	if hasPoisoned {
+		return nil, retiredRefusal(sub.key, "")
+	}
+	if len(head.Slots) > 0 {
+		return nil, errKeyHeldByOwner()
+	}
+	return nil, errKeyUsedElsewhere(sub.key)
+}
+
+// createClaimSlot prepares a new candidate, starts its unique unattached
+// claim execution, CASes its slot into the head (IfAbsent for a new head,
+// IfMatch otherwise), abandons it and deletes candidate admissions on a lost
+// CAS or error, then sends Attach(token, execution) before any AdmitStart.
+func (s *Service) createClaimSlot(ctx context.Context, sub *submission, head *artifacts.ClaimHead, etag string, exists bool,
+	slotName string) (*connect.Response[orkstackv1.SubmitRunResponse], error) {
+	c := sub.claim
+	if slotName == "" {
+		slotName = claimSlotNameFor(c, slotName)
+	}
+	if err := s.profileCensusFresh(*sub); err != nil {
 		return nil, err
 	}
 	candidate := s.newPendingRun(s.newRunID(), sub.wf, sub.input, sub.origin)
-	// The candidate's records are written before the key is claimed; only
-	// an answer that the candidate does not hold the key deletes them.
-	admitted, err := s.admitCandidate(work, &sub, candidate.GetId())
+	admitted, err := s.admitCandidate(ctx, sub, candidate.GetId())
 	if err != nil {
 		return nil, err
 	}
 	claim, err := newClaim(candidate, sub.plan.IdempotencyFingerprint)
 	if err != nil {
-		s.deleteAdmissions(work, admitted)
+		s.deleteAdmissions(ctx, admitted)
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}
-	winner, err := s.claimWithRetry(work, sub.claim.own, claim)
-	if err != nil && permanentClaimError(err) {
-		s.deleteAdmissions(work, admitted)
-		return nil, connect.NewError(connect.CodeInternal,
-			fmt.Errorf("claim idempotency key %q: %w", sub.key, err))
-	}
+	token, err := newClaimToken()
 	if err != nil {
-		// The candidate may hold the key: the answer never came. Nothing was
-		// started, and the next submission under the key reads what it names.
-		return nil, connect.NewError(connect.CodeUnavailable,
-			fmt.Errorf("claim idempotency key %q: %w; submit again under the same key", sub.key, err))
+		s.deleteAdmissions(ctx, admitted)
+		return nil, connect.NewError(connect.CodeInternal, err)
 	}
-	// Whether the candidate won is judged by the run id alone: a v0.3.0
-	// worker answering for the claim drops the fingerprint.
-	if winner.RunID == candidate.GetId() {
-		s.runs.Save(candidate)
-		return s.startRun(work, candidate, sub, false, true)
+	workflowID := engine.ClaimHeadWorkflowID(c.headDigest, slotName, token)
+	if workflowID == "" {
+		s.deleteAdmissions(ctx, admitted)
+		return nil, connect.NewError(connect.CodeInternal, errors.New("compose the claim workflow id: invalid head digest, slot or token"))
 	}
-	// Told another id holds the key: what this candidate created is no one's.
-	s.deleteAdmissions(work, admitted)
-	return s.answerBinding(work, sub, winner)
-}
-
-// claimWithRetry offers claim until the claimer answers or ctx ends. Asking
-// again with the same candidate is safe: a candidate that already won is
-// told itself.
-func (s *Service) claimWithRetry(ctx context.Context, key string, claim engine.Claim) (engine.Claim, error) {
-	wait := claimRetryFirst
-	for {
-		winner, err := s.idempotency.Claim(ctx, key, claim)
-		if err == nil {
-			return winner, nil
-		}
-		if permanentClaimError(err) {
-			return engine.Claim{}, err
-		}
-		s.logger.Warn("idempotency claim gave no answer; asking again", "err", err)
-		select {
-		case <-ctx.Done():
-			return engine.Claim{}, err
-		case <-time.After(wait):
-		}
-		wait = min(2*wait, claimRetryMax)
+	inputKey := c.ownedKey()
+	if slotName == artifacts.ClaimSlotShared {
+		inputKey = c.shared
 	}
-}
-
-// permanentClaimError is a claim error asking again cannot change: the
-// claim refused the request itself.
-func permanentClaimError(err error) bool {
-	var invalid *serviceerror.InvalidArgument
-	return errors.Is(err, engine.ErrInvalidClaim) || errors.As(err, &invalid)
-}
-
-// answerBinding answers a submission under a key that already names a run
-// id: the fingerprint first, then the id's two reads.
-func (s *Service) answerBinding(
-	ctx context.Context,
-	sub submission,
-	binding engine.Claim,
-) (*connect.Response[orkstackv1.SubmitRunResponse], error) {
-	if binding.Fingerprint == "" {
-		return s.answerLegacyBinding(ctx, sub.key, binding)
+	in := engine.ClaimWorkflowInput{
+		Key:         inputKey,
+		Token:       token,
+		HeadRelease: &engine.HeadRelease{RawDigest: c.headDigest, Slot: slotName, Token: token},
+		Protocol:    engine.ClaimHeadProtocol,
 	}
-	if binding.Fingerprint != sub.plan.IdempotencyFingerprint {
-		return nil, errKeyUsedElsewhere(sub.key)
-	}
-	read, err := s.readRunID(ctx, sub.binding, binding.RunID, sub.plan.IdempotencyFingerprint)
+	execution, _, err := s.idempotency.StartClaimHead(ctx, workflowID, in, claim)
 	if err != nil {
-		return nil, unavailableRead(sub.key, binding.RunID, err)
+		s.deleteAdmissions(ctx, admitted)
+		// The answer was lost or refused after the execution may have been
+		// created: best-effort abandon an unattached orphan of this workflow
+		// id; otherwise it exits at its bounded attachment deadline.
+		if desc, derr := s.idempotency.DescribeClaimHead(ctx, workflowID, ""); derr == nil && desc.Execution != "" {
+			s.abandonClaimHead(workflowID, desc.Execution)
+		}
+		return nil, s.clusterRefused(sub.key, "start", err)
 	}
-	switch read.state {
-	case idOwn:
-		snapshot, _ := claimedSnapshot(binding)
-		return s.answerKeyedRun(ctx, sub.key, binding.RunID, snapshot)
-	case idArchived:
-		return connect.NewResponse(&orkstackv1.SubmitRunResponse{Run: read.archived}), nil
-	case idForeign:
-		return s.replaceForeignID(ctx, sub, binding.RunID)
-	default: // idAbsent
-		return s.startClaimedID(ctx, sub, binding)
+	if execution == "" {
+		s.deleteAdmissions(ctx, admitted)
+		s.abandonClaimHead(workflowID, execution)
+		return nil, s.clusterRefused(sub.key, "start", errors.New("start returned no claim execution"))
 	}
+	newSlot := artifacts.ClaimSlot{
+		Slot:            slotName,
+		Token:           token,
+		ClaimWorkflowID: workflowID,
+		ClaimExecution:  execution,
+		RunID:           candidate.GetId(),
+		BindingState:    artifacts.ClaimBindingSynced,
+		Legacy:          false,
+		Fingerprint:     sub.plan.IdempotencyFingerprint,
+		Identity:        claimIdentityOf(candidate, sub.origin),
+		SlotState:       artifacts.ClaimSlotStateActive,
+	}
+	next := prepareHeadWrite(head)
+	// Re-check the creation rules against the prepared copy: a shared slot
+	// appears only on an empty active head; an owner slot only while no
+	// shared slot exists; the owner's own slot is never overwritten.
+	if next.Slot(slotName) != nil || next.State != artifacts.ClaimHeadStateActive {
+		s.deleteAdmissions(ctx, admitted)
+		s.abandonClaimHead(workflowID, execution)
+		return nil, errClaimHeadRetry
+	}
+	if slotName == artifacts.ClaimSlotShared {
+		if len(next.Slots) != 0 {
+			s.deleteAdmissions(ctx, admitted)
+			s.abandonClaimHead(workflowID, execution)
+			return nil, errClaimHeadRetry
+		}
+	} else if next.Slot(artifacts.ClaimSlotShared) != nil {
+		s.deleteAdmissions(ctx, admitted)
+		s.abandonClaimHead(workflowID, execution)
+		return nil, errClaimHeadRetry
+	}
+	if len(next.Slots) >= artifacts.ClaimHeadMaxSlots {
+		s.deleteAdmissions(ctx, admitted)
+		s.abandonClaimHead(workflowID, execution)
+		return nil, errSlotTableFull(sub.key)
+	}
+	next.Slots = append(next.Slots, newSlot)
+	_, applied, werr := s.writeClaimHeadCAS(ctx, c, next, exists, etag)
+	if werr != nil {
+		s.deleteAdmissions(ctx, admitted)
+		s.abandonClaimHead(workflowID, execution)
+		return nil, werr
+	}
+	if !applied {
+		s.deleteAdmissions(ctx, admitted)
+		s.abandonClaimHead(workflowID, execution)
+		return nil, errClaimHeadRetry
+	}
+	// The slot is durable: attach the claim execution before any admit/start.
+	if err := s.idempotency.AttachClaimHead(ctx, workflowID, execution, token); err != nil {
+		s.deleteAdmissions(ctx, admitted)
+		return nil, s.clusterRefused(sub.key, "attach", err)
+	}
+	sub.claimSlot = &newSlot
+	s.runs.Save(candidate)
+	return s.admitAndStartSlot(ctx, sub, &newSlot, candidate, admitted, true, false)
+}
+
+// startExistingClaimSlot starts a claimed id whose run is in neither the
+// cluster nor the archive: check claim age against retention, profile census
+// freshness, admit candidate under the claimed id, then AdmitClaimStart and
+// StartRun.
+func (s *Service) startExistingClaimSlot(ctx context.Context, sub submission, slot *artifacts.ClaimSlot, life engine.ClaimLife) (*connect.Response[orkstackv1.SubmitRunResponse], error) {
+	if err := s.checkClaimAge(ctx, slot); err != nil {
+		if errors.Is(err, errClaimHeadRetry) {
+			return nil, errClaimHeadRetry
+		}
+		return nil, s.claimAgeRefusal(ctx, sub.key, err)
+	}
+	if err := s.profileCensusFresh(sub); err != nil {
+		return nil, err
+	}
+	admitted, err := s.admitCandidate(ctx, &sub, slot.RunID)
+	if err != nil {
+		return nil, err
+	}
+	run := s.newPendingRun(slot.RunID, sub.wf, sub.input, sub.origin)
+	if slot.Identity.CreatedAt != nil && !slot.Identity.CreatedAt.IsZero() {
+		run.CreatedAt = timestamppb.New(slot.Identity.CreatedAt.UTC())
+	}
+	if _, held := s.runs.Get(run.GetId()); !held {
+		s.runs.Save(run)
+	}
+	return s.admitAndStartSlot(ctx, &sub, slot, run, admitted, false, false)
+}
+
+// admitAndStartSlot mints a fresh attempt token, asks the exact claim
+// execution to admit this start attempt, and only on admitted/started calls
+// startRun. A refused or unanswered admission deletes the candidate's
+// admissions (when one was created for this attempt) and starts nothing.
+func (s *Service) admitAndStartSlot(ctx context.Context, sub *submission, slot *artifacts.ClaimSlot, run *orkstackv1.Run,
+	admitted *admittedRecords, fresh, reissued bool) (*connect.Response[orkstackv1.SubmitRunResponse], error) {
+	attemptToken, err := newClaimToken()
+	if err != nil {
+		s.deleteAdmissions(ctx, admitted)
+		return nil, connect.NewError(connect.CodeInternal, err)
+	}
+	res, err := s.idempotency.AdmitClaimStart(ctx, slot.ClaimWorkflowID, slot.ClaimExecution, slot.RunID, attemptToken)
+	if err != nil {
+		s.noteStartPending(ctx, "unavailable")
+		s.deleteAdmissions(ctx, admitted)
+		return nil, s.clusterRefused(sub.key, "admit start", err)
+	}
+	s.noteStartPending(ctx, res.Outcome)
+	switch res.Outcome {
+	case engine.AdmitStartOutcomeAdmitted, engine.AdmitStartOutcomeStarted:
+		slotCopy := *slot
+		sub.claimSlot = &slotCopy
+		sub.attemptToken = attemptToken
+		return s.startRun(ctx, run, *sub, reissued, fresh)
+	case engine.AdmitStartOutcomeRefused:
+		s.deleteAdmissions(ctx, admitted)
+		switch res.Reason {
+		case engine.AdmitStartReasonLimit:
+			return nil, errKeyStartPending(sub.key, slot.RunID)
+		case engine.AdmitStartReasonUnattached:
+			return nil, errKeyHeldClaiming(sub.key, "not attached yet")
+		case engine.AdmitStartReasonSealed, engine.AdmitStartReasonTTL:
+			return nil, errKeyHeldClaiming(sub.key, "sealing")
+		default:
+			return nil, s.clusterRefused(sub.key, "admit start", fmt.Errorf("admission refused: %s", res.Reason))
+		}
+	default:
+		s.deleteAdmissions(ctx, admitted)
+		return nil, s.clusterRefused(sub.key, "admit start", fmt.Errorf("admission outcome %q", res.Outcome))
+	}
+}
+
+// reconcilePendingRebind handles a head slot whose binding_state is
+// rebind_pending: only an exact claim execution bound to the pending
+// candidate is CASed synced (no start yet; the next loop re-evaluates);
+// a closed/mismatched execution poisons/retires the slot safely and never
+// answers a stale run id.
+func (s *Service) reconcilePendingRebind(ctx context.Context, sub *submission, head *artifacts.ClaimHead, etag string, exists bool,
+	slot *artifacts.ClaimSlot) (*connect.Response[orkstackv1.SubmitRunResponse], error) {
+	c := sub.claim
+	binding, err := s.idempotency.QueryClaimBinding(ctx, slot.ClaimWorkflowID, slot.ClaimExecution)
+	if err != nil {
+		return nil, s.clusterRefused(sub.key, "rebind binding read", err)
+	}
+	if binding.RunID == slot.RunID && binding.Fingerprint == slot.Fingerprint {
+		next := prepareHeadWrite(head)
+		cur := next.Slot(slot.Slot)
+		if cur == nil || cur.Token != slot.Token || cur.ClaimExecution != slot.ClaimExecution ||
+			cur.RunID != slot.RunID || cur.Fingerprint != slot.Fingerprint ||
+			cur.BindingState != artifacts.ClaimBindingRebindPending ||
+			cur.SlotState != artifacts.ClaimSlotStateActive || next.State != artifacts.ClaimHeadStateActive {
+			return nil, errClaimHeadRetry
+		}
+		cur.BindingState = artifacts.ClaimBindingSynced
+		_, applied, werr := s.writeClaimHeadCAS(ctx, c, next, exists, etag)
+		if werr != nil {
+			return nil, werr
+		}
+		if !applied {
+			return nil, errClaimHeadRetry
+		}
+		return nil, errClaimHeadRetry
+	}
+	next, applied, perr := s.poisonSlotCAS(ctx, c, head, etag, exists, slot.Slot, "rebind_failed")
+	if perr != nil {
+		return nil, perr
+	}
+	if !applied || next == nil {
+		return nil, errClaimHeadRetry
+	}
+	return s.answerRetiredOrRefuse(ctx, answerCtxOf(*sub), next.Slot(slot.Slot), "rebind_failed")
+}
+
+// rebindClaimSlot moves a slot whose run id is foreign/taken to a fresh
+// candidate through the head: CAS binding_state=rebind_pending with R2
+// metadata, call RebindClaimHead R1->R2, CAS binding_state=synced, then
+// admit a fresh start token and StartRun R2. No StartRun happens before
+// synced; a failure/crash leaves no start and reconciliation either confirms
+// synced from matching binding evidence or poisons/retires.
+func (s *Service) rebindClaimSlot(ctx context.Context, sub *submission, slot *artifacts.ClaimSlot, refused string) (*connect.Response[orkstackv1.SubmitRunResponse], error) {
+	c := sub.claim
+	if err := s.profileCensusFresh(*sub); err != nil {
+		return nil, err
+	}
+	nextRun := s.newPendingRun(s.newRunID(), sub.wf, sub.input, sub.origin)
+	admitted, err := s.admitCandidate(ctx, sub, nextRun.GetId())
+	if err != nil {
+		return nil, err
+	}
+	claim, err := newClaim(nextRun, sub.plan.IdempotencyFingerprint)
+	if err != nil {
+		s.deleteAdmissions(ctx, admitted)
+		return nil, connect.NewError(connect.CodeInternal, err)
+	}
+	head, etag, exists, err := s.readClaimHeadRaw(ctx, c.headKey)
+	if err != nil {
+		s.deleteAdmissions(ctx, admitted)
+		return nil, s.claimHeadReadError(sub.key, err)
+	}
+	if head == nil {
+		s.deleteAdmissions(ctx, admitted)
+		return nil, errClaimHeadRetry
+	}
+	pending := prepareHeadWrite(head)
+	cur := pending.Slot(slot.Slot)
+	if cur == nil || pending.State != artifacts.ClaimHeadStateActive ||
+		cur.SlotState != artifacts.ClaimSlotStateActive ||
+		cur.BindingState != artifacts.ClaimBindingSynced ||
+		cur.Token != slot.Token || cur.ClaimExecution != slot.ClaimExecution ||
+		cur.RunID != refused || cur.RunID != slot.RunID {
+		s.deleteAdmissions(ctx, admitted)
+		return nil, errClaimHeadRetry
+	}
+	cur.RunID = nextRun.GetId()
+	cur.PreviousRunID = refused
+	cur.Fingerprint = sub.plan.IdempotencyFingerprint
+	cur.Identity = claimIdentityOf(nextRun, sub.origin)
+	cur.BindingState = artifacts.ClaimBindingRebindPending
+	pendingSlot := *cur
+	pendingETag, applied, werr := s.writeClaimHeadCAS(ctx, c, pending, exists, etag)
+	if werr != nil {
+		s.deleteAdmissions(ctx, admitted)
+		return nil, werr
+	}
+	if !applied {
+		s.deleteAdmissions(ctx, admitted)
+		return nil, errClaimHeadRetry
+	}
+	rebindErr := s.idempotency.RebindClaimHead(ctx, pendingSlot.ClaimWorkflowID, pendingSlot.ClaimExecution, claim, refused)
+	if rebindErr != nil {
+		// Reconcile: T may have applied the rebind and lost its answer, or
+		// still hold the old binding; a closed/abnormal execution is handled
+		// by the poison path. A cluster read failure leaves the head pending
+		// and starts nothing.
+		binding, qerr := s.idempotency.QueryClaimBinding(ctx, pendingSlot.ClaimWorkflowID, pendingSlot.ClaimExecution)
+		if qerr != nil {
+			s.deleteAdmissions(ctx, admitted)
+			return nil, s.clusterRefused(sub.key, "rebind reconcile", qerr)
+		}
+		if binding.RunID != pendingSlot.RunID || binding.Fingerprint != pendingSlot.Fingerprint {
+			poisoned, papplied, perr := s.poisonSlotCAS(ctx, c, pending, pendingETag, true, pendingSlot.Slot, "rebind_failed")
+			if perr != nil {
+				s.deleteAdmissions(ctx, admitted)
+				return nil, perr
+			}
+			if !papplied || poisoned == nil {
+				s.deleteAdmissions(ctx, admitted)
+				return nil, errClaimHeadRetry
+			}
+			s.deleteAdmissions(ctx, admitted)
+			return s.answerRetiredOrRefuse(ctx, answerCtxOf(*sub), poisoned.Slot(pendingSlot.Slot), "rebind_failed")
+		}
+		// Binding evidence matches R2: the Rebind took effect despite the
+		// error; continue to CAS synced below.
+	}
+	synced := prepareHeadWrite(pending)
+	cur = synced.Slot(pendingSlot.Slot)
+	if cur == nil || cur.Token != pendingSlot.Token || cur.ClaimExecution != pendingSlot.ClaimExecution ||
+		cur.RunID != pendingSlot.RunID || cur.BindingState != artifacts.ClaimBindingRebindPending {
+		s.deleteAdmissions(ctx, admitted)
+		return nil, errClaimHeadRetry
+	}
+	cur.BindingState = artifacts.ClaimBindingSynced
+	_, applied, werr = s.writeClaimHeadCAS(ctx, c, synced, true, pendingETag)
+	if werr != nil {
+		s.deleteAdmissions(ctx, admitted)
+		return nil, werr
+	}
+	if !applied {
+		s.deleteAdmissions(ctx, admitted)
+		return nil, errClaimHeadRetry
+	}
+	syncedSlot := *cur
+	return s.admitAndStartSlot(ctx, sub, &syncedSlot, nextRun, admitted, true, true)
+}
+
+// answerLegacyRunning answers a migrated legacy active slot: never joined,
+// advanced or started by new claims; a matching existing run may be answered,
+// otherwise the key is held (no free-by).
+func (s *Service) answerLegacyRunning(ctx context.Context, sub submission, slot *artifacts.ClaimSlot) (*connect.Response[orkstackv1.SubmitRunResponse], error) {
+	a := answerCtxOf(sub)
+	match, err := s.matchSlot(ctx, a, slot)
+	if err != nil {
+		return nil, err
+	}
+	if match.kind == slotMatchExact || match.kind == slotMatchRunAgain {
+		if slot.Fingerprint == "" && match.kind == slotMatchExact {
+			// A legacy v0.3.0 binding: answer as before (live run or its
+			// pending snapshot), never start it.
+			binding, berr := s.idempotency.QueryClaimBinding(ctx, slot.ClaimWorkflowID, slot.ClaimExecution)
+			if berr != nil {
+				return nil, s.clusterRefused(sub.key, "legacy binding read", berr)
+			}
+			binding.Execution = slot.ClaimExecution
+			return s.answerLegacyBinding(ctx, sub.key, binding)
+		}
+		read, _, rerr := s.readSlotRun(ctx, sub.binding, slot, false)
+		if rerr != nil {
+			return nil, unavailableRead(sub.key, slot.RunID, rerr)
+		}
+		if read.state == idOwn || read.state == idArchived {
+			if match.kind == slotMatchRunAgain && match.versionMismatch {
+				return nil, slotVersionMismatch(sub.key, slot)
+			}
+			if read.state == idArchived {
+				return connect.NewResponse(&orkstackv1.SubmitRunResponse{Run: read.archived}), nil
+			}
+			fallback := s.claimSnapshotFallback(ctx, sub.claim, sub.key, slot)
+			return s.answerKeyedRun(ctx, sub.key, slot.RunID, fallback)
+		}
+	}
+	return nil, errKeyHeldClaiming(sub.key, "held by a legacy claim; use another key")
 }
 
 // errKeyUsedElsewhere is the refusal of a key reused for another submission.
@@ -292,18 +785,32 @@ func errKeyUsedElsewhere(key string) error {
 			"(another Orkflow, version as written, source run or input); use one key for one submission", key))
 }
 
-// unavailableRead answers a key whose run id could not be read.
+// unavailableRead answers a key whose run id could not be read. Integrity
+// failures, refused stores and an Internal answer keep their code; a wait is
+// Unavailable; every reply carries the same-key guidance and no raw text.
 func unavailableRead(key, runID string, err error) error {
-	return connect.NewError(connect.CodeUnavailable,
-		fmt.Errorf("idempotency key %q names run %q, which could not be read: %w; submit again under the same key",
-			key, runID, err))
+	subject := fmt.Sprintf("idempotency key %q names run %q, which could not be read", key, runID)
+	if isIntegrityRecordError(err) {
+		return redacted(connect.CodeInternal,
+			fmt.Sprintf("%s: %s", engine.RunStateUnreadableCode, subject),
+			"submit again under the same key", err)
+	}
+	v := outageVerdict(err)
+	if v.class == refusalUncertain {
+		return redacted(connect.CodeInternal, v.code+": "+subject, "submit again under the same key", err)
+	}
+	var ce *connect.Error
+	if errors.As(err, &ce) && ce.Code() == connect.CodeInternal {
+		return redacted(connect.CodeInternal, subject, "submit again under the same key", err)
+	}
+	return redacted(connect.CodeUnavailable, subject, "submit again under the same key", err)
 }
 
 // answerKeyedRun answers with the run a key's own start made, as any read
 // reads it. No callback token is disclosed: only the submission that
 // started a run discloses them. The cluster has just said it holds the run,
-// so a read that finds nothing yet is answered with pending, the binding's
-// own snapshot (fallback); any other failure is unavailable.
+// so a read that finds nothing yet is answered with pending, the claim's
+// snapshot fallback; any other failure is unavailable.
 func (s *Service) answerKeyedRun(
 	ctx context.Context,
 	key, runID string,
@@ -343,10 +850,8 @@ func (s *Service) answerLegacyBinding(
 		return nil, connect.NewError(connect.CodeInternal,
 			fmt.Errorf("idempotency key %q refers to missing run %q", key, binding.RunID))
 	}
-	// A run that may never start, answered PENDING: said, and counted, so it
-	// is seen while a rollout is still in hand.
 	s.logger.Warn("idempotency key claimed by an earlier release answered with a pending run that was not found",
-		"key", key, "claim", engine.ClaimWorkflowID(key), "run_id", binding.RunID)
+		"key", key, "run_id", binding.RunID)
 	if s.onLegacyPending != nil {
 		s.onLegacyPending(ctx)
 	}
@@ -361,90 +866,110 @@ func (s *Service) readRunID(
 	binding engine.Binding,
 	runID, fingerprint string,
 ) (idRead, error) {
-	// The cluster's own read, through the binding's reader; a test's
-	// stand-in cluster may be its starter; with neither, the starts this
-	// process made.
+	read, _, err := s.readRunIDStaged(ctx, binding, runID, fingerprint, true)
+	return read, err
+}
+
+// readRunIDStaged is readRunID reporting which stage failed: first_start for
+// the cluster read, run for the archive read. allowStarts false (the peek)
+// never reads the process-local starts store.
+func (s *Service) readRunIDStaged(
+	ctx context.Context,
+	binding engine.Binding,
+	runID, fingerprint string,
+	allowStarts bool,
+) (idRead, string, error) {
 	var first engine.FirstStartRead
 	if reader := firstStartOf(binding); reader != nil {
 		var err error
 		if first, err = reader.FirstStart(ctx, runID); err != nil {
-			return idRead{}, err
+			return idRead{}, "first_start", err
 		}
-	} else {
+	} else if allowStarts {
 		first = s.starts.read(runID)
+	} else {
+		return idRead{}, "first_start", fmt.Errorf("no cluster reader to read run %q", runID)
 	}
 	if first.Held {
 		if first.Fingerprint == fingerprint {
-			return idRead{state: idOwn}, nil
+			return idRead{state: idOwn}, "", nil
 		}
-		return idRead{state: idForeign}, nil
+		return idRead{state: idForeign}, "", nil
 	}
 	if s.archive == nil {
-		return idRead{state: idAbsent}, nil
+		return idRead{state: idAbsent}, "", nil
 	}
 	run, err := s.archive.LoadRun(ctx, runID)
 	switch {
 	case err == nil:
-		return idRead{state: idArchived, archived: run}, nil
+		return idRead{state: idArchived, archived: run}, "", nil
 	case errors.Is(err, artifacts.ErrNotFound):
-		return idRead{state: idAbsent}, nil
+		return idRead{state: idAbsent}, "", nil
 	default:
-		return idRead{}, fmt.Errorf("read run %q from the archive: %w", runID, err)
+		return idRead{}, "run", fmt.Errorf("read run %q from the archive: %w", runID, err)
 	}
 }
 
-// startClaimedID starts the id a key names when neither the cluster nor the
-// archive holds it: the submission that claimed it never started it, or its
-// start never landed. It is started only under a claim younger than the
-// retention the cluster reports; past that, a run that finished and was
-// never archived cannot be told from one that never started.
-func (s *Service) startClaimedID(
-	ctx context.Context,
-	sub submission,
-	binding engine.Claim,
-) (*connect.Response[orkstackv1.SubmitRunResponse], error) {
-	if err := s.checkClaimAge(ctx, sub.claim.own); err != nil {
-		return nil, connect.NewError(connect.CodeUnavailable,
-			fmt.Errorf("idempotency key %q: %w", sub.key, err))
-	}
-	if err := s.profileCensusFresh(sub); err != nil {
-		return nil, err
-	}
-	// Its own records under the key's id, beside an earlier preparation's,
-	// never over them; once its start is attempted none is deleted.
-	if _, err := s.admitCandidate(ctx, &sub, binding.RunID); err != nil {
-		return nil, err
-	}
-	run := s.newPendingRun(binding.RunID, sub.wf, sub.input, sub.origin)
-	// The run was asked for when the key was claimed; who started it is
-	// this caller, so the origin is its own.
-	if claimed, err := claimedSnapshot(binding); err == nil && claimed.GetCreatedAt() != nil {
-		run.CreatedAt = claimed.GetCreatedAt()
-	}
-	if _, held := s.runs.Get(run.GetId()); !held {
-		s.runs.Save(run)
-	}
-	return s.startRun(ctx, run, sub, false, false)
+// errClaimTooOld is checkClaimAge's refusal: the claim is older than the
+// retention the cluster reports, so a run that finished and was never
+// archived cannot be told from one that never started.
+var errClaimTooOld = errors.New("this key's run can no longer be told from one that never started; use a new key")
+
+// claimAgeReadFailure is a read checkClaimAge could not make: a store or
+// cluster read failed, not a refusal of the key.
+type claimAgeReadFailure struct {
+	stage string
+	err   error
 }
 
-// checkClaimAge refuses a start under a claim at least as old as the
-// retention the cluster reports, or when either cannot be read.
-func (s *Service) checkClaimAge(ctx context.Context, claimKey string) error {
+func (e *claimAgeReadFailure) Error() string { return e.err.Error() }
+func (e *claimAgeReadFailure) Unwrap() error { return e.err }
+
+// checkClaimAge refuses a start under a claim at least as old as the retention
+// the cluster reports, using the claim execution's ClaimHeadLife (ClaimedAt is
+// AttachedAt, never a fresh read clock). A reset/missing/non-running execution
+// returns errClaimHeadRetry so the caller re-inspects and poisons/retires it.
+func (s *Service) checkClaimAge(ctx context.Context, slot *artifacts.ClaimSlot) error {
 	if s.retention == nil {
-		return nil // no cluster retention is managed here: nothing deletes a run under a key
+		return nil
 	}
 	retention, err := s.clusterRetention(ctx)
 	if err != nil {
-		return fmt.Errorf("its run cannot be told from one that never started (%w); submit again, or use a new key", err)
+		return &claimAgeReadFailure{stage: "retention", err: err}
 	}
-	claimedAt, err := s.idempotency.ClaimedAt(ctx, claimKey)
+	life, err := s.idempotency.ClaimHeadLife(ctx, slot.ClaimWorkflowID, slot.ClaimExecution)
 	if err != nil {
-		return fmt.Errorf("its run cannot be told from one that never started (%w); submit again, or use a new key", err)
+		if errors.Is(err, engine.ErrClaimReset) || errors.Is(err, engine.ErrClaimEnded) || errors.Is(err, engine.ErrClaimNotFound) {
+			return errClaimHeadRetry
+		}
+		return &claimAgeReadFailure{stage: "claim_life", err: err}
 	}
-	if s.now().Sub(claimedAt) >= retention {
-		return fmt.Errorf("this key's run can no longer be told from one that never started; use a new key")
+	claimedAt := life.ClaimedAt
+	if claimedAt.IsZero() && life.AttachedAt != nil {
+		claimedAt = *life.AttachedAt
+	}
+	if claimedAt.IsZero() {
+		return &claimAgeReadFailure{stage: "claim_life", err: fmt.Errorf("%w: no claim attached time", engine.ErrClaimLifeUnreadable)}
+	}
+	if s.claimNow().Sub(claimedAt) >= retention {
+		return errClaimTooOld
 	}
 	return nil
+}
+
+// claimAgeRefusal answers checkClaimAge's error for a start: a refusal stays
+// Unavailable naming the key, and a read failure is redacted without naming
+// a new key.
+func (s *Service) claimAgeRefusal(ctx context.Context, key string, err error) error {
+	var read *claimAgeReadFailure
+	if errors.As(err, &read) {
+		answer, transient := s.keyReadFailure(ctx, read.stage, key, read.err)
+		if answer != nil {
+			return answer
+		}
+		return transient
+	}
+	return connect.NewError(connect.CodeUnavailable, fmt.Errorf("idempotency key %q: %w", key, err))
 }
 
 // clusterRetention is the cluster's own reported retention, read at most
@@ -493,8 +1018,6 @@ func classifyStart(err error) startOutcome {
 	if errors.Is(err, engine.ErrRunIDTaken) {
 		return startTaken
 	}
-	// A sealed start that failed here never reached the cluster: nothing
-	// started, and asking again would fail alike.
 	if errors.Is(err, errSealedStartLocal) || errors.Is(err, engine.ErrSealedStartMismatch) {
 		return startRefused
 	}
@@ -521,11 +1044,8 @@ func classifyStart(err error) startOutcome {
 }
 
 // unknownStartCode is the code a start whose outcome is unknown answers
-// with: ResourceExhausted when the cluster said, on the start or the read
-// after it, that it was rate-limiting, and Unavailable otherwise. Both ask
-// the caller to submit again, and neither records anything. A deadline here
-// is the engine's own bound (submitWorkBound), never the caller's, so it is
-// Unavailable too; a caller that left is told so by callerGaveUp.
+// with: ResourceExhausted when the cluster said it was rate-limiting, and
+// Unavailable otherwise.
 func unknownStartCode(errs ...error) connect.Code {
 	var exhausted *serviceerror.ResourceExhausted
 	for _, err := range errs {
@@ -540,10 +1060,7 @@ func unknownStartCode(errs ...error) connect.Code {
 }
 
 // callerGaveUp answers a caller whose own context ended before its
-// submission was answered: an answer that asks it to ask again (Unavailable,
-// ResourceExhausted) becomes Canceled or DeadlineExceeded, as CancelRun
-// answers, with the same message. The engine finished the submission on its
-// own clock either way; a refusal, or a run, is answered as it is.
+// submission was answered.
 func callerGaveUp(ctx context.Context, err error) error {
 	if ctx.Err() == nil {
 		return err
@@ -565,46 +1082,46 @@ func callerGaveUp(ctx context.Context, err error) error {
 // startRun writes the run's definition when it is passed by reference, then
 // starts it, and decides what each answer means. reissued is true for a
 // fresh id that already replaced a refused one: a second refusal ends the
-// submission.
+// submission. Every keyed StartRun must carry a successful AdmitClaimStart
+// (sub.claimSlot and sub.attemptToken); there is no keyed start without one.
 func (s *Service) startRun(
 	ctx context.Context,
 	run *orkstackv1.Run,
 	sub submission,
 	reissued, fresh bool,
 ) (*connect.Response[orkstackv1.SubmitRunResponse], error) {
+	if sub.key != "" && (sub.claimSlot == nil || sub.attemptToken == "") {
+		return nil, connect.NewError(connect.CodeInternal, errors.New("start run: keyed start has no admitted claim attempt"))
+	}
 	runID := run.GetId()
 	fingerprint := sub.plan.IdempotencyFingerprint
-	// Only an id this submission minted is known to nobody else in this
-	// process; a key's existing id may be another submission's live run
-	// here, so it is never forgotten on a path that cannot tell.
 	forgetFresh := func() {
 		if fresh {
 			s.forget(runID)
 		}
 	}
-	// A definition passed by reference is written under THIS id before the
-	// start that uses it, and a run whose definition could not be stored is
-	// never started. Nothing is recorded: the store is what failed, so a
-	// record would not be durable either. A key keeps naming the id, which
-	// the next submission under it starts.
-	// An admitted tree's definition and run context were written with its admission, before the key
-	// was claimed (admitCandidate): writing it again here could only fail
-	// after the records were made, with nothing left to delete them.
+	// A failure before the starter is invoked is a definite no-start: the
+	// admitted attempt token is withdrawn so repeated pre-start failures
+	// cannot fill PendingStarts. Unknown start outcomes keep their token.
+	withdrawUnstarted := func() {
+		if sub.key != "" {
+			s.refuseSlotStart(ctx, sub.claimSlot, sub.attemptToken, sub.key)
+		}
+	}
 	if sub.admission == nil {
 		if err := s.writeRunObjects(ctx, runID, sub); err != nil {
+			withdrawUnstarted()
 			forgetFresh()
 			return nil, connect.NewError(connect.CodeUnavailable, fmt.Errorf("%w; submit again", err))
 		}
 	}
-	// What the run receives is claimed for it before the start that names it.
 	if err := s.claimReceived(ctx, runID, sub.plan.InputArtifacts); err != nil {
+		withdrawUnstarted()
 		forgetFresh()
 		return nil, err
 	}
-	// A run whose plan still names the placeholder its size was measured
-	// with was never admitted: it could hold no identity, so it is not
-	// started.
 	if unadmittedPlan(sub.plan) {
+		withdrawUnstarted()
 		forgetFresh()
 		return nil, connect.NewError(connect.CodeInternal, fmt.Errorf("start run %s: its admission record was never written", runID))
 	}
@@ -619,22 +1136,24 @@ func (s *Service) startRun(
 	}
 	switch classifyStart(err) {
 	case startAccepted:
+		if sub.key != "" {
+			s.confirmSlotStarted(ctx, sub.claimSlot, sub.key)
+		}
 		s.completeChain(ctx, sub, runID, executionID)
 		if firstStartOf(sub.binding) == nil {
 			s.starts.record(runID, fingerprint)
 		}
 		if s.acceptedRuns != nil {
-			// The artifact GC's index canary: a run this replica started
-			// must show in the cluster's index (docs/STORAGE.md).
 			s.acceptedRuns.NoteAccepted(runID, time.Now())
 		}
 		return s.startedResponse(run, sub), nil
 	case startRefused:
+		if sub.key != "" {
+			s.refuseSlotStart(ctx, sub.claimSlot, sub.attemptToken, sub.key)
+		}
 		return nil, s.recordFailedStart(ctx, run, err)
 	case startTaken:
 		if sub.key == "" {
-			// A fresh id nobody else knew: a collision. One fresh id is
-			// tried; a second collision is a broken generator, not bad luck.
 			s.forget(runID)
 			if reissued {
 				return nil, connect.NewError(connect.CodeUnavailable,
@@ -661,16 +1180,14 @@ func (s *Service) startRun(
 	switch read.state {
 	case idOwn:
 		if sub.key == "" {
-			// An unkeyed id was known to this submission alone, so the
-			// start that landed is its own, and so are the tokens.
 			return s.startedResponse(run, sub), nil
 		}
-		// The key's run exists, but another submission under the key may
-		// have made the start, with callback tokens of its own: answer it as
-		// a read, and disclose none. The run is real, so this process keeps
-		// what it holds of it.
+		s.confirmSlotStarted(ctx, sub.claimSlot, sub.key)
 		return s.answerKeyedRun(ctx, sub.key, runID, run)
 	case idArchived:
+		if sub.key != "" {
+			s.confirmSlotStarted(ctx, sub.claimSlot, sub.key)
+		}
 		return connect.NewResponse(&orkstackv1.SubmitRunResponse{Run: read.archived}), nil
 	case idForeign:
 		s.forget(runID)
@@ -678,7 +1195,7 @@ func (s *Service) startRun(
 			return nil, connect.NewError(connect.CodeUnavailable,
 				fmt.Errorf("start run %s: the id is held by a run this submission did not start; submit again", runID))
 		}
-		return s.replaceForeignID(ctx, sub, runID)
+		return s.rebindClaimSlot(ctx, &sub, sub.claimSlot, runID)
 	default: // idAbsent
 		forgetFresh()
 		return nil, connect.NewError(unknownStartCode(err),
@@ -686,9 +1203,7 @@ func (s *Service) startRun(
 	}
 }
 
-// startedResponse is the answer of the submission that started a run: the
-// run it created, never a re-read (which would race the run's first events),
-// and its callback tokens, disclosed here and nowhere else.
+// startedResponse is the answer of the submission that started a run.
 func (s *Service) startedResponse(run *orkstackv1.Run, sub submission) *connect.Response[orkstackv1.SubmitRunResponse] {
 	return connect.NewResponse(&orkstackv1.SubmitRunResponse{
 		Run:            run,
@@ -697,98 +1212,15 @@ func (s *Service) startedResponse(run *orkstackv1.Run, sub submission) *connect.
 }
 
 // forget drops a candidate this process holds in memory and will not answer
-// for: one whose start was refused as someone else's, or a fresh id whose
-// start may never land. A key's existing id, which another submission in
-// this process may have started, is never forgotten on a path that cannot
-// tell. The run store is write-side
-// state only (AGENTS.md §7).
+// for.
 func (s *Service) forget(runID string) {
 	s.runs.Delete(runID)
 	s.bus.Discard(runID)
 }
 
-// replaceForeignID replaces a key's id that is held by something other than
-// the key's own run (two ids collided, or something started a workflow under
-// the id first). It is replaced once: a fresh id, the definition written
-// under it, then the key moved by naming the id that was refused, then the
-// start. A failure before the move leaves the key where it was and records
-// nothing under an id this submission does not own.
-func (s *Service) replaceForeignID(
-	ctx context.Context,
-	sub submission,
-	refused string,
-) (*connect.Response[orkstackv1.SubmitRunResponse], error) {
-	if err := s.profileCensusFresh(sub); err != nil {
-		return nil, err
-	}
-	next := s.newPendingRun(s.newRunID(), sub.wf, sub.input, sub.origin)
-	// The fresh id's records are built again, each child's naming the new
-	// parent, and written before the key moves.
-	admitted, err := s.admitCandidate(ctx, &sub, next.GetId())
-	if err != nil {
-		return nil, err
-	}
-	if sub.admission == nil {
-		if err := s.writeRunObjects(ctx, next.GetId(), sub); err != nil {
-			return nil, connect.NewError(connect.CodeUnavailable, fmt.Errorf("%w; submit again under the same key", err))
-		}
-	}
-	claim, err := newClaim(next, sub.plan.IdempotencyFingerprint)
-	if err != nil {
-		s.deleteAdmissions(ctx, admitted)
-		return nil, connect.NewError(connect.CodeInternal, err)
-	}
-	if err := s.idempotency.Rebind(ctx, sub.claim.own, claim, refused); err != nil {
-		// Another submission may have moved the key first: go on with the id
-		// it moved it to, read as any key's id is read. Its definition object
-		// written above is left for the sweep, as any unread one is; its
-		// admission records are its own, and no start was attempted.
-		s.deleteAdmissions(ctx, admitted)
-		return s.followMovedKey(ctx, sub, refused, err)
-	}
-	s.runs.Save(next)
-	return s.startRun(ctx, next, sub, true, true)
-}
-
-// followMovedKey goes on with the id a key was moved to by another
-// submission while this one tried to move it off refused. It does not move
-// the key again: an id that is foreign too, or anything unread, is
-// unavailable.
-func (s *Service) followMovedKey(
-	ctx context.Context,
-	sub submission,
-	refused string,
-	rebindErr error,
-) (*connect.Response[orkstackv1.SubmitRunResponse], error) {
-	unavailable := connect.NewError(connect.CodeUnavailable,
-		fmt.Errorf("move idempotency key %q from %s: %w; submit again under the same key", sub.key, refused, rebindErr))
-	binding, bound, err := s.idempotency.Lookup(ctx, sub.claim.own)
-	if err != nil || !bound || binding.RunID == refused {
-		return nil, unavailable
-	}
-	if binding.Fingerprint != "" && binding.Fingerprint != sub.plan.IdempotencyFingerprint {
-		return nil, errKeyUsedElsewhere(sub.key)
-	}
-	read, err := s.readRunID(ctx, sub.binding, binding.RunID, sub.plan.IdempotencyFingerprint)
-	if err != nil {
-		return nil, unavailableRead(sub.key, binding.RunID, err)
-	}
-	switch read.state {
-	case idOwn:
-		snapshot, _ := claimedSnapshot(binding)
-		return s.answerKeyedRun(ctx, sub.key, binding.RunID, snapshot)
-	case idArchived:
-		return connect.NewResponse(&orkstackv1.SubmitRunResponse{Run: read.archived}), nil
-	case idAbsent:
-		return s.startClaimedID(ctx, sub, binding)
-	default:
-		return nil, unavailable
-	}
-}
-
 // newClaim packs a pending run and the submission's fingerprint into the
 // claim that binds a key to it. The snapshot travels so a replica can answer
-// a legacy binding with the winner's run.
+// a legacy binding or a not-yet-readable run with the winner's pending run.
 func newClaim(run *orkstackv1.Run, fingerprint string) (engine.Claim, error) {
 	snapshot, err := proto.Marshal(run)
 	if err != nil {

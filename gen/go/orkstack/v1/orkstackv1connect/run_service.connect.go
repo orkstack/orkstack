@@ -87,7 +87,37 @@ const (
 
 // RunServiceClient is a client for the orkstack.v1.RunService service.
 type RunServiceClient interface {
+	// SubmitRun creates and starts a run of one Orkflow version, or answers the
+	// run an idempotency key already names.
+	//
+	// A keyed retry is answered with its run before anything that could refuse
+	// a new submission: a hold, max_running, a budget, the concurrency line and
+	// the source-run check do not refuse an identical retry, or a run-again
+	// retry by key alone, whose run exists. A retry that is answered admits no
+	// new run.
+	//
+	// Errors a keyed submission can answer: INVALID_ARGUMENT for a malformed
+	// key, an invalid origin_reference or a missing orkflow_name; NOT_FOUND for
+	// a missing source_run_id or an unknown Orkflow; FAILED_PRECONDITION when
+	// the run a claimed key names never started and can no longer start (its
+	// source is gone or lost its input, its Orkflow or version is gone, or a
+	// policy refuses it), or when the request names another Orkflow version
+	// than the run the key names; ALREADY_EXISTS when the key was used for
+	// another submission; PERMISSION_DENIED for a shared claim the caller may
+	// not read or an empty orkflow_name it may not read the run's Orkflow for;
+	// UNAVAILABLE while a claimed run has not started yet or a key, claim or
+	// source read waits; INTERNAL when a key read was refused or a stored key
+	// record could not be read (STORE_REFUSED, CLUSTER_REFUSED,
+	// CLAIM_LIFE_UNREADABLE, CLAIM_RESET, RUN_STATE_UNREADABLE), with the
+	// same-key guidance, or for CLAIM_RESET the instant the key is free again
+	// and that terminating the claim frees it sooner.
 	SubmitRun(context.Context, *connect.Request[v1.SubmitRunRequest]) (*connect.Response[v1.SubmitRunResponse], error)
+	// GetRun answers one run. A live run whose saved state cannot be read back
+	// answers degraded, with read_losses on the run saying what the read could
+	// not show. A read that fails on a transient store error answers
+	// Unavailable; a refused store request, or an invalid saved state
+	// (RUN_STATE_UNREADABLE), answers Internal; a run that has ended and is
+	// not archived yet answers Unavailable. A run not found is NotFound.
 	GetRun(context.Context, *connect.Request[v1.GetRunRequest]) (*connect.Response[v1.GetRunResponse], error)
 	ListRuns(context.Context, *connect.Request[v1.ListRunsRequest]) (*connect.Response[v1.ListRunsResponse], error)
 	CancelRun(context.Context, *connect.Request[v1.CancelRunRequest]) (*connect.Response[v1.CancelRunResponse], error)
@@ -177,6 +207,11 @@ type RunServiceClient interface {
 	// chunks are in the shared store and the task's state comes from the shared
 	// cluster, so a replica that started nothing serves a run to completion.
 	StreamTaskLogs(context.Context, *connect.Request[v1.StreamTaskLogsRequest]) (*connect.ServerStreamForClient[v1.TaskLogChunk], error)
+	// ListRunArtifacts lists the artifact references recorded in a run. A live
+	// run whose task rows cannot be read answers Unavailable with
+	// RUN_TASKS_UNREADABLE; stale rows are answered as of an earlier event and
+	// carry the reason in read_losses. ReadArtifact answers RUN_TASKS_UNREADABLE
+	// when stale rows do not hold the artifact instead of NotFound.
 	ListRunArtifacts(context.Context, *connect.Request[v1.ListRunArtifactsRequest]) (*connect.Response[v1.ListRunArtifactsResponse], error)
 	ReadArtifact(context.Context, *connect.Request[v1.ReadArtifactRequest]) (*connect.ServerStreamForClient[v1.ArtifactChunk], error)
 	// ListTaskAttempts reads back what every attempt of a task did, including
@@ -193,6 +228,10 @@ type RunServiceClient interface {
 	// has nothing for comes back as ATTEMPT_OUTCOME_UNREPORTED, so a timeline
 	// never has a silent hole where an Orker died. There is no stream: a client
 	// refetches on the events it already follows.
+	//
+	// A live run whose task rows cannot be read answers Unavailable with
+	// RUN_TASKS_UNREADABLE; stale rows are answered as of an earlier event and
+	// carry the reason in read_losses.
 	ListTaskAttempts(context.Context, *connect.Request[v1.ListTaskAttemptsRequest]) (*connect.Response[v1.ListTaskAttemptsResponse], error)
 	// ResolveAwait completes or rejects an awaited task of a running run. It
 	// is a WRITE, addressed inside a namespace exactly as CancelRun is: another
@@ -200,6 +239,12 @@ type RunServiceClient interface {
 	// delivered to the run before this returns; the run applies it — a caller
 	// that must see the outcome reads the run or follows its events. A repeat
 	// of the resolution that already won answers success and delivers nothing.
+	//
+	// A live run whose task rows cannot be read is delivered its answer when
+	// the pinned definition says the task awaits (warnings say the await's
+	// state was not checked and repeat detection was unavailable), or answers
+	// Unavailable with RUN_TASKS_UNREADABLE when the run's results are recorded
+	// by the engine and nothing is on record.
 	ResolveAwait(context.Context, *connect.Request[v1.ResolveAwaitRequest]) (*connect.Response[v1.ResolveAwaitResponse], error)
 	// GetArtifactProvenance answers, for ONE recorded artifact, whether its
 	// bytes are still in the object store and which archived runs of the
@@ -216,7 +261,10 @@ type RunServiceClient interface {
 	// authoritative run. A caller never names an object key or a URI. On the
 	// S3 backend an object key embeds its run id, so `references` is the
 	// producing run alone; on the local backend identical bytes under one
-	// name are one object, so every run that produced them is listed.
+	// name are one object, so every run that produced them is listed. A live
+	// run whose task rows cannot be read answers Unavailable with
+	// RUN_TASKS_UNREADABLE; stale rows are answered as of an earlier event and
+	// carry the reason in read_losses.
 	GetArtifactProvenance(context.Context, *connect.Request[v1.GetArtifactProvenanceRequest]) (*connect.Response[v1.GetArtifactProvenanceResponse], error)
 	// InspectRun answers "what is this task doing right now" for every
 	// in-flight task of ONE live run, from the heartbeat detail the Orker
@@ -231,6 +279,10 @@ type RunServiceClient interface {
 	// pending now. Temporal keeps a failed attempt's last detail through the
 	// retry backoff and until the next attempt's first beat; that detail is
 	// never rendered as the new attempt's progress.
+	//
+	// A live run whose task rows cannot be read answers Unavailable with
+	// RUN_TASKS_UNREADABLE; stale rows are answered as of an earlier event and
+	// carry the reason in read_losses.
 	InspectRun(context.Context, *connect.Request[v1.InspectRunRequest]) (*connect.Response[v1.InspectRunResponse], error)
 	// DiffRuns compares two runs of ONE namespace field by field: the pinned
 	// definition, the input (as a canonical-JSON unified diff), and per task
@@ -286,7 +338,8 @@ type RunServiceClient interface {
 	// results it records (docs/TASK_IDENTITY.md), and each task the run's state
 	// calls succeeded that has no record. A run whose results the engine does
 	// not record has no rows. A run whose state cannot be read answers
-	// Unavailable, never a list without those rows.
+	// Unavailable, never a list without those rows: task rows that cannot be
+	// read answer RUN_TASKS_UNREADABLE.
 	ListRecordedResults(context.Context, *connect.Request[v1.ListRecordedResultsRequest]) (*connect.Response[v1.ListRecordedResultsResponse], error)
 }
 
@@ -562,7 +615,37 @@ func (c *runServiceClient) ListRecordedResults(ctx context.Context, req *connect
 
 // RunServiceHandler is an implementation of the orkstack.v1.RunService service.
 type RunServiceHandler interface {
+	// SubmitRun creates and starts a run of one Orkflow version, or answers the
+	// run an idempotency key already names.
+	//
+	// A keyed retry is answered with its run before anything that could refuse
+	// a new submission: a hold, max_running, a budget, the concurrency line and
+	// the source-run check do not refuse an identical retry, or a run-again
+	// retry by key alone, whose run exists. A retry that is answered admits no
+	// new run.
+	//
+	// Errors a keyed submission can answer: INVALID_ARGUMENT for a malformed
+	// key, an invalid origin_reference or a missing orkflow_name; NOT_FOUND for
+	// a missing source_run_id or an unknown Orkflow; FAILED_PRECONDITION when
+	// the run a claimed key names never started and can no longer start (its
+	// source is gone or lost its input, its Orkflow or version is gone, or a
+	// policy refuses it), or when the request names another Orkflow version
+	// than the run the key names; ALREADY_EXISTS when the key was used for
+	// another submission; PERMISSION_DENIED for a shared claim the caller may
+	// not read or an empty orkflow_name it may not read the run's Orkflow for;
+	// UNAVAILABLE while a claimed run has not started yet or a key, claim or
+	// source read waits; INTERNAL when a key read was refused or a stored key
+	// record could not be read (STORE_REFUSED, CLUSTER_REFUSED,
+	// CLAIM_LIFE_UNREADABLE, CLAIM_RESET, RUN_STATE_UNREADABLE), with the
+	// same-key guidance, or for CLAIM_RESET the instant the key is free again
+	// and that terminating the claim frees it sooner.
 	SubmitRun(context.Context, *connect.Request[v1.SubmitRunRequest]) (*connect.Response[v1.SubmitRunResponse], error)
+	// GetRun answers one run. A live run whose saved state cannot be read back
+	// answers degraded, with read_losses on the run saying what the read could
+	// not show. A read that fails on a transient store error answers
+	// Unavailable; a refused store request, or an invalid saved state
+	// (RUN_STATE_UNREADABLE), answers Internal; a run that has ended and is
+	// not archived yet answers Unavailable. A run not found is NotFound.
 	GetRun(context.Context, *connect.Request[v1.GetRunRequest]) (*connect.Response[v1.GetRunResponse], error)
 	ListRuns(context.Context, *connect.Request[v1.ListRunsRequest]) (*connect.Response[v1.ListRunsResponse], error)
 	CancelRun(context.Context, *connect.Request[v1.CancelRunRequest]) (*connect.Response[v1.CancelRunResponse], error)
@@ -652,6 +735,11 @@ type RunServiceHandler interface {
 	// chunks are in the shared store and the task's state comes from the shared
 	// cluster, so a replica that started nothing serves a run to completion.
 	StreamTaskLogs(context.Context, *connect.Request[v1.StreamTaskLogsRequest], *connect.ServerStream[v1.TaskLogChunk]) error
+	// ListRunArtifacts lists the artifact references recorded in a run. A live
+	// run whose task rows cannot be read answers Unavailable with
+	// RUN_TASKS_UNREADABLE; stale rows are answered as of an earlier event and
+	// carry the reason in read_losses. ReadArtifact answers RUN_TASKS_UNREADABLE
+	// when stale rows do not hold the artifact instead of NotFound.
 	ListRunArtifacts(context.Context, *connect.Request[v1.ListRunArtifactsRequest]) (*connect.Response[v1.ListRunArtifactsResponse], error)
 	ReadArtifact(context.Context, *connect.Request[v1.ReadArtifactRequest], *connect.ServerStream[v1.ArtifactChunk]) error
 	// ListTaskAttempts reads back what every attempt of a task did, including
@@ -668,6 +756,10 @@ type RunServiceHandler interface {
 	// has nothing for comes back as ATTEMPT_OUTCOME_UNREPORTED, so a timeline
 	// never has a silent hole where an Orker died. There is no stream: a client
 	// refetches on the events it already follows.
+	//
+	// A live run whose task rows cannot be read answers Unavailable with
+	// RUN_TASKS_UNREADABLE; stale rows are answered as of an earlier event and
+	// carry the reason in read_losses.
 	ListTaskAttempts(context.Context, *connect.Request[v1.ListTaskAttemptsRequest]) (*connect.Response[v1.ListTaskAttemptsResponse], error)
 	// ResolveAwait completes or rejects an awaited task of a running run. It
 	// is a WRITE, addressed inside a namespace exactly as CancelRun is: another
@@ -675,6 +767,12 @@ type RunServiceHandler interface {
 	// delivered to the run before this returns; the run applies it — a caller
 	// that must see the outcome reads the run or follows its events. A repeat
 	// of the resolution that already won answers success and delivers nothing.
+	//
+	// A live run whose task rows cannot be read is delivered its answer when
+	// the pinned definition says the task awaits (warnings say the await's
+	// state was not checked and repeat detection was unavailable), or answers
+	// Unavailable with RUN_TASKS_UNREADABLE when the run's results are recorded
+	// by the engine and nothing is on record.
 	ResolveAwait(context.Context, *connect.Request[v1.ResolveAwaitRequest]) (*connect.Response[v1.ResolveAwaitResponse], error)
 	// GetArtifactProvenance answers, for ONE recorded artifact, whether its
 	// bytes are still in the object store and which archived runs of the
@@ -691,7 +789,10 @@ type RunServiceHandler interface {
 	// authoritative run. A caller never names an object key or a URI. On the
 	// S3 backend an object key embeds its run id, so `references` is the
 	// producing run alone; on the local backend identical bytes under one
-	// name are one object, so every run that produced them is listed.
+	// name are one object, so every run that produced them is listed. A live
+	// run whose task rows cannot be read answers Unavailable with
+	// RUN_TASKS_UNREADABLE; stale rows are answered as of an earlier event and
+	// carry the reason in read_losses.
 	GetArtifactProvenance(context.Context, *connect.Request[v1.GetArtifactProvenanceRequest]) (*connect.Response[v1.GetArtifactProvenanceResponse], error)
 	// InspectRun answers "what is this task doing right now" for every
 	// in-flight task of ONE live run, from the heartbeat detail the Orker
@@ -706,6 +807,10 @@ type RunServiceHandler interface {
 	// pending now. Temporal keeps a failed attempt's last detail through the
 	// retry backoff and until the next attempt's first beat; that detail is
 	// never rendered as the new attempt's progress.
+	//
+	// A live run whose task rows cannot be read answers Unavailable with
+	// RUN_TASKS_UNREADABLE; stale rows are answered as of an earlier event and
+	// carry the reason in read_losses.
 	InspectRun(context.Context, *connect.Request[v1.InspectRunRequest]) (*connect.Response[v1.InspectRunResponse], error)
 	// DiffRuns compares two runs of ONE namespace field by field: the pinned
 	// definition, the input (as a canonical-JSON unified diff), and per task
@@ -761,7 +866,8 @@ type RunServiceHandler interface {
 	// results it records (docs/TASK_IDENTITY.md), and each task the run's state
 	// calls succeeded that has no record. A run whose results the engine does
 	// not record has no rows. A run whose state cannot be read answers
-	// Unavailable, never a list without those rows.
+	// Unavailable, never a list without those rows: task rows that cannot be
+	// read answer RUN_TASKS_UNREADABLE.
 	ListRecordedResults(context.Context, *connect.Request[v1.ListRecordedResultsRequest]) (*connect.Response[v1.ListRecordedResultsResponse], error)
 }
 

@@ -165,17 +165,21 @@ func (s *Service) childTimeoutWarnings(ctx context.Context, run *orkstackv1.Run,
 		task, runID, parent string // parent is "" for a child of the run asked
 	}
 	namespace := artifacts.ResolveNamespace(run.GetNamespace())
-	live := func(r *orkstackv1.Run, parent string) []pending {
+	readChildren := func(r *orkstackv1.Run) ([]pending, bool) {
+		rows, stale, err := taskRowsOf(r)
+		if err != nil || stale {
+			return nil, false
+		}
 		var out []pending
-		for _, task := range r.GetTaskRuns() {
+		for _, task := range rows {
 			if id := task.GetChild().GetRunId(); id != "" && runstatus.IsLive(task.GetStatus()) {
-				out = append(out, pending{task: task.GetTaskId(), runID: id, parent: parent})
+				out = append(out, pending{task: task.GetTaskId(), runID: id})
 			}
 		}
-		return out
+		return out, true
 	}
 	var warnings []string
-	queue := live(run, "")
+	queue, _ := readChildren(run)
 	seen := map[string]bool{run.GetId(): true}
 	reads := 0
 	for len(queue) > 0 {
@@ -221,7 +225,17 @@ func (s *Service) childTimeoutWarnings(ctx context.Context, run *orkstackv1.Run,
 				"%s's timeout ends at %s, before this pause does; it will then fail, and composed task %s with it",
 				name, instant(timeout.GetDeadline()), next.task))
 		}
-		queue = append(queue, live(child, next.runID)...)
+		children, ok := readChildren(child)
+		if !ok {
+			warnings = append(warnings, fmt.Sprintf(
+				"this run's child %q's task deadlines could not be checked, because its saved state could not be read",
+				clipClaim(next.runID, 200)))
+			continue
+		}
+		for i := range children {
+			children[i].parent = next.runID
+		}
+		queue = append(queue, children...)
 	}
 	return warnings
 }

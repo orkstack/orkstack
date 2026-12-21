@@ -126,6 +126,9 @@ type memSnapshotStore struct {
 	// refuseWrite, when set, is asked for every WriteSnapshot and may answer
 	// with the store's refusal of that snapshot.
 	refuseWrite func(sequence int64) error
+	// noVersion makes the versioned store answer no version at all, as a
+	// store whose put answers no ETag does.
+	noVersion bool
 }
 
 func newMemSnapshotStore() *memSnapshotStore {
@@ -147,6 +150,44 @@ func (s *memSnapshotStore) WriteSnapshot(_ context.Context, namespace, runID str
 	}
 	s.objects[uri] = bytes.Clone(data)
 	return uri, nil
+}
+
+// WriteSnapshotVersion stores a full snapshot and answers the SHA-256 of the
+// bytes as its version, unless noVersion is set.
+func (s *memSnapshotStore) WriteSnapshotVersion(ctx context.Context, namespace, runID string, sequence int64, data []byte) (string, string, error) {
+	uri, err := s.WriteSnapshot(ctx, namespace, runID, sequence, data)
+	if err != nil || s.noVersion {
+		return uri, "", err
+	}
+	return uri, artifacts.ContinuationSHA256(data), nil
+}
+
+// ReadSnapshotVersion reads a snapshot and answers its SHA-256 version,
+// unless noVersion is set.
+func (s *memSnapshotStore) ReadSnapshotVersion(ctx context.Context, uri string) ([]byte, string, error) {
+	data, err := s.ReadSnapshot(ctx, uri)
+	if err != nil || s.noVersion {
+		return data, "", err
+	}
+	return data, artifacts.ContinuationSHA256(data), nil
+}
+
+// SnapshotVersion is the SHA-256 of the stored bytes, a missing object
+// matching artifacts.ErrNotFound.
+func (s *memSnapshotStore) SnapshotVersion(ctx context.Context, uri string) (string, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err := s.fail[uri]; err != nil {
+		return "", err
+	}
+	data, ok := s.objects[uri]
+	if !ok {
+		return "", artifacts.ErrNotFound
+	}
+	if s.noVersion {
+		return "", nil
+	}
+	return artifacts.ContinuationSHA256(data), nil
 }
 
 // WriteSnapshotOverlay stores an overlay at its {seq}.ovl key under the

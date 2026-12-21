@@ -601,6 +601,9 @@ number that looks real:
   task-seconds, not in cpu- or GiB-seconds, which are then lower bounds.
 - `unreported_attempts` — attempts below a task's highest that left no record.
 - `attempts_unmeasured` — records with no usable interval; counted in nothing.
+- `runs_reduced` — finished runs archived without their task rows: their usage
+  is counted as zero, so the totals understate what they used. A budget counts
+  them as zero too and an enforced refusal names how many.
 
 **Fail rather than answer from a subset.** More than 10000 finished runs in the
 window (`UsageMaxScan`) is `ResourceExhausted` before a body is read. An index

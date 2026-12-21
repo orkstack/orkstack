@@ -196,7 +196,7 @@ func (s *BlobLogStore) PutInstanceLogChunk(ctx context.Context, a InstanceAttemp
 		return fmt.Errorf("artifacts: put instance log chunk %q: %d bytes is over the %d a chunk holds: %w",
 			s.b.uri(key), len(data), MaxLogChunkBytes, ErrObjectTooLarge)
 	}
-	if err := s.b.put(ctx, key, LogChunkContentType, data); err != nil {
+	if _, err := s.b.put(ctx, key, LogChunkContentType, data); err != nil {
 		return fmt.Errorf("artifacts: put instance log chunk %q: %w", s.b.uri(key), err)
 	}
 	return nil

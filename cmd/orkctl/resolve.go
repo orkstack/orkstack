@@ -86,6 +86,9 @@ func newRunResolveCommand(g *globalFlags) *cobra.Command {
 			if err != nil {
 				return rpcError("resolve await", err)
 			}
+			for _, warning := range resp.Msg.GetWarnings() {
+				fmt.Fprintln(cmd.ErrOrStderr(), terminalSafe(warning))
+			}
 			if g.json {
 				return writeJSON(cmd.OutOrStdout(), resp.Msg)
 			}
@@ -221,6 +224,9 @@ func awaitViaLabel(via orkstackv1.AwaitResolvedVia) string {
 // renderAwaitTable prints the await table under `run get`'s task table, only
 // when the run has an awaited task.
 func renderAwaitTable(out io.Writer, run *orkstackv1.Run, now time.Time) error {
+	if err := rowsOrLossError(run); err != nil {
+		return err
+	}
 	hasAwait := false
 	for _, taskRun := range run.GetTaskRuns() {
 		if taskRun.GetAwait() != nil {

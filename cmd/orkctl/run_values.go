@@ -37,6 +37,9 @@ var plainShellWord = regexp.MustCompile(`^[A-Za-z0-9._-]+$`)
 // in run order. A run with none prints nothing new. It is a table of its own
 // because a column in the task table would widen every row by a value.
 func renderTaskValues(out io.Writer, run *orkstackv1.Run) error {
+	if err := rowsOrLossError(run); err != nil {
+		return err
+	}
 	var rows [][2]string
 	left := 0
 	for _, taskRun := range run.GetTaskRuns() {

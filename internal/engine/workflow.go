@@ -3585,6 +3585,15 @@ func (s *runState) fail(
 		// the terminal emit is logged rather than allowed to replace it.
 		workflow.GetLogger(ctx).Error("emit terminal run event failed",
 			"run_id", s.runID, "event", eventType.String(), "error", err)
+		if isStateTooLarge(err) {
+			// Whatever else was ending it, the store refused the run's own
+			// state for its size and would refuse it at every later event:
+			// the run ends RUN_STATE_TOO_LARGE, not with the ending it was
+			// already set on.
+			s.status = orkstackv1.Status_STATUS_FAILED
+			s.runError = s.runFailureFor("", err)
+			cause = err
+		}
 	}
 	return s.snapshot(), cause
 }

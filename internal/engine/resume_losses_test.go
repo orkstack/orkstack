@@ -301,3 +301,193 @@ func TestScanState_LoseFirstLeadsAndSaysEachOnce(t *testing.T) {
 		t.Errorf("recordLoss = %q", st.recordLoss)
 	}
 }
+
+// lossSource is a RunEventSource whose archive read states the losses own.
+type lossSource struct {
+	events []*orkstackv1.Event
+	losses []string
+}
+
+func (s *lossSource) Events(context.Context, string, int64) ([]*orkstackv1.Event, error) {
+	return s.events, nil
+}
+
+func (s *lossSource) EventsForArchive(context.Context, string) (ArchiveRead, error) {
+	return ArchiveRead{Events: s.events, Losses: s.losses}, nil
+}
+
+// publishLosses archives a resumed run's ending snapshot, carrying carried,
+// through PublishEvent, and returns the archive body's loss lines.
+func publishLosses(t *testing.T, run *orkstackv1.Run, carried, own []string) []string {
+	t.Helper()
+	ctx := context.Background()
+	store, err := artifacts.NewLocalRunArchive(t.TempDir())
+	must.OKf(t, err, "NewLocalRunArchive")
+	t.Cleanup(func() { _ = store.Close() })
+	snapshot := proto.Clone(run).(*orkstackv1.Run)
+	snapshot.Id, snapshot.OrkflowName, snapshot.Status = "ork-r", "wf", orkstackv1.Status_STATUS_FAILED
+	snapshot.ArchiveLosses = append([]string(nil), carried...)
+	data, err := proto.Marshal(snapshot)
+	must.OKf(t, err, "marshal snapshot")
+	snapshots := &countingSnapshotStore{objects: map[string][]byte{}}
+	uri := snapshotURIFor("ork-r", 7)
+	snapshots.objects[uri] = data
+	terminal := &orkstackv1.Event{RunId: "ork-r", Sequence: 7,
+		Type: orkstackv1.EventType_EVENT_TYPE_RUN_FAILED, Status: orkstackv1.Status_STATUS_FAILED}
+	acts := NewArchivingEventActivities(NewEventBus(), NewRunStore(), NewRunArchiver(store)).
+		WithSnapshotStore(snapshots).WithEventSource(&lossSource{events: []*orkstackv1.Event{terminal}, losses: own})
+	must.OKf(t, acts.PublishEvent(ctx, terminal, uri, "ork-r#7"), "PublishEvent")
+	body, err := store.GetRun(ctx, "ork-r")
+	must.OKf(t, err, "GetRun")
+	losses, err := UnmarshalRunArchiveLosses(body)
+	must.OKf(t, err, "UnmarshalRunArchiveLosses")
+	return losses
+}
+
+// closeLosses runs the reader's close with carried losses off the ending
+// snapshot and own losses of the scan.
+func closeLosses(t *testing.T, run *orkstackv1.Run, carried, own []string) []string {
+	t.Helper()
+	st := newScanState(true)
+	st.projection.run = proto.Clone(run).(*orkstackv1.Run)
+	st.projection.carriedLosses = append([]string(nil), carried...)
+	st.losses = append([]string(nil), own...)
+	st.carrySnapshotLosses()
+	return st.losses
+}
+
+// adoptLosses runs the reader's adoption of an earlier ending whose archive
+// carried carried, with own losses of the scan.
+func adoptLosses(t *testing.T, run *orkstackv1.Run, carried, own []string) []string {
+	t.Helper()
+	earlier := proto.Clone(run).(*orkstackv1.Run)
+	earlier.Id, earlier.OrkflowName, earlier.Status = "ork-r", "wf", orkstackv1.Status_STATUS_FAILED
+	earlier.ArchiveLosses = append([]string(nil), carried...)
+	reader := (&TemporalRunReader{}).WithEndings(&fakeEndings{run: earlier})
+	st := newScanState(true)
+	st.scope = 7
+	st.losses = append([]string(nil), own...)
+	adopted, err := reader.adoptSetAside(context.Background(), "ork-r", st)
+	must.OKf(t, err, "adoptSetAside")
+	if !adopted {
+		t.Fatal("adoptSetAside did not adopt the earlier ending")
+	}
+	return st.losses
+}
+
+// TestOrderLosses_SameOnBothResumePaths: a run's ending, published or read
+// from its earlier ending, orders the losses the same way: reductions that
+// still hold, then its own, then those the earlier archive carried, each once,
+// within ArchiveLossesMax, with the last line counting what was cut.
+func TestOrderLosses_SameOnBothResumePaths(t *testing.T) {
+	var earlier20 []string
+	earlier20 = append(earlier20, RunRowsTooLargeSentence)
+	for i := 0; i < 20; i++ {
+		earlier20 = append(earlier20, fmt.Sprintf("earlier %02d", i))
+	}
+	var own16, own15 []string
+	for i := 0; i < ArchiveLossesMax; i++ {
+		own16 = append(own16, fmt.Sprintf("own %02d", i))
+	}
+	own15 = own16[:ArchiveLossesMax-1]
+	noRows := &orkstackv1.Run{TaskRuns: []*orkstackv1.TaskRun{{TaskId: "t"}}, Input: &orkstackv1.Payload{}}
+	counted := func(n int) string {
+		return fmt.Sprintf("%d further losses are not listed; this run's earlier archive holds those it carried", n)
+	}
+	tests := []struct {
+		name         string
+		carried, own []string
+		run          *orkstackv1.Run
+		want         []string
+	}{
+		{
+			name:    "reductions, then own, then carried",
+			carried: []string{RunRowsTooLargeSentence, "carried one"},
+			own:     []string{"own one"},
+			run:     &orkstackv1.Run{},
+			want:    []string{RunRowsTooLargeSentence, "own one", "carried one"},
+		},
+		{
+			name:    "reductions that no longer hold are dropped",
+			carried: []string{RunRowsTooLargeSentence, RunPayloadsTooLargeSentence, "carried one"},
+			own:     []string{"own one"},
+			run:     noRows,
+			want:    []string{"own one", "carried one"},
+		},
+		{
+			name:    "each sentence once",
+			carried: []string{RunRowsTooLargeSentence, "shared", "carried one"},
+			own:     []string{"own one", "shared"},
+			run:     &orkstackv1.Run{},
+			want:    []string{RunRowsTooLargeSentence, "own one", "shared", "carried one"},
+		},
+		{
+			name:    "over the cap, carried lines cut are counted",
+			carried: earlier20,
+			own:     []string{"own one"},
+			run:     &orkstackv1.Run{},
+			want: append(append([]string{RunRowsTooLargeSentence, "own one"},
+				earlier20[1:14]...), counted(7)),
+		},
+		{
+			name:    "sixteen own lines leave the counted line a slot",
+			carried: []string{"carried one", RunRowsTooLargeSentence},
+			own:     own16,
+			run:     noRows,
+			want:    append(append([]string(nil), own16[:ArchiveLossesMax-1]...), counted(2)),
+		},
+		{
+			name:    "exactly the cap fits",
+			carried: []string{"carried one"},
+			own:     own15,
+			run:     &orkstackv1.Run{},
+			want:    append(append([]string(nil), own15...), "carried one"),
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := orderLosses(tc.carried, tc.own, tc.run); !slices.Equal(got, tc.want) {
+				t.Errorf("orderLosses = %q, want %q", got, tc.want)
+			}
+			for path, got := range map[string][]string{
+				"publish":      publishLosses(t, tc.run, tc.carried, tc.own),
+				"reader close": closeLosses(t, tc.run, tc.carried, tc.own),
+				"adopted":      adoptLosses(t, tc.run, tc.carried, tc.own),
+			} {
+				if !slices.Equal(got, tc.want) {
+					t.Errorf("%s losses = %q, want %q", path, got, tc.want)
+				}
+			}
+		})
+	}
+}
+
+// TestOrderLosses_BoundsCarriedSentences: a sentence that is empty or over
+// the archive's bound is not a loss this engine wrote, and is neither kept
+// nor counted among the losses cut.
+func TestOrderLosses_BoundsCarriedSentences(t *testing.T) {
+	atBound := strings.Repeat("b", ArchiveLossMaxBytes)
+	overBound := strings.Repeat("a", ArchiveLossMaxBytes+1)
+	carried := []string{"", "   ", overBound, "earlier", atBound}
+	own := []string{"own", overBound}
+	got := orderLosses(carried, own, &orkstackv1.Run{})
+	if want := []string{"own", "earlier", atBound}; !slices.Equal(got, want) {
+		t.Errorf("orderLosses = %q, want %q", got, want)
+	}
+	for _, sentence := range got {
+		if strings.TrimSpace(sentence) == "" || len(sentence) > ArchiveLossMaxBytes {
+			t.Errorf("orderLosses kept %d bytes: %q", len(sentence), sentence)
+		}
+	}
+	var many []string
+	for i := 0; i < ArchiveLossesMax+1; i++ {
+		many = append(many, fmt.Sprintf("earlier %02d", i))
+	}
+	many = append(many, overBound)
+	got = orderLosses(many, nil, &orkstackv1.Run{})
+	const cut = "2 further losses are not listed; this run's earlier archive holds those it carried"
+	if len(got) != ArchiveLossesMax || got[ArchiveLossesMax-1] != cut {
+		t.Errorf("orderLosses over the cap = %d lines ending %q, want %d ending %q",
+			len(got), got[len(got)-1], ArchiveLossesMax, cut)
+	}
+}

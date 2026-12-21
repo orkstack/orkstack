@@ -257,8 +257,12 @@ func childWaitsOn(run *orkstackv1.Run) string {
 	case orkstackv1.Status_STATUS_PENDING:
 		return "has not started yet"
 	}
+	rows, _, err := taskRowsOf(run)
+	if err != nil {
+		return "is still running; its tasks cannot be shown"
+	}
 	running := 0
-	for _, row := range run.GetTaskRuns() {
+	for _, row := range rows {
 		switch row.GetStatus() {
 		case orkstackv1.Status_STATUS_AWAITING:
 			if at := row.GetStartedAt(); at != nil {

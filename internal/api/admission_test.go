@@ -200,6 +200,8 @@ func newAdmissionFixture(t *testing.T, configure ...func(*api.Config)) *admissio
 		Starter:        cluster,
 		Pools:          pools,
 		Idempotency:    claimer,
+		Capabilities:   &fakeCapabilities{},
+		Incarnations:   testIncarnationStore(t),
 		TelemetrySinks: []string{"b"},
 		Logger:         slog.New(slog.NewTextHandler(logs, nil)),
 		NewRunID: func() string {
@@ -431,18 +433,20 @@ func TestSubmitRun_AllowEmptyPoolDoesNotBypassAdmission(t *testing.T) {
 	f.assertNothingBehind(t, 0)
 }
 
-func TestSubmitRun_AKeyedRepeatDuringAHoldIsRefusedNotAnswered(t *testing.T) {
+func TestSubmitRun_KeyedRetryUnderAHoldIsAnswered(t *testing.T) {
 	f := newAdmissionFixture(t)
 	first, err := f.submit("order-42", false)
 	must.OKf(t, err, "first keyed submit")
 	f.hold(t, heldReason)
 
-	_, err = f.submit("order-42", false)
-	requireRefusal(t, err, connect.CodeFailedPrecondition, heldReason)
-
+	repeat, err := f.submit("order-42", false)
+	must.OKf(t, err, "a keyed retry is answered with its run while the namespace is held")
+	if repeat.GetId() != first.GetId() {
+		t.Errorf("repeat answered %s, want the first run %s", repeat.GetId(), first.GetId())
+	}
 	got, err := f.runClient().GetRun(context.Background(),
 		connect.NewRequest(&orkstackv1.GetRunRequest{RunId: first.GetId(), Namespace: "payments"}))
-	must.OKf(t, err, "GetRun(%s) after a refused repeat", first.GetId())
+	must.OKf(t, err, "GetRun(%s)", first.GetId())
 	if got.Msg.GetRun().GetId() != first.GetId() {
 		t.Errorf("GetRun = %s, want %s", got.Msg.GetRun().GetId(), first.GetId())
 	}
@@ -454,6 +458,10 @@ func TestSubmitRun_AKeyedRepeatDuringAHoldIsRefusedNotAnswered(t *testing.T) {
 	}
 	if started := f.starter.startedRuns(); len(started) != 1 {
 		t.Errorf("started = %v, want only the first", started)
+	}
+	// A new key is still refused by the hold: only a retry is answered.
+	if _, err := f.submit("order-43", false); connect.CodeOf(err) != connect.CodeFailedPrecondition {
+		t.Fatalf("a new key under the hold = %v, want FailedPrecondition", err)
 	}
 }
 

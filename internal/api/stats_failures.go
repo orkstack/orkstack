@@ -222,7 +222,7 @@ func (h *StatsHandler) computeBreakdown(
 		Groups:                 groups,
 		FailedRunsInWindow:     int64(len(entries)),
 		FailedRunsScanned:      int64(len(records)),
-		RunsReduced:            reducedFailures(records),
+		RunsReduced:            totals.Reduced,
 		FailedRunsGrouped:      totals.Grouped,
 		GroupsTotal:            totals.GroupsTotal,
 		AttemptEvidenceMissing: totals.AttemptEvidenceMissing,
@@ -311,17 +311,6 @@ func (h *StatsHandler) scanFailures(
 		}
 	}
 	return records, nil
-}
-
-// reducedFailures is how many of records were archived without their task rows.
-func reducedFailures(records []engine.FailureRecord) int64 {
-	var n int64
-	for _, record := range records {
-		if record.Reduced {
-			n++
-		}
-	}
-	return n
 }
 
 // fingerprint reads one failed run and, when asked, its primary task's

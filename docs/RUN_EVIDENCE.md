@@ -198,6 +198,17 @@ run of container tasks alone whose results name no record is exported with no
 read for records. A bundle of a run
 with none of them holds none. Commits stay their tasks' members.
 
+An engine that keeps no identity records (task identity off) exports a run
+whose results it does not record with no record members. A run whose
+`results_recorded` flag or an attested commit says the engine recorded its
+results is refused `FailedPrecondition`, because that engine cannot export
+its records. When neither says so and the run has an awaited or composed
+task, the engine reads the run's start: a plan that holds an identity refuses
+it the same way, and a run the cluster no longer holds is refused
+`FailedPrecondition` too, because whether its results were recorded can no
+longer be told. Such a run is never exported as a bundle that looks complete
+without its records.
+
 ### A run whose stream has a gap
 
 A run that carries on into a fresh history reads the events of its earlier

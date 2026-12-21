@@ -96,6 +96,8 @@ type auditOptions struct {
 	fleet        engine.OrkerFleet // the Orker inventory seam; nil wires none
 	// releases is the release routing seam; nil wires none.
 	releases engine.ReleaseCluster
+	// claimHeads is the claim protocol store; nil uses the Service default.
+	claimHeads *artifacts.ClaimHeadStore
 	// imagePolicies is the image policy store; nil wires none.
 	imagePolicies artifacts.ImagePolicyStore
 	// reader, starter and artifactStore wire the run record, the run starter
@@ -143,6 +145,7 @@ func newAuditFixture(t *testing.T, opts auditOptions) *auditFixture {
 		AuditCounter:  f.counter,
 		Fleet:         opts.fleet,
 		Releases:      opts.releases,
+		ClaimHeads:    opts.claimHeads,
 		ImagePolicies: opts.imagePolicies,
 		Memos:         opts.memos,
 		Logger:        slog.New(slog.NewTextHandler(f.logs, nil)),

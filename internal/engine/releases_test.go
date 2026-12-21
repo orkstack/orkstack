@@ -2,6 +2,7 @@ package engine
 
 import (
 	"context"
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"reflect"
@@ -43,16 +44,26 @@ func asksDefaultMode(req *workflowservice.DescribeTaskQueueRequest) bool {
 type fakeDeploymentHandle struct {
 	client.WorkerDeploymentHandle
 
-	mu         sync.Mutex
-	desc       client.WorkerDeploymentDescribeResponse
-	descErr    error
-	versions   map[string]client.WorkerDeploymentVersionDescription
-	versionErr map[string]error
-	setCurrent []client.WorkerDeploymentSetCurrentVersionOptions
-	setRamping []client.WorkerDeploymentSetRampingVersionOptions
+	mu            sync.Mutex
+	desc          client.WorkerDeploymentDescribeResponse
+	descErr       error
+	describeFn    func(call int) (client.WorkerDeploymentDescribeResponse, error) // when set, answers by 1-based call
+	describeCalls int
+	versions      map[string]client.WorkerDeploymentVersionDescription
+	versionErr    map[string]error
+	setCurrent    []client.WorkerDeploymentSetCurrentVersionOptions
+	setRamping    []client.WorkerDeploymentSetRampingVersionOptions
+	setCurrentErr error
+	setRampingErr error
 }
 
 func (h *fakeDeploymentHandle) Describe(context.Context, client.WorkerDeploymentDescribeOptions) (client.WorkerDeploymentDescribeResponse, error) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.describeCalls++
+	if h.describeFn != nil {
+		return h.describeFn(h.describeCalls)
+	}
 	return h.desc, h.descErr
 }
 
@@ -69,6 +80,9 @@ func (h *fakeDeploymentHandle) SetCurrentVersion(_ context.Context, o client.Wor
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	h.setCurrent = append(h.setCurrent, o)
+	if h.setCurrentErr != nil {
+		return client.WorkerDeploymentSetCurrentVersionResponse{}, h.setCurrentErr
+	}
 	return client.WorkerDeploymentSetCurrentVersionResponse{}, nil
 }
 
@@ -76,6 +90,9 @@ func (h *fakeDeploymentHandle) SetRampingVersion(_ context.Context, o client.Wor
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	h.setRamping = append(h.setRamping, o)
+	if h.setRampingErr != nil {
+		return client.WorkerDeploymentSetRampingVersionResponse{}, h.setRampingErr
+	}
 	return client.WorkerDeploymentSetRampingVersionResponse{}, nil
 }
 
@@ -201,6 +218,16 @@ func TestObserveReleases_RolesAndDrainFromTheClustersRouting(t *testing.T) {
 	}
 	if string(obs.conflictToken) != "token-1" {
 		t.Fatalf("conflict token = %q", obs.conflictToken)
+	}
+	if want := encodedRoutingToken("token-1"); obs.RoutingConflictToken != want || obs.RoutingRevision != 0 {
+		t.Fatalf("routing baseline = revision %d, token %q; want revision 0, token %q",
+			obs.RoutingRevision, obs.RoutingConflictToken, want)
+	}
+	if got, want := obs.RoutingBaseline(), (RoutingBaseline{ConflictToken: encodedRoutingToken("token-1")}); got != want {
+		t.Fatalf("RoutingBaseline() = %+v, want %+v", got, want)
+	}
+	if !obs.RoutingBaseline().Valid() {
+		t.Fatal("the observed routing baseline is not valid")
 	}
 	if !obs.CurrentSince.Equal(currentSince) || !obs.RampingSince.Equal(rampingSince) {
 		t.Fatalf("since = %v / %v", obs.CurrentSince, obs.RampingSince)
@@ -500,6 +527,428 @@ func TestRoutingRevision_EqualExactlyWhenRoutingIsEqual(t *testing.T) {
 	first, second := Routing{Current: "v1"}, Routing{Current: "v1"}
 	if first.Revision() != second.Revision() {
 		t.Fatal("equal routings differ")
+	}
+}
+
+// --- routing baseline and fence ---------------------------------------------
+
+// encodedRoutingToken is how RoutingBaseline.RoutingConflictToken encodes the
+// raw conflict token.
+func encodedRoutingToken(token string) string {
+	if token == "" {
+		return ""
+	}
+	return base64.RawURLEncoding.EncodeToString([]byte(token))
+}
+
+// routingDescribe is one deployment Describe answer with the given raw
+// conflict token and routing.
+func routingDescribe(token, current, ramping string, percent float32) client.WorkerDeploymentDescribeResponse {
+	desc := client.WorkerDeploymentDescribeResponse{}
+	if token != "" {
+		desc.ConflictToken = []byte(token)
+	}
+	if current != "" {
+		desc.Info.RoutingConfig.CurrentVersion = versionPtr(current)
+	}
+	if ramping != "" {
+		desc.Info.RoutingConfig.RampingVersion = versionPtr(ramping)
+		desc.Info.RoutingConfig.RampingVersionPercentage = percent
+	}
+	return desc
+}
+
+func TestObserveReleases_NoConflictTokenLeavesBaselineInvalid(t *testing.T) {
+	cluster, _, handle := newFakeReleaseCluster(t, "")
+	handle.desc = client.WorkerDeploymentDescribeResponse{Info: client.WorkerDeploymentInfo{
+		RoutingConfig: client.WorkerDeploymentRoutingConfig{CurrentVersion: versionPtr("v1")},
+	}}
+	obs, err := cluster.ObserveReleases(context.Background())
+	must.OKf(t, err, "ObserveReleases")
+	if obs.RoutingRevision != 0 || obs.RoutingConflictToken != "" || obs.RoutingBaseline().Valid() {
+		t.Fatalf("baseline = revision %d token %q (valid %v), want an invalid zero baseline",
+			obs.RoutingRevision, obs.RoutingConflictToken, obs.RoutingBaseline().Valid())
+	}
+}
+
+func TestRoutingBaseline_Valid(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		b    RoutingBaseline
+		want bool
+	}{
+		{"neither", RoutingBaseline{}, false},
+		{"revision only", RoutingBaseline{Revision: 1}, true},
+		{"token only", RoutingBaseline{ConflictToken: "tok"}, true},
+		{"both", RoutingBaseline{Revision: 1, ConflictToken: "tok"}, true},
+		{"negative revision", RoutingBaseline{Revision: -1}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := tc.b.Valid(); got != tc.want {
+				t.Fatalf("%+v.Valid() = %v, want %v", tc.b, got, tc.want)
+			}
+		})
+	}
+}
+
+func TestRoutingBaselineAdvanced(t *testing.T) {
+	token := encodedRoutingToken("t1")
+	for _, tc := range []struct {
+		name         string
+		prior, after RoutingBaseline
+		want         bool
+	}{
+		{"token changed", RoutingBaseline{ConflictToken: token}, RoutingBaseline{ConflictToken: encodedRoutingToken("t2")}, true},
+		{"token same", RoutingBaseline{ConflictToken: token}, RoutingBaseline{ConflictToken: token}, false},
+		{"token absent after", RoutingBaseline{ConflictToken: token}, RoutingBaseline{}, false},
+		{"revision advanced", RoutingBaseline{Revision: 4, ConflictToken: token}, RoutingBaseline{Revision: 5, ConflictToken: token}, true},
+		{"revision same even with token changed", RoutingBaseline{Revision: 4, ConflictToken: token}, RoutingBaseline{Revision: 4, ConflictToken: encodedRoutingToken("t2")}, false},
+		{"revision behind", RoutingBaseline{Revision: 4}, RoutingBaseline{Revision: 3}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := routingBaselineAdvanced(tc.prior, tc.after); got != tc.want {
+				t.Fatalf("routingBaselineAdvanced(%+v, %+v) = %v, want %v", tc.prior, tc.after, got, tc.want)
+			}
+		})
+	}
+}
+
+func TestFenceRouting_AdvancesConflictTokenAndReturnsTheNewBaseline(t *testing.T) {
+	cluster, _, handle := newFakeReleaseCluster(t, "")
+	handle.describeFn = func(call int) (client.WorkerDeploymentDescribeResponse, error) {
+		switch call {
+		case 1:
+			return routingDescribe("token-1", "v1", "", 0), nil
+		case 2:
+			return routingDescribe("token-2", "v2", "", 0), nil
+		default:
+			t.Errorf("unexpected Describe call %d", call)
+			return client.WorkerDeploymentDescribeResponse{}, nil
+		}
+	}
+	prior := RoutingBaseline{ConflictToken: encodedRoutingToken("token-1")}
+	var chosen Routing
+	got, err := cluster.FenceRouting(context.Background(), prior, func(current Routing) (Routing, bool) {
+		chosen = current
+		return Routing{Current: "v2"}, true
+	})
+	must.OKf(t, err, "FenceRouting")
+	if chosen != (Routing{Current: "v1"}) {
+		t.Fatalf("choose saw %+v, want current v1", chosen)
+	}
+	if want := (RoutingBaseline{ConflictToken: encodedRoutingToken("token-2")}); got != want {
+		t.Fatalf("baseline = %+v, want %+v", got, want)
+	}
+	if handle.describeCalls != 2 {
+		t.Fatalf("describes = %d, want 2", handle.describeCalls)
+	}
+	if len(handle.setCurrent) != 1 || len(handle.setRamping) != 0 {
+		t.Fatalf("writes: current %d, ramping %d", len(handle.setCurrent), len(handle.setRamping))
+	}
+	call := handle.setCurrent[0]
+	if call.BuildID != "v2" || string(call.ConflictToken) != "token-1" ||
+		call.IgnoreMissingTaskQueues || call.AllowNoPollers {
+		t.Fatalf("write = %+v", call)
+	}
+}
+
+func TestFenceRouting_WritesRampingChange(t *testing.T) {
+	for _, tc := range []struct {
+		name        string
+		from, to    Routing
+		wantBuild   string
+		wantPercent float32
+	}{
+		{"change the ramp", Routing{Current: "v1", Ramping: "v2", RampPercent: 10},
+			Routing{Current: "v1", Ramping: "v3", RampPercent: 25}, "v3", 25},
+		{"stop the ramp", Routing{Current: "v1", Ramping: "v2", RampPercent: 10},
+			Routing{Current: "v1"}, "", 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cluster, _, handle := newFakeReleaseCluster(t, "")
+			handle.describeFn = func(call int) (client.WorkerDeploymentDescribeResponse, error) {
+				switch call {
+				case 1:
+					return routingDescribe("token-1", tc.from.Current, tc.from.Ramping, tc.from.RampPercent), nil
+				case 2:
+					return routingDescribe("token-2", tc.to.Current, tc.to.Ramping, tc.to.RampPercent), nil
+				default:
+					return client.WorkerDeploymentDescribeResponse{}, nil
+				}
+			}
+			prior := RoutingBaseline{ConflictToken: encodedRoutingToken("token-1")}
+			got, err := cluster.FenceRouting(context.Background(), prior, func(current Routing) (Routing, bool) {
+				if current != tc.from {
+					t.Fatalf("choose saw %+v, want %+v", current, tc.from)
+				}
+				return tc.to, true
+			})
+			must.OKf(t, err, "FenceRouting")
+			if want := (RoutingBaseline{ConflictToken: encodedRoutingToken("token-2")}); got != want {
+				t.Fatalf("baseline = %+v, want %+v", got, want)
+			}
+			if len(handle.setRamping) != 1 || len(handle.setCurrent) != 0 {
+				t.Fatalf("writes: current %d, ramping %d", len(handle.setCurrent), len(handle.setRamping))
+			}
+			call := handle.setRamping[0]
+			if call.BuildID != tc.wantBuild || call.Percentage != tc.wantPercent || string(call.ConflictToken) != "token-1" {
+				t.Fatalf("write = %+v, want build %q percent %g with the fresh token", call, tc.wantBuild, tc.wantPercent)
+			}
+		})
+	}
+}
+
+func TestFenceRouting_SameTargetStillWritesAndMustAdvanceTheBaseline(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		after   string
+		wantErr bool
+	}{
+		{"write advances the token", "token-2", false},
+		{"unchanged token fails closed", "token-1", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cluster, _, handle := newFakeReleaseCluster(t, "")
+			handle.describeFn = func(call int) (client.WorkerDeploymentDescribeResponse, error) {
+				switch call {
+				case 1:
+					return routingDescribe("token-1", "v1", "", 0), nil
+				case 2:
+					return routingDescribe(tc.after, "v1", "", 0), nil
+				default:
+					return client.WorkerDeploymentDescribeResponse{}, nil
+				}
+			}
+			prior := RoutingBaseline{ConflictToken: encodedRoutingToken("token-1")}
+			got, err := cluster.FenceRouting(context.Background(), prior, func(current Routing) (Routing, bool) {
+				if current != (Routing{Current: "v1"}) {
+					t.Fatalf("choose saw %+v, want v1", current)
+				}
+				return current, true
+			})
+			if len(handle.setCurrent) != 1 || len(handle.setRamping) != 0 {
+				t.Fatalf("writes: current %d, ramping %d; the fence must still attempt one write",
+					len(handle.setCurrent), len(handle.setRamping))
+			}
+			call := handle.setCurrent[0]
+			if call.BuildID != "v1" || string(call.ConflictToken) != "token-1" {
+				t.Fatalf("write = %+v, want current v1 with the fresh token", call)
+			}
+			if tc.wantErr {
+				if err == nil {
+					t.Fatal("a fence write that left the baseline unchanged was accepted")
+				}
+				if got != (RoutingBaseline{}) {
+					t.Fatalf("failed fence returned baseline %+v", got)
+				}
+				return
+			}
+			must.OKf(t, err, "FenceRouting")
+			if want := (RoutingBaseline{ConflictToken: encodedRoutingToken("token-2")}); got != want {
+				t.Fatalf("baseline = %+v, want %+v", got, want)
+			}
+		})
+	}
+}
+
+func TestFenceRouting_NoSafeTargetFailsWithoutWrite(t *testing.T) {
+	cluster, _, handle := newFakeReleaseCluster(t, "")
+	handle.desc = routingDescribe("token-1", "v1", "", 0)
+	prior := RoutingBaseline{ConflictToken: encodedRoutingToken("token-1")}
+	called := false
+	got, err := cluster.FenceRouting(context.Background(), prior, func(Routing) (Routing, bool) {
+		called = true
+		return Routing{}, false
+	})
+	if err == nil {
+		t.Fatal("choose reporting no safe target was accepted")
+	}
+	if !called {
+		t.Fatal("choose was not called")
+	}
+	if got != (RoutingBaseline{}) || handle.describeCalls != 1 || len(handle.setCurrent) != 0 || len(handle.setRamping) != 0 {
+		t.Fatalf("failed fence returned %+v after %d describes and %d/%d writes",
+			got, handle.describeCalls, len(handle.setCurrent), len(handle.setRamping))
+	}
+}
+
+func TestFenceRouting_InvalidPriorFailsBeforeAnyClusterCall(t *testing.T) {
+	cluster, _, handle := newFakeReleaseCluster(t, "")
+	called := false
+	got, err := cluster.FenceRouting(context.Background(), RoutingBaseline{}, func(Routing) (Routing, bool) {
+		called = true
+		return Routing{Current: "v2"}, true
+	})
+	if err == nil {
+		t.Fatal("a reservation with no routing baseline was fenced")
+	}
+	if called || handle.describeCalls != 0 || len(handle.setCurrent) != 0 || len(handle.setRamping) != 0 {
+		t.Fatalf("invalid prior reached the cluster: choose %v, describes %d, writes %d/%d",
+			called, handle.describeCalls, len(handle.setCurrent), len(handle.setRamping))
+	}
+	if got != (RoutingBaseline{}) {
+		t.Fatalf("failed fence returned baseline %+v", got)
+	}
+}
+
+func TestFenceRouting_InvalidFreshBaselineFailsClosed(t *testing.T) {
+	cluster, _, handle := newFakeReleaseCluster(t, "")
+	handle.desc = routingDescribe("", "v1", "", 0)
+	prior := RoutingBaseline{ConflictToken: encodedRoutingToken("token-1")}
+	called := false
+	got, err := cluster.FenceRouting(context.Background(), prior, func(Routing) (Routing, bool) {
+		called = true
+		return Routing{Current: "v2"}, true
+	})
+	if err == nil {
+		t.Fatal("a fresh Describe with no baseline was fenced")
+	}
+	if called {
+		t.Fatal("choose was called without a fresh baseline")
+	}
+	if got != (RoutingBaseline{}) || handle.describeCalls != 1 || len(handle.setCurrent) != 0 || len(handle.setRamping) != 0 {
+		t.Fatalf("failed fence returned %+v after %d describes and %d/%d writes",
+			got, handle.describeCalls, len(handle.setCurrent), len(handle.setRamping))
+	}
+}
+
+func TestFenceRouting_DescribeFailureFailsClosed(t *testing.T) {
+	t.Run("fresh describe", func(t *testing.T) {
+		cluster, _, handle := newFakeReleaseCluster(t, "")
+		handle.descErr = serviceerror.NewUnavailable("down")
+		prior := RoutingBaseline{ConflictToken: encodedRoutingToken("token-1")}
+		called := false
+		got, err := cluster.FenceRouting(context.Background(), prior, func(Routing) (Routing, bool) {
+			called = true
+			return Routing{Current: "v2"}, true
+		})
+		if err == nil || called || got != (RoutingBaseline{}) {
+			t.Fatalf("fresh Describe failure: baseline %+v, err %v, choose called %v", got, err, called)
+		}
+		if len(handle.setCurrent) != 0 || len(handle.setRamping) != 0 {
+			t.Fatal("a write was attempted after the fresh Describe failed")
+		}
+	})
+
+	t.Run("describe after the write", func(t *testing.T) {
+		cluster, _, handle := newFakeReleaseCluster(t, "")
+		handle.describeFn = func(call int) (client.WorkerDeploymentDescribeResponse, error) {
+			if call == 1 {
+				return routingDescribe("token-1", "v1", "", 0), nil
+			}
+			return client.WorkerDeploymentDescribeResponse{}, serviceerror.NewUnavailable("down")
+		}
+		prior := RoutingBaseline{ConflictToken: encodedRoutingToken("token-1")}
+		got, err := cluster.FenceRouting(context.Background(), prior, func(Routing) (Routing, bool) {
+			return Routing{Current: "v2"}, true
+		})
+		if err == nil || got != (RoutingBaseline{}) {
+			t.Fatalf("post-write Describe failure: baseline %+v, err %v", got, err)
+		}
+		if len(handle.setCurrent) != 1 || handle.describeCalls != 2 {
+			t.Fatalf("writes %d, describes %d; want 1 and 2", len(handle.setCurrent), handle.describeCalls)
+		}
+	})
+}
+
+func TestFenceRouting_WriteFailureFailsClosed(t *testing.T) {
+	t.Run("current", func(t *testing.T) {
+		cluster, _, handle := newFakeReleaseCluster(t, "")
+		handle.desc = routingDescribe("token-1", "v1", "", 0)
+		handle.setCurrentErr = serviceerror.NewUnavailable("down")
+		prior := RoutingBaseline{ConflictToken: encodedRoutingToken("token-1")}
+		got, err := cluster.FenceRouting(context.Background(), prior, func(Routing) (Routing, bool) {
+			return Routing{Current: "v2"}, true
+		})
+		if err == nil || got != (RoutingBaseline{}) {
+			t.Fatalf("write failure: baseline %+v, err %v", got, err)
+		}
+		if len(handle.setCurrent) != 1 || handle.describeCalls != 1 {
+			t.Fatalf("writes %d, describes %d; want 1 and 1", len(handle.setCurrent), handle.describeCalls)
+		}
+	})
+
+	t.Run("ramping", func(t *testing.T) {
+		cluster, _, handle := newFakeReleaseCluster(t, "")
+		handle.desc = routingDescribe("token-1", "v1", "", 0)
+		handle.setRampingErr = serviceerror.NewUnavailable("down")
+		prior := RoutingBaseline{ConflictToken: encodedRoutingToken("token-1")}
+		got, err := cluster.FenceRouting(context.Background(), prior, func(Routing) (Routing, bool) {
+			return Routing{Current: "v1", Ramping: "v2", RampPercent: 25}, true
+		})
+		if err == nil || got != (RoutingBaseline{}) {
+			t.Fatalf("ramping write failure: baseline %+v, err %v", got, err)
+		}
+		if len(handle.setRamping) != 1 || len(handle.setCurrent) != 0 || handle.describeCalls != 1 {
+			t.Fatalf("writes current %d ramping %d, describes %d; want 0, 1 and 1",
+				len(handle.setCurrent), len(handle.setRamping), handle.describeCalls)
+		}
+	})
+}
+
+// TestFenceRouting_NumericRevisionMustAdvance exercises the same fence over a
+// cluster Describe that exposes a numeric routing revision (the SDK's client
+// response does not): a revision must strictly advance, and a changed opaque
+// token does not substitute for it once the reservation recorded a revision.
+func TestFenceRouting_NumericRevisionMustAdvance(t *testing.T) {
+	prior := RoutingBaseline{Revision: 5, ConflictToken: encodedRoutingToken("token-old")}
+	for _, tc := range []struct {
+		name  string
+		after RoutingBaseline
+		ok    bool
+	}{
+		{"revision advanced", RoutingBaseline{Revision: 6, ConflictToken: prior.ConflictToken}, true},
+		{"revision unchanged", RoutingBaseline{Revision: 5, ConflictToken: encodedRoutingToken("token-new")}, false},
+		{"revision behind", RoutingBaseline{Revision: 4}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cluster, _, _ := newFakeReleaseCluster(t, "")
+			fresh := routingSnapshot{
+				routing:  Routing{Current: "v1"},
+				baseline: prior,
+				token:    []byte("token-old"),
+			}
+			after := routingSnapshot{routing: Routing{Current: "v2"}, baseline: tc.after}
+			describes := 0
+			describe := func(context.Context) (routingSnapshot, error) {
+				describes++
+				if describes == 1 {
+					return fresh, nil
+				}
+				return after, nil
+			}
+			var wrote string
+			setCurrent := func(_ context.Context, build string, token []byte) error {
+				wrote = build
+				if string(token) != "token-old" {
+					t.Fatalf("write token = %q, want token-old", token)
+				}
+				return nil
+			}
+			got, err := cluster.fenceRouting(context.Background(), prior,
+				func(current Routing) (Routing, bool) {
+					if current != (Routing{Current: "v1"}) {
+						t.Fatalf("choose saw %+v, want v1", current)
+					}
+					return Routing{Current: "v2"}, true
+				}, describe, setCurrent, nil)
+			if tc.ok {
+				must.OKf(t, err, "fenceRouting")
+				if got != tc.after {
+					t.Fatalf("baseline = %+v, want %+v", got, tc.after)
+				}
+				if wrote != "v2" {
+					t.Fatalf("wrote current %q, want v2", wrote)
+				}
+				return
+			}
+			if err == nil {
+				t.Fatalf("baseline %+v was accepted as advanced past %+v", tc.after, prior)
+			}
+			if got != (RoutingBaseline{}) {
+				t.Fatalf("failed fence returned baseline %+v", got)
+			}
+		})
 	}
 }
 

@@ -7,7 +7,14 @@ import { timestampDate, type Timestamp } from '@bufbuild/protobuf/wkt';
 import { Code, ConnectError } from '@connectrpc/connect';
 import { Status } from '#lib/gen/orkstack/v1/common_pb.ts';
 import { AwaitResolvedVia } from '#lib/gen/orkstack/v1/run_pb.ts';
-import { RecordedResultKind, RecordedResultState, type RecordedResult, type ResolveAwaitResponse } from '#lib/gen/orkstack/v1/run_service_pb.ts';
+import {
+	RecordedReadStop,
+	RecordedResultKind,
+	RecordedResultState,
+	type ListRecordedResultsResponse,
+	type RecordedResult,
+	type ResolveAwaitResponse
+} from '#lib/gen/orkstack/v1/run_service_pb.ts';
 import { instantWords } from '#lib/issuer.ts';
 
 export interface RecordLine {
@@ -110,4 +117,73 @@ const ASK_AGAIN_MS = [1_200, 2_500, 5_000];
  */
 export function askAgainMs(err: unknown, asked: number): number | undefined {
 	return ConnectError.from(err).code === Code.ResourceExhausted ? ASK_AGAIN_MS[asked - 1] : undefined;
+}
+
+/** The lines of record one task's panel is showing, and whether its latest read settled. */
+export interface RecordLinesState {
+	/** The read sequence: an answer for another sequence is stale and ignored. */
+	seq: number;
+	rows: RecordedResult[];
+	readError: string;
+	incomplete: string;
+	more: boolean;
+	/** True only after a page for the current read answered, or its final error. */
+	settled: boolean;
+}
+
+/** recordLinesInitial is a task whose records have not been read yet. */
+export const recordLinesInitial: RecordLinesState = {
+	seq: 0,
+	rows: [],
+	readError: '',
+	incomplete: '',
+	more: false,
+	settled: false
+};
+
+/** recordLinesReset is another run's task, or another task, with nothing of the last one's. */
+export function recordLinesReset(s: RecordLinesState): RecordLinesState {
+	return { ...recordLinesInitial, seq: s.seq };
+}
+
+/** recordLinesStart concerns a new read: what it says is not settled until it answers. */
+export function recordLinesStart(s: RecordLinesState): RecordLinesState {
+	return { ...s, settled: false };
+}
+
+/** recordLinesBegin gives one read its sequence. */
+export function recordLinesBegin(s: RecordLinesState): { state: RecordLinesState; mine: number } {
+	const mine = s.seq + 1;
+	return { state: { ...s, seq: mine }, mine };
+}
+
+/** recordLinesStale moves past a read still on its way when the task or status changes. */
+export function recordLinesStale(s: RecordLinesState): RecordLinesState {
+	return { ...s, seq: s.seq + 1 };
+}
+
+/** recordLinesAnswer applies a page: only the current read lands, and it settles the lines. */
+export function recordLinesAnswer(s: RecordLinesState, mine: number, res: ListRecordedResultsResponse): RecordLinesState {
+	if (mine !== s.seq) return s;
+	return {
+		...s,
+		rows: res.results.filter((r) => r.kind === RecordedResultKind.RESOLUTION || r.kind === RecordedResultKind.COMPOSED),
+		readError: '',
+		incomplete: res.readComplete
+			? ''
+			: res.incompleteReason === RecordedReadStop.READ_BUDGET
+				? 'Some of its records were not read: this run’s reads of this minute are spent. They are read again shortly.'
+				: 'Some of its records could not be read. That says nothing about the answers they hold.',
+		more: res.nextPageToken !== '',
+		settled: true
+	};
+}
+
+/**
+ * recordLinesFailure applies an error: the current read's final error settles
+ * the lines, while a retryable one schedules another read and settles nothing.
+ */
+export function recordLinesFailure(s: RecordLinesState, mine: number, message: string, retrying: boolean): RecordLinesState {
+	if (mine !== s.seq || retrying) return s;
+	return { ...s, rows: [], readError: message, settled: true };
 }

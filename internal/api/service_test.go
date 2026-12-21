@@ -228,6 +228,15 @@ func newFixtureWithNotifier(t *testing.T, notifier engine.RunNotifier) *fixture 
 // newFixtureWith is newFixture with the Service's configuration adjusted by
 // configure before it is built — a namespace registry, say — so a test can
 // drive a real server over a deployment shaped the way it needs.
+func testIncarnationStore(t *testing.T) *artifacts.IncarnationStore {
+	t.Helper()
+	ids, err := artifacts.NewIncarnationStore(context.Background(), artifacts.Config{Backend: artifacts.BackendLocal, LocalDir: t.TempDir()})
+	if err != nil {
+		t.Fatalf("open test incarnation store: %v", err)
+	}
+	return ids
+}
+
 func newFixtureWith(t *testing.T, configure func(*api.Config)) *fixture {
 	t.Helper()
 
@@ -236,10 +245,12 @@ func newFixtureWith(t *testing.T, configure func(*api.Config)) *fixture {
 	starter := &fakeStarter{}
 	var counter int
 	cfg := api.Config{
-		Orkflows: engine.NewMemoryOrkflowStore(),
-		Runs:     runs,
-		Bus:      bus,
-		Starter:  starter,
+		Orkflows:     engine.NewMemoryOrkflowStore(),
+		Runs:         runs,
+		Bus:          bus,
+		Starter:      starter,
+		Capabilities: &fakeCapabilities{},
+		Incarnations: testIncarnationStore(t),
 		NewRunID: func() string {
 			counter++
 			return fmt.Sprintf("run-%03d", counter)
@@ -1025,10 +1036,12 @@ func TestSubmitRun_ConcurrentIdempotencyKeyStartsExactlyOneRun(t *testing.T) {
 	var allocationMu sync.Mutex
 	allocationCount := 0
 	svc := api.NewService(api.Config{
-		Orkflows: orkflows,
-		Runs:     runs,
-		Bus:      engine.NewEventBus(),
-		Starter:  starter,
+		Orkflows:     orkflows,
+		Runs:         runs,
+		Bus:          engine.NewEventBus(),
+		Starter:      starter,
+		Capabilities: &fakeCapabilities{},
+		Incarnations: testIncarnationStore(t),
 		NewRunID: func() string {
 			// The count and its send are one step under the lock, so the
 			// channel receives allocations in the order they were counted

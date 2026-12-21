@@ -268,19 +268,35 @@ func (b *localBlobs) syncDir(dir string) error {
 	return handle.Sync()
 }
 
-func (b *localBlobs) put(ctx context.Context, key, _ string, body []byte) error {
+func (b *localBlobs) put(ctx context.Context, key, _ string, body []byte) (string, error) {
 	if err := ctx.Err(); err != nil {
-		return err
+		return "", err
 	}
 	tmpKey, err := b.writeTemp(body, false)
 	if err != nil {
-		return err
+		return "", err
 	}
 	if err := b.publish(key, func() error { return b.root.Rename(tmpKey, key) }); err != nil {
 		_ = b.root.Remove(tmpKey)
-		return fmt.Errorf("commit: %w", err)
+		return "", fmt.Errorf("commit: %w", err)
 	}
-	return nil
+	return localVersion(body), nil
+}
+
+// version reports the SHA-256 of the local file's bytes, as get does: a local
+// file's version is its content, so the comparison is one read of the file.
+func (b *localBlobs) version(ctx context.Context, key string) (string, error) {
+	if err := ctx.Err(); err != nil {
+		return "", err
+	}
+	version, err := b.fileVersion(key)
+	if errors.Is(err, fs.ErrNotExist) {
+		return "", errBlobNotFound
+	}
+	if err != nil {
+		return "", err
+	}
+	return version, nil
 }
 
 // publish creates key's directory and moves an object there under mu, the

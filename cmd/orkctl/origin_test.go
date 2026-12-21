@@ -10,6 +10,7 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	orkstackv1 "github.com/orkstack/orkstack/gen/go/orkstack/v1"
+	"github.com/orkstack/orkstack/pkg/artifacts"
 )
 
 func TestOriginKindSlug_MatchesTheEnum(t *testing.T) {
@@ -270,5 +271,47 @@ func TestOriginLines_EscapeWhatATerminalObeys(t *testing.T) {
 	}
 	if strings.ContainsRune(originColumn(origin), '\n') {
 		t.Fatalf("run list's origin cell %q spans lines", originColumn(origin))
+	}
+}
+
+// TestOrkctlRunAgain_SendsKeyAndSourceWhenTheSourceInputIsGone: a retry with
+// a key sends the key-only shape the server answers after the source lost its
+// input or was removed, and keeps orkflow_name/version when the source is
+// still readable.
+func TestOrkctlRunAgain_SendsKeyAndSourceWhenTheSourceInputIsGone(t *testing.T) {
+	f := newFixture(t)
+	f.runs.Save(&orkstackv1.Run{
+		Id: "run-gone", Namespace: artifacts.DefaultNamespace, OrkflowName: "hello_ork", OrkflowVersion: "0.2.0",
+		Status: orkstackv1.Status_STATUS_SUCCEEDED,
+	})
+	dry := f.run("run", "again", "run-gone", "--idempotency-key", "K", "--dry-run").requireExit(t, exitOK)
+	var withSource map[string]any
+	if err := json.Unmarshal([]byte(dry.stdout), &withSource); err != nil {
+		t.Fatalf("decode dry run: %v (%s)", err, dry.stdout)
+	}
+	if withSource["sourceRunId"] != "run-gone" || withSource["idempotencyKey"] != "K" ||
+		withSource["orkflowName"] != "hello_ork" || withSource["orkflowVersion"] != "0.2.0" {
+		t.Fatalf("input-dropped dry run = %v", withSource)
+	}
+	if input, has := withSource["input"]; has && input != nil {
+		t.Fatalf("input-dropped dry run sends input %v", input)
+	}
+
+	gone := f.run("run", "again", "run-missing", "--idempotency-key", "K", "--dry-run").requireExit(t, exitOK)
+	var withoutSource map[string]any
+	if err := json.Unmarshal([]byte(gone.stdout), &withoutSource); err != nil {
+		t.Fatalf("decode gone-source dry run: %v (%s)", err, gone.stdout)
+	}
+	if withoutSource["sourceRunId"] != "run-missing" || withoutSource["idempotencyKey"] != "K" {
+		t.Fatalf("gone-source dry run = %v", withoutSource)
+	}
+	for _, field := range []string{"orkflowName", "orkflowVersion", "input"} {
+		if v, has := withoutSource[field]; has && v != nil && v != "" {
+			t.Fatalf("gone-source dry run carries %s = %v", field, v)
+		}
+	}
+	// Without a key a gone source is still an error.
+	if res := f.run("run", "again", "run-missing"); res.code == exitOK {
+		t.Fatal("run again of a gone source without a key succeeded")
 	}
 }

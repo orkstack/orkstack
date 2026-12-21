@@ -77,10 +77,15 @@ type fakeStore struct {
 	unverified map[string]bool
 	// withoutKey is what was archived at its final pass without its key.
 	withoutKey []string
+	// withoutKeyErr makes that archive write fail for a run.
+	withoutKeyErr map[string]error
 }
 
 func (f *fakeStore) ArchiveWithoutKey(_ context.Context, runID string) (bool, error) {
 	f.withoutKey = append(f.withoutKey, runID)
+	if err := f.withoutKeyErr[runID]; err != nil {
+		return false, err
+	}
 	f.bodies[runID] = true
 	return false, nil
 }
@@ -479,5 +484,57 @@ func TestSweeper_ARunWhoseKeyNoEngineHoldsIsArchivedAtItsFinalPass(t *testing.T)
 	}
 	if result.Archived != 1 || result.KeyUnavailable != 1 || result.Unconfirmed != 1 || result.ArchivedWithoutKey != 1 {
 		t.Fatalf("result = %+v, want 1 archived without its key and 1 still waiting for one", result)
+	}
+}
+
+// TestSweeper_AFinalPassWhoseWriteFailsStillCountsTheKey: an archive without
+// a run's key that fails to write is still a run whose key no engine holds
+// and that this pass did not archive, so it is counted with that cause and
+// its gauge asks for the key.
+func TestSweeper_AFinalPassWhoseWriteFailsStillCountsTheKey(t *testing.T) {
+	f := newSweepFixture()
+	f.runs.add("ork-sealed-final", sweepTTL-2*sweepInterval)
+	missing := fmt.Errorf("engine: read the start: %w", payloadcrypt.ErrEngineKeyMissing)
+	f.store.writeErr = map[string]error{"ork-sealed-final": missing}
+	f.store.withoutKeyErr = map[string]error{"ork-sealed-final": errInjected}
+
+	result, err := f.sweeper.RunOnce(context.Background())
+	if !errors.Is(err, errInjected) {
+		t.Fatalf("RunOnce = %v, want the write failure", err)
+	}
+	if !sameStrings(f.store.withoutKey, []string{"ork-sealed-final"}) || f.store.bodies["ork-sealed-final"] {
+		t.Fatalf("without-key archive tried %v, bodies %v; want the run tried and not archived", f.store.withoutKey, f.store.bodies)
+	}
+	if result.Archived != 0 || result.ArchivedWithoutKey != 0 || result.Failed != 1 ||
+		result.KeyUnavailable != 1 || result.Unconfirmed != 1 {
+		t.Fatalf("result = %+v, want the final pass's failed write counted with the key unavailable", result)
+	}
+	if len(f.observed.results) != 1 || f.observed.results[0].KeyUnavailable != 1 ||
+		f.observed.results[0].ArchivedWithoutKey != 0 {
+		t.Fatalf("observed %+v, want the key unavailable reported", f.observed.results)
+	}
+}
+
+// TestSweeper_ARunArchivedWithoutItsKeyLeavesTheGauge: a run archived without
+// its key on this pass counts in ArchivedWithoutKey and not in
+// KeyUnavailable, so the gauge stops asking for a key after the loss.
+func TestSweeper_ARunArchivedWithoutItsKeyLeavesTheGauge(t *testing.T) {
+	f := newSweepFixture()
+	f.runs.add("ork-sealed-final", sweepTTL-2*sweepInterval)
+	missing := fmt.Errorf("engine: read the start: %w", payloadcrypt.ErrEngineKeyMissing)
+	f.store.writeErr = map[string]error{"ork-sealed-final": missing}
+
+	result, err := f.sweeper.RunOnce(context.Background())
+	must.OKf(t, err, "RunOnce")
+	if !sameStrings(f.store.withoutKey, []string{"ork-sealed-final"}) || !f.store.bodies["ork-sealed-final"] {
+		t.Fatalf("without-key archive tried %v, bodies %v; want it archived", f.store.withoutKey, f.store.bodies)
+	}
+	if result.Archived != 1 || result.ArchivedWithoutKey != 1 || result.KeyUnavailable != 0 ||
+		result.Failed != 0 || result.Unconfirmed != 0 {
+		t.Fatalf("result = %+v, want 1 archived without its key and the key gauge left at 0", result)
+	}
+	if len(f.observed.results) != 1 || f.observed.results[0].KeyUnavailable != 0 ||
+		f.observed.results[0].ArchivedWithoutKey != 1 {
+		t.Fatalf("observed %+v, want the gauge to stop asking for the key", f.observed.results)
 	}
 }

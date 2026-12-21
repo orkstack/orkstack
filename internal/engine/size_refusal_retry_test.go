@@ -29,6 +29,10 @@ func (createTooLarge) WriteSnapshot(context.Context, string, string, int64, []by
 	return "", fmt.Errorf("artifacts: snapshot s3://bucket/x/42.pb is 9 bytes, over the ceiling: %w", artifacts.ErrObjectTooLarge)
 }
 
+func (createTooLarge) WriteSnapshotVersion(context.Context, string, string, int64, []byte) (string, string, error) {
+	return "", "", fmt.Errorf("artifacts: snapshot s3://bucket/x/42.pb is 9 bytes, over the ceiling: %w", artifacts.ErrObjectTooLarge)
+}
+
 func requirePermanent(t *testing.T, what string, err error) {
 	t.Helper()
 	var app *temporal.ApplicationError

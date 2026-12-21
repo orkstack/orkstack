@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"connectrpc.com/connect"
+	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	orkstackv1 "github.com/orkstack/orkstack/gen/go/orkstack/v1"
@@ -46,6 +47,11 @@ type faultyRecords struct {
 	afterWrite func()
 	// none answers every recorded-values read that the record is not there.
 	none bool
+	// resumeErr makes ResumeChain fail; resumeReads counts its calls.
+	resumeErr   error
+	resumeReads atomic.Int64
+	// admissionErr makes ReadAdmission fail.
+	admissionErr error
 }
 
 // idsDown is an id store that does not answer.
@@ -73,6 +79,21 @@ func (f *faultyRecords) ReadRecordedValues(ctx context.Context, class artifacts.
 		return artifacts.RecordRead[*artifacts.RecordedFound]{Answer: artifacts.RecordNone}, nil
 	}
 	return f.RecordStore.ReadRecordedValues(ctx, class, spacing, key, want)
+}
+
+func (f *faultyRecords) ReadAdmission(ctx context.Context, namespace, runID, sha256Hex string) (artifacts.RecordRead[artifacts.Admission], error) {
+	if f.admissionErr != nil {
+		return artifacts.RecordRead[artifacts.Admission]{}, f.admissionErr
+	}
+	return f.RecordStore.ReadAdmission(ctx, namespace, runID, sha256Hex)
+}
+
+func (f *faultyRecords) ResumeChain(ctx context.Context, namespace, runID string) (artifacts.RecordRead[[]artifacts.ResumeRecord], error) {
+	f.resumeReads.Add(1)
+	if f.resumeErr != nil {
+		return artifacts.RecordRead[[]artifacts.ResumeRecord]{}, f.resumeErr
+	}
+	return f.RecordStore.ResumeChain(ctx, namespace, runID)
 }
 
 func (f *faultyRecords) WriteRecordedValues(ctx context.Context, rec *orkstackv1.RecordedValues) (string, error) {
@@ -691,6 +712,26 @@ func (d *recordedDoor) resumed() {
 	d.t.Helper()
 	must.OK(d.t, d.records.WriteResume(context.Background(), artifacts.ResumeRecord{Namespace: "default", RunID: recordedRun, Scope: 5,
 		Tasks: []string{"gate"}, ReopenedAwaits: []string{"gate"}}))
+}
+
+// lostRowsSentences are the engine's own sentences for a live read loss.
+const (
+	lostNoRowsSentence = "this run's saved state could not be read back, so its tasks are not shown"
+	lostStaleSentence  = "this run's newest saved state could not be read, so its tasks are shown as of an earlier event"
+)
+
+// loseRows makes the reader answer the run with a read loss: no rows, or the
+// seeded rows as a stale earlier state.
+func (d *recordedDoor) loseRows(stale bool) {
+	d.t.Helper()
+	run := proto.CloneOf(d.seeded)
+	if stale {
+		run.ReadLosses = []string{lostStaleSentence}
+	} else {
+		run.ReadLosses = []string{lostNoRowsSentence}
+		run.TaskRuns = nil
+	}
+	d.reader.setRun(run)
 }
 
 func (d *recordedDoor) overwrite(body string) {

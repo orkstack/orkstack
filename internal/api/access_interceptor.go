@@ -105,7 +105,7 @@ func (a *AccessControl) enabled() bool {
 	return a != nil && (a.Mode == authn.ModeObserve || a.Mode == authn.ModeEnforce)
 }
 
-func (a *AccessControl) enforcing() bool { return a.Mode == authn.ModeEnforce }
+func (a *AccessControl) enforcing() bool { return a != nil && a.Mode == authn.ModeEnforce }
 
 // accessDecision is what admitted a request, on its context: the audit
 // interceptor records it, and a handler that starts something longer than

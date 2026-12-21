@@ -718,12 +718,13 @@ export type GetFailureBreakdownResponse = Message<"orkstack.v1.GetFailureBreakdo
   computedAt?: Timestamp | undefined;
 
   /**
-   * runs_reduced is how many scanned failed runs were archived without their
-   * task rows because those rows were larger than the archive can hold (the
-   * run says so in archive_losses). With no task row there is no primary
+   * runs_reduced is how many of failed_runs_grouped were archived without
+   * their task rows because those rows were larger than the archive can hold
+   * (the run says so in archive_losses). With no task row there is no primary
    * task: such a run is grouped as a run-level failure, whatever failed it,
    * so a nonzero value means those groups may hold runs a task failed.
-   * Zero when no scanned run was archived that way.
+   * Zero when no grouped run was archived that way; a run the category
+   * filter dropped is not counted.
    *
    * @generated from field: int64 runs_reduced = 13;
    */

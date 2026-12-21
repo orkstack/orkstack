@@ -694,6 +694,13 @@ func (s unreadableAfterWrite) ReadSnapshot(ctx context.Context, uri string) ([]b
 	return s.testSnapshotStore.ReadSnapshot(ctx, uri)
 }
 
+func (s unreadableAfterWrite) ReadSnapshotVersion(ctx context.Context, uri string) ([]byte, string, error) {
+	if strings.HasSuffix(uri, s.at) {
+		return nil, "", s.err
+	}
+	return s.testSnapshotStore.ReadSnapshotVersion(ctx, uri)
+}
+
 // A snapshot already at the ending's sequence that cannot be READ is not a
 // different ending: it is a read that failed, which is retried (or, for a
 // stored object over its ceiling, fails with that said), never reported as

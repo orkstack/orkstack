@@ -47,7 +47,7 @@ func (f *recordFixture) write(edit func(*recordFixture)) string {
 		edit(f)
 	}
 	valuesKey := "artifacts/values/" + hexOf(f.values)
-	if err := f.b.put(ctx, valuesKey, "application/json", f.values); err != nil {
+	if _, err := f.b.put(ctx, valuesKey, "application/json", f.values); err != nil {
 		f.t.Fatal(err)
 	}
 	if f.record.Values == nil && !f.record.Rejected {
@@ -61,7 +61,7 @@ func (f *recordFixture) write(edit func(*recordFixture)) string {
 		f.record.DetailSha256 = hexOf(detail)
 	}
 	detailKey, _ := ResolutionDetailKey("ns", "ork-1", "approve", hexOf(detail))
-	if err := f.b.put(ctx, detailKey, "application/json", detail); err != nil {
+	if _, err := f.b.put(ctx, detailKey, "application/json", detail); err != nil {
 		f.t.Fatal(err)
 	}
 	raw, err := MarshalRecordedValues(f.record)
@@ -69,7 +69,7 @@ func (f *recordFixture) write(edit func(*recordFixture)) string {
 		f.t.Fatal(err)
 	}
 	key, _ := RecordKey(RecordResolution, "ns", "ork-1", "approve", 0)
-	if err := f.b.put(ctx, key, "application/json", raw); err != nil {
+	if _, err := f.b.put(ctx, key, "application/json", raw); err != nil {
 		f.t.Fatal(err)
 	}
 	return key

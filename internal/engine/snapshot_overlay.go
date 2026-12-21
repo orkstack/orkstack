@@ -5,9 +5,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"strings"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"go.temporal.io/sdk/temporal"
 	"go.temporal.io/sdk/workflow"
@@ -72,6 +74,65 @@ type SnapshotWritten struct {
 // exists; its state at that event cannot be read right now — so a client
 // sees Unavailable, never a degraded answer.
 var ErrSnapshotOverlayInvalid = errors.New("the run's snapshot at this event cannot be assembled")
+
+// ErrSnapshotObjectLost reports that an overlay, or the full snapshot it
+// names as its base, is gone from object storage or does not decode. It is
+// always joined by ErrSnapshotOverlayInvalid: a reader degrades on it as it
+// degrades on a missing plain snapshot, and a closed run tries its archive
+// before answering that its state is unreadable. It is never joined at a
+// base whose bytes changed or at an overlay naming another run's base.
+var ErrSnapshotObjectLost = errors.New("a snapshot object the run's state needs is lost")
+
+// The paths and causes the snapshot-degraded counter carries
+// (ork.engine.snapshot.degraded).
+const (
+	SnapshotPathLive    = "live"
+	SnapshotPathClosed  = "closed"
+	SnapshotPathArchive = "archive"
+
+	SnapshotCauseMissing         = "missing"
+	SnapshotCauseUndecodable     = "undecodable"
+	SnapshotCauseOverlayMissing  = "overlay_missing"
+	SnapshotCauseBaseMissing     = "base_missing"
+	SnapshotCauseBaseReplaced    = "base_replaced"
+	SnapshotCauseBaseChanged     = "base_changed"
+	SnapshotCauseBaseUndecodable = "base_undecodable"
+)
+
+// snapshotLossError is one classified snapshot-assembly failure: cause is
+// the counter's cause for it and marks are the sentinels errors.Is matches.
+// The text speaks the run's vocabulary and never names an object key.
+type snapshotLossError struct {
+	cause string
+	text  string
+	marks []error
+}
+
+func (e *snapshotLossError) Error() string   { return e.text }
+func (e *snapshotLossError) Unwrap() []error { return e.marks }
+
+// SnapshotLossCause names why a snapshot read failed in a way the reader,
+// the archive and the API count: a cause from the SnapshotCause* set and
+// true. It is false for a transient store failure (whose code is its own)
+// and for an integrity failure (another run's base, or a base outside the
+// run), which stay fatal.
+func SnapshotLossCause(err error) (string, bool) {
+	var lost *snapshotLossError
+	if errors.As(err, &lost) && lost.cause != "" {
+		return lost.cause, true
+	}
+	switch {
+	case errors.Is(err, ErrClosedRunStateMissing):
+		return SnapshotCauseMissing, true
+	case errors.Is(err, ErrSnapshotUndecodable):
+		return SnapshotCauseUndecodable, true
+	case errors.Is(err, ErrSnapshotObjectLost):
+		return SnapshotCauseOverlayMissing, true
+	case errors.Is(err, artifacts.ErrNotFound):
+		return SnapshotCauseMissing, true
+	}
+	return "", false
+}
 
 // DeclaredRows is how many rows a run of wf declares: one per task, plus
 // every fan-out's max_items. It decides whether a run uses snapshot
@@ -188,10 +249,21 @@ var snapshotBaseHookForTest func(SnapshotBase)
 // WriteSnapshotOrOverlay writes one non-terminal event's snapshot of a run
 // that uses overlays. It writes a full {seq}.pb, and reports its digest,
 // when the generation has no base yet, after policy.MaxChain overlays in a
-// row, when the base cannot be read or its bytes no longer hash to the
-// digest the run recorded (a failed attempt's late write replaced it), when
-// more than policy.MaxRows rows differ, or when the overlay would not
-// reproduce the run exactly. Otherwise it writes {seq}.ovl naming the base.
+// row, when the base cannot be read, its version changed or its bytes no
+// longer hash to the digest the run recorded (a failed attempt's late write
+// replaced it), when more than policy.MaxRows rows differ, or when the
+// overlay would not reproduce the run exactly. Otherwise it writes {seq}.ovl
+// naming the base.
+//
+// Before every overlay the writer checks the base's version in the store
+// (HeadObject's ETag on S3, the file's SHA-256 locally), on a cache hit too:
+// a base gone from the store writes a full snapshot (base_missing), one
+// whose version changed does the same (base_replaced), and any other error,
+// the bound included, keeps today's overlay on the cached base, counted
+// base_check_failed and logged through a throttled warning. A cached entry
+// without a version (a store whose put answered none) is the no_version
+// verdict. Deterministic marshalling makes a late write of the same state
+// byte-identical, so it keeps the base's digest and version.
 //
 // The run it is handed is the workflow's own state, passed in-process, its
 // rows lent for the encode only (rows_loan.go): the workflow is blocked on this
@@ -217,10 +289,15 @@ func (a *SnapshotActivities) WriteSnapshotOrOverlay(
 	var baseRun *orkstackv1.Run
 	if base.URI != "" && int64(base.Overlays) < policy.MaxChain &&
 		artifacts.OverlayBaseURIMatches(base.URI, namespace, runID) {
-		baseRun = a.verifiedBase(ctx, base)
+		baseRun = a.checkedBase(ctx, runID, base)
 	}
 	encoded, err := readLent(run, sequence, func() (encodedSnapshot, error) {
-		return encodeSnapshot(run, baseRun, base, policy)
+		clean := run
+		if len(run.GetReadLosses()) > 0 {
+			clean = proto.Clone(run).(*orkstackv1.Run)
+			clean.ReadLosses = nil
+		}
+		return encodeSnapshot(clean, baseRun, base, policy)
 	})
 	if err != nil {
 		return SnapshotWritten{}, err
@@ -235,7 +312,7 @@ func (a *SnapshotActivities) WriteSnapshotOrOverlay(
 		}
 		return SnapshotWritten{URI: uri}, nil
 	}
-	uri, err := a.store.WriteSnapshot(ctx, namespace, runID, sequence, encoded.data)
+	uri, version, err := writeSnapshotVersioned(ctx, a.store, namespace, runID, sequence, encoded.data)
 	if refused := savedStateTooLarge("state", err); refused != nil {
 		return SnapshotWritten{}, refused
 	}
@@ -243,7 +320,7 @@ func (a *SnapshotActivities) WriteSnapshotOrOverlay(
 		return SnapshotWritten{}, fmt.Errorf("engine: persist snapshot for run %s: %w", runID, err)
 	}
 	sum := artifacts.ContinuationSHA256(encoded.data)
-	a.bases.put(uri, sum, encoded.data)
+	a.bases.putVersion(uri, sum, version, encoded.data)
 	a.completeChain(ctx, run, chainAdmission)
 	return SnapshotWritten{URI: uri, SHA256: sum, Full: true}, nil
 }
@@ -259,35 +336,145 @@ type encodedSnapshot struct {
 // reproduces run exactly, else the full run. It reads run's rows and nothing
 // else; callers hold them on loan.
 func encodeSnapshot(run, baseRun *orkstackv1.Run, base SnapshotBase, policy OverlayPolicy) (encodedSnapshot, error) {
+	marshal := proto.MarshalOptions{Deterministic: true}
 	if baseRun != nil {
 		if overlay, ok := diffSnapshot(baseRun, run, base, policy.MaxRows); ok {
-			data, err := proto.Marshal(overlay)
+			data, err := marshal.Marshal(overlay)
 			if err != nil {
 				return encodedSnapshot{}, fmt.Errorf("engine: marshal snapshot overlay for run %s: %w", run.GetId(), err)
 			}
 			return encodedSnapshot{data: data, overlay: true}, nil
 		}
 	}
-	data, err := proto.Marshal(run)
+	data, err := marshal.Marshal(run)
 	if err != nil {
 		return encodedSnapshot{}, fmt.Errorf("engine: marshal snapshot for run %s: %w", run.GetId(), err)
 	}
 	return encodedSnapshot{data: data}, nil
 }
 
-// verifiedBase is the full snapshot base names, decoded, from the base cache
-// or read and verified against base.SHA256; nil when it cannot be had —
-// gone, unreadable, or no longer those bytes — and the caller then writes a
-// full snapshot, starting a new chain from bytes it knows.
-func (a *SnapshotActivities) verifiedBase(ctx context.Context, base SnapshotBase) *orkstackv1.Run {
-	if run := a.bases.get(base.URI, base.SHA256); run != nil {
+// checkedBase is the full snapshot base names, verified before an overlay:
+// from the base cache (or read and verified against base.SHA256 on a miss),
+// then checked against the store's current version of the object. It
+// returns nil when the caller must write a full snapshot — the base gone,
+// its bytes changed, or its version changed — and the cached base otherwise.
+func (a *SnapshotActivities) checkedBase(ctx context.Context, runID string, base SnapshotBase) *orkstackv1.Run {
+	run, version, ok := a.bases.lookup(base.URI, base.SHA256)
+	if !ok {
+		data, readVersion, err := readSnapshotVersioned(ctx, a.store, base.URI)
+		if err != nil {
+			if errors.Is(err, artifacts.ErrNotFound) {
+				a.observeSnapshotDegraded(ctx, SnapshotCauseBaseMissing, SnapshotPathLive)
+			}
+			return nil
+		}
+		if artifacts.ContinuationSHA256(data) != base.SHA256 {
+			// A failed attempt's late write replaced the base the run's
+			// recorded digest names; heal with a full snapshot.
+			a.observeSnapshotDegraded(ctx, SnapshotCauseBaseReplaced, SnapshotPathLive)
+			return nil
+		}
+		version = readVersion
+		run = a.bases.putVersion(base.URI, base.SHA256, version, data)
+		if run == nil {
+			return nil
+		}
+	}
+	// Every overlay checks the store's version, a cache hit included, under
+	// a bound that leaves most of the attempt for the write itself.
+	if version == "" {
+		a.baseCheckFailed(ctx, runID, "no_version", nil)
 		return run
 	}
-	data, err := a.store.ReadSnapshot(ctx, base.URI)
-	if err != nil || artifacts.ContinuationSHA256(data) != base.SHA256 {
+	if a.store == nil {
+		a.baseCheckFailed(ctx, runID, "no_version", nil)
+		return run
+	}
+	checkCtx, cancel := snapshotBaseCheckContext(ctx)
+	defer cancel()
+	got, err := a.store.SnapshotVersion(checkCtx, base.URI)
+	if err != nil {
+		if errors.Is(err, artifacts.ErrNotFound) {
+			a.bases.drop(base.URI, base.SHA256)
+			a.observeSnapshotDegraded(ctx, SnapshotCauseBaseMissing, SnapshotPathLive)
+			return nil
+		}
+		verdict := baseCheckVerdict(checkCtx, err)
+		a.baseCheckFailed(ctx, runID, verdict, err)
+		return run
+	}
+	if got == "" {
+		a.baseCheckFailed(ctx, runID, "no_version", nil)
+		return run
+	}
+	if !sameVersion(version, got) {
+		a.bases.drop(base.URI, base.SHA256)
+		a.observeSnapshotDegraded(ctx, SnapshotCauseBaseReplaced, SnapshotPathLive)
 		return nil
 	}
-	return a.bases.put(base.URI, base.SHA256, data)
+	return run
+}
+
+// writeSnapshotVersioned writes one full snapshot and answers its version.
+func writeSnapshotVersioned(ctx context.Context, store SnapshotStore, namespace, runID string, sequence int64, data []byte) (string, string, error) {
+	return store.WriteSnapshotVersion(ctx, namespace, runID, sequence, data)
+}
+
+// readSnapshotVersioned reads one snapshot and answers its version.
+func readSnapshotVersioned(ctx context.Context, store SnapshotStore, uri string) ([]byte, string, error) {
+	return store.ReadSnapshotVersion(ctx, uri)
+}
+
+// sameVersion is artifacts.SameVersion: it trims quotes, a weak prefix,
+// surrounding space and case before comparing store versions.
+func sameVersion(a, b string) bool { return artifacts.SameVersion(a, b) }
+
+// snapshotBaseCheckContext bounds one base-version check to the smaller of
+// 1 s and a quarter of the attempt's remaining deadline, so a slow HEAD
+// leaves most of the attempt for the write.
+func snapshotBaseCheckContext(ctx context.Context) (context.Context, context.CancelFunc) {
+	bound := time.Second
+	if deadline, ok := ctx.Deadline(); ok {
+		if quarter := time.Until(deadline) / 4; quarter < bound {
+			bound = quarter
+		}
+	}
+	if bound < 0 {
+		bound = 0
+	}
+	return context.WithTimeout(ctx, bound)
+}
+
+// baseCheckVerdict names why a base-version check could not decide, as the
+// base_check_failed counter carries it: timeout for a check past its bound,
+// store_refused for a store that refuses the request, and outage for any
+// other failure.
+func baseCheckVerdict(ctx context.Context, err error) string {
+	switch {
+	case errors.Is(err, context.DeadlineExceeded), errors.Is(ctx.Err(), context.DeadlineExceeded):
+		return "timeout"
+	case artifacts.StoreRefuses(err):
+		return "store_refused"
+	default:
+		return "outage"
+	}
+}
+
+// baseCheckFailed counts a failed base-version check and logs it through
+// the once-per-run throttle: while the check cannot answer, the writer
+// keeps overlaying the cached base.
+func (a *SnapshotActivities) baseCheckFailed(ctx context.Context, runID, verdict string, err error) {
+	a.observeSnapshotBaseCheckFailed(ctx, verdict)
+	limiter := a.baseCheckLimiter()
+	if limiter.Allow(runID) {
+		attrs := []any{"run_id", runID, "verdict", verdict}
+		if err != nil {
+			attrs = append(attrs, "error", err)
+		}
+		slog.WarnContext(ctx, "a snapshot base's version could not be checked; the overlay is written against the cached base", attrs...)
+		return
+	}
+	a.observeLogSuppressed(ctx, "snapshot_base_check")
 }
 
 // overlayDiffs counts diffSnapshot's calls, process-wide: the evidence that
@@ -470,17 +657,17 @@ func materializeSnapshot(ctx context.Context, store SnapshotStore, bases *Snapsh
 		}
 		run := &orkstackv1.Run{}
 		if err := proto.Unmarshal(data, run); err != nil {
-			return nil, fmt.Errorf("%w %s: %w", errSnapshotUndecodable, uri, err)
+			return nil, fmt.Errorf("%w %s: %w", ErrSnapshotUndecodable, uri, err)
 		}
 		BoundErrorCauses(run)
 		return run, nil
 	}
 	if err != nil {
-		return nil, overlayUnreadable("its snapshot could not be read: %v", err)
+		return nil, overlayUnreadable(SnapshotCauseOverlayMissing, "its snapshot could not be read: %v", err)
 	}
 	overlay := &orkstackv1.RunSnapshotOverlay{}
 	if err := proto.Unmarshal(data, overlay); err != nil {
-		return nil, overlayInvalid("its snapshot does not decode: %v", err)
+		return nil, overlayLost(SnapshotCauseUndecodable, "its snapshot does not decode: %v", err)
 	}
 	header := overlay.GetHeader()
 	baseURI := overlay.GetBaseUri()
@@ -488,17 +675,17 @@ func materializeSnapshot(ctx context.Context, store SnapshotStore, bases *Snapsh
 		uriDir(baseURI) != uriDir(uri) {
 		return nil, overlayInvalid("its snapshot names a base that is not a full snapshot of this run")
 	}
-	base := bases.get(baseURI, overlay.GetBaseSha256())
+	base, _, _ := bases.lookup(baseURI, overlay.GetBaseSha256())
 	if base == nil {
-		baseData, err := store.ReadSnapshot(ctx, baseURI)
+		baseData, version, err := readSnapshotVersioned(ctx, store, baseURI)
 		if err != nil {
-			return nil, overlayUnreadable("the full snapshot it is written against could not be read: %v", err)
+			return nil, overlayUnreadable(SnapshotCauseBaseMissing, "the full snapshot it is written against could not be read: %v", err)
 		}
 		if artifacts.ContinuationSHA256(baseData) != overlay.GetBaseSha256() {
-			return nil, overlayInvalid("the full snapshot it is written against has changed since")
+			return nil, overlayBaseChanged("the full snapshot it is written against has changed since")
 		}
-		if base = bases.put(baseURI, overlay.GetBaseSha256(), baseData); base == nil {
-			return nil, overlayInvalid("the full snapshot it is written against does not decode")
+		if base = bases.putVersion(baseURI, overlay.GetBaseSha256(), version, baseData); base == nil {
+			return nil, overlayLost(SnapshotCauseBaseUndecodable, "the full snapshot it is written against does not decode")
 		}
 	}
 	if base.GetId() != header.GetId() || base.GetNamespace() != header.GetNamespace() {
@@ -515,9 +702,37 @@ func overlayInvalid(format string, args ...any) error {
 	return fmt.Errorf("%w: %s", ErrSnapshotOverlayInvalid, fmt.Sprintf(format, args...))
 }
 
-// errSnapshotUndecodable reports a snapshot object that was read and does not
-// decode. Reading it again cannot help.
-var errSnapshotUndecodable = errors.New("decode snapshot")
+// overlayBaseChanged is an overlay whose base no longer hashes to the digest
+// the overlay was written against. It stays an overlay-integrity error, not
+// a lost object: a live reader degrades on it and the writer heals it at the
+// next event.
+func overlayBaseChanged(format string, args ...any) error {
+	return &snapshotLossError{
+		cause: SnapshotCauseBaseChanged,
+		text:  ErrSnapshotOverlayInvalid.Error() + ": " + fmt.Sprintf(format, args...),
+		marks: []error{ErrSnapshotOverlayInvalid},
+	}
+}
+
+// overlayLost is an overlay or one of its base objects gone or undecodable:
+// it marks ErrSnapshotOverlayInvalid and ErrSnapshotObjectLost, and an
+// undecodable object also matches ErrSnapshotUndecodable. Its text never
+// wraps the store's error, so it can never read as NotFound.
+func overlayLost(cause, format string, args ...any) error {
+	marks := []error{ErrSnapshotOverlayInvalid, ErrSnapshotObjectLost}
+	if cause == SnapshotCauseUndecodable || cause == SnapshotCauseBaseUndecodable {
+		marks = append(marks, ErrSnapshotUndecodable)
+	}
+	return &snapshotLossError{
+		cause: cause,
+		text:  ErrSnapshotOverlayInvalid.Error() + ": " + fmt.Sprintf(format, args...),
+		marks: marks,
+	}
+}
+
+// ErrSnapshotUndecodable reports a snapshot object that was read and does
+// not decode. Reading it again cannot help.
+var ErrSnapshotUndecodable = errors.New("decode snapshot")
 
 // errSnapshotStoreFailed marks an overlay assembly that failed on a read that
 // may heal, so what is archived from a run's history never takes an outage
@@ -525,15 +740,27 @@ var errSnapshotUndecodable = errors.New("decode snapshot")
 // replacing it: every other reader answers the two alike.
 var errSnapshotStoreFailed = errors.New("object storage did not answer")
 
+// SnapshotStoreFailed reports whether err is an overlay assembly that failed
+// on a read that may heal: the store's own error is kept in the chain, and
+// outageVerdict or StoreRefuses classifies it. Every caller checks this
+// before ErrSnapshotObjectLost and the integrity rule, because a transient
+// store error also carries ErrSnapshotOverlayInvalid.
+func SnapshotStoreFailed(err error) bool { return errors.Is(err, errSnapshotStoreFailed) }
+
 // overlayUnreadable is overlayInvalid for a failed read of the store, whose
-// error is the last argument. An object that is gone is a plain assembly
-// failure; any other failed read is marked errSnapshotStoreFailed. As in
-// overlayInvalid, the text never wraps the store's error.
-func overlayUnreadable(format string, err error) error {
+// error is the last argument. An object that is gone is classified with the
+// missing cause and marks lost; any other failed read keeps the store's
+// error with %w and is marked errSnapshotStoreFailed so outageVerdict and
+// StoreRefuses classify it. As in overlayInvalid, the text never wraps the
+// store's error into a NotFound.
+func overlayUnreadable(missingCause, format string, err error) error {
 	if errors.Is(err, artifacts.ErrNotFound) {
-		return overlayInvalid(format, err)
+		return overlayLost(missingCause, format, err)
 	}
-	return fmt.Errorf("%w: %w: %s", ErrSnapshotOverlayInvalid, errSnapshotStoreFailed, fmt.Sprintf(format, err))
+	return &snapshotLossError{
+		text:  fmt.Sprintf("%s: %s: %s", ErrSnapshotOverlayInvalid.Error(), errSnapshotStoreFailed.Error(), fmt.Sprintf(format, err)),
+		marks: []error{ErrSnapshotOverlayInvalid, errSnapshotStoreFailed, err},
+	}
 }
 
 // uriDir is uri up to and including its last slash.
@@ -570,9 +797,10 @@ type SnapshotBaseCache struct {
 type baseCacheKey struct{ uri, sha256 string }
 
 type baseCacheEntry struct {
-	key  baseCacheKey
-	size int64 // the encoded bytes
-	run  *orkstackv1.Run
+	key     baseCacheKey
+	size    int64 // the encoded bytes
+	run     *orkstackv1.Run
+	version string // the store version of these bytes ("" when unknown)
 }
 
 // NewSnapshotBaseCache returns a cache of at most 8 bases or 128 MiB.
@@ -587,24 +815,40 @@ func newSnapshotBaseCache(entries int, bytes int64) *SnapshotBaseCache {
 
 // get is the decoded base at (uri, sha256), or nil.
 func (c *SnapshotBaseCache) get(uri, sha256 string) *orkstackv1.Run {
+	run, _, _ := c.lookup(uri, sha256)
+	return run
+}
+
+// lookup is the decoded base at (uri, sha256) and the version its entry
+// records. ok is false when the base is absent.
+func (c *SnapshotBaseCache) lookup(uri, sha256 string) (*orkstackv1.Run, string, bool) {
 	if c == nil {
-		return nil
+		return nil, "", false
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	element, ok := c.entries[baseCacheKey{uri, sha256}]
 	if !ok {
-		return nil
+		return nil, "", false
 	}
 	c.order.MoveToFront(element)
-	return element.Value.(*baseCacheEntry).run
+	entry := element.Value.(*baseCacheEntry)
+	return entry.run, entry.version, true
 }
 
 // put keeps data — bytes the caller verified hash to sha256 — decoded, as
-// the base at (uri, sha256), evicting the least recently used until both
-// bounds hold (counted in encoded bytes), and returns it (nil when it does
-// not decode). A base larger than the byte bound is returned, never kept.
+// the base at (uri, sha256), with no version recorded, evicting the least
+// recently used until both bounds hold (counted in encoded bytes), and
+// returns it (nil when it does not decode). A base larger than the byte
+// bound is returned, never kept.
 func (c *SnapshotBaseCache) put(uri, sha256 string, data []byte) *orkstackv1.Run {
+	return c.putVersion(uri, sha256, "", data)
+}
+
+// putVersion is put recording version as the version of these bytes, from
+// the writer's own put or the read's answer. It returns the decoded base, or
+// nil when data does not decode.
+func (c *SnapshotBaseCache) putVersion(uri, sha256, version string, data []byte) *orkstackv1.Run {
 	run := &orkstackv1.Run{}
 	if err := proto.Unmarshal(data, run); err != nil {
 		return nil
@@ -618,7 +862,9 @@ func (c *SnapshotBaseCache) put(uri, sha256 string, data []byte) *orkstackv1.Run
 	key := baseCacheKey{uri, sha256}
 	if element, ok := c.entries[key]; ok {
 		c.order.MoveToFront(element)
-		return element.Value.(*baseCacheEntry).run
+		entry := element.Value.(*baseCacheEntry)
+		entry.version = version
+		return entry.run
 	}
 	if size > c.maxBytes {
 		return run
@@ -626,9 +872,21 @@ func (c *SnapshotBaseCache) put(uri, sha256 string, data []byte) *orkstackv1.Run
 	for c.order.Len() > 0 && (c.order.Len() >= c.maxEntries || c.bytes+size > c.maxBytes) {
 		c.remove(c.order.Back())
 	}
-	c.entries[key] = c.order.PushFront(&baseCacheEntry{key: key, size: size, run: run})
+	c.entries[key] = c.order.PushFront(&baseCacheEntry{key: key, size: size, run: run, version: version})
 	c.bytes += size
 	return run
+}
+
+// drop forgets the base at (uri, sha256), for a base found gone or changed.
+func (c *SnapshotBaseCache) drop(uri, sha256 string) {
+	if c == nil {
+		return
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if element, ok := c.entries[baseCacheKey{uri, sha256}]; ok {
+		c.remove(element)
+	}
 }
 
 func (c *SnapshotBaseCache) remove(element *list.Element) {

@@ -63,7 +63,7 @@ func TestBackstopLife(t *testing.T) {
 	if got, want := backstopLife(time.Hour, gate), gate.ResetWindow+5*time.Minute; got != want {
 		t.Errorf("a short key's life = %s; want the reset window's %s", got, want)
 	}
-	if got, want := backstopLife(72*time.Hour, gate), engine.ClaimLife(72*time.Hour); got != want {
+	if got, want := backstopLife(72*time.Hour, gate), engine.ClaimKeyLife(72*time.Hour); got != want {
 		t.Errorf("a long key's life = %s; want its own %s", got, want)
 	}
 }

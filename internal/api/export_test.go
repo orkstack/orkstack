@@ -63,3 +63,20 @@ func (s *Service) SpendRecordedReads(run string, n int) bool { return s.recorded
 func ResumeAuditDetailForTest(req *orkstackv1.ResumeRunRequest, resp *orkstackv1.ResumeRunResponse) string {
 	return auditedProcedures[orkstackv1connect.RunServiceResumeRunProcedure](req, resp).Detail
 }
+
+// SubmissionFingerprintForTest exposes submissionFingerprint to the external
+// test package, so a test seeding a head slot or claim can bind the exact
+// submission fingerprint the API computes.
+func SubmissionFingerprintForTest(msg *orkstackv1.SubmitRunRequest) (string, error) {
+	return submissionFingerprint(msg)
+}
+
+// TestMemoryClaimer is the in-memory ClaimHeadWorkflow lifecycle double,
+// exposed only to package api_test tests.
+type TestMemoryClaimer = inMemoryClaimer
+
+// NewTestMemoryClaimer returns a fresh in-memory claimer.
+func NewTestMemoryClaimer() *TestMemoryClaimer { return newInMemoryClaimer() }
+
+// SetClockForTest sets the in-memory claimer's clock.
+func (c *inMemoryClaimer) SetClockForTest(now func() time.Time) { c.setClock(now) }

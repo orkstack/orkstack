@@ -308,9 +308,10 @@ func (m *UsageMeter) BudgetUsage(ctx context.Context, ns *orkstackv1.Namespace) 
 		return engine.BudgetUsage{}, err
 	}
 	return engine.BudgetUsage{
-		CPUSeconds: response.GetTotal().GetCpuSeconds(),
-		GiBSeconds: response.GetTotal().GetGibSeconds(),
-		MeasuredAt: response.GetComputedAt().AsTime(),
+		CPUSeconds:  response.GetTotal().GetCpuSeconds(),
+		GiBSeconds:  response.GetTotal().GetGibSeconds(),
+		MeasuredAt:  response.GetComputedAt().AsTime(),
+		RunsReduced: response.GetRunsReduced(),
 	}, nil
 }
 

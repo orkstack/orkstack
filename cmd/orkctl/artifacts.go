@@ -32,6 +32,7 @@ func newRunArtifactsCommand(g *globalFlags) *cobra.Command {
 		if g.json {
 			return writeJSON(cmd.OutOrStdout(), response.Msg)
 		}
+		printReadLosses(cmd.OutOrStdout(), response.Msg.GetReadLosses())
 		return renderArtifactList(cmd.OutOrStdout(), response.Msg.GetArtifacts())
 	}}
 	cmd.Flags().StringVarP(&task, "task", "t", "", "only artifacts for this task")

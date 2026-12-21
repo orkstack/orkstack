@@ -441,7 +441,8 @@ func (s *Sweeper) archive(
 	} else {
 		err = s.history.ArchiveFromHistory(runCtx, runID)
 	}
-	if errors.Is(err, payloadcrypt.ErrEngineKeyMissing) && s.finalPass(closedAt, retention) {
+	keyUnavailable := errors.Is(err, payloadcrypt.ErrEngineKeyMissing)
+	if keyUnavailable && s.finalPass(closedAt, retention) {
 		// No engine has held its key in time: archived from what is
 		// plaintext, with a gap line for what is sealed.
 		if unverified, err = s.history.ArchiveWithoutKey(runCtx, runID); err == nil {
@@ -465,7 +466,7 @@ func (s *Sweeper) archive(
 		note(fmt.Errorf("archive sweep: run %q was gone from the cluster before it could be archived: %w", runID, err))
 		s.logger.Error("run lost: it was gone from the cluster before it could be archived",
 			"run_id", runID, "closed_at", closedAt, "error", err)
-	case errors.Is(err, payloadcrypt.ErrEngineKeyMissing):
+	case keyUnavailable:
 		result.Failed++
 		result.KeyUnavailable++
 		note(fmt.Errorf("archive sweep: run %q: %w", runID, err))

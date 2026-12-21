@@ -20,7 +20,7 @@ import (
 func TestWriteRecordedValues(t *testing.T) {
 	ctx := context.Background()
 	f := newRecordFixture(t)
-	if err := f.b.put(ctx, "artifacts/values/v", "application/json", f.values); err != nil {
+	if _, err := f.b.put(ctx, "artifacts/values/v", "application/json", f.values); err != nil {
 		t.Fatal(err)
 	}
 	f.record.Values = &orkstackv1.ArtifactRef{Uri: f.b.locate("artifacts/values/v"), Sha256: hexOf(f.values), SizeBytes: int64(len(f.values))}

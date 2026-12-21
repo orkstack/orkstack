@@ -676,6 +676,11 @@ func (s *countingSnapshots) ReadSnapshot(context.Context, string) ([]byte, error
 	return nil, errors.New("not stored")
 }
 
+func (s *countingSnapshots) ReadSnapshotVersion(context.Context, string) ([]byte, string, error) {
+	s.reads++
+	return nil, "", errors.New("not stored")
+}
+
 func (s *countingSnapshots) ReadContinuationRange(context.Context, string, int64, int64, int64) ([]byte, error) {
 	s.reads++
 	return nil, errors.New("not stored")

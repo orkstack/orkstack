@@ -25,6 +25,18 @@ import (
 // heldClaimTTL is the key's TTL: seconds, so the hold below outlasts it.
 const heldClaimTTL = 5 * time.Second
 
+// keyedTestCapabilities answers the API's keyed capability guard: every live
+// engine process advertises idempotency-head-1.
+type keyedTestCapabilities struct{}
+
+func (keyedTestCapabilities) MissingCapability(context.Context, string, engine.CapabilityScope) ([]string, error) {
+	return nil, nil
+}
+
+func (keyedTestCapabilities) MissingEngineCapability(context.Context, string) ([]string, error) {
+	return nil, nil
+}
+
 // TestIntegration_AKeyedRunWhoseFirstTaskIsHeldBackCompletes is AGENTS.md
 // §11's run submitted under a key whose first workflow task is held back
 // (proof-plan "the false-positive twin"): the real SubmitRun path starts the
@@ -53,11 +65,12 @@ func TestIntegration_AKeyedRunWhoseFirstTaskIsHeldBackCompletes(t *testing.T) {
 	claims := claimQueue()
 	startClaimWorker(t, c, claims)
 	svc := api.NewService(api.Config{
-		Orkflows:    orkflows,
-		Runs:        engine.NewRunStore(),
-		Bus:         engine.NewEventBus(),
-		Starter:     engine.NewTemporalStarter(c, task.DefaultQueue),
-		Idempotency: engine.NewTemporalIdempotency(c, claims, heldClaimTTL),
+		Orkflows:     orkflows,
+		Runs:         engine.NewRunStore(),
+		Bus:          engine.NewEventBus(),
+		Starter:      engine.NewTemporalStarter(c, task.DefaultQueue),
+		Idempotency:  engine.NewTemporalIdempotency(c, claims, heldClaimTTL),
+		Capabilities: keyedTestCapabilities{},
 	})
 	source, err := os.ReadFile("../../internal/dsl/testdata/orkflows/hello.ork.yaml")
 	must.OKf(t, err, "read example")

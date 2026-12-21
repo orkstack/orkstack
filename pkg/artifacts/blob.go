@@ -32,6 +32,11 @@ type blobs interface {
 	// missing object is errBlobNotFound. version is the token replace names:
 	// the S3 ETag, or the SHA-256 of the local file's bytes.
 	get(ctx context.Context, key string, max int64) (body []byte, version string, err error)
+	// version reports the token naming the object's current bytes without
+	// reading its body on S3 (HeadObject's ETag) or by hashing the local file
+	// (its SHA-256). A missing object is errBlobNotFound. It is the token a
+	// snapshot writer compares with the version its own write recorded.
+	version(ctx context.Context, key string) (version string, err error)
 	// getStored reads the object at key as get does and answers when the
 	// store wrote it: S3's Last-Modified, or the local file's modification
 	// time. It is the instant an identity record is held to.
@@ -53,8 +58,10 @@ type blobs interface {
 	stat(ctx context.Context, key string) (blobObject, error)
 
 	// put writes body at key, replacing whatever is there; a reader sees the
-	// old object or the new one, never a partial write.
-	put(ctx context.Context, key, contentType string, body []byte) error
+	// old object or the new one, never a partial write. It answers the
+	// version of the object it wrote: PutObject's ETag on S3, the SHA-256 of
+	// body locally. A store answer with no token (an empty ETag) returns "".
+	put(ctx context.Context, key, contentType string, body []byte) (version string, err error)
 	// create writes body at key only when nothing is there (S3 If-None-Match:
 	// *, local link(2)). An existing object is errBlobExists and is never
 	// replaced.

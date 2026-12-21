@@ -79,7 +79,11 @@ func (s *Service) GetArtifactProvenance(
 	if err != nil {
 		return nil, err
 	}
-	if err := checkArtifactTask(run, msg.GetTaskId()); err != nil {
+	rows, stale, err := taskRowsOf(run)
+	if err != nil {
+		return nil, err
+	}
+	if err := checkArtifactTaskRows(run, rows, msg.GetTaskId()); err != nil {
 		return nil, err
 	}
 	// The item selector, exactly as ReadArtifact applies it.
@@ -92,7 +96,7 @@ func (s *Service) GetArtifactProvenance(
 		}
 	}
 	var selected *orkstackv1.RunArtifact
-	for _, item := range runArtifacts(run, msg.GetTaskId(), msg.Item) {
+	for _, item := range runArtifacts(rows, run, msg.GetTaskId(), msg.Item) {
 		if item.GetKind() == msg.GetKind() && item.GetArtifact().GetName() == msg.GetName() {
 			selected = item
 			break
@@ -117,7 +121,7 @@ func (s *Service) GetArtifactProvenance(
 			fmt.Errorf("artifact %q is not a content-addressed object", ref.GetName()))
 	}
 
-	res := &orkstackv1.GetArtifactProvenanceResponse{Artifact: ref}
+	res := &orkstackv1.GetArtifactProvenanceResponse{Artifact: ref, ReadLosses: staleReadLosses(run, stale)}
 	switch _, err := s.artifactStore.Stat(ctx, ref.GetUri()); {
 	case err == nil:
 		res.BytesPresent = true
@@ -288,16 +292,20 @@ func (s *Service) loadReferencingRuns(ctx context.Context, runIDs []string) ([]*
 // ascending. A run whose marker exists but whose
 // snapshot does not show the object yields nothing.
 func referencesIn(run *orkstackv1.Run, objectID string) []*orkstackv1.ArtifactReference {
-	taskIndex := make(map[string]int, len(run.GetTaskRuns()))
-	for i, task := range run.GetTaskRuns() {
+	rows, _, err := taskRowsOf(run)
+	if err != nil {
+		return nil
+	}
+	taskIndex := make(map[string]int, len(rows))
+	for i, task := range rows {
 		if _, seen := taskIndex[task.GetTaskId()]; !seen {
 			taskIndex[task.GetTaskId()] = i
 		}
 	}
 	// What the run received is after every task, as everywhere else.
-	taskIndex[dsl.InputsProducer] = len(run.GetTaskRuns())
+	taskIndex[dsl.InputsProducer] = len(rows)
 	var matches []*orkstackv1.RunArtifact
-	for _, item := range runArtifacts(run, "", nil) {
+	for _, item := range runArtifacts(rows, run, "", nil) {
 		if id, ok := artifacts.ObjectIDFromURI(item.GetArtifact().GetUri()); ok && id == objectID {
 			matches = append(matches, item)
 		}

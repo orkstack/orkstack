@@ -65,7 +65,7 @@ func (s *BlobMemoStore) PutMemo(ctx context.Context, memo *orkstackv1.CacheMemo)
 	if err != nil {
 		return err
 	}
-	if err := s.b.put(ctx, key, MemoContentType, document); err != nil {
+	if _, err := s.b.put(ctx, key, MemoContentType, document); err != nil {
 		return fmt.Errorf("artifacts: put memo %q: %w", s.b.uri(key), err)
 	}
 	return nil

@@ -519,11 +519,23 @@ func renderRunWith(out io.Writer, run *orkstackv1.Run, namespace string) error {
 	for _, loss := range run.GetArchiveLosses() {
 		fmt.Fprintf(header, "Archive does not hold:\t%s\n", loss)
 	}
+	for _, loss := range run.GetReadLosses() {
+		fmt.Fprintf(header, "Read losses:\t%s\n", loss)
+	}
 	if err := header.Flush(); err != nil {
 		return fmt.Errorf("write output: %w", err)
 	}
 	fmt.Fprintln(out)
 
+	if loss := rowsOrLoss(run); loss != "" {
+		// The rows were not shown or may be from an earlier event: print the
+		// sentence and no table derived from them here. The row tables'
+		// commands refuse on a read loss instead.
+		if len(run.GetTaskRuns()) == 0 {
+			fmt.Fprintln(out, "Task runs are not shown: "+loss)
+		}
+		return nil
+	}
 	if len(run.GetTaskRuns()) == 0 {
 		if slices.Contains(run.GetArchiveLosses(), engine.RunRowsTooLargeSentence) {
 			fmt.Fprintln(out, "Task runs are not kept in this run's archive.")

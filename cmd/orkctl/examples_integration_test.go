@@ -734,6 +734,19 @@ func TestIntegration_ExamplesRunWithNoInputs(t *testing.T) {
 	}
 
 	results := map[string]func(t *testing.T){
+		"idempotent_submit": func(t *testing.T) {
+			// The header submits twice under one key: one run starts and the
+			// second submission is answered with it.
+			const key = "examples_idempotent_submit"
+			first := x.submit("idempotent_submit", "--idempotency-key", key)
+			second := x.submit("idempotent_submit", "--idempotency-key", key)
+			if second != first {
+				t.Fatalf("second keyed submit started run %q, want the first run %q", second, first)
+			}
+			run := x.await(first, terminal)
+			requireRunStatus(t, run, orkstackv1.Status_STATUS_SUCCEEDED)
+			requireStatuses(t, run, orkstackv1.Status_STATUS_SUCCEEDED, "mark")
+		},
 		"approval_gate": func(t *testing.T) {
 			mark := len(x.services.Requests("/post"))
 			run := x.runToEnd("approval_gate")

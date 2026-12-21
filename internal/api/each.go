@@ -19,16 +19,24 @@ import (
 //  2. item negative → InvalidArgument.
 //  3. item set on a task that is not a fan-out → InvalidArgument.
 //  4. item set on a fan-out not yet expanded, or item >= count → NotFound.
+//     On stale rows these state-dependent misses answer RUN_TASKS_UNREADABLE
+//     instead; an item present in stale rows still answers from them.
 //  5. item unset on a fan-out: answered by each read (every item for a list,
 //     InvalidArgument for a read of one stream or one object).
 
-// fanOutOf is the fan-out row of taskID, or nil when the task is not one.
-func fanOutOf(run *orkstackv1.Run, taskID string) *orkstackv1.TaskRun {
-	taskRun, ok := taskRunOf(run, taskID)
-	if !ok || taskRun.GetEach() == nil {
-		return nil
+// fanOutOf is the fan-out row of taskID, nil when the task is not one, and
+// whether the run's rows are stale (an earlier saved state). The run's task
+// rows are read through the one accessor.
+func fanOutOf(run *orkstackv1.Run, taskID string) (*orkstackv1.TaskRun, bool, error) {
+	rows, stale, err := taskRowsOf(run)
+	if err != nil {
+		return nil, false, err
 	}
-	return taskRun
+	taskRun, ok := taskRowIn(rows, taskID)
+	if !ok || taskRun.GetEach() == nil {
+		return nil, stale, nil
+	}
+	return taskRun, stale, nil
 }
 
 // checkItemRequiresTask is rule 1, checkable before the task is looked up.
@@ -52,10 +60,27 @@ func itemRunOf(run *orkstackv1.Run, taskID string, item *int32) (*orkstackv1.Tas
 		return nil, connect.NewError(connect.CodeInvalidArgument,
 			fmt.Errorf("item %d is negative; items are numbered from 0", *item))
 	}
-	node := fanOutOf(run, taskID)
+	node, stale, err := fanOutOf(run, taskID)
+	if err != nil {
+		return nil, err
+	}
 	if node == nil {
 		return nil, connect.NewError(connect.CodeInvalidArgument,
 			fmt.Errorf("task %q is not a fan-out; it has no items", taskID))
+	}
+	// Stale rows are from an earlier event: they may predate this fan-out's
+	// expansion or a later item. An item they already carry still answers
+	// from them; any item they cannot show is state we cannot know, never a
+	// definitive "not expanded" or out-of-range answer.
+	if stale {
+		if !node.GetEach().GetExpanded() {
+			return nil, errTaskRowsUnreadable(run)
+		}
+		items := node.GetItems()
+		if *item >= 0 && int(*item) < len(items) {
+			return items[*item], nil
+		}
+		return nil, errTaskRowsUnreadable(run)
 	}
 	if !node.GetEach().GetExpanded() {
 		return nil, connect.NewError(connect.CodeNotFound,
@@ -75,9 +100,16 @@ func itemRunOf(run *orkstackv1.Run, taskID string, item *int32) (*orkstackv1.Tas
 
 // needsItem is rule 5 for a read of ONE stream or ONE object of a fan-out.
 func needsItem(run *orkstackv1.Run, taskID, command string) error {
-	node := fanOutOf(run, taskID)
+	node, stale, err := fanOutOf(run, taskID)
+	if err != nil {
+		return err
+	}
 	if node == nil {
 		return nil
+	}
+	if stale {
+		return connect.NewError(connect.CodeInvalidArgument, fmt.Errorf(
+			"task %q is a fan-out; name the item (%s --item N)", taskID, command))
 	}
 	return connect.NewError(connect.CodeInvalidArgument, fmt.Errorf(
 		"task %q is a fan-out of %d items; name the item (%s --item N)",

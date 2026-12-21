@@ -74,14 +74,14 @@ func TestListRecords(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := b.put(ctx, key, "application/json", []byte("{}")); err != nil {
+		if _, err := b.put(ctx, key, "application/json", []byte("{}")); err != nil {
 			t.Fatal(err)
 		}
 		want = append(want, n.Rel())
 	}
 	slices.Sort(want)
 	for _, key := range []string{"metadata/attested/ns/ork-1/build/other.json", "metadata/attested/ns/ork-10/build/commit.json"} {
-		if err := b.put(ctx, key, "application/json", []byte("{}")); err != nil {
+		if _, err := b.put(ctx, key, "application/json", []byte("{}")); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -138,7 +138,7 @@ func TestAdmissionOf(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := b.put(ctx, key, "application/json", []byte("{}")); err != nil {
+		if _, err := b.put(ctx, key, "application/json", []byte("{}")); err != nil {
 			t.Fatal(err)
 		}
 	}

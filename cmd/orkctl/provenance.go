@@ -62,6 +62,7 @@ func newRunArtifactProvenanceCommand(g *globalFlags) *cobra.Command {
 			if g.json {
 				return writeJSON(cmd.OutOrStdout(), response.Msg)
 			}
+			printReadLosses(cmd.OutOrStdout(), response.Msg.GetReadLosses())
 			return renderArtifactProvenance(cmd.OutOrStdout(), response.Msg, request)
 		},
 	}

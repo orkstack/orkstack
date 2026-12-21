@@ -72,12 +72,14 @@ func newOriginHarness(t *testing.T) *originHarness {
 	}
 	var counter int
 	h.svc = api.NewService(api.Config{
-		Orkflows: h.orkflows,
-		Reader:   h.reader,
-		Runs:     h.runs,
-		Bus:      engine.NewEventBus(),
-		Starter:  h.starter,
-		Archive:  h.archive,
+		Orkflows:     h.orkflows,
+		Reader:       h.reader,
+		Runs:         h.runs,
+		Bus:          engine.NewEventBus(),
+		Starter:      h.starter,
+		Archive:      h.archive,
+		Capabilities: &fakeCapabilities{},
+		Incarnations: testIncarnationStore(t),
 		NewRunID: func() string {
 			counter++
 			return fmt.Sprintf("ork-origin-%d", counter)

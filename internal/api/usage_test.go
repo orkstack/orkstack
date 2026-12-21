@@ -565,6 +565,35 @@ func runtimeGosched() { runtime.Gosched() }
 // runs it holds. A run archived with another loss (its events, its payloads)
 // still has its rows and is not one of them. The memo keeps the fact, so a
 // warm replica says the same.
+// The admission gate's usage measurement carries how many runs of the period
+// were archived without their task rows, because their usage counts as zero.
+func TestBudgetUsage_ReportsReducedRuns(t *testing.T) {
+	w := newUsageWorld(t)
+	reduced := &orkstackv1.Run{Id: "ork-1-5", Namespace: "analytics", OrkflowName: "etl",
+		Status:        orkstackv1.Status_STATUS_SUCCEEDED,
+		CreatedAt:     timestamppb.New(usageNow.Add(-30 * time.Minute)),
+		ArchiveLosses: []string{engine.RunRowsTooLargeSentence}}
+	w.bodies.runs[reduced.GetId()] = reduced
+	w.index.entries = append(w.index.entries, artifacts.RunIndexEntry{RunID: reduced.GetId(), Namespace: "analytics",
+		Orkflow: "etl", Time: usageNow.Add(-30 * time.Minute), Status: "succeeded"})
+	ns := &orkstackv1.Namespace{Name: "analytics", Budget: &orkstackv1.Budget{
+		CpuSeconds: 5000, Period: durationpb.New(24 * time.Hour), Enforce: true,
+	}}
+	got, err := w.meter(0).BudgetUsage(context.Background(), ns)
+	must.OKf(t, err, "BudgetUsage")
+	if got.RunsReduced != 1 {
+		t.Fatalf("BudgetUsage.RunsReduced = %d, want the 1 reduced run in the period", got.RunsReduced)
+	}
+	if got.MeasuredAt.IsZero() || got.CPUSeconds == 0 {
+		t.Fatalf("BudgetUsage = %+v, want the measured totals", got)
+	}
+	clean, err := newUsageWorld(t).meter(0).BudgetUsage(context.Background(), ns)
+	must.OKf(t, err, "BudgetUsage with no reduced run")
+	if clean.RunsReduced != 0 {
+		t.Fatalf("BudgetUsage.RunsReduced = %d with no reduced run, want 0", clean.RunsReduced)
+	}
+}
+
 func TestUsageMeter_RunsWhoseRowsTheArchiveDroppedAreCountedAndSaySo(t *testing.T) {
 	w := newUsageWorld(t)
 	reduced := &orkstackv1.Run{Id: "ork-1-5", Namespace: "analytics", OrkflowName: "etl", Status: orkstackv1.Status_STATUS_SUCCEEDED,

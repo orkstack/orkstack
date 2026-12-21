@@ -176,11 +176,14 @@ var errOrkflowStoreTellsNoIncarnation = connect.NewError(connect.CodeInternal,
 // effect. No store wired is "" always.
 func (s *Service) namespaceID(ctx context.Context, namespace string, ensure bool) (string, error) {
 	namespace = artifacts.ResolveNamespace(namespace)
-	if s.incarnations == nil {
-		return "", nil
-	}
+	// The built-in default namespace has a constant incarnation id and needs
+	// no stored record (artifacts.DefaultNamespaceID); every other namespace
+	// needs the incarnation store wired.
 	if namespace == artifacts.DefaultNamespace {
 		return artifacts.DefaultNamespaceID, nil
+	}
+	if s.incarnations == nil {
+		return "", nil
 	}
 	ns, err := s.pools.Namespace(ctx, namespace)
 	if errors.Is(err, artifacts.ErrNotFound) {

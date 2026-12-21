@@ -196,7 +196,7 @@ orkctl release wait "$NEW" --timeout 2h
 
 `rollback` makes a release that was current before the current one current again, and runs the same check as `promote`. New runs go back to the old release at once. Runs already pinned to the new release keep finishing there, so keep the new release's workers running until they drain ([DEPLOY.md](./DEPLOY.md), "4. Rolling back").
 
-Rolling back past a release that added Orkflow constructs needs the preparation in the table above. Eight cases need more than a rollback:
+Rolling back past a release that added Orkflow constructs needs the preparation in the table above. Nine cases need more than a rollback:
 
 | The release being rolled back past added | Before you roll back |
 |---|---|
@@ -208,6 +208,7 @@ Rolling back past a release that added Orkflow constructs needs the preparation 
 | Start events published without a wait for each (0.3.0) | As for 0.2.0: with versioning on, nothing more; with versioning off, the same hold, wait and release. A run a 0.3.0 engine started records markers an older engine cannot replay, so it stays `RUNNING` until a 0.3.0 engine picks it up again. Replace every engine replica of an unversioned fleet together when rolling forward to 0.3.0 ([DEPLOY.md](./DEPLOY.md), "4. Rolling back") |
 | Task identity (0.4.0) | Let every run that uses task identity finish: `orkctl release status` counts them per release. `promote` and `rollback` to a release whose engines lack task identity are refused while one is open, unless `--abandon-identity-runs` is given; an abandoned run stops until an engine of 0.4.0 or later returns, or is ended from the cluster ([DEPLOY.md](./DEPLOY.md), "Rolling back past task identity") |
 | Payload encryption (0.4.0) | Let every run with encrypted payloads finish: `orkctl release status` counts them per release. `promote` and `rollback` to a release whose engines lack payload encryption are refused while one is open, unless `--abandon-encrypted-runs` is given; an abandoned run stops until an engine that has payload encryption and its key returns, or is ended from the cluster ([DEPLOY.md](./DEPLOY.md), "Rolling back past payload encryption") |
+| The idempotency claim-head protocol | Once its activation record exists the upgrade is one-way: rollback to a release without it is prohibited (old code ignores heads and could duplicate a run); use another key, or restore a backup outside normal operations ([DEPLOY.md](./DEPLOY.md), "Rolling back past the idempotency claim-head protocol") |
 
 Two floors do not move. Never roll back below the build that introduced reading runs carried into a fresh history; every release from 0.1.0 contains it. Turn `engine.continuation.enabled` off first, and let the runs that carry on finish. Also, once any run's archive records a gap in its events (a gap line), a rollback below the release that introduced that line is forbidden for good, because an older release refuses the line ([DEPLOY.md](./DEPLOY.md), "4. Rolling back").
 
@@ -243,6 +244,82 @@ Some defaults changed after the setting was introduced. Read the setting in the 
 | `orker.stop.grace` (`ORK_ORKER_STOP_GRACE`) (0.4.0) | 24 hours from 0.4.0. A stopping Orker now lets its running tasks finish for this long before it hands back what remains | Give the platform's stop timeout at least the grace plus about 12 minutes, or lower the grace ([DEPLOY.md](./DEPLOY.md), "Stop timeouts") |
 | `orker.pins.max_concurrent` (`ORK_ORKER_MAX_PINS`) (0.4.0) | One pin at a time per Orker by default, from 0.4.0 | Set it to the number your pool needs, the same on every Orker of the pool, or `0` where a pool must run no pins ([DEPLOY.md](./DEPLOY.md), "Pin hosting is a pool-wide setting") |
 | `orker.event_sources.max_instances` (`ORK_ORKER_EVENT_SOURCE_MAX_INSTANCES`) (0.4.0) | Two event-source instances per Orker that hosts them, by default, from 0.4.0 | Set `0` on an Orker that should host none ([DEPLOY.md](./DEPLOY.md), "1. Configuration") |
+
+## Upgrading to the idempotency claim-head protocol
+
+This release moves idempotency-key coordination to a permanent claim-head
+record in object storage and per-attempt `ClaimHeadWorkflow` executions. There
+is no new configuration setting; the upgrade is one-way once the deployment's
+protocol activation record exists.
+
+- **Stop and drain old engines and workers first.** The release neither
+  registers nor polls the legacy `IdempotencyClaimWorkflow`, and old histories
+  are not replayed; residual old-API requests find no worker or binding and
+  cannot start. Stop and drain old API endpoints, listeners and workers before
+  promoting this release to current; once it is current, legacy claims have no
+  old worker.
+- **Run the internal activation tool.** After the old processes are drained,
+  run `ork --activate-idempotency-protocol --confirm-old-drained` (an internal
+  `ork` flag, not a public API, CLI or setting; it uses the deployment's
+  configuration and credentials). `--confirm-old-drained` asserts old API
+  endpoints, listeners and workers are drained. The optional
+  `--idempotency-protocol-path fresh|legacy-census|natural-drain` selects the
+  path, defaulting to `fresh`. The tool verifies one of the three activation
+  paths and moves the protocol record
+  `pre_protocol -> activating -> active`: a fresh Temporal namespace with no
+  old-type executions (bootstrap/no-live-runs only; moving a namespace strands
+  live runs); a complete legacy census while namespace retention covers every
+  legacy claim (it migrates or retires old claims and refuses an expired,
+  unreadable or unprovable one); or natural drain on an existing namespace
+  after old processes, listeners and workers are drained, no legacy-type
+  RUNNING execution remains in the Temporal listing (the server's finite
+  timeout closes stragglers, and `max(ttl+claimGrace)` is only an upper
+  estimate) and `submitWorkBound` has passed after the old stop. Under natural
+  drain, legacy keys whose claims ended abnormally or expired before
+  activation may be reused fresh; only census/migrated or post-activation
+  heads get permanent retirement.
+- **Keyed maintenance window.** Keyed submissions refuse
+  `UNAVAILABLE CLAIM_PROTOCOL_UNAVAILABLE` while the protocol record is absent,
+  `pre_protocol` or `activating`, while a routing reservation is pending, or
+  if the record is unreadable or the fleet capability guard
+  (`idempotency-head-1` on every live engine poller) is unconfirmed. Unkeyed
+  submissions, schedules and event sources continue unaffected; triggers share
+  submit's keyed refusal. A fresh `make up` or empty CI deployment initializes
+  the protocol active through the activation tool before serving keyed
+  submissions; identity-off does not bypass active.
+- **Resume resets pause until active.** While the protocol is not active, a
+  resume reset is refused `CLAIM_PROTOCOL_UNAVAILABLE` before `confirmResume`
+  writes its plan or marks the run resumed; nothing is written or marked.
+  After active, resume leases use `ClaimHeadWorkflow` in lease-only mode (own
+  start TTL, no head attach); old resume leases are drained and ignored.
+- **Orker head-scope requirement with task identity on.** Every Orker
+  credential must be refused on `metadata/idempotency/`; its probe must fail
+  read, GetObject, list, put and delete on the sentinel and prefix and a broad
+  GET. Missing, errored, not-reported, ambiguous or unknown reports leave the
+  keyed head boundary unconfirmed and refuse keyed submissions
+  `IDENTITY_STORE_UNSCOPED`, in both `identity.unscoped_orkers` refuse and
+  report modes. Production bucket/IAM policy must deny Orker credentials on
+  that prefix. With task identity off, keyed submissions proceed and log and
+  count `ork.idempotency.head_unscoped` once.
+- **Permanent records and namespace delete/recreate.** Claim heads and the
+  protocol activation record are permanent (no GC, no lifecycle rule, no
+  delete) and are small but accumulate one per key per namespace incarnation;
+  audit `metadata/idempotency/keys/` and the head-growth metrics. Do not delete
+  a namespace while it has active keyed work: deleting discards its head space
+  and a recreated namespace gets fresh keys, so two runs with one key across
+  incarnations are possible if an old run is still live. Use new keys after a
+  delete/recreate.
+- **Routing reservation recovery.** If a routing change or activation crashes
+  with a pending reservation, rerun the activation tool; it completes the
+  Temporal-side fence and clears the reservation only after a subsequent
+  Describe shows the routing revision advanced past or opaque conflict token
+  changed from the recorded baseline. Manual out-of-band routing is
+  unsupported, and the reservation stays pending until the fence is confirmed.
+- **No rollback after activation.** Once the deployment's protocol activation
+  record exists, rollback to a release that predates the claim-head protocol is
+  prohibited: old code ignores the head and activation record and could admit
+  a second run under a key. Use another key, or restore a backup outside normal
+  operations ([DEPLOY.md](./DEPLOY.md), "Rolling back past the idempotency claim-head protocol").
 
 ## Upgrading from 0.1.0 to 0.2.0
 

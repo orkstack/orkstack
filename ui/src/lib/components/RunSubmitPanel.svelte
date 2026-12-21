@@ -84,9 +84,15 @@ import type { AwaitCallback } from '#lib/gen/orkstack/v1/run_service_pb.ts';
 	let hold = $state<NamespaceHold | null>(null);
 	let inputsValue = $state<JsonObject>(untrack(() => initialInput ?? {}));
 	let inputsJson = $state(untrack(() => JSON.stringify(initialInput ?? {}, null, 2)));
-	const needsInput = $derived(runAgainNeedsInput(inputDropped, inputsJson));
-	let inputMode = $state<'form' | 'json'>('form');
 	let idempotencyKey = $state('');
+	// A keyed run again whose source lost its input sends no input at all:
+	// the server answers the key's run again by source and key alone. Without
+	// a key the engine refuses an empty form, so Submit waits for input.
+	const keyOnly = $derived(
+		inputDropped && idempotencyKey.trim() !== '' && isEmptyInputObject(inputsJson)
+	);
+	const needsInput = $derived(runAgainNeedsInput(inputDropped, inputsJson) && idempotencyKey.trim() === '');
+	let inputMode = $state<'form' | 'json'>('form');
 	let allowEmptyPool = $state(false);
 	// no_cache: every cached task runs its container and refreshes its memo.
 	// Offered only when the selected version declares cache: on any task, and
@@ -225,6 +231,15 @@ import type { AwaitCallback } from '#lib/gen/orkstack/v1/run_service_pb.ts';
 		});
 	});
 
+	function isEmptyInputObject(inputJson: string): boolean {
+		try {
+			const value: unknown = JSON.parse(inputJson);
+			return typeof value === 'object' && value !== null && !Array.isArray(value) && Object.keys(value).length === 0;
+		} catch {
+			return false;
+		}
+	}
+
 	function setInputs(next: JsonObject) {
 		inputsValue = next;
 		inputsJson = JSON.stringify(next, null, 2);
@@ -283,7 +298,8 @@ import type { AwaitCallback } from '#lib/gen/orkstack/v1/run_service_pb.ts';
 					allowEmptyPool,
 					noCache: declaresCache && noCache,
 					originReference,
-					sourceRunId: replayFromRunId
+					sourceRunId: replayFromRunId,
+					keyOnly
 				})
 			: ''
 	);
@@ -365,7 +381,7 @@ import type { AwaitCallback } from '#lib/gen/orkstack/v1/run_service_pb.ts';
 		submitting = true;
 		let runId: string;
 		try {
-			const res = await runClient(fetch).submitRun({
+			const request = {
 				orkflowName: selectedOrkflow.name,
 				orkflowVersion: chosenVersion,
 				namespace,
@@ -375,9 +391,11 @@ import type { AwaitCallback } from '#lib/gen/orkstack/v1/run_service_pb.ts';
 				originReference,
 				// A draft opened from Run again records run-again <source>: a
 				// claim the server checks exists in this namespace.
-				sourceRunId: replayFromRunId,
-				input: create(PayloadSchema, { data: parsed.value })
-			});
+				sourceRunId: replayFromRunId
+			};
+			const res = await runClient(fetch).submitRun(
+				keyOnly ? request : { ...request, input: create(PayloadSchema, { data: parsed.value }) }
+			);
 			if (!res.run) throw new Error('engine returned no run');
 			runId = res.run.id;
 			if (res.awaitCallbacks.length > 0) {

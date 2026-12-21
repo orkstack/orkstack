@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json/v2"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -194,9 +195,10 @@ func relRun(id, ns, orkflow, version string, age time.Duration) *orkstackv1.Run 
 func rolloutStep() releaseStep {
 	return releaseStep{
 		obs: engine.ReleaseObservation{
-			DeploymentName: "orkstack",
-			Routing:        engine.Routing{Current: relA},
-			CurrentSince:   time.Date(2026, 9, 24, 9, 2, 11, 0, time.UTC),
+			DeploymentName:       "orkstack",
+			Routing:              engine.Routing{Current: relA},
+			RoutingConflictToken: "test-conflict-token",
+			CurrentSince:         time.Date(2026, 9, 24, 9, 2, 11, 0, time.UTC),
 			Releases: []engine.ObservedRelease{
 				{BuildID: relQ, FirstSeenAt: time.Date(2026, 8, 2, 10, 0, 0, 0, time.UTC), HasServed: true,
 					DrainState:     orkstackv1.ReleaseDrainState_RELEASE_DRAIN_STATE_DRAINED,
@@ -255,11 +257,30 @@ func releaseFleetFor() *scriptedFleet {
 	}
 }
 
+// scriptedEnginePresence lists one capable engine process for each release
+// build the release fixtures route to: the claim protocol's routing-target
+// check and the capability checks read the engines' presence channel.
+type scriptedEnginePresence struct{}
+
+func (scriptedEnginePresence) ObserveEngines(context.Context) ([]engine.EnginePresence, error) {
+	builds := []string{relA, relC, relP, relQ}
+	out := make([]engine.EnginePresence, 0, len(builds))
+	for i, build := range builds {
+		out = append(out, engine.EnginePresence{
+			Identity: engine.EngineIdentityWith(fmt.Sprintf("%d@test@", i+1),
+				engine.CapabilityPayloadEncryption),
+			Description: engine.EngineDescription{Deployment: "orkstack", BuildID: build},
+		})
+	}
+	return out, nil
+}
+
 func newReleaseFixture(t *testing.T, releases *scriptedReleases, fleet *scriptedFleet) *fixture {
 	t.Helper()
 	return newFixtureWith(t, func(cfg *api.Config) {
 		cfg.Releases = releases
 		cfg.Fleet = fleet
+		cfg.EnginePresence = scriptedEnginePresence{}
 	})
 }
 

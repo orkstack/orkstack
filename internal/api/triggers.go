@@ -197,10 +197,16 @@ func invokeTrigger(w http.ResponseWriter, r *http.Request, svc *Service) {
 	_, _ = w.Write(append(encoded, '\n'))
 }
 
-// refusedBeforeStart are the reason codes of a 5xx whose refusal came before
-// a run id was minted: nothing was started (docs/REASONS.md).
+// refusedBeforeStart are the reason codes of a refusal that came before a run
+// id was minted (or before any start was issued): nothing was started
+// (docs/REASONS.md). The claim-head protocol's refusals all happen before any
+// StartRun.
 var refusedBeforeStart = map[string]bool{
 	engine.ConcurrencyUnsupportedCode: true, engine.ConcurrencyCheckUnavailableCode: true,
+	reasonClaimProtocolUnavailable: true, reasonIdempotencyKeyRetired: true,
+	reasonIdempotencyKeyHeld: true, reasonIdempotencyStartPending: true,
+	reasonIdempotencyHeadUnreadable: true, codeStoreRefused: true, codeClusterRefused: true,
+	engine.ClaimResetCode: true, engine.ClaimLifeUnreadableCode: true,
 }
 
 // triggerInput reads the request body as the run's input.

@@ -1060,12 +1060,13 @@ type GetFailureBreakdownResponse struct {
 	WindowSince *timestamppb.Timestamp `protobuf:"bytes,10,opt,name=window_since,json=windowSince,proto3" json:"window_since,omitempty"`
 	WindowUntil *timestamppb.Timestamp `protobuf:"bytes,11,opt,name=window_until,json=windowUntil,proto3" json:"window_until,omitempty"`
 	ComputedAt  *timestamppb.Timestamp `protobuf:"bytes,12,opt,name=computed_at,json=computedAt,proto3" json:"computed_at,omitempty"`
-	// runs_reduced is how many scanned failed runs were archived without their
-	// task rows because those rows were larger than the archive can hold (the
-	// run says so in archive_losses). With no task row there is no primary
+	// runs_reduced is how many of failed_runs_grouped were archived without
+	// their task rows because those rows were larger than the archive can hold
+	// (the run says so in archive_losses). With no task row there is no primary
 	// task: such a run is grouped as a run-level failure, whatever failed it,
 	// so a nonzero value means those groups may hold runs a task failed.
-	// Zero when no scanned run was archived that way.
+	// Zero when no grouped run was archived that way; a run the category
+	// filter dropped is not counted.
 	RunsReduced   int64 `protobuf:"varint,13,opt,name=runs_reduced,json=runsReduced,proto3" json:"runs_reduced,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache

@@ -44,6 +44,7 @@ func TestRegisterRunActivities_EveryLocalActivityWorkflowCodeCalls(t *testing.T)
 	RegisterCensusActivities(r, &CensusActivities{})
 	RegisterSourceActivities(r, &SourceWorker{})
 	RegisterForceCancelActivities(r, &ForceCancelActivities{})
+	RegisterClaimActivities(r, nil)
 	// A fire's preparation is the API's submit (api.ScheduleActivities),
 	// which this package cannot build; cmd/ork registers it beside them.
 	registeredElsewhere := []string{ActivityPrepareScheduledRun}

@@ -280,6 +280,7 @@ var localReads = map[string]string{
 	"concurrency_gate.go:(*gateRun).recordSupersede":   "a gate is no run, and is never sealed",
 	"concurrency_task.go:(*runState).sendTaskAcquire":  "takeTaskWake reads its answer through getLocal",
 	"source_workflow.go:(*sourceRun).local":            "a source's workflow is no run, and is never sealed",
+	"claim_head.go:(*claimHeadRun).loop":               "the claim head release returns no value (an error only), and a claim is no run and is never sealed",
 }
 
 // TestPayloads_EveryLocalActivityReadOpens: a local activity's failure is
@@ -370,6 +371,7 @@ var unsealedDoors = map[string]bool{
 // no run, and is never sealed.
 var otherDoors = map[string]string{
 	"claim.go":                         "an idempotency claim is no run: it holds a run id and a fingerprint",
+	"claim_head.go":                    "the claim head lifecycle is no run: its binding, token, pending starts and sealing state hold no run's payload or key",
 	"concurrency_gate.go":              "a gate is no run: it holds ids, sequences and its limit's own terms",
 	"force_cancel_cascade_workflow.go": "a force cancel is no run: its cascade answers ids, Orkflow names, states and causes",
 }

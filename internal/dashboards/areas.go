@@ -164,8 +164,9 @@ func cleanupPanels() []panel {
 			qi(`max(ork_cleanup_last_pass_seconds) == bool 0`, "cleanup walk"),
 			qi(`max(ork_gc_last_pass_seconds) == bool 0`, "GC pass")).
 			withThresholds([]threshold{{0, colorOK}, {1, colorWait}}...).withNoValue("not reported").sized(8, 4),
-		series("Archive sweep", "Finished runs the sweep could not confirm archived; 1 while it could not read the run index to its end, or while two intervals reach the cluster's retention.", unitShort,
+		series("Archive sweep", "Finished runs the sweep could not confirm archived, finished runs whose payload key no engine holds, and 1 while it could not read the run index to its end, or while two intervals reach the cluster's retention.", unitShort,
 			q(`max(ork_archive_sweep_unconfirmed)`, "unconfirmed"),
+			q(`max(ork_archive_sweep_key_unavailable)`, "key unavailable"),
 			q(`max(ork_archive_sweep_list_failed)`, "index not read"),
 			q(`max(ork_archive_sweep_interval_too_long)`, "interval too long")),
 		series("Archive sweep timing", "Seconds since the last pass that saw everything, and, while runs are unconfirmed, until the first of them expires.", unitSeconds,

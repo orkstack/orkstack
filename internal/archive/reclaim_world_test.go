@@ -100,7 +100,7 @@ func (w *world) produce(run string, created, finished time.Time, names ...string
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	var ids []string
-	body := RunBody{RunID: run, Namespace: "default", Terminal: true, FinishedAt: finished}
+	body := RunBody{RunID: run, Namespace: "default", Orkflow: "flow", Terminal: true, FinishedAt: finished}
 	for _, n := range names {
 		id := objectID(run, n)
 		ids = append(ids, id)
@@ -119,7 +119,7 @@ func (w *world) produce(run string, created, finished time.Time, names ...string
 func (w *world) reference(run string, created, finished time.Time, ids ...string) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	body := RunBody{RunID: run, Namespace: "default", Terminal: true, FinishedAt: finished}
+	body := RunBody{RunID: run, Namespace: "default", Orkflow: "flow", Terminal: true, FinishedAt: finished}
 	for _, id := range ids {
 		body.Objects = append(body.Objects, BodyObject{ID: id, Class: ClassArtifact})
 		w.mark(id, run)

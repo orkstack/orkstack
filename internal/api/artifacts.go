@@ -32,14 +32,18 @@ func (s *Service) ListRunArtifacts(ctx context.Context, req *connect.Request[ork
 	if err != nil {
 		return nil, err
 	}
-	if err := checkArtifactTask(run, req.Msg.GetTaskId()); err != nil {
+	rows, stale, err := taskRowsOf(run)
+	if err != nil {
+		return nil, err
+	}
+	if err := checkArtifactTaskRows(run, rows, req.Msg.GetTaskId()); err != nil {
 		return nil, err
 	}
 	if _, err := itemRunOf(run, req.Msg.GetTaskId(), req.Msg.Item); err != nil {
 		return nil, err
 	}
-	items := runArtifacts(run, req.Msg.GetTaskId(), req.Msg.Item)
-	return connect.NewResponse(&orkstackv1.ListRunArtifactsResponse{Artifacts: items}), nil
+	items := runArtifacts(rows, run, req.Msg.GetTaskId(), req.Msg.Item)
+	return connect.NewResponse(&orkstackv1.ListRunArtifactsResponse{Artifacts: items, ReadLosses: staleReadLosses(run, stale)}), nil
 }
 
 func (s *Service) ReadArtifact(ctx context.Context, req *connect.Request[orkstackv1.ReadArtifactRequest], stream *connect.ServerStream[orkstackv1.ArtifactChunk]) error {
@@ -53,13 +57,17 @@ func (s *Service) ReadArtifact(ctx context.Context, req *connect.Request[orkstac
 	if err != nil {
 		return err
 	}
+	rows, stale, err := taskRowsOf(run)
+	if err != nil {
+		return err
+	}
 	// The item selector: required for a fan-out (two items may record the
 	// same name), refused for any other task. Resolution is still against the
 	// recorded references, never a caller URI.
 	if err := checkReceived(run); err != nil {
 		return err
 	}
-	if hasTask(run, req.Msg.GetTaskId()) || req.Msg.GetTaskId() == dsl.InputsProducer {
+	if hasTaskIn(rows, req.Msg.GetTaskId()) || req.Msg.GetTaskId() == dsl.InputsProducer {
 		if _, err := itemRunOf(run, req.Msg.GetTaskId(), req.Msg.Item); err != nil {
 			return err
 		}
@@ -70,13 +78,16 @@ func (s *Service) ReadArtifact(ctx context.Context, req *connect.Request[orkstac
 		}
 	}
 	var selected *orkstackv1.RunArtifact
-	for _, item := range runArtifacts(run, req.Msg.GetTaskId(), req.Msg.Item) {
+	for _, item := range runArtifacts(rows, run, req.Msg.GetTaskId(), req.Msg.Item) {
 		if item.GetKind() == req.Msg.GetKind() && item.GetArtifact().GetName() == req.Msg.GetName() {
 			selected = item
 			break
 		}
 	}
 	if selected == nil {
+		if stale {
+			return errTaskRowsUnreadable(run)
+		}
 		return connect.NewError(connect.CodeNotFound, fmt.Errorf("artifact %q of kind %s is not recorded for task %q in run %q", req.Msg.GetName(), req.Msg.GetKind(), req.Msg.GetTaskId(), run.GetId()))
 	}
 	reader, err := s.artifactStore.Get(ctx, selected.GetArtifact().GetUri())
@@ -132,11 +143,21 @@ func (s *Service) ReadArtifact(ctx context.Context, req *connect.Request[orkstac
 // hold. The reserved task _inputs is one exactly when run received artifacts
 // (docs/DSL.md, "Passing artifacts to a child run"); "" is every task.
 func checkArtifactTask(run *orkstackv1.Run, id string) error {
+	rows, _, err := taskRowsOf(run)
+	if err != nil {
+		return err
+	}
+	return checkArtifactTaskRows(run, rows, id)
+}
+
+// checkArtifactTaskRows is checkArtifactTask over rows already read through
+// the accessor: a run whose rows could not be read has already refused.
+func checkArtifactTaskRows(run *orkstackv1.Run, rows []*orkstackv1.TaskRun, id string) error {
 	if err := checkReceived(run); err != nil {
 		return err
 	}
 	switch {
-	case id == "" || hasTask(run, id):
+	case id == "" || hasTaskIn(rows, id):
 		return nil
 	case id == dsl.InputsProducer && len(run.GetInputArtifacts()) > 0:
 		return nil
@@ -158,22 +179,13 @@ func checkReceived(run *orkstackv1.Run) error {
 	return nil
 }
 
-func hasTask(run *orkstackv1.Run, id string) bool {
-	for _, task := range run.GetTaskRuns() {
-		if task.GetTaskId() == id {
-			return true
-		}
-	}
-	return false
-}
-
 // runArtifacts lists the references recorded in run for taskID (every task
 // when empty). A fan-out's own row records none: its items do, and each item's
 // references are listed in index order carrying their item and the item's own
 // attempt. item narrows a fan-out to one item.
-func runArtifacts(run *orkstackv1.Run, taskID string, item *int32) []*orkstackv1.RunArtifact {
+func runArtifacts(rows []*orkstackv1.TaskRun, run *orkstackv1.Run, taskID string, item *int32) []*orkstackv1.RunArtifact {
 	var result []*orkstackv1.RunArtifact
-	for _, task := range run.GetTaskRuns() {
+	for _, task := range rows {
 		if taskID != "" && task.GetTaskId() != taskID {
 			continue
 		}

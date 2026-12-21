@@ -411,6 +411,35 @@ func TestGroupFailures_SumOfRunCountEqualsRecordsGroupedBeforeLimit(t *testing.T
 	}
 }
 
+func TestGroupFailures_CountsReducedRunsOnlyInTheCategory(t *testing.T) {
+	records := []engine.FailureRecord{
+		record("ork-a", time.Minute, "payments", "ingest", "A", catActivity),
+		record("ork-b", 2*time.Minute, "payments", "ingest", "A", catActivity),
+		record("ork-c", 3*time.Minute, "payments", "ingest", "I", catInfra),
+		record("ork-d", 4*time.Minute, "payments", "ingest", "I", catInfra),
+	}
+	records[1].Reduced = true // activity
+	records[2].Reduced = true // infra
+	records[3].Reduced = true // infra
+
+	_, totals := engine.GroupFailures(records, defaultDims, 0, 1)
+	if totals.Grouped != 4 || totals.Reduced != 3 {
+		t.Fatalf("unfiltered totals = %+v, want 4 grouped, 3 reduced (before limit)", totals)
+	}
+	_, totals = engine.GroupFailures(records, defaultDims, catActivity, 1)
+	if totals.Grouped != 2 || totals.Reduced != 1 {
+		t.Fatalf("activity totals = %+v, want 2 grouped and only its 1 reduced run", totals)
+	}
+	_, totals = engine.GroupFailures(records, defaultDims, catInfra, 1)
+	if totals.Grouped != 2 || totals.Reduced != 2 {
+		t.Fatalf("infrastructure totals = %+v, want 2 grouped and both reduced", totals)
+	}
+	_, totals = engine.GroupFailures(records, defaultDims, catTimedOut, 1)
+	if totals.Grouped != 0 || totals.Reduced != 0 {
+		t.Fatalf("timed-out totals = %+v, want zero", totals)
+	}
+}
+
 func TestGroupFailures_LimitTruncatesGroupsButNotTotals(t *testing.T) {
 	records := corpus()
 	records[0].AttemptRead, records[0].AttemptMissing = true, true

@@ -128,6 +128,9 @@ func (i *runInspector) poll(ctx context.Context, watching bool) (orkstackv1.Stat
 			return orkstackv1.Status_STATUS_UNSPECIFIED, pollError{err: err, op: "get run"}
 		}
 		run = resp.Msg.GetRun()
+		if loss := rowsOrLoss(run); loss != "" {
+			return orkstackv1.Status_STATUS_UNSPECIFIED, pollError{err: errors.New(loss), op: "get run"}
+		}
 	}
 	resp, err := i.g.runClient().InspectRun(ctx, connect.NewRequest(&orkstackv1.InspectRunRequest{
 		RunId:     i.runID,
@@ -158,6 +161,7 @@ func (i *runInspector) poll(ctx context.Context, watching bool) (orkstackv1.Stat
 			return inspected.GetRunStatus(), fmt.Errorf("write output: %w", err)
 		}
 	}
+	printReadLosses(out, inspected.GetReadLosses())
 	if err := renderInspect(out, i.g.namespace, run, i.taskID, inspected); err != nil {
 		return inspected.GetRunStatus(), err
 	}

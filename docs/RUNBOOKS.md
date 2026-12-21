@@ -195,10 +195,14 @@ cluster's delete time for that run, which is fixed when the run closes
 ([AGENTS.md](../AGENTS.md), "15. Product invariants"). The archive sweep
 reports that risk on every pass, and these alerts carry it:
 `OrkStackArchiveUnconfirmed`, `OrkStackArchiveLossImminent`,
-`OrkStackArchiveSweepBlind` and `OrkStackRunLost`.
+`OrkStackArchiveSweepBlind`, `OrkStackRunLost` and
+`OrkStackArchivedWithoutKey`.
 
 1. Restore object storage: nothing else lowers the risk. The retention
-   buffer helps only runs that close later.
+   buffer helps only runs that close later. For a run whose payload key no
+   engine holds (kit `ork_archive_sweep_key_unavailable`), restore the
+   engines' payload key file as `OrkStackArchivedWithoutKey` says; object
+   storage alone does not open it.
 2. Confirm the sweep has caught up: the unconfirmed count is present and 0,
    and its last success is recent (kit), and the engine logs no
    `finished runs are not confirmed archived`.
@@ -648,8 +652,8 @@ Severity warning; fires after 30m. Finished runs are not confirmed archived.
 
 - **What it means:** Usually object storage is down or refuses the sweep, so finished runs' archives cannot be written or checked.
 - **Impact:** Those runs are readable from Temporal for now; one still unarchived when the cluster deletes it is lost. See the archive-sweep risk, above.
-- **Confirm:** the engine log line `finished runs are not confirmed archived`; kit: `ork_archive_sweep_unconfirmed`.
-- **Fix:** Restore object storage; the sweep archives the runs on its next clean pass.
+- **Confirm:** the engine log line `finished runs are not confirmed archived`; kit: `ork_archive_sweep_unconfirmed`, and `ork_archive_sweep_key_unavailable` when no engine holds a run's key.
+- **Fix:** Restore object storage; the sweep archives the runs on its next clean pass. If `ork_archive_sweep_key_unavailable` > 0, or the engine log says no engine holds a run's key, restore the engines' payload key file the runs were sealed under, from where the deployment keeps it, to every engine, readable by the engine's user only; never send it through a ticket, chat or the cluster. A run still without it is archived with a gap at its final pass, at least two cleanup intervals before the cluster deletes it.
 - **Related:** [OrkStackArchiveLossImminent](#orkstackarchivelossimminent), [OrkStackArchiveSweepBlind](#orkstackarchivesweepblind), [OrkStackRunLost](#orkstackrunlost), [the-archive-sweep-risk](#the-archive-sweep-risk)
 
 ### OrkStackArchiveLossImminent
@@ -658,8 +662,8 @@ Severity critical; fires at once. An unarchived run expires within a day.
 
 - **What it means:** The first unarchived run expires soon: when the cluster deletes it before its archive is written, it is lost. An undated run counts as imminent.
 - **Impact:** Runs may be lost: the one stated exception to an accepted run never disappearing.
-- **Confirm:** the engine log names the runs at risk; `orkctl run get RUN` for each.
-- **Fix:** Restore object storage now; export the evidence of runs that matter while the cluster still holds them (`orkctl run evidence export RUN`).
+- **Confirm:** the engine log names the runs at risk; `orkctl run get RUN` for each; kit: `ork_archive_sweep_key_unavailable` when no engine holds a run's key.
+- **Fix:** Restore object storage now; export the evidence of runs that matter while the cluster still holds them (`orkctl run evidence export RUN`). If `ork_archive_sweep_key_unavailable` > 0, or the engine log says no engine holds a run's key, restore the engines' payload key file the runs were sealed under, from where the deployment keeps it, to every engine, readable by the engine's user only; never send it through a ticket, chat or the cluster. A run still without it is archived with a gap at its final pass, at least two cleanup intervals before the cluster deletes it.
 - **Related:** [OrkStackArchiveUnconfirmed](#orkstackarchiveunconfirmed), [OrkStackRunLost](#orkstackrunlost), [the-archive-sweep-risk](#the-archive-sweep-risk)
 
 ### OrkStackArchiveSweepBlind
@@ -681,6 +685,46 @@ Severity critical; fires at once. A finished run was lost before it was archived
 - **Confirm:** the engine log line `run lost` names it.
 - **Fix:** Restore object storage, then follow the archive-sweep risk, above, for the runs still at risk.
 - **Related:** [OrkStackArchiveLossImminent](#orkstackarchivelossimminent), [the-archive-sweep-risk](#the-archive-sweep-risk)
+
+### OrkStackArchivedWithoutKey
+
+Severity critical; fires at once. An encrypted run was archived without its payload key.
+
+- **What it means:** No engine held the engines' payload key the run was sealed under in time to open it. The run's sealed start, events and values could not be opened and are a gap in its archive, reason `PAYLOAD_KEY_UNAVAILABLE`.
+- **Impact:** The sealed start, events and values are lost permanently, even after the alert clears: the archive states the loss as a gap. Restoring the payload key file to every engine keeps the loss from reaching runs still open.
+- **Confirm:** the engine log line `archived without its key` names each run, and is the record to search: an increment can be lost if the process exits before its next push; `orkctl run get RUN` shows the archive's gap; kit: `ork_archive_sweep_runs_total{outcome="archived_without_key"}` and `ork_archive_sweep_key_unavailable`.
+- **Fix:** Restore the engines' payload key file the runs were sealed under, from where the deployment keeps it, to every engine, readable by the engine's user only; never send it through a ticket, chat or the cluster. A run still open is archived whole once an engine holds it; a run already archived with a gap cannot be recovered.
+- **Related:** [OrkStackArchiveUnconfirmed](#orkstackarchiveunconfirmed), [OrkStackArchiveLossImminent](#orkstackarchivelossimminent), [OrkStackRunLost](#orkstackrunlost), [the-archive-sweep-risk](#the-archive-sweep-risk)
+
+### OrkStackSnapshotStateLost
+
+Severity warning; fires at once. A run's saved state could not be read.
+
+- **What it means:** A snapshot object under `metadata/snapshots/` is gone or does not decode, an overlay's base is gone or unreadable, or the archive recorded a lost task record. `base_changed` and `base_replaced` are the writer's own late-write race and do not page.
+- **Impact:** A live read may show the run without task rows or as of an earlier event; a loss on `path=archive` was written into the run's archive, which is its only record from then on. The run's next event writes a fresh snapshot and heals a live loss.
+- **Confirm:** `orkctl run get RUN` shows `read_losses`; the engine log names the run and cause; kit: `ork_engine_snapshot_degraded_total{cause,path}`.
+- **Fix:** For `missing`, `overlay_missing` or `base_missing`, check the bucket for a lifecycle rule over `metadata/snapshots/` or a foreign writer; for `undecodable` or `base_undecodable`, also bit rot; for `path=archive`, the loss is permanent in the run's archive. A base whose bytes rotted while its version stands needs the writing replica restarted, then pause and unpause the run so its next event writes a snapshot. Never delete a snapshot key of a live run.
+- **Related:** [OrkStackSnapshotBaseCheckFailing](#orkstacksnapshotbasecheckfailing), [OrkStackObjectStoreErrors](#orkstackobjectstoreerrors)
+
+### OrkStackSnapshotBaseCheckFailing
+
+Severity warning; fires after 30m. The snapshot writer cannot check its base.
+
+- **What it means:** A HEAD slower than 1 s (`timeout`), a store that answers no ETag on put (`no_version`), a refused store request (`store_refused`) or another failure keeps the writer overlaying its cached base.
+- **Impact:** A replaced base is not healed at the run's next event, so lost task rows can persist and a pause and unpause repairs nothing.
+- **Confirm:** the engine log names the run and verdict; kit: `ork_engine_snapshot_base_check_failed_total`.
+- **Fix:** For `timeout`, check the store's HEAD latency; for `no_version`, the store answers no ETag on put, which OrkStack needs for this check; restart the writing replica to empty its cache, since a cache miss reads the base and writes a full snapshot on any doubt.
+- **Related:** [OrkStackSnapshotStateLost](#orkstacksnapshotstatelost), [OrkStackObjectStoreErrors](#orkstackobjectstoreerrors), [OrkStackObjectStoreSlow](#orkstackobjectstoreslow)
+
+### OrkStackAwaitStateUnreadable
+
+Severity warning; fires at once. An await answer was refused while the run's state could not be read.
+
+- **What it means:** A live run's saved state could not be read, so its task rows could not be checked or shown. `record=found` means an answer is on record and the run is told; `record=none` means no answer is on record; `record=unread` means its admission, resumes or record could not be read.
+- **Impact:** Approvals for the run are refused Unavailable with RUN_TASKS_UNREADABLE; a `record=none` run records nothing until its next event, and an idle await-only run ends AWAIT_TIMED_OUT if nobody acts.
+- **Confirm:** query the log for `an answer was refused because the run's state could not be read` to list the runs; `orkctl run get RUN` shows `read_losses`; kit: `ork_api_await_rows_unreadable_total{door,record}`.
+- **Fix:** For `record=found`, tell the approver to repeat the answer: the run was told of its record and heals at its event. For `record=none`, or a run whose `read_losses` persists, pause then unpause it (`orkctl run pause RUN`, `orkctl run unpause RUN`) so an event writes a full snapshot from a lost base; then tell the approver to repeat. If `read_losses` still persists, see SnapshotStateLost and SnapshotBaseCheckFailing: while the writer's base check fails, a pause writes an overlay on the cached base and repairs nothing.
+- **Related:** [OrkStackSnapshotStateLost](#orkstacksnapshotstatelost), [OrkStackSnapshotBaseCheckFailing](#orkstacksnapshotbasecheckfailing), [OrkStackObjectStoreErrors](#orkstackobjectstoreerrors)
 
 ### OrkStackAuditRecordsDropped
 

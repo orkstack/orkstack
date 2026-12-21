@@ -1076,3 +1076,45 @@ activity has a millisecond to run and fails its execution.
 - command: `TestConcurrencyWorkflows_ReplayCommittedHistories`
 - payload: none
 - recorder: three repeats of each, same path; it never skips
+
+### `claim-head-*-v1.json` — the claim workflow's new protocol paths
+
+Five real executions of `ClaimHeadWorkflow` (AutoUpgrade, registered with
+`claim-head-*` `workflow.GetVersion` markers) recorded by
+`TestIntegration_RecordClaimHeadHistories` through the claim/bind, attach and
+admit-start Updates the API sends:
+
+- `release`: claim binding, `attach`, TTL timer, `claim-head-deadline`, then
+  TTL sealing and the `claim-head-release` marker with the `ClaimHeadRelease`
+  local activity; `COMPLETED`.
+- `deadline`: the same handshake plus an unresolved `admit_start`; TTL
+  passes, the internal deadline (`attachedAt + TTL + ClaimGrace`, with
+  `ClaimGrace` pinned in the start input) fails the workflow without
+  releasing the slot; `FAILED`.
+- `unattached`: started with no `attach`; the 30s attachment deadline fails
+  it without release; `FAILED`.
+- `lease-only`: `LeaseOnly` mode sleeps its own TTL from workflow start,
+  records only the attach marker, and returns `COMPLETED` with no release.
+- `legacy`: an old input shape (no protocol fields) takes the legacy
+  `IdempotencyClaimWorkflow` body unchanged: TTL Sleep and `COMPLETED`, with
+  no version marker.
+
+`TestClaimHeadWorkflow_ReplaysCommittedHistories` replays each history
+against current code and checks its version markers, local activity marker,
+start input (pinned `TTL`/`ClaimGrace` and `HeadRelease`), timers, accepted
+updates and close outcome; `TestClaimHeadFixtures_EveryOneIsReplayed` holds
+the committed set to that test's list. The negative tests are
+`TestClaimHeadHistory_CatchesAMovedTimer` (renames the release fixture's
+timer id; the replayer must refuse it) and
+`TestClaimHeadHistory_PinsTheGraceInTheStartInput` (changes the deadline
+fixture's `ClaimGrace` to five minutes; the replayer must refuse the extra
+timer).
+
+- command: `TestClaimHeadWorkflow_ReplaysCommittedHistories`
+- payload: none; the local activity marker and start input are checked
+- recorder: `TestIntegration_RecordClaimHeadHistories`. It never skips;
+  writes the proof copy under `ORK_PROOF_DIR` and, only with
+  `ORK_RECORD_GOLDEN_HISTORY=1`, records fixtures not yet committed (an
+  existing fixture is kept). Run the recorder with
+  `ORK_TEMPORAL_NAMESPACE=ork-<name>`, then scrub host identities with
+  `ORK_SCRUB_FIXTURES=1 go test ./internal/engine -run TestFixtures_CarryNoHostIdentity`

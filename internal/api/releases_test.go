@@ -14,6 +14,8 @@ import (
 	"github.com/orkstack/orkstack/gen/go/orkstack/v1/orkstackv1connect"
 	"github.com/orkstack/orkstack/internal/api"
 	"github.com/orkstack/orkstack/internal/engine"
+	"github.com/orkstack/orkstack/internal/task"
+	"github.com/orkstack/orkstack/pkg/artifacts"
 
 	"github.com/orkstack/orkstack/internal/testsupport/must"
 )
@@ -166,14 +168,36 @@ func (s *stubReleases) writes() []engine.Routing {
 
 var releaseT0 = time.Date(2026, 9, 24, 9, 0, 0, 0, time.UTC)
 
+// newPreProtocolClaimHeads is a fresh in-memory claim-head store whose
+// protocol record is pre_protocol: the release routing tests exercise a
+// deployment before its claim protocol activation, where old builds remain
+// admissible routing targets and a routing reservation still needs a valid
+// Temporal conflict-token baseline.
+func newPreProtocolClaimHeads() *artifacts.ClaimHeadStore {
+	store := artifacts.NewClaimHeadStoreOn(artifacts.NewMemoryCAS())
+	key, err := artifacts.ClaimProtocolKey(task.DefaultDeploymentName, task.DefaultNamespace)
+	if err != nil {
+		panic(err)
+	}
+	if _, err := store.PutProtocol(context.Background(), key, &artifacts.ClaimProtocol{
+		FormatVersion: artifacts.ClaimProtocolFormatVersion,
+		MinProtocol:   artifacts.ClaimProtocolMin,
+		State:         artifacts.ClaimProtocolStatePreProtocol,
+	}, artifacts.PutConditions{IfAbsent: true}); err != nil {
+		panic(err)
+	}
+	return store
+}
+
 // rolloutReleases is v1 current, v2 a passing candidate, v0 a drained
 // previous release, with v1's and v2's Orkers in the fleet.
 func rolloutReleases() *stubReleases {
 	return &stubReleases{
 		obs: engine.ReleaseObservation{
-			DeploymentName: "orkstack",
-			Routing:        engine.Routing{Current: "v1"},
-			CurrentSince:   releaseT0,
+			DeploymentName:       "orkstack",
+			Routing:              engine.Routing{Current: "v1"},
+			RoutingConflictToken: "test-conflict-token",
+			CurrentSince:         releaseT0,
 			Releases: []engine.ObservedRelease{
 				{BuildID: "v0", FirstSeenAt: releaseT0.Add(-48 * time.Hour), HasServed: true,
 					DrainState: orkstackv1.ReleaseDrainState_RELEASE_DRAIN_STATE_DRAINED, DrainCheckedAt: releaseT0},
@@ -242,7 +266,8 @@ func TestListReleases_CountsAReleasesResumableRuns(t *testing.T) {
 }
 
 func releaseService(releases engine.ReleaseCluster, fleet engine.OrkerFleet) *api.Service {
-	cfg := api.Config{Fleet: fleet, Now: func() time.Time { return releaseT0.Add(15 * time.Minute) }}
+	cfg := api.Config{Fleet: fleet, ClaimHeads: newPreProtocolClaimHeads(),
+		Now: func() time.Time { return releaseT0.Add(15 * time.Minute) }}
 	if releases != nil {
 		cfg.Releases = releases
 	}
@@ -672,7 +697,7 @@ func TestRampRelease_AboveZeroRefusesOnBlockers(t *testing.T) {
 
 func TestAudit_ReleaseWritesAreClassified(t *testing.T) {
 	stub := rolloutReleases()
-	f := newAuditFixture(t, auditOptions{fleet: releaseFleet(), releases: stub})
+	f := newAuditFixture(t, auditOptions{fleet: releaseFleet(), releases: stub, claimHeads: newPreProtocolClaimHeads()})
 	ctx := context.Background()
 	system := orkstackv1connect.NewSystemServiceClient(f.server.Client(), f.server.URL)
 

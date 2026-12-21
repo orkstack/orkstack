@@ -450,8 +450,12 @@ type MemoryCAS struct {
 	seq     int
 	fail    error
 	listErr error
-	hang    chan struct{}
-	arrived chan<- struct{}
+	// prefixFailure makes calls touching prefix fail with prefixErr, as a
+	// store policy denying one prefix while another remains readable does.
+	prefixFailure string
+	prefixErr     error
+	hang          chan struct{}
+	arrived       chan<- struct{}
 }
 
 // SetHang makes every read wait until hang is closed or the caller's
@@ -482,6 +486,24 @@ func (m *MemoryCAS) SetListFailure(err error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.listErr = err
+}
+
+// SetPrefixFailure makes every call whose key is under prefix fail with err
+// until it is set to nil, while calls for other prefixes still answer, as a
+// store policy denying one prefix would. A test-only fault injector.
+func (m *MemoryCAS) SetPrefixFailure(prefix string, err error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.prefixFailure, m.prefixErr = prefix, err
+}
+
+// prefixFails reports whether key is under the configured failing prefix.
+// The caller holds m.mu.
+func (m *MemoryCAS) prefixFails(key string) error {
+	if m.prefixErr != nil && m.prefixFailure != "" && strings.HasPrefix(key, m.prefixFailure) {
+		return m.prefixErr
+	}
+	return nil
 }
 
 // PutRaw writes key as a writer around the API would: unconditionally.
@@ -544,6 +566,9 @@ func (m *MemoryCAS) get(ctx context.Context, key, ifNoneMatch string) ([]byte, s
 	if m.fail != nil {
 		return nil, "", false, m.fail
 	}
+	if err := m.prefixFails(key); err != nil {
+		return nil, "", false, err
+	}
 	b, ok := m.objects[key]
 	if !ok {
 		return nil, "", false, ErrNotFound
@@ -559,6 +584,9 @@ func (m *MemoryCAS) put(_ context.Context, key string, body []byte, cond PutCond
 	defer m.mu.Unlock()
 	if m.fail != nil {
 		return "", m.fail
+	}
+	if err := m.prefixFails(key); err != nil {
+		return "", err
 	}
 	_, present := m.objects[key]
 	if cond.IfAbsent && present {
@@ -579,6 +607,9 @@ func (m *MemoryCAS) exists(_ context.Context, key string) (bool, error) {
 	if m.fail != nil {
 		return false, m.fail
 	}
+	if err := m.prefixFails(key); err != nil {
+		return false, err
+	}
 	_, ok := m.objects[key]
 	return ok, nil
 }
@@ -591,6 +622,10 @@ func (m *MemoryCAS) list(_ context.Context, prefix, startAfter string, limit int
 	}
 	if m.listErr != nil {
 		return nil, m.listErr
+	}
+	if m.prefixErr != nil && m.prefixFailure != "" &&
+		(strings.HasPrefix(prefix, m.prefixFailure) || strings.HasPrefix(m.prefixFailure, prefix)) {
+		return nil, m.prefixErr
 	}
 	var keys []string
 	for k := range m.objects {

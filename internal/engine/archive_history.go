@@ -116,6 +116,7 @@ func (r *TemporalRunReader) loadRecordForArchive(ctx context.Context, runID stri
 		st.lose(recordNeverSentence)
 		return nil
 	}
+	var lost []string
 	for i, uri := range []string{projection.snapshotURI, projection.priorSnapshotURI} {
 		if uri == "" {
 			continue
@@ -126,16 +127,31 @@ func (r *TemporalRunReader) loadRecordForArchive(ctx context.Context, runID stri
 			projection.snapshotLoaded = true
 			if i > 0 {
 				st.lose(recordStaleSentence)
+				for _, cause := range lost {
+					r.observeSnapshotDegraded(ctx, cause, SnapshotPathArchive)
+				}
 			}
 			return nil
 		}
 		if !snapshotLost(err) {
 			return err
 		}
+		if cause, ok := SnapshotLossCause(err); ok {
+			seen := false
+			for _, had := range lost {
+				seen = seen || had == cause
+			}
+			if !seen {
+				lost = append(lost, cause)
+			}
+		}
 		slog.Warn("archiving a run from its history: a record of its tasks cannot be recovered",
 			"run_id", runID, "uri", uri, "error", err)
 	}
 	st.lose(recordLostSentence)
+	for _, cause := range lost {
+		r.observeSnapshotDegraded(ctx, cause, SnapshotPathArchive)
+	}
 	return nil
 }
 
@@ -145,7 +161,7 @@ func snapshotLost(err error) bool {
 	if errors.Is(err, errSnapshotStoreFailed) {
 		return false
 	}
-	return errors.Is(err, artifacts.ErrNotFound) || errors.Is(err, errSnapshotUndecodable) ||
+	return errors.Is(err, artifacts.ErrNotFound) || errors.Is(err, ErrSnapshotUndecodable) ||
 		errors.Is(err, ErrContinuationObjectInvalid) || errors.Is(err, ErrSnapshotOverlayInvalid)
 }
 

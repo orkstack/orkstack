@@ -120,6 +120,14 @@ type ArchiveSweepPass struct {
 	// Unconfirmed is how many finished runs it could not confirm have an
 	// archive.
 	Unconfirmed int64
+	// KeyUnavailable is how many finished runs whose key no engine holds it
+	// did not archive, including a final pass whose archive without its key
+	// could not be written. A run archived without its key counts in
+	// ArchivedWithoutKey instead.
+	KeyUnavailable int64
+	// ArchivedWithoutKey is how many finished runs the pass archived from
+	// what is plaintext because no engine held their payload key.
+	ArchivedWithoutKey int64
 	// SecondsToExpiry is how long until the first of those expires; 0 when
 	// there is none or the pass could not date them, so an undated risk reads
 	// as imminent.
@@ -161,7 +169,8 @@ func (o *EngineObserver) RecordArchiveSweep(ctx context.Context, pass ArchiveSwe
 	for _, c := range [...]struct {
 		outcome string
 		count   int64
-	}{{"archived", pass.Archived}, {"failed", pass.Failed}, {"expired", pass.Expired}, {"unverified", pass.Unverified}} {
+	}{{"archived", pass.Archived}, {"failed", pass.Failed}, {"expired", pass.Expired},
+		{"unverified", pass.Unverified}, {"archived_without_key", pass.ArchivedWithoutKey}} {
 		inst.ArchiveSweepRuns.Add(ctx, c.count, metric.WithAttributes(attribute.String(AttrOutcome, c.outcome)))
 	}
 	inst.ArchiveSweepUnconfirmed.Record(ctx, pass.Unconfirmed)
@@ -169,6 +178,7 @@ func (o *EngineObserver) RecordArchiveSweep(ctx context.Context, pass ArchiveSwe
 	inst.ArchiveSweepListFailed.Record(ctx, boolGauge(pass.ListFailed))
 	inst.ArchiveSweepIntervalTooLong.Record(ctx, boolGauge(pass.IntervalTooLong))
 	if !pass.ListFailed && !pass.StoreFailed {
+		inst.ArchiveSweepKeyUnavailable.Record(ctx, pass.KeyUnavailable)
 		inst.ArchiveSweepLastSuccess.Record(ctx, pass.At.Unix())
 	}
 	if pass.RetentionOutcome != "" {

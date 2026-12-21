@@ -98,10 +98,11 @@ func TestSubmit_ProfiledCensusAgeGuard(t *testing.T) {
 			minted := 0
 			svc := api.NewService(api.Config{
 				Starter: starter, Pools: livePools{poolQueue(t, "gpu"): 1},
-				Fleet:       &slowFleet{stubFleet: fleetOf(orker), clock: clock, takes: tc.takes},
-				Idempotency: claimer,
-				Now:         clock.Now,
-				NewRunID:    func() string { minted++; return fmt.Sprintf("run-%d", minted) },
+				Fleet:        &slowFleet{stubFleet: fleetOf(orker), clock: clock, takes: tc.takes},
+				Idempotency:  claimer,
+				Capabilities: &fakeCapabilities{},
+				Now:          clock.Now,
+				NewRunID:     func() string { minted++; return fmt.Sprintf("run-%d", minted) },
 			})
 			applyYAML(t, svc, profiledYAML)
 			_, err := svc.SubmitRun(context.Background(), connect.NewRequest(&orkstackv1.SubmitRunRequest{

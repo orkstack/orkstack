@@ -203,7 +203,8 @@ func concServiceWith(t *testing.T, starter engine.RunStarter, caps engine.Capabi
 	reader engine.ConcurrencyAdmissionReader) *api.Service {
 	t.Helper()
 	cfg := api.Config{Orkflows: engine.NewMemoryOrkflowStore(), Starter: starter, Capabilities: caps,
-		Runs: engine.NewRunStore(), Bus: engine.NewEventBus(), ConcurrencyReader: reader}
+		Runs: engine.NewRunStore(), Bus: engine.NewEventBus(), ConcurrencyReader: reader,
+		Incarnations: testIncarnationStore(t)}
 	if claimer != nil {
 		cfg.Idempotency = claimer
 	}
@@ -479,7 +480,10 @@ func TestSubmitRun_AKeyedRetryReturnsItsRunWhateverTheLimitChecks(t *testing.T) 
 	must.OK(t, applyDoc(t, svc, limitedYAML(templatedLimit)))
 	must.OKf(t, submitEnv(svc, "migrate", "staging", "order-42"), "first submit")
 	caps.mu.Lock()
-	caps.lacking = []string{"1@h@ ork-caps="}
+	// The deployment can no longer accept a new run with this limit: the
+	// concurrency capability is missing, while the keyed claim-head guard
+	// stays satisfied so the retry is answered before any limit check.
+	caps.lackingBy = map[string][]string{engine.CapabilityConcurrency: {"1@h@ ork-caps="}}
 	caps.mu.Unlock()
 	must.OKf(t, submitEnv(svc, "migrate", "staging", "order-42"), "keyed retry")
 	if got := len(starter.startedRuns()); got != 1 {

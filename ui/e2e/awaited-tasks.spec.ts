@@ -361,14 +361,15 @@ test('resolved values: a long one stays closed until opened, reads as plain text
 		// its height (it did, while this engine refused the listing and a
 		// put-off one was asked again seconds later). This engine keeps no
 		// records, and the run records none of its results, so the answer is
-		// none, read whole, and nothing is drawn: no line of record, no error.
+		// none, read whole, and nothing of its records is drawn: no line of
+		// record, no error, and its root says the listing settled.
 		const answer = await listed;
 		expect(answer.status()).toBe(200);
 		const body = (await answer.json()) as { results?: unknown[]; readComplete?: boolean; nextPageToken?: string };
 		expect(body.results ?? []).toHaveLength(0);
 		expect(body.readComplete).toBe(true);
 		expect(body.nextPageToken ?? '').toBe('');
-		await expect(page.getByTestId('task-long-record')).toHaveCount(0);
+		await expect(page.getByTestId('task-long-records')).toHaveAttribute('data-settled', 'true');
 		await expect(page.getByTestId('task-long-record-error')).toHaveCount(0);
 
 		// Opening moves only what is below it, and closing puts that back.

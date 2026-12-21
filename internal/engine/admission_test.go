@@ -3,6 +3,7 @@ package engine_test
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -210,6 +211,26 @@ func TestBudgetRefusal_OnlyAnEnforcedReachedBudgetRefuses(t *testing.T) {
 		if refusal.Error() != tc.want {
 			t.Errorf("%s: sentence =\n  %s\nwant\n  %s", tc.name, refusal.Error(), tc.want)
 		}
+	}
+}
+
+func TestBudgetRefusal_NamesReducedRuns(t *testing.T) {
+	usage := engine.BudgetUsage{CPUSeconds: 8205762, GiBSeconds: 16411524, MeasuredAt: budgetMeasured, RunsReduced: 3}
+	refusal := engine.BudgetRefusal(enforcedBudget(5000000, 0), usage)
+	if refusal == nil {
+		t.Fatal("no refusal for a reached budget")
+	}
+	const clause = "3 runs of the period were archived without their task rows, and their usage is not counted."
+	if !strings.Contains(refusal.Error(), clause) {
+		t.Fatalf("sentence lacks %q:\n%s", clause, refusal.Error())
+	}
+	if refusal.Usage.RunsReduced != 3 {
+		t.Fatalf("refusal.Usage.RunsReduced = %d, want 3", refusal.Usage.RunsReduced)
+	}
+	// With none reduced the sentence is unchanged, saying nothing about them.
+	none := engine.BudgetRefusal(enforcedBudget(5000000, 0), engine.BudgetUsage{CPUSeconds: 8205762, MeasuredAt: budgetMeasured})
+	if none == nil || strings.Contains(none.Error(), "archived without their task rows") {
+		t.Fatalf("refusal with no reduced run = %v", none)
 	}
 }
 

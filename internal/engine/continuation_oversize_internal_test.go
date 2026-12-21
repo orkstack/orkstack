@@ -50,6 +50,10 @@ func (snapshotTooLargeStore) WriteSnapshot(context.Context, string, string, int6
 	return "", fmt.Errorf("artifacts: snapshot s3://bucket/runs/ork-1/snapshots/7.pb is 9 bytes, over the 8 bytes it can be read back at: %w", artifacts.ErrObjectTooLarge)
 }
 
+func (snapshotTooLargeStore) WriteSnapshotVersion(context.Context, string, string, int64, []byte) (string, string, error) {
+	return "", "", fmt.Errorf("artifacts: snapshot s3://bucket/runs/ork-1/snapshots/7.pb is 9 bytes, over the 8 bytes it can be read back at: %w", artifacts.ErrObjectTooLarge)
+}
+
 func (s snapshotTooLargeStore) WriteSnapshotOverlay(context.Context, string, string, int64, []byte) (string, error) {
 	if s.overlays != nil {
 		*s.overlays++

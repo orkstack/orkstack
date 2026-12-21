@@ -30,7 +30,7 @@ func TestGetBounded_Ceiling(t *testing.T) {
 			} {
 				key := "metadata/ceilings/" + name + "-" + tc.name
 				want := bytes.Repeat([]byte("x"), tc.size)
-				if err := b.put(ctx, key, "application/octet-stream", want); err != nil {
+				if _, err := b.put(ctx, key, "application/octet-stream", want); err != nil {
 					t.Fatal(err)
 				}
 				got, _, err := getBounded(ctx, b, key, ceiling)
@@ -70,7 +70,7 @@ func TestAuditStore_FetchIsBoundedByAuditMaxBytes(t *testing.T) {
 		{"far over", 64 * AuditMaxBytes, true},
 	} {
 		key := "metadata/audit/2026/12/11/" + tc.name + ".json"
-		if err := store.b.put(ctx, key, "application/json", bytes.Repeat([]byte("a"), tc.size)); err != nil {
+		if _, err := store.b.put(ctx, key, "application/json", bytes.Repeat([]byte("a"), tc.size)); err != nil {
 			t.Fatal(err)
 		}
 		body, found, err := store.fetchAudit(ctx, key)
@@ -102,7 +102,7 @@ func TestDeliveryStore_FetchIsBoundedByDeliveryMaxBytes(t *testing.T) {
 		{"one over", DeliveryMaxBytes + 1, true},
 	} {
 		key := "metadata/deliveries/" + tc.name + ".json"
-		if err := store.b.put(ctx, key, "application/json", bytes.Repeat([]byte("d"), tc.size)); err != nil {
+		if _, err := store.b.put(ctx, key, "application/json", bytes.Repeat([]byte("d"), tc.size)); err != nil {
 			t.Fatal(err)
 		}
 		body, found, err := store.fetchDelivery(ctx, key)

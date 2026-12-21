@@ -154,7 +154,7 @@ func (a *BlobRunArchive) PutRun(ctx context.Context, rec RunRecord) error {
 
 	// The list keeps exact object ids out of marker-key components and makes
 	// deletion proportional to this run's references rather than the archive.
-	if err := a.b.put(ctx, listKey, RunCleanupContentType, listBody); err != nil {
+	if _, err := a.b.put(ctx, listKey, RunCleanupContentType, listBody); err != nil {
 		return fmt.Errorf("artifacts: archive run %q: write object list %q: %w", rec.RunID, listKey, err)
 	}
 	if err := a.putObjectRefs(ctx, refKeys); err != nil {
@@ -182,7 +182,7 @@ func (a *BlobRunArchive) PutRun(ctx context.Context, rec RunRecord) error {
 		}
 	}
 	// The body last: it is what says the archive is whole (HasRun).
-	if err := a.b.put(ctx, bodyKey, RunArchiveContentType, rec.JSONL); err != nil {
+	if _, err := a.b.put(ctx, bodyKey, RunArchiveContentType, rec.JSONL); err != nil {
 		return fmt.Errorf("artifacts: archive run %q: write body %q: %w", rec.RunID, bodyKey, err)
 	}
 	return nil
@@ -216,7 +216,7 @@ func (a *BlobRunArchive) putObjectRefs(ctx context.Context, refKeys []string) er
 		go func(i int, refKey string) {
 			defer wg.Done()
 			defer func() { <-slots }()
-			if err := a.b.put(ctx, refKey, "", nil); err != nil {
+			if _, err := a.b.put(ctx, refKey, "", nil); err != nil {
 				errs[i] = fmt.Errorf("write object reference %q: %w", refKey, err)
 			}
 		}(i, refKey)

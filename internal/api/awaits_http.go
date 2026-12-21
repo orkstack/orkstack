@@ -64,7 +64,7 @@ func (s *Service) doorMessage(ctx context.Context, status int, err error, said, 
 	if status < http.StatusInternalServerError {
 		return said
 	}
-	s.doorFault(ctx, "a door could not serve its sender", append(args, "error", err)...)
+	s.doorFault(ctx, "a door could not serve its sender", append(args, "error", redactedCause(err))...)
 	if code := reasonCodeAt.FindString(connectMessage(err)); code != "" {
 		return code + ": " + words
 	}
@@ -100,7 +100,7 @@ func resolveAwaitCallback(w http.ResponseWriter, r *http.Request, svc *Service, 
 	//    be able to probe a run at all.
 	token, ok := bearerToken(r.Header.Get("Authorization"))
 	if !ok {
-		writeTriggerError(w, http.StatusUnauthorized, "unauthenticated",
+		writeAwaitError(w, http.StatusUnauthorized, "unauthenticated",
 			"an Authorization: Bearer <token> header is required")
 		return
 	}
@@ -110,7 +110,7 @@ func resolveAwaitCallback(w http.ResponseWriter, r *http.Request, svc *Service, 
 	// 2. A task id that is not a slug names nothing, nor does a run id no run
 	//    has.
 	if err := dsl.ValidSlug("task id", taskID); err != nil || namesNoRun(runID) {
-		writeTriggerError(w, http.StatusNotFound, "not_found", notFound)
+		writeAwaitError(w, http.StatusNotFound, "not_found", notFound)
 		return
 	}
 
@@ -118,23 +118,23 @@ func resolveAwaitCallback(w http.ResponseWriter, r *http.Request, svc *Service, 
 	//    definition and the plan that holds the token's digest.
 	binding, err := svc.locate(ctx, runID)
 	if err != nil {
-		writeTriggerError(w, http.StatusNotFound, "not_found", notFound)
+		writeAwaitError(w, http.StatusNotFound, "not_found", notFound)
 		return
 	}
 	if binding.Reader == nil {
-		writeTriggerError(w, http.StatusServiceUnavailable, "unavailable", "no run reader configured")
+		writeAwaitError(w, http.StatusServiceUnavailable, "unavailable", "no run reader configured")
 		return
 	}
 	start, err := binding.Reader.RunStart(ctx, runID)
 	if err != nil {
 		if errors.Is(err, engine.ErrRunNotFound) {
-			writeTriggerError(w, http.StatusNotFound, "not_found", notFound)
+			writeAwaitError(w, http.StatusNotFound, "not_found", notFound)
 			return
 		}
 		// The caller has shown no token yet: what the cluster, or a run's key,
 		// answered is the log's.
 		svc.doorFault(ctx, "the await door could not read a run's start", "run_id", runID, "error", err)
-		writeTriggerError(w, http.StatusServiceUnavailable, "unavailable", "the run could not be read; try again")
+		writeAwaitError(w, http.StatusServiceUnavailable, "unavailable", "the run could not be read; try again")
 		return
 	}
 
@@ -142,7 +142,7 @@ func resolveAwaitCallback(w http.ResponseWriter, r *http.Request, svc *Service, 
 	//    so none means no callback await of that id (404).
 	cred, minted := start.Plan.Awaits[taskID]
 	if !minted {
-		writeTriggerError(w, http.StatusNotFound, "not_found", notFound)
+		writeAwaitError(w, http.StatusNotFound, "not_found", notFound)
 		return
 	}
 
@@ -153,7 +153,7 @@ func resolveAwaitCallback(w http.ResponseWriter, r *http.Request, svc *Service, 
 	//    is an object GET and a decode, which a caller without the token
 	//    must never cause.
 	if !verifyAwaitToken(cred, token) {
-		writeTriggerError(w, http.StatusUnauthorized, "unauthenticated",
+		writeAwaitError(w, http.StatusUnauthorized, "unauthenticated",
 			"the bearer token does not authenticate this await")
 		return
 	}
@@ -164,7 +164,7 @@ func resolveAwaitCallback(w http.ResponseWriter, r *http.Request, svc *Service, 
 	start, err = resolvedStart(ctx, binding, runID, start)
 	if err != nil {
 		status := http.StatusServiceUnavailable
-		writeTriggerError(w, status, "unavailable", svc.doorMessage(ctx, status, err, "", again, "run_id", runID, "task_id", taskID))
+		writeAwaitError(w, status, "unavailable", svc.doorMessage(ctx, status, err, "", again, "run_id", runID, "task_id", taskID))
 		return
 	}
 	callback := false
@@ -174,7 +174,7 @@ func resolveAwaitCallback(w http.ResponseWriter, r *http.Request, svc *Service, 
 		}
 	}
 	if !callback {
-		writeTriggerError(w, http.StatusNotFound, "not_found", notFound)
+		writeAwaitError(w, http.StatusNotFound, "not_found", notFound)
 		return
 	}
 
@@ -186,7 +186,7 @@ func resolveAwaitCallback(w http.ResponseWriter, r *http.Request, svc *Service, 
 	if reject {
 		reason, err = awaitRejectReason(w, r)
 		if err != nil {
-			writeTriggerError(w, http.StatusBadRequest, "invalid_argument", err.Error())
+			writeAwaitError(w, http.StatusBadRequest, "invalid_argument", err.Error())
 			return
 		}
 	} else {
@@ -195,11 +195,11 @@ func resolveAwaitCallback(w http.ResponseWriter, r *http.Request, svc *Service, 
 		if err != nil {
 			var tooLarge *http.MaxBytesError
 			if errors.As(err, &tooLarge) {
-				writeTriggerError(w, http.StatusRequestEntityTooLarge, "invalid_argument",
+				writeAwaitError(w, http.StatusRequestEntityTooLarge, "invalid_argument",
 					fmt.Sprintf("values: the values are over the %d-byte limit", limit))
 				return
 			}
-			writeTriggerError(w, http.StatusBadRequest, "invalid_argument",
+			writeAwaitError(w, http.StatusBadRequest, "invalid_argument",
 				fmt.Sprintf("read request body: %v", err))
 			return
 		}
@@ -213,11 +213,11 @@ func resolveAwaitCallback(w http.ResponseWriter, r *http.Request, svc *Service, 
 	run, err := svc.LookupRun(ctx, runID)
 	if err != nil {
 		if connect.CodeOf(err) == connect.CodeNotFound {
-			writeTriggerError(w, http.StatusNotFound, "not_found", notFound)
+			writeAwaitError(w, http.StatusNotFound, "not_found", notFound)
 			return
 		}
 		status, code := awaitDoorStatus(err)
-		writeTriggerError(w, status, code, svc.doorMessage(ctx, status, err, err.Error(), again, "run_id", runID, "task_id", taskID))
+		writeAwaitError(w, status, code, svc.doorMessage(ctx, status, err, err.Error(), again, "run_id", runID, "task_id", taskID))
 		return
 	}
 
@@ -238,7 +238,7 @@ func resolveAwaitCallback(w http.ResponseWriter, r *http.Request, svc *Service, 
 	})
 	if err != nil {
 		status, code := awaitDoorStatus(err)
-		writeTriggerError(w, status, code, svc.doorMessage(ctx, status, err, connectMessage(err), again, "run_id", runID, "task_id", taskID))
+		writeAwaitError(w, status, code, svc.doorMessage(ctx, status, err, connectMessage(err), again, "run_id", runID, "task_id", taskID))
 		return
 	}
 
@@ -248,7 +248,7 @@ func resolveAwaitCallback(w http.ResponseWriter, r *http.Request, svc *Service, 
 	encoded, err := MarshalJSON(response)
 	if err != nil {
 		status := http.StatusInternalServerError
-		writeTriggerError(w, status, "internal", svc.doorMessage(ctx, status, err, "",
+		writeAwaitError(w, status, "internal", svc.doorMessage(ctx, status, err, "",
 			fmt.Sprintf("the resolution of run %q was recorded; the answer could not be encoded", runID), "run_id", runID, "task_id", taskID))
 		return
 	}
@@ -258,6 +258,19 @@ func resolveAwaitCallback(w http.ResponseWriter, r *http.Request, svc *Service, 
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusAccepted)
 	_, _ = w.Write(append(encoded, '\n'))
+}
+
+// writeAwaitError answers the callback door's errors: every 503 carries
+// Retry-After: 10 (beside a pending 202's), and every 429 asks again in a
+// minute.
+func writeAwaitError(w http.ResponseWriter, status int, code, message string) {
+	switch status {
+	case http.StatusServiceUnavailable:
+		w.Header().Set("Retry-After", "10")
+	case http.StatusTooManyRequests:
+		w.Header().Set("Retry-After", "60")
+	}
+	writeTriggerError(w, status, code, message)
 }
 
 // awaitRejectReason reads the rejection envelope: exactly {"reason": "..."}.

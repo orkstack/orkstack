@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -167,6 +168,8 @@ func newKeyedHarness(t *testing.T, mutate ...func(*api.Config)) *keyedHarness {
 		Starter:         h.starter,
 		Archive:         h.archive,
 		Idempotency:     h.claimer,
+		Capabilities:    &fakeCapabilities{},
+		Incarnations:    testIncarnationStore(t),
 		OnLegacyPending: func(context.Context) { h.legacy++ },
 	}
 	for _, m := range mutate {
@@ -213,14 +216,16 @@ func (h *keyedHarness) binding(t *testing.T, k string) engine.Claim {
 	return b
 }
 
-// strand submits under k with a start that never lands, leaving the key
-// naming an id nobody started, and returns that id.
+// strand submits under k with a start whose answer is lost (it never lands),
+// leaving the key naming an id nobody started with an attached claim and no
+// unresolved pending start token, and returns that id.
 func (h *keyedHarness) strand(t *testing.T, k, url string) string {
 	t.Helper()
 	h.starter.next(startScript{land: false, err: serviceerror.NewUnavailable("frontend gone")})
 	if _, err := h.submit(k, url); connect.CodeOf(err) != connect.CodeUnavailable {
 		t.Fatalf("stranding submit = %v, want Unavailable", err)
 	}
+	h.claimer.clearPendingStarts(h.key(k))
 	return h.binding(t, k).RunID
 }
 
@@ -517,13 +522,25 @@ func TestSubmitKeyed_TheFingerprintIsComparedWhenTheLookupFails(t *testing.T) {
 	}
 }
 
-// A claim whose answer was lost after it landed is asked again with the
-// same candidate, which is told itself, and the run starts once.
-func TestSubmitKeyed_ALostClaimAnswerIsAskedAgain(t *testing.T) {
+// A claim start whose answer was lost after the unattached claim execution
+// landed has no head slot: the submission fails closed CLUSTER_REFUSED
+// without starting a run, and a retry with a fresh token claims and starts
+// the id once.
+func TestSubmitKeyed_ALostClaimAnswerStartsNothingAndTheRetryStartsOnce(t *testing.T) {
 	h := newKeyedHarness(t)
 	h.claimer.claimFailures, h.claimer.claimFailuresLand = 1, true
+	_, err := h.submit("k", "")
+	if connect.CodeOf(err) != connect.CodeInternal || !strings.Contains(err.Error(), "CLUSTER_REFUSED") {
+		t.Fatalf("lost claim answer: submit = %v, want Internal CLUSTER_REFUSED", err)
+	}
+	if started := h.starter.startedRuns(); len(started) != 0 {
+		t.Fatalf("started %v without a head slot", started)
+	}
+	if _, _, gerr := h.claimer.headStore.GetHead(context.Background(), claimHeadKeyOf(t, h.key("k"))); !errors.Is(gerr, artifacts.ErrNotFound) {
+		t.Fatalf("head after lost claim answer = %v, want not found", gerr)
+	}
 	resp, err := h.submit("k", "")
-	must.OKf(t, err, "submit")
+	must.OKf(t, err, "retry")
 	if resp.GetRun().GetId() != h.binding(t, "k").RunID || len(h.starter.startedRuns()) != 1 {
 		t.Fatalf("answered %s, started %v", resp.GetRun().GetId(), h.starter.startedRuns())
 	}

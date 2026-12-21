@@ -728,6 +728,42 @@ func reductionsFirst(first, losses []string) []string {
 	return out
 }
 
+// orderLosses is the loss lines a run keeps of carried, what its earlier
+// archive stated, and own, the losses of its own record: the earlier
+// archive's reductions that still hold for run first, then its own lines,
+// then the earlier archive's other lines, each sentence once, within
+// ArchiveLossesMax. A sentence that is empty or over ArchiveLossMaxBytes is
+// not one this engine wrote and is dropped. When anything is cut, the last
+// line is always the one counting what is not listed, so nothing is dropped
+// silently and the run's own lines still fit.
+func orderLosses(carried, own []string, run *orkstackv1.Run) []string {
+	var out []string
+	add := func(sentence string) {
+		if strings.TrimSpace(sentence) == "" || len(sentence) > ArchiveLossMaxBytes || slices.Contains(out, sentence) {
+			return
+		}
+		out = append(out, sentence)
+	}
+	for _, loss := range reductionsHeld(carried, run) {
+		add(loss)
+	}
+	for _, loss := range own {
+		add(loss)
+	}
+	for _, loss := range carried {
+		if isReduction(loss) {
+			continue
+		}
+		add(loss)
+	}
+	if len(out) <= ArchiveLossesMax {
+		return out
+	}
+	cut := len(out) - (ArchiveLossesMax - 1)
+	kept := append([]string(nil), out[:ArchiveLossesMax-1]...)
+	return append(kept, fmt.Sprintf("%d further losses are not listed; this run's earlier archive holds those it carried", cut))
+}
+
 // ArchiveDroppedRows reports whether run was read from an archive that kept
 // its outcome and not its task rows (RunRowsTooLargeSentence). Such a run has
 // no task to count in any figure derived from task rows.

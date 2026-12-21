@@ -42,6 +42,13 @@ func (h storeHooks) WriteSnapshot(ctx context.Context, namespace, runID string, 
 	return h.SnapshotStore.WriteSnapshot(ctx, namespace, runID, sequence, data)
 }
 
+func (h storeHooks) WriteSnapshotVersion(ctx context.Context, namespace, runID string, sequence int64, data []byte) (string, string, error) {
+	if err := h.onWrite(sequence, activity.GetInfo(ctx).Attempt); err != nil {
+		return "", "", err
+	}
+	return h.SnapshotStore.WriteSnapshotVersion(ctx, namespace, runID, sequence, data)
+}
+
 func (h storeHooks) ReadContinuationRange(ctx context.Context, uri string, wantSize, offset, length int64) ([]byte, error) {
 	if h.onRead != nil {
 		h.onRead()

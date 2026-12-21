@@ -10,6 +10,7 @@ import (
 	"connectrpc.com/connect"
 
 	orkstackv1 "github.com/orkstack/orkstack/gen/go/orkstack/v1"
+	"github.com/orkstack/orkstack/internal/engine"
 	"github.com/orkstack/orkstack/internal/evidence"
 	"github.com/orkstack/orkstack/pkg/artifacts"
 )
@@ -27,7 +28,33 @@ func (e *evidenceExport) records(ctx context.Context, m *evidence.Manifest, run 
 		return nil
 	}
 	if e.s.recordedResults == nil {
-		if attestedRun(run) {
+		if attestedRun(run) || run.GetResultsRecorded() {
+			return connect.NewError(connect.CodeFailedPrecondition, fmt.Errorf(
+				"run %q's results were recorded by the engine, and this engine keeps no identity records to export", run.GetId()))
+		}
+		// Whether the engine recorded this run's results is read from the plan
+		// the run started with when neither its flag nor an attested commit
+		// says so, as ListRecordedResults reads it on this engine. A run whose
+		// results are recorded is one this engine cannot export, and a run
+		// that has left the cluster cannot be told either way.
+		if err := e.s.recordedReads.replica.WaitN(ctx, 1); err != nil {
+			return errReplicaReadsSpent()
+		}
+		binding, err := e.s.locate(ctx, run.GetId())
+		if err != nil {
+			return err
+		}
+		if binding.Reader == nil {
+			return connect.NewError(connect.CodeFailedPrecondition, errors.New("no run reader configured"))
+		}
+		start, err := binding.Reader.RunStart(ctx, run.GetId())
+		switch {
+		case errors.Is(err, engine.ErrRunNotFound):
+			return connect.NewError(connect.CodeFailedPrecondition, fmt.Errorf(
+				"whether run %q's results were recorded by the engine can no longer be told, and this engine keeps no identity records", run.GetId()))
+		case err != nil:
+			return redacted(connect.CodeUnavailable, fmt.Sprintf("the start of run %q could not be read", run.GetId()), "try again", err)
+		case start.Plan.Identity != nil:
 			return connect.NewError(connect.CodeFailedPrecondition, fmt.Errorf(
 				"run %q's results were recorded by the engine, and this engine keeps no identity records to export", run.GetId()))
 		}
@@ -167,12 +194,20 @@ func recordMemberState(s orkstackv1.RecordedResultState) evidence.RecordState {
 	return evidence.RecordNotTaken
 }
 
-// mayHoldRecords says a run's records are worth asking for: a result of it
-// names an engine's record, or it has an awaited or composed task, whose
-// records are not their tasks' commits. A run of container tasks alone whose
-// results name no record has none, and its export reads no cluster for them.
+// mayHoldRecords says a run's records are worth asking for: its results are
+// recorded by the engine, a result of it names an engine's record, or it
+// has an awaited or composed task, whose records are not their tasks'
+// commits. A run of container tasks alone whose results name no record has
+// none, and its export reads no cluster for them.
 func mayHoldRecords(run *orkstackv1.Run) bool {
-	return attestedRun(run) || slices.ContainsFunc(run.GetTaskRuns(), func(tr *orkstackv1.TaskRun) bool {
+	if run.GetResultsRecorded() || len(run.GetReadLosses()) > 0 {
+		return true
+	}
+	rows, _, err := taskRowsOf(run)
+	if err != nil {
+		return true
+	}
+	return attestedRows(rows) || slices.ContainsFunc(rows, func(tr *orkstackv1.TaskRun) bool {
 		return tr.GetAwait() != nil || tr.GetChild() != nil || tr.GetRecord() != nil
 	})
 }

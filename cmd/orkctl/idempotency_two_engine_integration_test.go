@@ -37,32 +37,13 @@ import (
 
 // idempotencyKey is the key both replicas submit under, and submittedInto is
 // the ork namespace they submit it into: neither request names one, and an
-// unnamed namespace means the default. Together they are the
-// coordinate whose hash names the claim workflow, so the test can look that
-// workflow up without asking the implementation what it called it.
+// unnamed namespace means the default. Together they are the coordinate whose
+// digest addresses the durable claim head, so the test can read the slot that
+// holds the key without asking the implementation what the claim execution was
+// called.
 const (
 	idempotencyKey = "two-engine-key"
 	submittedInto  = artifacts.DefaultNamespace
-)
-
-// claimWorkflowIDPrefix, claimScopeSeparator and claimWorkflowIDHexLen restate
-// the documented shape of the claim workflow's id: `ork-idem-` + the first 32
-// hex digits of sha256 over the coordinate the key occupies. Restating it here
-// rather than calling engine.ClaimWorkflowID is deliberate: this test has to
-// be able to disagree with the implementation.
-//
-// That coordinate is `namespace/key`, not the key alone. A key is the caller's
-// own word for one submission and two tenants pick the same words, so it is
-// a coordinate inside a namespace exactly as an orkflow name is
-// (api.submission.claimKey): one unscoped binding would be shared by the whole
-// deployment, and the second tenant would be answered with the first tenant's
-// run id while its own work was never started. So the lookup below is live
-// evidence for the scope too — drop it from the implementation and the claim
-// exists at an id this test never asks about.
-const (
-	claimWorkflowIDPrefix = "ork-idem-"
-	claimScopeSeparator   = "/"
-	claimWorkflowIDHexLen = 32
 )
 
 // TestIntegration_TwoEnginesDedupeOneIdempotencyKey proves two engine replicas
@@ -98,10 +79,12 @@ func TestIntegration_TwoEnginesDedupeOneIdempotencyKey(t *testing.T) {
 	t.Logf("namespace %s", namespace)
 	temporalClient := dialIsolatedNamespace(ctx, t, address, namespace)
 	// A claim is held for its TTL by design, so the test terminates its own
-	// rather than leaving a 24-hour execution behind on the dev cluster.
+	// running claim workflows rather than leaving a 24-hour execution behind
+	// on the dev cluster.
 	t.Cleanup(func() {
-		_ = temporalClient.TerminateWorkflow(context.Background(),
-			claimWorkflowIDFor(submittedInto, idempotencyKey), "", "integration test cleanup")
+		cleanup, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+		terminateClaimWorkflows(cleanup, t, temporalClient, namespace)
 	})
 
 	enginePath := testbin.Path(t, "./cmd/ork")
@@ -182,9 +165,36 @@ func TestIntegration_TwoEnginesDedupeOneIdempotencyKey(t *testing.T) {
 	// cannot report "one" merely because the second run has not landed yet.
 	assertSingleRunExecution(ctx, t, temporalClient, namespace, runID)
 
-	// ---- the claim itself: one execution, at the id the coordinate derives --
-	claimID := claimWorkflowIDFor(submittedInto, idempotencyKey)
-	assertSingleClaimExecution(ctx, t, temporalClient, namespace, claimID)
+	// ---- the claim head: one slot naming one claim execution ----------------
+	// The head record is the server-side authority both replicas race to CAS:
+	// one slot must bind the key to the winning run and to exactly one claim
+	// workflow execution. The claim workflow id is unique per attempt and
+	// token, so the head names it rather than deriving it from the key alone;
+	// the head key itself is scoped by the shared namespace/key coordinate.
+	heads, err := artifacts.NewS3ClaimHeadStore(ctx, artifactCfg)
+	must.OKf(t, err, "NewS3ClaimHeadStore")
+	headKey := claimHeadKeyFor(t, task.DeploymentFromEnv().Name, namespace, submittedInto+"/"+idempotencyKey)
+	head, _, err := heads.GetHead(ctx, headKey)
+	must.OKf(t, err, "GetHead(%s)", headKey)
+	if head == nil {
+		t.Fatalf("no claim head at %s", headKey)
+	}
+	if head.State != artifacts.ClaimHeadStateActive || len(head.Slots) != 1 {
+		t.Fatalf("claim head = %+v, want active with one slot", head)
+	}
+	slot := &head.Slots[0]
+	if slot.Slot != artifacts.ClaimSlotShared || slot.SlotState != artifacts.ClaimSlotStateActive ||
+		slot.BindingState != artifacts.ClaimBindingSynced || slot.RunID != runID ||
+		slot.Fingerprint == "" || slot.Identity.OrkflowName != orkflowName ||
+		slot.ClaimWorkflowID == "" || slot.ClaimExecution == "" {
+		t.Fatalf("claim slot = %+v, want one active synced shared slot binding %s", slot, runID)
+	}
+	if !strings.HasPrefix(slot.ClaimWorkflowID, engine.ClaimWorkflowIDPrefix) ||
+		len(slot.ClaimWorkflowID) != len(engine.ClaimWorkflowIDPrefix)+32 {
+		t.Fatalf("claim workflow id = %q, want %s + 32 hex", slot.ClaimWorkflowID, engine.ClaimWorkflowIDPrefix)
+	}
+	assertSingleClaimExecution(ctx, t, temporalClient, namespace, slot)
+	claimID := slot.ClaimWorkflowID
 
 	// ---- the claimed run is real, and it executes ---------------------------
 	// Asked of the server, not of a replica: which replica's projection worker
@@ -218,11 +228,25 @@ func TestIntegration_TwoEnginesDedupeOneIdempotencyKey(t *testing.T) {
 	writeIdempotencyTranscript(t, namespace, runID, claimID, results[0].replica, results[1].replica)
 }
 
-// claimWorkflowIDFor renders the documented claim workflow id for a key
-// submitted into a namespace.
-func claimWorkflowIDFor(namespace, key string) string {
-	sum := sha256.Sum256([]byte(namespace + claimScopeSeparator + key))
-	return claimWorkflowIDPrefix + hex.EncodeToString(sum[:])[:claimWorkflowIDHexLen]
+// claimHeadKeyFor restates the documented claim-head object key:
+// metadata/idempotency/keys/<sha256(deploymentID || 0x1F || temporalNamespace ||
+// 0x1F || namespaceIncarnationID || 0x1F || shared coordinate)>.json.
+// Restating it here rather than calling artifacts.ClaimHeadKey is deliberate:
+// this test has to be able to disagree with the implementation about where the
+// head lives. The coordinate is namespace/key, scoped by the namespace's
+// incarnation, deployment and Temporal namespace, so one unscoped or
+// un-incarnated key would be shared by the whole deployment.
+func claimHeadKeyFor(t *testing.T, deployment, temporalNamespace, shared string) string {
+	t.Helper()
+	h := sha256.New()
+	h.Write([]byte(deployment))
+	h.Write([]byte{0x1f})
+	h.Write([]byte(temporalNamespace))
+	h.Write([]byte{0x1f})
+	h.Write([]byte(artifacts.DefaultNamespaceID))
+	h.Write([]byte{0x1f})
+	h.Write([]byte(shared))
+	return "metadata/idempotency/keys/" + hex.EncodeToString(h.Sum(nil)) + ".json"
 }
 
 // assertSingleRunExecution asserts the namespace holds exactly one RunWorkflow
@@ -263,31 +287,70 @@ func assertSingleRunExecution(
 	}
 }
 
-// assertSingleClaimExecution asserts the key's claim exists exactly once, at
-// the workflow id its coordinate's hash names.
+// assertSingleClaimExecution asserts the namespace holds exactly one
+// ClaimHeadWorkflow execution, it is the one the head slot names, and its
+// binding names the same run.
 func assertSingleClaimExecution(
 	ctx context.Context,
 	t *testing.T,
 	c client.Client,
-	namespace, claimID string,
+	namespace string,
+	slot *artifacts.ClaimSlot,
 ) {
 	t.Helper()
 	deadline := time.Now().Add(30 * time.Second)
 	for {
 		ids := listExecutions(ctx, t, c, namespace,
-			fmt.Sprintf("WorkflowId = %q", claimID))
+			fmt.Sprintf("WorkflowType = %q AND ExecutionStatus = \"Running\"", engine.ClaimHeadWorkflowType))
 		switch {
-		case len(ids) == 1:
-			t.Logf("claim workflow %s holds the key", claimID)
+		case len(ids) == 1 && ids[0] == slot.ClaimWorkflowID:
+			t.Logf("claim workflow %s holds the key", ids[0])
+			described, err := describeExecution(c, ctx, slot.ClaimWorkflowID, slot.ClaimExecution)
+			must.OKf(t, err, "describe claim %s/%s", slot.ClaimWorkflowID, slot.ClaimExecution)
+			if got := described.GetWorkflowExecutionInfo().GetExecution().GetRunId(); got != slot.ClaimExecution {
+				t.Fatalf("claim workflow %s is execution %q, head slot names %q",
+					slot.ClaimWorkflowID, got, slot.ClaimExecution)
+			}
+			value, err := c.QueryWorkflow(ctx, slot.ClaimWorkflowID, slot.ClaimExecution, engine.ClaimQueryName)
+			must.OKf(t, err, "query claim %s/%s", slot.ClaimWorkflowID, slot.ClaimExecution)
+			var claim engine.Claim
+			must.OKf(t, value.Get(&claim), "decode claim %s/%s", slot.ClaimWorkflowID, slot.ClaimExecution)
+			if claim.RunID != slot.RunID {
+				t.Fatalf("claim workflow %s/%s names run %q, head slot names %q",
+					slot.ClaimWorkflowID, slot.ClaimExecution, claim.RunID, slot.RunID)
+			}
 			return
-		case len(ids) > 1:
-			t.Fatalf("claim id %s names %d executions %v, want one", claimID, len(ids), ids)
+		case len(ids) > 0:
+			t.Fatalf("namespace %s holds running claim executions %v, want exactly [%s]",
+				namespace, ids, slot.ClaimWorkflowID)
 		}
 		if time.Now().After(deadline) {
-			t.Fatalf("no claim workflow at %s: the idempotency key is not held on the server",
-				claimID)
+			t.Fatalf("namespace %s holds no running claim workflow, want [%s]",
+				namespace, slot.ClaimWorkflowID)
 		}
 		time.Sleep(500 * time.Millisecond)
+	}
+}
+
+// terminateClaimWorkflows terminates every running claim execution in one
+// test's private Temporal namespace. It never touches another test: the
+// namespace is the stack's own.
+func terminateClaimWorkflows(ctx context.Context, t *testing.T, c client.Client, namespace string) {
+	t.Helper()
+	resp, err := c.ListWorkflow(ctx, &workflowservice.ListWorkflowExecutionsRequest{
+		Namespace: namespace,
+		Query:     fmt.Sprintf("WorkflowType = %q AND ExecutionStatus = \"Running\"", engine.ClaimHeadWorkflowType),
+	})
+	if err != nil {
+		t.Logf("cleanup: list claim executions in %s: %v", namespace, err)
+		return
+	}
+	for _, execution := range resp.GetExecutions() {
+		id := execution.GetExecution().GetWorkflowId()
+		run := execution.GetExecution().GetRunId()
+		if err := c.TerminateWorkflow(ctx, id, run, "integration test cleanup"); err != nil {
+			t.Logf("cleanup: terminate claim %s/%s: %v", id, run, err)
+		}
 	}
 }
 
@@ -596,8 +659,7 @@ func writeIdempotencyTranscript(t *testing.T, namespace, runID, claimID, replica
 		time.Now().UTC().Format(time.RFC3339))
 	fmt.Fprintf(&out, "namespace           %s\n", namespace)
 	fmt.Fprintf(&out, "idempotency key     %s\n", idempotencyKey)
-	fmt.Fprintf(&out, "claim coordinate    %s%s%s\n",
-		submittedInto, claimScopeSeparator, idempotencyKey)
+	fmt.Fprintf(&out, "claim coordinate    %s/%s\n", submittedInto, idempotencyKey)
 	fmt.Fprintf(&out, "claim workflow id   %s\n", claimID)
 	fmt.Fprintf(&out, "%s returned run    %s\n", replicaA, runID)
 	fmt.Fprintf(&out, "%s returned run    %s\n", replicaB, runID)

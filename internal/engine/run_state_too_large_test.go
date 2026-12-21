@@ -1,11 +1,15 @@
 package engine_test
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/stretchr/testify/mock"
+	"go.temporal.io/sdk/activity"
 	"go.temporal.io/sdk/temporal"
 	"go.temporal.io/sdk/testsuite"
 
@@ -122,5 +126,61 @@ func TestRunWorkflow_AStateRefusedWhileARunFailsFailsNoTaskForIt(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// A run superseded under a concurrency limit whose ending snapshot is refused
+// for its size ends RUN_STATE_TOO_LARGE, not RUN_SUPERSEDED: whatever else
+// was ending it, the store's refusal is the run's own reason.
+func TestRunWorkflow_ASupersededRunWhoseEndingStateIsRefusedEndsRunStateTooLarge(t *testing.T) {
+	h := newHarnessCtx(t, nil, func(ctx context.Context, _ *orkstackv1.ExecuteTaskInput) (*orkstackv1.ExecuteTaskResult, error) {
+		<-ctx.Done()
+		return nil, ctx.Err()
+	})
+	h.env.RegisterActivityWithOptions(func(context.Context, engine.AcquireConcurrencyInput) (engine.AcquireConcurrencyResult, error) {
+		return engine.AcquireConcurrencyResult{Answer: engine.GateAnswerForTest{
+			Proto: 1, Answer: engine.GateAnswerGrantedForTest, Seq: 1, ArrivedAt: time.Unix(1700000000, 0).UTC(),
+		}}, nil
+	}, activity.RegisterOptions{Name: engine.ActivityAcquireConcurrency})
+	h.env.OnSignalExternalWorkflow(mock.Anything, "ork-conc-test", "", engine.GateSignalReleaseAll, mock.Anything).Return(nil)
+	runSlot := 0
+	plan := defaultPlan()
+	plan.Concurrency = &engine.ConcurrencyPlan{
+		Slots: []engine.ConcurrencySlotPlan{{GateID: "ork-conc-test", Key: "deploy", Label: "deploy", Limit: 1,
+			Strategy: engine.ConcurrencyStrategyCancelOldest, QueueTimeoutSeconds: 3600}},
+		Run: &runSlot, SeqBase: 1, GateQueue: "ork-tasks", Namespace: "default",
+		AcquireTimeout: 2 * time.Minute, AcquireBackoffMin: 200 * time.Millisecond, AcquireBackoffMax: 10 * time.Second,
+		RequeueInterval: time.Minute, RequeueBackoffFactor: 2, RequeueIntervalMax: 15 * time.Minute,
+		PerSlotBytes: 2048, EventHoldersShown: 5, Gate: engine.DefaultGateTunables(),
+	}
+	const runID = "ork-state-too-large-superseded"
+	// The canceled task's own failure event comes first; the run's ending
+	// snapshot is the one after it, and it is that write the store refuses.
+	endingSnapshots := 0
+	h.onSnapshot = func(run *orkstackv1.Run, _ int64) error {
+		if run.GetStatus() != orkstackv1.Status_STATUS_CANCELED || run.GetError().GetCode() != engine.RunSupersededCode {
+			return nil
+		}
+		endingSnapshots++
+		if endingSnapshots < 2 {
+			return nil
+		}
+		return temporal.NewNonRetryableApplicationError("too large", engine.ErrTypeSavedStateTooLarge,
+			fmt.Errorf("store the snapshot: %w", artifacts.ErrObjectTooLarge))
+	}
+	h.env.RegisterDelayedCallback(func() {
+		h.env.SignalWorkflow(engine.ConcurrencySupersedeSignal, engine.ConcurrencySupersede{
+			Gate: "ork-conc-test", Run: runID, TaskIx: engine.GateRunLevelForTest, SeqBase: 1,
+			By: "ork-newer", Strategy: engine.ConcurrencyStrategyCancelOldest})
+	}, time.Second)
+	h.env.ExecuteWorkflow(engine.RunWorkflow, runID, compile(t, fmt.Sprintf(oneTaskDocument, "")),
+		payload(t, nil), plan, (*orkstackv1.RunContinuation)(nil))
+	err := h.env.GetWorkflowError()
+	if err == nil {
+		t.Fatal("the run succeeded though its ending state was refused")
+	}
+	var app *temporal.ApplicationError
+	if !errors.As(err, &app) || app.Type() != engine.RunStateTooLargeCode {
+		t.Fatalf("the workflow ended with %T %v; want its own %s", err, err, engine.RunStateTooLargeCode)
 	}
 }

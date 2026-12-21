@@ -27,6 +27,9 @@ func sleepRemaining(taskRun *orkstackv1.TaskRun, now time.Time) string {
 // when the run has a sleeping task: how long each sleeps, when it wakes and
 // how long is left.
 func renderSleepTable(out io.Writer, run *orkstackv1.Run, now time.Time) error {
+	if err := rowsOrLossError(run); err != nil {
+		return err
+	}
 	hasSleep := false
 	for _, taskRun := range run.GetTaskRuns() {
 		if taskRun.GetSleep() != nil {

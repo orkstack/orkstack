@@ -39,7 +39,7 @@ type StoreReading struct {
 // Skew and the artifact GC are both built on.
 func (c *StoreClock) Read(ctx context.Context) (StoreReading, error) {
 	before := c.now()
-	if err := c.b.put(ctx, StoreClockKey, "text/plain", []byte(before.UTC().Format(time.RFC3339Nano))); err != nil {
+	if _, err := c.b.put(ctx, StoreClockKey, "text/plain", []byte(before.UTC().Format(time.RFC3339Nano))); err != nil {
 		return StoreReading{}, fmt.Errorf("artifacts: store clock: write %s: %w", c.b.uri(StoreClockKey), err)
 	}
 	stamped, err := c.b.modified(ctx, StoreClockKey)

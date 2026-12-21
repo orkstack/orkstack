@@ -956,9 +956,8 @@ func TestReclaim_UnlistedObjectOfAReducedArchiveIsReclaimed(t *testing.T) {
 }
 
 // The objects of a run archived without its task rows are named by its
-// run-objects list alone, and are reported as what they are, not as objects
-// the run's body failed to list; an object only a listing finds stays
-// unlisted.
+// run-objects list and by its derived prefix, and are reported as what they
+// are from their key, not as objects the run's body failed to list.
 func TestReclaim_ObjectsOfARunArchivedWithoutRowsAreClassedByTheirKey(t *testing.T) {
 	w := newWorld(t)
 	ids := w.produce("ork-p", w.now.Add(-72*time.Hour), w.now.Add(-48*time.Hour), "values.json", "stdout.log", "model.bin")
@@ -976,7 +975,7 @@ func TestReclaim_ObjectsOfARunArchivedWithoutRowsAreClassedByTheirKey(t *testing
 			t.Fatalf("%s survived", id)
 		}
 	}
-	for class, want := range map[string]int64{ClassValues: 10, ClassSystemArtifact: 10, ClassArtifact: 10, ClassUnlisted: 7} {
+	for class, want := range map[string]int64{ClassValues: 10, ClassSystemArtifact: 10, ClassArtifact: 17, ClassUnlisted: 0} {
 		got := report.Objects[TallyKey{Namespace: "default", Class: class, Outcome: OutcomeDeleted, Reason: ReasonUnreferenced}].Bytes
 		if got != want {
 			t.Errorf("class %s: %d bytes deleted, want %d (objects = %v)", class, got, want, report.Objects)
@@ -992,7 +991,7 @@ func TestReclaim_ARunArchivedWithoutRowsAndWithoutAnObjectListWarns(t *testing.T
 	w.produce("ork-p", w.now.Add(-72*time.Hour), w.now.Add(-48*time.Hour), "a")
 	w.sidecars["ork-p"] = w.now.Add(-2 * time.Hour)
 	body := w.bodies["ork-p"]
-	body.Objects, body.RowsDropped = nil, true
+	body.Objects, body.RowsDropped, body.Orkflow = nil, true, ""
 	w.bodies["ork-p"] = body
 	delete(w.lists, "ork-p")
 	var logs bytes.Buffer
@@ -1003,5 +1002,99 @@ func TestReclaim_ARunArchivedWithoutRowsAndWithoutAnObjectListWarns(t *testing.T
 	if out := logs.String(); !strings.Contains(out, "level=WARN") || !strings.Contains(out, "ork-p") ||
 		!strings.Contains(out, "object list") {
 		t.Fatalf("no warning that a reduced run has no object list; log:\n%s", out)
+	}
+}
+
+// A reduced run whose object list is gone is reclaimed from the prefix its
+// orkflow and run id derive: a deleting pass deletes its objects, and a dry
+// run keeps them while reporting what it would delete.
+func TestReclaimer_ARowsDroppedRunWithNoListIsReclaimedFromItsDerivedPrefix(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		mode ReclaimMode
+	}{
+		{"dry run keeps", ReclaimDryRun},
+		{"delete pass deletes", ReclaimDelete},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			w := newWorld(t)
+			ids := w.produce("ork-p", w.now.Add(-72*time.Hour), w.now.Add(-48*time.Hour), "a", "b")
+			w.sidecars["ork-p"] = w.now.Add(-2 * time.Hour)
+			body := w.bodies["ork-p"]
+			body.Objects, body.RowsDropped = nil, true
+			w.bodies["ork-p"] = body
+			delete(w.lists, "ork-p")
+			r := w.reclaimer(tc.mode)
+			w.warm(r)
+			report := r.RunOnce(context.Background())
+			if report.Err != nil || report.RunsFinished != 1 {
+				t.Fatalf("pass = %s finished %d err %v (objects %v)", report.Outcome, report.RunsFinished, report.Err, report.Objects)
+			}
+			outcome := OutcomeWouldDelete
+			if tc.mode == ReclaimDelete {
+				outcome = OutcomeDeleted
+			}
+			if got := tally(report, outcome, ReasonUnreferenced); got != 2 {
+				t.Fatalf("%s counted %d, want both objects: %v", outcome, got, report.Objects)
+			}
+			for _, id := range ids {
+				if kept := w.exists(id); kept != (tc.mode == ReclaimDryRun) {
+					t.Fatalf("%s exists=%v in %s, want %v", id, kept, tc.mode, tc.mode == ReclaimDryRun)
+				}
+			}
+		})
+	}
+}
+
+// A reduced run whose derived prefix lists nothing produced nothing: it is an
+// ordinary finished run, with nothing kept or counted against it.
+func TestReclaimer_ARowsDroppedRunWhosePrefixIsEmptyFinishesWithNothingKept(t *testing.T) {
+	w := newWorld(t)
+	w.produce("ork-p", w.now.Add(-72*time.Hour), w.now.Add(-48*time.Hour))
+	w.sidecars["ork-p"] = w.now.Add(-2 * time.Hour)
+	body := w.bodies["ork-p"]
+	body.Objects, body.RowsDropped = nil, true
+	w.bodies["ork-p"] = body
+	delete(w.lists, "ork-p")
+	r := w.reclaimer(ReclaimDelete)
+	w.warm(r)
+	report := r.RunOnce(context.Background())
+	if report.Err != nil || report.RunsFinished != 1 {
+		t.Fatalf("pass = %s finished %d err %v", report.Outcome, report.RunsFinished, report.Err)
+	}
+	if got := tally(report, OutcomeKept, ""); got != 0 {
+		t.Fatalf("kept %d, want nothing: %v", got, report.Objects)
+	}
+	if _, ok := w.records["ork-p"]; !ok {
+		t.Fatal("no GC record for the finished run")
+	}
+}
+
+// A reduced run whose object list is gone and whose orkflow is empty cannot
+// derive a prefix: it finishes kept with reason no_object_list, counted once
+// as a run, and its objects stay in the store.
+func TestReclaimer_ARowsDroppedRunWithNoOrkflowIsKeptWithItsReason(t *testing.T) {
+	w := newWorld(t)
+	ids := w.produce("ork-p", w.now.Add(-72*time.Hour), w.now.Add(-48*time.Hour), "a")
+	w.sidecars["ork-p"] = w.now.Add(-2 * time.Hour)
+	body := w.bodies["ork-p"]
+	body.Objects, body.RowsDropped, body.Orkflow = nil, true, ""
+	w.bodies["ork-p"] = body
+	delete(w.lists, "ork-p")
+	r := w.reclaimer(ReclaimDelete)
+	w.warm(r)
+	report := r.RunOnce(context.Background())
+	if report.Err != nil || report.RunsFinished != 1 {
+		t.Fatalf("pass = %s finished %d err %v", report.Outcome, report.RunsFinished, report.Err)
+	}
+	if w.exists(ids[0]) == false {
+		t.Fatal("an object of a run whose prefix cannot be derived was deleted")
+	}
+	key := TallyKey{Namespace: "default", Class: ClassRun, Outcome: OutcomeKept, Reason: ReasonNoObjectList}
+	if got := report.Objects[key].Objects; got != 1 {
+		t.Fatalf("run-level kept count = %d, want 1: %v", got, report.Objects)
+	}
+	if _, ok := w.records["ork-p"]; !ok {
+		t.Fatal("no GC record for the finished kept run")
 	}
 }

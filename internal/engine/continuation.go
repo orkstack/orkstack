@@ -204,7 +204,7 @@ func (a *SnapshotActivities) WriteFailedRunSnapshot(
 				header.GetError().GetCode(), header.GetError().GetMessage())
 		}
 	}
-	data, err := proto.Marshal(run)
+	data, err := proto.MarshalOptions{Deterministic: true}.Marshal(run)
 	if err != nil {
 		return "", fmt.Errorf("engine: marshal failed run snapshot for run %s: %w", runID, err)
 	}

@@ -24,9 +24,12 @@ import (
 type fakeCapabilities struct {
 	mu      sync.Mutex
 	lacking []string
-	err     error
-	calls   int
-	asked   []string
+	// lackingBy overrides lacking for one capability name, so a test can
+	// make a feature check fail while the keyed claim-head guard passes.
+	lackingBy map[string][]string
+	err       error
+	calls     int
+	asked     []string
 }
 
 func (f *fakeCapabilities) MissingCapability(_ context.Context, capability string, scope engine.CapabilityScope) ([]string, error) {
@@ -34,7 +37,20 @@ func (f *fakeCapabilities) MissingCapability(_ context.Context, capability strin
 	defer f.mu.Unlock()
 	f.calls++
 	f.asked = append(f.asked, fmt.Sprintf("%s/%d", capability, scope))
-	return f.lacking, f.err
+	lacking := f.lacking
+	if f.lackingBy != nil {
+		if v, ok := f.lackingBy[capability]; ok {
+			lacking = v
+		}
+	}
+	return lacking, f.err
+}
+
+// MissingEngineCapability answers the keyed claim-head capability guard the
+// same way the fleet capability guard answers: no missing engines unless the
+// test sets them.
+func (f *fakeCapabilities) MissingEngineCapability(ctx context.Context, capability string) ([]string, error) {
+	return f.MissingCapability(ctx, capability, engine.ScopeWorkflow)
 }
 
 func (f *fakeCapabilities) questions() int {

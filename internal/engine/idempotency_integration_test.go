@@ -4,6 +4,7 @@ package engine_test
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net"
 	"os"
@@ -11,12 +12,15 @@ import (
 	"testing"
 	"time"
 
+	commonpb "go.temporal.io/api/common/v1"
+	enumspb "go.temporal.io/api/enums/v1"
 	"go.temporal.io/api/workflowservice/v1"
 	"go.temporal.io/sdk/client"
 	"go.temporal.io/sdk/worker"
 
 	"github.com/orkstack/orkstack/internal/engine"
 	"github.com/orkstack/orkstack/internal/task"
+	"github.com/orkstack/orkstack/pkg/artifacts"
 
 	"github.com/orkstack/orkstack/internal/testsupport/must"
 )
@@ -87,8 +91,10 @@ func dialClaimCluster(t *testing.T, ctx context.Context) client.Client {
 	}
 }
 
-// startClaimWorker hosts IdempotencyClaimWorkflow on a private queue, which is
-// what `ork` does on its own run worker.
+// startClaimWorker hosts ClaimHeadWorkflow and its claim head release
+// activity on a private queue, which is what `ork` does on its own run
+// worker. The release activity gets an empty in-memory head store: these
+// tests assert claim bindings, not head slots, so a release is a no-op.
 func startClaimWorker(t *testing.T, c client.Client, queue string) {
 	t.Helper()
 	w := worker.New(c, queue, worker.Options{
@@ -96,6 +102,7 @@ func startClaimWorker(t *testing.T, c client.Client, queue string) {
 		LocalActivityWorkerOnly:     true,
 	})
 	engine.RegisterWorkflows(w)
+	engine.RegisterClaimActivities(w, artifacts.NewClaimHeadStoreOn(artifacts.NewMemoryCAS()))
 	must.OKf(t, w.Start(), "start claim worker")
 	t.Cleanup(w.Stop)
 }
@@ -258,4 +265,125 @@ func contains(values []string, want string) bool {
 		}
 	}
 	return false
+}
+
+// TestIntegration_Idempotency_OnlyAResetClaimIsFenced: an ordinary claim's
+// execution reads as not reset; the same claim reset with the cluster's own
+// tooling to the WorkflowTaskCompleted that accepted its update keeps its
+// binding and reads CLAIM_RESET, so a start under it is refused.
+func TestIntegration_Idempotency_OnlyAResetClaimIsFenced(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
+	defer cancel()
+	c := dialClaimCluster(t, ctx)
+	queue := claimQueue()
+	startClaimWorker(t, c, queue)
+
+	key := claimKey(t)
+	claimID := engine.ClaimWorkflowID(key)
+	t.Cleanup(func() {
+		_ = c.TerminateWorkflow(context.Background(), claimID, "", "E140 reset test cleanup")
+	})
+	idem := engine.NewTemporalIdempotency(c, queue, time.Hour)
+	candidate := engine.NewRunID()
+	ordinary, err := idem.Claim(ctx, key, engine.Claim{RunID: candidate})
+	must.OKf(t, err, "Claim")
+	if ordinary.Execution == "" {
+		t.Fatal("Claim returned no execution id")
+	}
+	if _, _, _, err := idem.ClaimLifeOf(ctx, key, ordinary.Execution); err != nil {
+		t.Fatalf("an ordinary fresh claim read CLAIM_RESET or unreadable: %v", err)
+	}
+
+	// Find the WorkflowTaskCompleted that carried the update, so the binding
+	// survives the reset.
+	var resetEvent int64
+	iter := c.GetWorkflowHistory(ctx, claimID, ordinary.Execution, false, enumspb.HISTORY_EVENT_FILTER_TYPE_ALL_EVENT)
+	for iter.HasNext() {
+		event, err := iter.Next()
+		must.OKf(t, err, "read claim history")
+		if event.GetEventType() == enumspb.EVENT_TYPE_WORKFLOW_TASK_COMPLETED {
+			resetEvent = event.GetEventId()
+		}
+	}
+	if resetEvent == 0 {
+		t.Fatal("the claim history held no WorkflowTaskCompleted event to reset to")
+	}
+	reset, err := c.ResetWorkflowExecution(ctx, &workflowservice.ResetWorkflowExecutionRequest{
+		Namespace:                 claimNamespace(),
+		WorkflowExecution:         &commonpb.WorkflowExecution{WorkflowId: claimID, RunId: ordinary.Execution},
+		Reason:                    "E140 reset claim test",
+		WorkflowTaskFinishEventId: resetEvent,
+		RequestId:                 fmt.Sprintf("reset-claim-%d-%d", os.Getpid(), time.Now().UnixNano()),
+	})
+	must.OKf(t, err, "ResetWorkflowExecution")
+	if reset.GetRunId() == "" || reset.GetRunId() == ordinary.Execution {
+		t.Fatalf("reset run id = %q, want a new execution beside %q", reset.GetRunId(), ordinary.Execution)
+	}
+
+	deadline := time.Now().Add(30 * time.Second)
+	var binding engine.Claim
+	for {
+		b, bound, lerr := idem.Lookup(ctx, key)
+		if lerr == nil && bound && b.Execution == reset.GetRunId() {
+			binding = b
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("reset claim never became readable: binding=%+v bound=%v err=%v", b, bound, lerr)
+		}
+		time.Sleep(200 * time.Millisecond)
+	}
+	if binding.RunID != candidate {
+		t.Fatalf("reset claim binding = %q, want the surviving candidate %q", binding.RunID, candidate)
+	}
+	if _, _, _, err := idem.ClaimLifeOf(ctx, key, binding.Execution); !errors.Is(err, engine.ErrClaimReset) {
+		t.Fatalf("ClaimLifeOf of the reset claim = %v, want ErrClaimReset", err)
+	}
+	if _, _, _, err := idem.ClaimLifeOf(ctx, key, ordinary.Execution); !errors.Is(err, engine.ErrClaimEnded) && !errors.Is(err, engine.ErrClaimReset) {
+		t.Fatalf("ClaimLifeOf of the reset base = %v, want ErrClaimEnded or ErrClaimReset", err)
+	}
+}
+
+// TestIntegration_Idempotency_AKeyFreesNoLaterThanTheInstantItsAnswerNamed:
+// an unstarted claim's answer names earliestFree and freeBy; the key is free
+// no earlier than earliestFree and no later than freeBy.
+func TestIntegration_Idempotency_AKeyFreesNoLaterThanTheInstantItsAnswerNamed(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
+	defer cancel()
+	c := dialClaimCluster(t, ctx)
+	queue := claimQueue()
+	startClaimWorker(t, c, queue)
+
+	key := claimKey(t)
+	claimID := engine.ClaimWorkflowID(key)
+	t.Cleanup(func() {
+		_ = c.TerminateWorkflow(context.Background(), claimID, "", "E140 key-free test cleanup")
+	})
+	const ttl = 2 * time.Second
+	idem := engine.NewTemporalIdempotency(c, queue, ttl)
+	claim, err := idem.Claim(ctx, key, engine.Claim{RunID: engine.NewRunID()})
+	must.OKf(t, err, "Claim")
+	_, earliestFree, freeBy, err := idem.ClaimLifeOf(ctx, key, claim.Execution)
+	must.OKf(t, err, "ClaimLifeOf")
+	if earliestFree.IsZero() || freeBy.IsZero() || !freeBy.After(earliestFree) {
+		t.Fatalf("claim life = earliestFree %v, freeBy %v; want a bounded life", earliestFree, freeBy)
+	}
+	var freed time.Time
+	for {
+		_, bound, lerr := idem.Lookup(ctx, key)
+		if lerr == nil && !bound {
+			freed = time.Now()
+			break
+		}
+		if time.Now().After(freeBy.Add(30 * time.Second)) {
+			t.Fatalf("the key did not free by freeBy %v (now %v, lookup err %v)", freeBy, time.Now(), lerr)
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	if freed.Before(earliestFree) {
+		t.Fatalf("the key freed at %v, before the answer's earliest free instant %v", freed, earliestFree)
+	}
+	if freed.After(freeBy) {
+		t.Fatalf("the key freed at %v, after the answer's free-by instant %v", freed, freeBy)
+	}
 }

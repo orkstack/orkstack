@@ -20,24 +20,38 @@ func newRunAgainCommand(g *globalFlags) *cobra.Command {
 		ctx, cancel := g.unaryContext(cmd)
 		defer cancel()
 		source, err := g.runClient().GetRun(ctx, connect.NewRequest(&orkstackv1.GetRunRequest{RunId: args[0], Namespace: g.namespace}))
-		if err != nil {
+		var request *orkstackv1.SubmitRunRequest
+		switch {
+		case err != nil && connect.CodeOf(err) == connect.CodeNotFound &&
+			key != "" && version == "" && len(inputs) == 0 && inputJSON == "":
+			// The source has left the cluster and the archive: with a key and
+			// no input to build, the key alone names the run again to answer
+			// (E140-D4 sends {source_run_id, key} for a gone source).
+			request = &orkstackv1.SubmitRunRequest{SourceRunId: args[0], IdempotencyKey: key, Namespace: g.namespace,
+				AllowEmptyPool: allowEmptyPool, OriginReference: originRef, NoCache: noCache}
+		case err != nil:
 			return rpcError("get source run", err)
+		default:
+			if source.Msg.GetRun() == nil || source.Msg.GetRun().GetOrkflowName() == "" || source.Msg.GetRun().GetOrkflowVersion() == "" {
+				return fmt.Errorf("source run %q has no pinned orkflow coordinates and cannot be run again", args[0])
+			}
+			chosen := source.Msg.GetRun().GetOrkflowVersion()
+			if version != "" {
+				chosen = version
+			}
+			input, err := againInput(source.Msg.GetRun().GetInput(), inputs, inputJSON)
+			if err != nil {
+				return err
+			}
+			// SourceRunId is what makes the new run's origin run-again <source>: a
+			// claim the server checks exists in this namespace. It is set before
+			// --dry-run so the printed submission is exactly what would be sent.
+			// A source whose input is no longer kept sends no input: the server
+			// answers the key's run again by source and key alone.
+			request = &orkstackv1.SubmitRunRequest{OrkflowName: source.Msg.GetRun().GetOrkflowName(), OrkflowVersion: chosen,
+				Input: input, IdempotencyKey: key, Namespace: g.namespace, AllowEmptyPool: allowEmptyPool,
+				SourceRunId: args[0], OriginReference: originRef, NoCache: noCache}
 		}
-		if source.Msg.GetRun() == nil || source.Msg.GetRun().GetOrkflowName() == "" || source.Msg.GetRun().GetOrkflowVersion() == "" {
-			return fmt.Errorf("source run %q has no pinned orkflow coordinates and cannot be run again", args[0])
-		}
-		chosen := source.Msg.GetRun().GetOrkflowVersion()
-		if version != "" {
-			chosen = version
-		}
-		input, err := againInput(source.Msg.GetRun().GetInput(), inputs, inputJSON)
-		if err != nil {
-			return err
-		}
-		// SourceRunId is what makes the new run's origin run-again <source>: a
-		// claim the server checks exists in this namespace. It is set before
-		// --dry-run so the printed submission is exactly what would be sent.
-		request := &orkstackv1.SubmitRunRequest{OrkflowName: source.Msg.GetRun().GetOrkflowName(), OrkflowVersion: chosen, Input: input, IdempotencyKey: key, Namespace: g.namespace, AllowEmptyPool: allowEmptyPool, SourceRunId: args[0], OriginReference: originRef, NoCache: noCache}
 		if dryRun {
 			return writeJSON(cmd.OutOrStdout(), request)
 		}
@@ -56,7 +70,7 @@ func newRunAgainCommand(g *globalFlags) *cobra.Command {
 	cmd.Flags().StringVar(&version, "version", "", "override the source run's pinned orkflow version")
 	cmd.Flags().StringArrayVarP(&inputs, "input", "i", nil, "override source input as key=value (repeatable)")
 	cmd.Flags().StringVar(&inputJSON, "input-json", "", "JSON object merged into source inputs before --input")
-	cmd.Flags().StringVar(&key, "idempotency-key", "", "fresh dedupe key for the new run")
+	cmd.Flags().StringVar(&key, "idempotency-key", "", "dedupe key for the new run; with no input, finds the run after the source lost its input or was removed")
 	cmd.Flags().BoolVar(&dryRun, "dry-run", false, "print the exact new submission without starting it")
 	cmd.Flags().BoolVar(&allowEmptyPool, "allow-empty-pool", false, "submit even when the selected pool has no live Orkers")
 	cmd.Flags().BoolVar(&noCache, "no-cache", false, noCacheHelp)

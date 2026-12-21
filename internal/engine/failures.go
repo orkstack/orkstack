@@ -81,6 +81,8 @@ type FailureTotals struct {
 	// Grouped is sum(run_count) over every group: the records left after the
 	// category filter.
 	Grouped int64
+	// Reduced is how many of Grouped were archived without their task rows.
+	Reduced int64
 	// GroupsTotal is how many groups there were.
 	GroupsTotal int64
 	// AttemptEvidenceMissing counts grouped records whose attempt record was
@@ -328,6 +330,9 @@ func GroupFailures(
 			continue
 		}
 		totals.Grouped++
+		if record.Reduced {
+			totals.Reduced++
+		}
 		key := keyOf(record, dims)
 		bucket, ok := buckets[key]
 		if !ok {

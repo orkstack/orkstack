@@ -578,8 +578,9 @@ this order:
    which names both by digest, the run's admission, its input and what the
    await follows;
 6. reads the record back. One the store finished writing after the deadline
-   is `AWAIT_DEADLINE_PASSED`, stands and is never delivered; a run resumed
-   meanwhile is `AWAIT_REOPENED`;
+   is `AWAIT_DEADLINE_PASSED`, stands and is never delivered; while the run's
+   state cannot be read, the door cannot see the deadline, so it tells the run,
+   which reads the record as late; a run resumed meanwhile is `AWAIT_REOPENED`;
 7. tells the run, once every ten seconds from one replica whatever asks.
 
 | The answer | Means |

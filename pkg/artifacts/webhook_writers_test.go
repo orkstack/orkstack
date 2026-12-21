@@ -33,7 +33,7 @@ func TestWebhookStore_AnOversizedRecordStopsTheListButNotDelivery(t *testing.T) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := store.b.put(ctx, key, "application/json", bytes.Repeat([]byte("w"), MaxWebhookBytes+1)); err != nil {
+	if _, err := store.b.put(ctx, key, "application/json", bytes.Repeat([]byte("w"), MaxWebhookBytes+1)); err != nil {
 		t.Fatal(err)
 	}
 
@@ -81,7 +81,7 @@ func TestWebhookStore_ALookupOfAnOversizedRecordIsAnErrorNotAbsence(t *testing.T
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := store.b.put(ctx, key, "application/json", bytes.Repeat([]byte("w"), MaxWebhookBytes+1)); err != nil {
+	if _, err := store.b.put(ctx, key, "application/json", bytes.Repeat([]byte("w"), MaxWebhookBytes+1)); err != nil {
 		t.Fatal(err)
 	}
 	registry := webhooks.NewDurableRegistry(store)
@@ -113,7 +113,7 @@ func TestWebhookStore_ADeliveryListFailsOnAnUnreadableRecord(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := store.b.put(ctx, key, "application/json", []byte("{not json")); err != nil {
+	if _, err := store.b.put(ctx, key, "application/json", []byte("{not json")); err != nil {
 		t.Fatal(err)
 	}
 	if hooks, err := store.ListForDelivery(ctx); err == nil || hooks != nil {
@@ -157,7 +157,7 @@ func TestWebhookStore_AnOversizedRecordCanBeDeleted(t *testing.T) {
 	}
 	const id = "wh-0123456789abcdef"
 	key, _ := webhookKey(id)
-	if err := store.b.put(ctx, key, "application/json", bytes.Repeat([]byte("w"), MaxWebhookBytes+1)); err != nil {
+	if _, err := store.b.put(ctx, key, "application/json", bytes.Repeat([]byte("w"), MaxWebhookBytes+1)); err != nil {
 		t.Fatal(err)
 	}
 	if deleted, err := store.Delete(ctx, id); err != nil || !deleted {
@@ -258,7 +258,7 @@ func TestTriggerStore_AnOversizedRecordIsDeletedOnlyFromItsNamespace(t *testing.
 			if err != nil {
 				t.Fatal(err)
 			}
-			if err := store.b.put(ctx, key, "application/json", tt.body(t)); err != nil {
+			if _, err := store.b.put(ctx, key, "application/json", tt.body(t)); err != nil {
 				t.Fatal(err)
 			}
 			if _, err := store.List(ctx, "team_b", ""); !errors.Is(err, ErrObjectTooLarge) || !strings.Contains(err.Error(), "trigger "+id+" is larger than") {

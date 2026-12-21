@@ -70,6 +70,7 @@ func newRunAttemptsCommand(g *globalFlags) *cobra.Command {
 			if g.json {
 				return writeJSON(cmd.OutOrStdout(), response.Msg)
 			}
+			printReadLosses(cmd.OutOrStdout(), response.Msg.GetReadLosses())
 			attempts := response.Msg.GetAttempts()
 			if err := renderAttemptList(cmd.OutOrStdout(), attempts); err != nil {
 				return err

@@ -542,6 +542,19 @@ answered `not_found`, exactly as one that does not exist. A shared child
 run's Orkflow is `<owner>/<name>`, which no Orkflow binding of the
 namespace names.
 
+**Keyed submissions and run again.** A keyed retry is read before the source
+check: a claim at another caller's shared coordinate can answer
+`permission_denied` first, which reveals that such a claim exists (the same
+fact is learnable with any valid source). A key-only `run again` with an empty
+`orkflow_name` requires `run.read` on the Orkflow the key's run names; an
+Orkflow-scoped submitter is otherwise refused `permission_denied` by the
+interceptor when `orkflow_name` is empty. A key-only request the peek does not
+answer reaches the source check (`not_found`, or `failed_precondition` for a
+source without its input) or preparation's `invalid_argument` for the missing
+Orkflow. `SubmitRun` requires `run.read` on `source_run_id`, and an
+Orkflow-scoped caller under observe or enforce is refused once the source has
+left the archive (fail-closed).
+
 **Lists.** A caller who holds the permission on the whole scope the request
 names gets the list unchanged. Otherwise `ListSchedules`, `ListTriggers` and
 `ListWebhooks` leave out the rows the caller may not read. A list paged by a

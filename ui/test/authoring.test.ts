@@ -35,6 +35,22 @@ test('the CLI preview carries the origin reference, and a re-run is `run again` 
 	expect(submitCli({ name: 'deploy', namespace: '', version: '', input: {} })).not.toContain('--origin-ref');
 });
 
+test('a key-only run again previews no input and no version', () => {
+	const command = submitCli({
+		name: 'deploy',
+		namespace: 'payments',
+		version: '1.2.3',
+		input: {},
+		sourceRunId: 'ork-9',
+		idempotencyKey: 'K',
+		keyOnly: true
+	});
+	expect(command).toContain('orkctl run again ork-9 -n payments --idempotency-key K');
+	expect(command).not.toContain('--version');
+	expect(command).not.toContain('--input-json');
+	expect(command).not.toContain('input.json');
+});
+
 test('POSIX shell quoting round-trips apostrophes, substitutions, whitespace, and newlines', () => {
 	for (const original of ["a'b", '`not executed` $(also-not)', 'two words', 'first\nsecond']) {
 		const result = Bun.spawnSync({ cmd: ['/bin/sh', '-c', `set -- ${shellQuote(original)}; printf '%s' "$1"`] });

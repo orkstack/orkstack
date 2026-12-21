@@ -85,6 +85,10 @@ type SealedStarter interface {
 // ErrNoBinding reports a namespace no binding serves.
 var ErrNoBinding = errors.New("no binding serves this namespace")
 
+// ErrRunNotLocated reports that no cluster holds a run id. Locate maps it to
+// NotFound, so a multi-cluster Locate keeps hiding whether a run exists.
+var ErrRunNotLocated = errors.New("no cluster holds this run")
+
 // ErrMultiBindingUnsupported reports a router configured with more than one
 // binding. Holding half of the multi-binding path would be worse than holding
 // none: a Locate that guessed would answer for the wrong cluster.
