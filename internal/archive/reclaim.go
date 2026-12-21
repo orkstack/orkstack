@@ -93,6 +93,10 @@ const (
 	ClassValues         = "values"
 	ClassSystemArtifact = "system_artifact"
 	ClassUnlisted       = "unlisted"
+	// ClassRun is a run-level count with no object to count, such as a
+	// reduced run whose object list is missing and whose prefix cannot be
+	// derived.
+	ClassRun = "run"
 )
 
 // Outcomes (outcome).
@@ -126,6 +130,7 @@ const (
 	ReasonListFailed        = "list_failed"
 	ReasonListingTooOld     = "listing_too_old"
 	ReasonDeadline          = "deadline"
+	ReasonNoObjectList      = "no_object_list"
 )
 
 // Hold reasons (ork.gc.hold_reason).
@@ -199,12 +204,13 @@ type BodyObject struct {
 type RunBody struct {
 	RunID      string
 	Namespace  string
+	Orkflow    string
 	Terminal   bool
 	FinishedAt time.Time
 	Objects    []BodyObject
 	// RowsDropped is true for a run archived without its task rows, whose
-	// Objects therefore name none: its run-objects list alone names what it
-	// produced.
+	// Objects therefore name none: its run-objects list and its derived
+	// producer prefix name what it produced.
 	RowsDropped bool
 }
 
@@ -568,6 +574,12 @@ func (p *passState) count(namespace, class, outcome, reason string, bytes int64)
 	t.Objects++
 	t.Bytes += bytes
 	p.tallies[key] = t
+}
+
+// countRun counts one run-level outcome that has no object to count, under
+// the class naming that level.
+func (p *passState) countRun(namespace, class, outcome, reason string) {
+	p.count(namespace, class, outcome, reason, 0)
 }
 
 // RunOnce makes one pass.
@@ -1140,7 +1152,7 @@ func (r *Reclaimer) examineRun(ctx context.Context, pass *passState, runID strin
 		r.logger.Warn("artifact gc could not read a retired run's archive body", "run_id", runID, "error", err)
 		return 0, runCarried
 	}
-	candidates, complete, err := r.candidates(ctx, runID, body)
+	candidates, complete, err := r.candidates(ctx, pass, runID, body)
 	if err != nil {
 		r.logger.Warn("artifact gc could not list a retired run's objects", "run_id", runID, "error", err)
 		return 0, runCarried
@@ -1182,9 +1194,10 @@ func (r *Reclaimer) examineRun(ctx context.Context, pass *passState, runID strin
 }
 
 // candidates are the run's objects from its body, its run-objects list, and
-// a listing of each of its producer prefixes (from either of them); complete is false when a
-// listing was cut short.
-func (r *Reclaimer) candidates(ctx context.Context, runID string, body RunBody) ([]candidate, bool, error) {
+// a listing of each of its producer prefixes (from either of them, and from
+// the derived prefix of a reduced run); complete is false when a listing was
+// cut short.
+func (r *Reclaimer) candidates(ctx context.Context, pass *passState, runID string, body RunBody) ([]candidate, bool, error) {
 	seen := map[string]int{}
 	var out []candidate
 	add := func(id, class string) int {
@@ -1196,6 +1209,16 @@ func (r *Reclaimer) candidates(ctx context.Context, runID string, body RunBody) 
 		return len(out) - 1
 	}
 	prefixes := map[string]struct{}{}
+	derivedPrefix := false
+	if body.RowsDropped {
+		// A reduced run's body names no objects; its own prefix is derived
+		// from its orkflow and run id too, because its object list may be
+		// gone. With a list present this is a union of the same prefix.
+		if prefix, ok := artifacts.RunProducerPrefix(body.Orkflow, runID); ok {
+			prefixes[prefix] = struct{}{}
+			derivedPrefix = true
+		}
+	}
 	for _, o := range body.Objects {
 		add(o.ID, o.Class)
 		if producer, ok := artifacts.ProducingRunFromObjectKey(o.ID); ok && producer == runID {
@@ -1209,12 +1232,14 @@ func (r *Reclaimer) candidates(ctx context.Context, runID string, body RunBody) 
 	if err != nil && !listMissing {
 		return nil, false, err
 	}
-	if body.RowsDropped && (listMissing || len(list) == 0) {
-		// With no task rows and no list the GC has no object to name and no
-		// producer prefix to list: whatever the run produced stays in the
-		// store; each pass that examines the run says so.
+	if body.RowsDropped && (listMissing || len(list) == 0) && !derivedPrefix {
+		// With no task rows, no list, and no orkflow to derive a producer
+		// prefix from, the GC has no object to name and no prefix to list:
+		// whatever the run produced stays in the store, and the run is kept
+		// with that reason rather than finished in silence.
 		r.logger.Warn("artifact gc found a run archived without its task rows and with no object list; its objects cannot be found and are kept",
 			"run_id", runID)
+		pass.countRun(body.Namespace, ClassRun, OutcomeKept, ReasonNoObjectList)
 	}
 	for _, id := range list {
 		class := ClassUnlisted
@@ -1242,7 +1267,11 @@ func (r *Reclaimer) candidates(ctx context.Context, runID string, body RunBody) 
 			complete = false
 		}
 		for _, o := range objects {
-			out[add(o.Key, ClassUnlisted)].size = o.Size
+			class := ClassUnlisted
+			if body.RowsDropped {
+				class = classOfObjectKey(o.Key)
+			}
+			out[add(o.Key, class)].size = o.Size
 		}
 	}
 	return out, complete, nil
@@ -1512,7 +1541,7 @@ func (r *Reclaimer) keepLateCommit(ctx context.Context, pass *passState, runID s
 	if err != nil {
 		return 0, runCarried
 	}
-	candidates, _, err := r.candidates(ctx, runID, body)
+	candidates, _, err := r.candidates(ctx, pass, runID, body)
 	if err != nil {
 		return 0, runCarried
 	}

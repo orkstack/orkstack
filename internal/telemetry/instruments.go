@@ -349,12 +349,23 @@ type EngineInstruments struct {
 	// ContinuationReadAttempts records the attempt each successful bootstrap
 	// read succeeded on, labelled ork.namespace.
 	ContinuationReadAttempts metric.Int64Histogram
+	// SnapshotDegraded counts degraded snapshot reads and writes, by cause
+	// and path; SnapshotBaseCheckFailed counts failed base-version checks by
+	// verdict; LogSuppressed counts lines a once-per-key throttle suppressed,
+	// by site (snapshot.go).
+	SnapshotDegraded        metric.Int64Counter
+	SnapshotBaseCheckFailed metric.Int64Counter
+	LogSuppressed           metric.Int64Counter
 	// ArchiveSweepRuns counts what the archive sweep did with finished runs
 	// that had no archive, labelled outcome=archived|failed|expired.
 	ArchiveSweepRuns metric.Int64Counter
 	// ArchiveSweepUnconfirmed is how many finished runs the last sweep could
 	// not confirm have an archive.
 	ArchiveSweepUnconfirmed metric.Int64Gauge
+	// ArchiveSweepKeyUnavailable is how many finished runs the last complete
+	// archive sweep found sealed under an engines' payload key no engine
+	// holds, and did not archive. A pass cut short keeps its previous value.
+	ArchiveSweepKeyUnavailable metric.Int64Gauge
 	// ArchiveSweepEarliestExpiry is how many seconds were left until the first
 	// of them expires, re-recorded every pass: 0 when there is none or the pass
 	// could not date them, negative once that time has passed.
@@ -500,6 +511,12 @@ func NewEngineInstruments(p *Providers) (*EngineInstruments, error) {
 	if err != nil {
 		return nil, err
 	}
+	sweepKeyUnavailable, err := meter.Int64Gauge("ork.archive.sweep.key_unavailable",
+		metric.WithDescription("Finished runs the last complete archive sweep found sealed under an engines' payload key no engine holds and did not archive."),
+		metric.WithUnit("{run}"))
+	if err != nil {
+		return nil, err
+	}
 	sweepExpiry, err := meter.Float64Gauge("ork.archive.sweep.earliest_expiry",
 		metric.WithDescription("Seconds left until the first run the archive sweep could not confirm archived expires."),
 		metric.WithUnit("s"))
@@ -534,6 +551,24 @@ func NewEngineInstruments(p *Providers) (*EngineInstruments, error) {
 	if err != nil {
 		return nil, err
 	}
+	snapshotDegraded, err := meter.Int64Counter(SnapshotDegradedMetric,
+		metric.WithDescription("Snapshot reads and writes that degraded, by cause and path."),
+		metric.WithUnit("{snapshot}"))
+	if err != nil {
+		return nil, err
+	}
+	snapshotBaseCheckFailed, err := meter.Int64Counter(SnapshotBaseCheckFailedMetric,
+		metric.WithDescription("Snapshot base-version checks that could not decide, by verdict."),
+		metric.WithUnit("{check}"))
+	if err != nil {
+		return nil, err
+	}
+	logSuppressed, err := meter.Int64Counter(LogSuppressedMetric,
+		metric.WithDescription("Engine log lines a once-per-key throttle suppressed, by site."),
+		metric.WithUnit("{line}"))
+	if err != nil {
+		return nil, err
+	}
 	pause, err := newPauseInstruments(meter)
 	if err != nil {
 		return nil, err
@@ -552,7 +587,11 @@ func NewEngineInstruments(p *Providers) (*EngineInstruments, error) {
 		RetentionShort:              retentionShort,
 		ArchiveSweepRuns:            sweepRuns,
 		ArchiveSweepUnconfirmed:     sweepUnconfirmed,
+		ArchiveSweepKeyUnavailable:  sweepKeyUnavailable,
 		ArchiveSweepEarliestExpiry:  sweepExpiry,
+		SnapshotDegraded:            snapshotDegraded,
+		SnapshotBaseCheckFailed:     snapshotBaseCheckFailed,
+		LogSuppressed:               logSuppressed,
 		Continuations:               continuations,
 		ContinuationStateBytes:      stateBytes,
 		ContinuationDuration:        continuationDuration,

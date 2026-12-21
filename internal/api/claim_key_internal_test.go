@@ -2,6 +2,8 @@ package api
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"testing"
 	"time"
 
@@ -9,48 +11,93 @@ import (
 	"github.com/orkstack/orkstack/internal/authn"
 	"github.com/orkstack/orkstack/internal/engine"
 	"github.com/orkstack/orkstack/pkg/artifacts"
-	"google.golang.org/protobuf/proto"
 )
 
 var fromTrigger = &orkstackv1.RunOrigin{Kind: orkstackv1.RunOriginKind_RUN_ORIGIN_KIND_TRIGGER, Id: "trg_1"}
 
 // TestClaimCoordsOf: where a key is claimed in each mode, and that no two
-// callers, namespaces, keys or kinds of caller share a coordinate.
+// callers, namespaces, keys or kinds of caller share an owner slot or a head
+// digest.
 func TestClaimCoordsOf(t *testing.T) {
 	submit := &orkstackv1.RunOrigin{Kind: orkstackv1.RunOriginKind_RUN_ORIGIN_KIND_SUBMIT}
 	as := func(id string) context.Context {
 		return authn.WithPrincipal(context.Background(), &authn.Principal{ID: id})
 	}
-	coords := func(mode string, ctx context.Context, ns, key string, origin *orkstackv1.RunOrigin) claimCoords {
+	coords := func(mode string, ctx context.Context, ns, key string, origin *orkstackv1.RunOrigin) (claimCoords, error) {
 		t.Helper()
-		s := &Service{access: &AccessControl{Mode: mode}}
-		c, err := s.claimCoordsOf(ctx, ns, key, origin)
+		s := &Service{access: &AccessControl{Mode: mode}, claimDeployment: "dep", claimTemporalNamespace: "tn"}
+		return s.claimCoordsOf(ctx, ns, key, origin)
+	}
+	mustCoords := func(mode string, ctx context.Context, ns, key string, origin *orkstackv1.RunOrigin) claimCoords {
+		t.Helper()
+		c, err := coords(mode, ctx, ns, key, origin)
 		if err != nil {
 			t.Fatalf("%s %s %q: %v", mode, ns, key, err)
 		}
 		return c
 	}
+	ownerSlot := func(owned string) string {
+		sum := sha256.Sum256([]byte(owned))
+		return artifacts.ClaimSlotOwner(hex.EncodeToString(sum[:]))
+	}
+	sharedDigest, err := artifacts.ClaimHeadDigest("dep", "tn", artifacts.DefaultNamespaceID, "default/k")
+	if err != nil {
+		t.Fatal(err)
+	}
+	sharedKey, err := artifacts.ClaimHeadKeyFromDigest(sharedDigest)
+	if err != nil {
+		t.Fatal(err)
+	}
+
 	alice := as("user:corp:alice")
-	if c := coords(authn.ModeAsserted, alice, "payments", "k", submit); c != (claimCoords{own: "payments/k"}) {
+	const aliceOwned = `{"v":1,"namespace":"default","principal":"user:corp:alice","key":"k"}`
+	aliceSlot := ownerSlot(aliceOwned)
+	c := mustCoords(authn.ModeAsserted, alice, "default", "k", submit)
+	if c.key != "k" || c.shared != "default/k" || c.enforce || c.accessOn {
 		t.Errorf("asserted = %+v", c)
 	}
-	const owned = `{"v":1,"namespace":"payments","principal":"user:corp:alice","key":"k"}`
-	if c := coords(authn.ModeEnforce, alice, "payments", "k", submit); c != (claimCoords{own: owned, other: "payments/k", otherShared: true}) {
+	if c.owned != "" || c.ownerSlot != "" {
+		t.Errorf("asserted with access off carries an owner coordinate: %+v", c)
+	}
+	if c.headDigest != sharedDigest || c.headKey != sharedKey {
+		t.Errorf("asserted head = %s (%s), want %s (%s)", c.headDigest, c.headKey, sharedDigest, sharedKey)
+	}
+
+	c = mustCoords(authn.ModeEnforce, alice, "default", "k", submit)
+	if c.owned != aliceOwned || c.ownerSlot != aliceSlot || !c.enforce || !c.accessOn || c.shared != "default/k" {
 		t.Errorf("enforce = %+v", c)
 	}
-	if c := coords(authn.ModeObserve, alice, "payments", "k", submit); c != (claimCoords{own: "payments/k", other: owned}) {
-		t.Errorf("observe = %+v", c)
+	if c.headDigest != sharedDigest || c.headKey != sharedKey {
+		t.Errorf("enforce head = %s/%s, want shared digest/key", c.headDigest, c.headKey)
 	}
-	if c := coords(authn.ModeObserve, context.Background(), "payments", "k", submit); c != (claimCoords{own: "payments/k"}) {
-		t.Errorf("observe with nobody verified = %+v", c)
+
+	c = mustCoords(authn.ModeObserve, alice, "default", "k", submit)
+	if c.owned != aliceOwned || c.ownerSlot != aliceSlot || c.enforce || !c.accessOn {
+		t.Errorf("observe verified = %+v", c)
 	}
-	if c := coords(authn.ModeEnforce, alice, "payments", "", submit); c != (claimCoords{}) {
+
+	c = mustCoords(authn.ModeObserve, context.Background(), "default", "k", submit)
+	if c.owned != "" || c.ownerSlot != "" || c.enforce || !c.accessOn {
+		t.Errorf("observe verified = %+v", c)
+	}
+
+	if c := mustCoords(authn.ModeEnforce, alice, "default", "", submit); c != (claimCoords{}) {
 		t.Errorf("no key = %+v", c)
 	}
+	if _, err := coords(authn.ModeEnforce, context.Background(), "default", "k", submit); err == nil {
+		t.Error("enforce with no verified caller resolved coordinates; want refusal")
+	}
+	if _, err := coords(authn.ModeEnforce, alice, "payments", "k", submit); err == nil {
+		t.Error("enforce in a namespace with no incarnation id resolved coordinates; want refusal")
+	}
+
 	// A trigger's key is the trigger's, whoever else the request names.
-	if c := coords(authn.ModeEnforce, alice, "payments", "k", fromTrigger); c.own != `{"v":1,"namespace":"payments","trigger":"trg_1","key":"k"}` {
+	c = mustCoords(authn.ModeEnforce, alice, "default", "k", fromTrigger)
+	const triggerOwned = `{"v":1,"namespace":"default","trigger":"trg_1","key":"k"}`
+	if c.owned != triggerOwned || c.ownerSlot != ownerSlot(triggerOwned) {
 		t.Errorf("a trigger's = %+v", c)
 	}
+
 	seen := map[string]string{}
 	for _, at := range []struct {
 		ctx    context.Context
@@ -58,71 +105,64 @@ func TestClaimCoordsOf(t *testing.T) {
 		key    string
 		origin *orkstackv1.RunOrigin
 	}{
-		{alice, "payments", "k", submit},
-		{as("user:corp:nina"), "payments", "k", submit},
-		{alice, "staging", "k", submit},
-		{alice, "payments", `k","principal":"user:corp:nina`, submit},
-		{as(`user:corp:alice","key":"k`), "payments", "k", submit},
-		{as("trg_1"), "payments", "k", submit},
-		{alice, "payments", "k", fromTrigger},
-		{alice, "payments", "k", &orkstackv1.RunOrigin{Kind: fromTrigger.GetKind(), Id: "trg_2"}},
+		{alice, "default", "k", submit},
+		{as("user:corp:nina"), "default", "k", submit},
+		{alice, "default", `k","principal":"user:corp:nina`, submit},
+		{as(`user:corp:alice","key":"k`), "default", "k", submit},
+		{as("trg_1"), "default", "k", submit},
+		{alice, "default", "k", fromTrigger},
+		{alice, "default", "k", &orkstackv1.RunOrigin{Kind: fromTrigger.GetKind(), Id: "trg_2"}},
 	} {
-		c := coords(authn.ModeEnforce, at.ctx, at.ns, at.key, at.origin)
-		if prev, twice := seen[c.own]; twice {
-			t.Errorf("%s and %s share %s", prev, at.ns+" "+at.key, c.own)
+		c := mustCoords(authn.ModeEnforce, at.ctx, at.ns, at.key, at.origin)
+		if prev, twice := seen[c.ownerSlot]; twice {
+			t.Errorf("%s and %s share %s", prev, at.ns+" "+at.key, c.ownerSlot)
 		}
-		seen[c.own] = at.ns + " " + at.key
-		if c.own[0] != '{' || c.own == c.other {
-			t.Errorf("an owned coordinate %q reads as a shared one", c.own)
+		seen[c.ownerSlot] = at.ns + " " + at.key
+		if c.owned == "" || c.owned[0] != '{' || c.ownerSlot == artifacts.ClaimSlotShared {
+			t.Errorf("an owned coordinate %q / %q reads as a shared one", c.owned, c.ownerSlot)
 		}
 	}
-}
 
-// TestModeGuard_OtherClaimsAlive: the other coordinate is read for one
-// claim's life, the longest any engine advertises, after the deployment last
-// entered or left enforce, and whenever the record does not say.
-func TestModeGuard_OtherClaimsAlive(t *testing.T) {
-	now := time.Date(2026, 11, 25, 12, 0, 0, 0, time.UTC)
-	life := time.Hour + claimGrace
-	guard := func(mode string, rec artifacts.ModeRecord) *ModeGuard {
-		return &ModeGuard{Mode: mode, ClaimTTL: time.Hour, Now: func() time.Time { return now }, seen: true, record: rec}
-	}
-	enforce, observe := artifacts.AuthModeEnforce, artifacts.AuthModeObserve
-	longer := guard(enforce, artifacts.ModeRecord{Mode: enforce, RaisedAt: now.Add(-life)})
-	longer.peerTTL = 2 * time.Hour
-	unread := guard(enforce, artifacts.ModeRecord{})
-	unread.seen = false
-	for name, tc := range map[string]struct {
-		g    *ModeGuard
-		mode string
-		want bool
+	// The head digest scopes by deployment, Temporal namespace, namespace
+	// incarnation and shared coordinate: any different component is a
+	// different head key.
+	for _, tc := range []struct {
+		name                 string
+		dep, tn, nsID, coord string
 	}{
-		"no guard":                        {nil, enforce, true},
-		"a record not read":               {unread, enforce, true},
-		"just raised":                     {guard(enforce, artifacts.ModeRecord{Mode: enforce, RaisedAt: now}), enforce, true},
-		"a moment inside the life":        {guard(enforce, artifacts.ModeRecord{Mode: enforce, RaisedAt: now.Add(-life + time.Second)}), enforce, true},
-		"one life after the raise":        {guard(enforce, artifacts.ModeRecord{Mode: enforce, RaisedAt: now.Add(-life)}), enforce, false},
-		"a peer's claims live longer":     {longer, enforce, true},
-		"lowered under an enforcing one":  {guard(enforce, artifacts.ModeRecord{Mode: observe, LeftEnforceAt: now.Add(-2 * life)}), enforce, true},
-		"observe, just written":           {guard(observe, artifacts.ModeRecord{Mode: observe, RaisedAt: now}), observe, true},
-		"observe, never enforced":         {guard(observe, artifacts.ModeRecord{Mode: observe, RaisedAt: now.Add(-life)}), observe, false},
-		"observe, just left enforce":      {guard(observe, artifacts.ModeRecord{Mode: observe, LeftEnforceAt: now}), observe, true},
-		"observe, one life after leaving": {guard(observe, artifacts.ModeRecord{Mode: observe, LeftEnforceAt: now.Add(-life)}), observe, false},
-		"observe, a raise it has not had": {guard(observe, artifacts.ModeRecord{Mode: enforce, RaisedAt: now.Add(-2 * life)}), observe, true},
+		{"base", "dep", "tn", artifacts.DefaultNamespaceID, "default/k"},
+		{"deployment", "dep2", "tn", artifacts.DefaultNamespaceID, "default/k"},
+		{"temporal namespace", "dep", "tn2", artifacts.DefaultNamespaceID, "default/k"},
+		{"namespace incarnation", "dep", "tn", "ns_other", "default/k"},
+		{"namespace", "dep", "tn", artifacts.DefaultNamespaceID, "other/k"},
+		{"key", "dep", "tn", artifacts.DefaultNamespaceID, "default/k2"},
 	} {
-		if got := tc.g.otherClaimsAlive(tc.mode); got != tc.want {
-			t.Errorf("%s: %v, want %v", name, got, tc.want)
+		key, err := artifacts.ClaimHeadKey(tc.dep, tc.tn, tc.nsID, tc.coord)
+		if err != nil {
+			t.Fatalf("%s: %v", tc.name, err)
+		}
+		if tc.name != "base" && key == sharedKey {
+			t.Errorf("%s shares the base head key", tc.name)
 		}
 	}
 }
 
-// TestMayTakeSharedClaim_ATriggerTakesItsOwnAlone: a trigger holds no
+// TestMayTakeSharedSlot_ATriggerTakesItsOwnAlone: a trigger holds no
 // permission, so it is answered a shared claim only where the claim's own
-// snapshot says this trigger made it.
-func TestMayTakeSharedClaim_ATriggerTakesItsOwnAlone(t *testing.T) {
-	s := NewService(Config{Orkflows: engine.NewMemoryOrkflowStore(), Runs: engine.NewRunStore(), Bus: engine.NewEventBus()})
+// identity says this trigger made it.
+func TestMayTakeSharedSlot_ATriggerTakesItsOwnAlone(t *testing.T) {
+	s := NewService(Config{Orkflows: engine.NewMemoryOrkflowStore()})
 	s.access, _ = accessFor(t, authn.ModeEnforce, nil)
-	sub := submission{namespace: "payments", key: "k", wf: &orkstackv1.Orkflow{Name: "deploy"}, origin: fromTrigger}
+	identity := func(origin *orkstackv1.RunOrigin) artifacts.ClaimIdentity {
+		if origin == nil {
+			return artifacts.ClaimIdentity{}
+		}
+		return artifacts.ClaimIdentity{
+			OrkflowName: "deploy",
+			OriginKind:  artifacts.OriginWord(origin.GetKind()),
+			OriginID:    origin.GetId(),
+		}
+	}
 	for name, tc := range map[string]struct {
 		origin *orkstackv1.RunOrigin
 		ok     bool
@@ -132,15 +172,14 @@ func TestMayTakeSharedClaim_ATriggerTakesItsOwnAlone(t *testing.T) {
 		"a person's":        {&orkstackv1.RunOrigin{Kind: orkstackv1.RunOriginKind_RUN_ORIGIN_KIND_SUBMIT, Id: "trg_1"}, false},
 		"nobody's":          {nil, false},
 	} {
-		snapshot, err := proto.Marshal(&orkstackv1.Run{Id: "r", Namespace: "payments", OrkflowName: "deploy", Origin: tc.origin})
-		if err != nil {
-			t.Fatal(err)
-		}
-		if err := s.mayTakeSharedClaim(context.Background(), sub, engine.Claim{RunID: "r", Snapshot: snapshot}); (err == nil) != tc.ok {
+		slot := &artifacts.ClaimSlot{Slot: artifacts.ClaimSlotShared, Identity: identity(tc.origin)}
+		origin := &orkstackv1.RunOrigin{Kind: fromTrigger.GetKind(), Id: "trg_1"}
+		if err := s.mayTakeSharedSlot(context.Background(), "default", "k", origin, slot, true); (err == nil) != tc.ok {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
-	if err := s.mayTakeSharedClaim(context.Background(), sub, engine.Claim{RunID: "r"}); err == nil {
+	slot := &artifacts.ClaimSlot{Slot: artifacts.ClaimSlotShared}
+	if err := s.mayTakeSharedSlot(context.Background(), "default", "k", fromTrigger, slot, true); err == nil {
 		t.Error("a claim that says nothing of who made it was taken")
 	}
 }

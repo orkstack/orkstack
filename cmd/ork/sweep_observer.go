@@ -43,6 +43,8 @@ func (s sweepObserver) ObserveSweep(ctx context.Context, r archivecleanup.SweepR
 		Failed:                int64(r.Failed),
 		Expired:               int64(r.Expired),
 		Unconfirmed:           int64(r.Unconfirmed),
+		KeyUnavailable:        int64(r.KeyUnavailable),
+		ArchivedWithoutKey:    int64(r.ArchivedWithoutKey),
 		SecondsToExpiry:       seconds,
 		ListFailed:            r.ListFailed,
 		StoreFailed:           r.StoreFailed,

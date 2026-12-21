@@ -94,7 +94,7 @@ func concurrencySettingsFromEnv() (engine.GateTunables, engine.CensusSettings, e
 // the runs' retention: an idempotency key's life, or what a closed concurrency
 // limit remembers of its resets when that is longer (CR-1).
 func backstopLife(idempotencyTTL time.Duration, t engine.GateTunables) time.Duration {
-	return max(engine.ClaimLife(idempotencyTTL), engine.ResetMemoryLife(t))
+	return max(engine.ClaimKeyLife(idempotencyTTL), engine.ResetMemoryLife(t))
 }
 
 // concurrencyDuration reads one duration into dst, leaving it unset when

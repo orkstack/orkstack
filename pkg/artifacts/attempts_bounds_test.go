@@ -199,7 +199,7 @@ func TestAttemptStores_ABadRecordStandsInItsPlace(t *testing.T) {
 	}
 	plant := map[string]func(t *testing.T, key string, raw []byte){
 		"local": func(t *testing.T, key string, raw []byte) {
-			if err := local.b.put(context.Background(), key, "application/json", raw); err != nil {
+			if _, err := local.b.put(context.Background(), key, "application/json", raw); err != nil {
 				t.Fatal(err)
 			}
 		},

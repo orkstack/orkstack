@@ -361,7 +361,7 @@ func (a *BlobRunArchive) putRows(ctx context.Context, rec RunRecord, keys []stri
 		row = []byte(strconv.FormatUint(rec.Scope, 10))
 	}
 	for _, key := range keys {
-		if err := a.b.put(ctx, key, "", row); err != nil {
+		if _, err := a.b.put(ctx, key, "", row); err != nil {
 			return fmt.Errorf("artifacts: archive run %q: write %s %q: %w", rec.RunID, rowFamily(key), key, err)
 		}
 	}

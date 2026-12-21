@@ -2,8 +2,8 @@ package api_test
 
 import (
 	"context"
-	"errors"
 	"net/http"
+	"strings"
 	"testing"
 	"time"
 
@@ -13,6 +13,7 @@ import (
 	"github.com/orkstack/orkstack/internal/api"
 	"github.com/orkstack/orkstack/internal/authn"
 	"github.com/orkstack/orkstack/internal/authz"
+	"github.com/orkstack/orkstack/internal/task"
 	"github.com/orkstack/orkstack/pkg/artifacts"
 )
 
@@ -147,9 +148,12 @@ func TestOwnKeys_ASharedClaimIsReadForOneClaimsLifeAfterARaise(t *testing.T) {
 	if got := len(d.h.starter.startedRuns()); got != started {
 		t.Errorf("%d runs started by refused submissions", got-started)
 	}
-	d.pass()
+	// The shared slot stays until its claim execution normally releases it;
+	// once it is gone the key can be claimed afresh under any caller's owner
+	// slot.
+	d.h.claimer.release(d.h.key("nightly"))
 	if got := d.run(nina, "nightly", "https://a"); got == before {
-		t.Error("past one claim's life the shared claim was still read")
+		t.Error("after its claim's normal release the shared claim was still read")
 	}
 }
 
@@ -189,32 +193,58 @@ func TestOwnKeys_AnObservingEngineReadsACallersClaim(t *testing.T) {
 	if got := d.run(asKeyCaller(authn.ModeObserve, keyAlice), "nightly", "https://a"); got != mine {
 		t.Errorf("alice's retry in observe = %s, want %s", got, mine)
 	}
+	if _, err := d.h.submitIn(asKeyCaller(authn.ModeObserve, ""), "nightly", "https://a"); connect.CodeOf(err) != connect.CodeUnavailable ||
+		!strings.Contains(err.Error(), "IDEMPOTENCY_KEY_HELD") {
+		t.Errorf("a request nobody verified while alice's owner slot stands = %v, want unavailable held", err)
+	}
+	if started := len(d.h.starter.startedRuns()); started != 1 {
+		t.Errorf("%d runs started, want one", started)
+	}
+	// Once alice's claim releases normally, a new claim is the namespace's.
+	d.h.claimer.release(d.h.key("nightly"))
 	shared := d.run(asKeyCaller(authn.ModeObserve, ""), "nightly", "https://a")
 	if shared == mine {
 		t.Error("a request nobody verified was answered a principal's claim")
 	}
-	d.pass()
 	if got := d.run(asKeyCaller(authn.ModeObserve, keyNina), "nightly", "https://a"); got != shared {
 		t.Errorf("in observe a key is the namespace's: got %s, want %s", got, shared)
 	}
 }
 
-// TestOwnKeys_AnUnreadOtherClaimStartsNothing: whether the key was used
-// before the mode changed is not known, so nothing is started.
-func TestOwnKeys_AnUnreadOtherClaimStartsNothing(t *testing.T) {
+// TestOwnKeys_AnUnreadableClaimHeadStartsNothing: when the claim-head record
+// cannot be read, whether the key was already claimed is not known, so
+// nothing is started and the refusal fails closed IDEMPOTENCY_HEAD_UNREADABLE.
+func TestOwnKeys_AnUnreadableClaimHeadStartsNothing(t *testing.T) {
 	d := newKeyDeployment(t)
 	d.in(authn.ModeEnforce)
-	d.h.claimer.lookupErrAt = map[string]error{claimKeyIn(artifacts.DefaultNamespace, "nightly"): errors.New("the frontend did not answer")}
+	headKey := claimHeadKeyOf(t, d.h.key("nightly"))
+	d.h.claimer.cas.PutRaw(headKey, []byte("not a claim head"))
 	_, err := d.h.submitIn(asKeyCaller(authn.ModeEnforce, keyAlice), "nightly", "https://a")
-	if connect.CodeOf(err) != connect.CodeUnavailable {
-		t.Errorf("err = %v, want unavailable", err)
+	if connect.CodeOf(err) != connect.CodeInternal || !strings.Contains(err.Error(), "IDEMPOTENCY_HEAD_UNREADABLE") {
+		t.Errorf("err = %v, want internal IDEMPOTENCY_HEAD_UNREADABLE", err)
 	}
 	if n, p := len(d.h.starter.startedRuns()), d.h.claimer.proposed; n != 0 || p != 0 {
 		t.Errorf("%d runs started and %d claims made", n, p)
 	}
-	// Past the window the other coordinate is not asked.
-	d.pass()
+	// Once the corrupt object is removed the submission proceeds; the failed
+	// read wrote nothing.
+	d.h.claimer.cas.Delete(headKey)
 	d.run(asKeyCaller(authn.ModeEnforce, keyAlice), "nightly", "https://a")
+}
+
+// claimHeadKeyOf is the claim-head object key a raw shared coordinate maps to
+// under the test deployment's default scope.
+func claimHeadKeyOf(t *testing.T, coord string) string {
+	t.Helper()
+	digest, err := artifacts.ClaimHeadDigest(task.DefaultDeploymentName, task.DefaultNamespace, artifacts.DefaultNamespaceID, coord)
+	if err != nil {
+		t.Fatal(err)
+	}
+	key, err := artifacts.ClaimHeadKeyFromDigest(digest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return key
 }
 
 // TestOwnKeys_NoCallerNoKey: an enforcing engine binds a key to no shared
@@ -230,14 +260,9 @@ func TestOwnKeys_NoCallerNoKey(t *testing.T) {
 	}
 }
 
-// aliceKey and ninaKey are the owned coordinates of a key.
-func aliceKey(key string) string {
-	return `{"v":1,"namespace":"` + artifacts.DefaultNamespace + `","principal":"` + keyAlice + `","key":"` + key + `"}`
-}
-
-// TestOwnKeys_TheCallersOwnClaimWins: where a caller's own claim and the
-// namespace's shared one both stand, the caller is answered its own, in every
-// mode that reads both; and where its own cannot be read nothing is answered.
+// TestOwnKeys_TheCallersOwnClaimWins: a verified caller is answered its own
+// owner slot in every mode, an unverified caller cannot start a shared claim
+// beside it, and an unreadable head answers nothing.
 func TestOwnKeys_TheCallersOwnClaimWins(t *testing.T) {
 	d := newKeyDeployment(t)
 	d.in(authn.ModeEnforce)
@@ -245,20 +270,21 @@ func TestOwnKeys_TheCallersOwnClaimWins(t *testing.T) {
 	mine := d.run(alice, "nightly", "https://a")
 	d.lower(artifacts.AuthModeObserve)
 	d.in(authn.ModeObserve)
-	shared := d.run(asKeyCaller(authn.ModeObserve, ""), "nightly", "https://a")
-	if shared == mine {
-		t.Fatal("both claims are one")
-	}
 	if got := d.run(asKeyCaller(authn.ModeObserve, keyAlice), "nightly", "https://a"); got != mine {
 		t.Errorf("in observe alice was answered %s, want her own %s", got, mine)
+	}
+	if _, err := d.h.submitIn(asKeyCaller(authn.ModeObserve, ""), "nightly", "https://a"); connect.CodeOf(err) != connect.CodeUnavailable ||
+		!strings.Contains(err.Error(), "IDEMPOTENCY_KEY_HELD") {
+		t.Errorf("an unverified caller beside alice's owner slot = %v, want unavailable held", err)
 	}
 	d.in(authn.ModeEnforce)
 	if got := d.run(alice, "nightly", "https://a"); got != mine {
 		t.Errorf("in enforce alice was answered %s, want her own %s", got, mine)
 	}
-	d.h.claimer.lookupErrAt = map[string]error{aliceKey("nightly"): errors.New("no answer")}
-	if resp, err := d.h.submitIn(alice, "nightly", "https://a"); connect.CodeOf(err) != connect.CodeUnavailable {
-		t.Errorf("with her own claim unread alice was answered %v, %v; want unavailable", resp.GetRun().GetId(), err)
+	d.h.claimer.cas.PutRaw(claimHeadKeyOf(t, d.h.key("nightly")), []byte("not a claim head"))
+	if resp, err := d.h.submitIn(alice, "nightly", "https://a"); connect.CodeOf(err) != connect.CodeInternal ||
+		!strings.Contains(err.Error(), "IDEMPOTENCY_HEAD_UNREADABLE") {
+		t.Errorf("with the head unreadable alice was answered %v, %v; want internal IDEMPOTENCY_HEAD_UNREADABLE", resp.GetRun().GetId(), err)
 	}
 }
 

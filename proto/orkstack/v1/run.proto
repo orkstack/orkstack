@@ -945,6 +945,11 @@ message Run {
   // so a run with no task rows is never read as one that had none; so does
   // a run archived from a history that lost part of its record. Output only.
   repeated string archive_losses = 45;
+
+  // read_losses is what this read could not show of a live run: set only on
+  // a run read while it is open, at most 16 sentences; never stored,
+  // published or archived.
+  repeated string read_losses = 46;
 }
 
 // RunCancelRequest is ENGINE-INTERNAL: the record CancelRun writes as the

@@ -4,7 +4,6 @@ package engine_test
 
 import (
 	"context"
-	"errors"
 	"path"
 	"strings"
 	"sync"
@@ -125,21 +124,24 @@ func overlayHeldRun(t *testing.T, s *chaosStack) (string, *gates, publishedURI) 
 	return runID, g, last
 }
 
-// requireUnreadableLive: a live GetRun, through the API and the reader,
-// fails Unavailable — an overlay that cannot be assembled — never NotFound
-// and never a degraded run.
-func requireUnreadableLive(t *testing.T, s *chaosStack, a *chaosAPI, runID string) error {
+// requireDegradedLive: a live GetRun, through the API and the reader, degrades
+// on an overlay object loss or corruption — never NotFound, never an error —
+// and says so in read_losses.
+func requireDegradedLive(t *testing.T, s *chaosStack, a *chaosAPI, runID string) string {
 	t.Helper()
-	_, err := a.runs.GetRun(s.ctx, connect.NewRequest(&orkstackv1.GetRunRequest{RunId: runID}))
-	if connect.CodeOf(err) != connect.CodeUnavailable {
-		t.Fatalf("live GetRun = %v, want Unavailable", err)
+	got, err := a.runs.GetRun(s.ctx, connect.NewRequest(&orkstackv1.GetRunRequest{RunId: runID}))
+	if err != nil {
+		t.Fatalf("live GetRun = %v, want a degraded run", err)
 	}
-	if _, readErr := s.reader.GetRun(s.ctx, runID); !errors.Is(readErr, engine.ErrSnapshotOverlayInvalid) ||
-		errors.Is(readErr, artifacts.ErrNotFound) {
-		t.Fatalf("the reader's live GetRun = %v, want ErrSnapshotOverlayInvalid and never NotFound", readErr)
+	if len(got.Msg.GetRun().GetReadLosses()) == 0 {
+		t.Fatalf("live GetRun = %v, want its read_losses set", got.Msg.GetRun())
 	}
-	s.transcript.step("live GetRun: %v", err)
-	return err
+	read, readErr := s.reader.GetRun(s.ctx, runID)
+	if readErr != nil || len(read.GetReadLosses()) == 0 {
+		t.Fatalf("the reader's live GetRun = %v, %v; want a degraded run with read_losses", read, readErr)
+	}
+	s.transcript.step("live GetRun degraded: %s", read.GetReadLosses()[0])
+	return read.GetReadLosses()[0]
 }
 
 // finishOverlayRun releases held and requires the run to end SUCCEEDED,
@@ -177,11 +179,10 @@ func finishOverlayRun(t *testing.T, s *chaosStack, a *chaosAPI, runID string, g 
 }
 
 // TestIntegration_C37_OverlayBaseLost: while the run is live, the full
-// snapshot its newest overlay names is deleted. A live GetRun then fails
-// Unavailable, never NotFound and never a degraded run; the run itself is
-// unaffected — its writer holds the verified base — and completes; its
-// terminal snapshot is full; the archive and the post-retirement GetRun are
-// complete.
+// snapshot its newest overlay names is deleted. A live GetRun then degrades
+// and says so in read_losses, never NotFound; the run itself is unaffected —
+// its writer holds the verified base — and completes; its terminal snapshot
+// is full; the archive and the post-retirement GetRun are complete.
 func TestIntegration_C37_OverlayBaseLost(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Minute)
 	defer cancel()
@@ -194,16 +195,16 @@ func TestIntegration_C37_OverlayBaseLost(t *testing.T) {
 	must.OK(t, proto.Unmarshal(data, overlay))
 	must.OK(t, s.store.DeleteSnapshot(ctx, overlay.GetBaseUri()))
 	s.transcript.step("deleted the base %s that %s names", path.Base(overlay.GetBaseUri()), path.Base(last.uri))
-	liveErr := requireUnreadableLive(t, s, a, runID)
+	liveLoss := requireDegradedLive(t, s, a, runID)
 	finishOverlayRun(t, s, a, runID, g)
-	s.transcript.figure("live_get_run", liveErr.Error())
-	t.Logf("C37: base %s lost under overlay %s: live GetRun %v; run SUCCEEDED; terminal snapshot full; archive complete",
-		path.Base(overlay.GetBaseUri()), path.Base(last.uri), connect.CodeOf(liveErr))
+	s.transcript.figure("live_get_run", liveLoss)
+	t.Logf("C37: base %s lost under overlay %s: live GetRun degraded (%s); run SUCCEEDED; terminal snapshot full; archive complete",
+		path.Base(overlay.GetBaseUri()), path.Base(last.uri), liveLoss)
 }
 
 // TestIntegration_C38_OverlayCorrupt: the newest overlay is overwritten with
-// other bytes. Readers return an error, never a degraded answer; the run
-// completes; the archive is complete.
+// other bytes. Readers degrade and say so in read_losses; the run completes;
+// the archive is complete.
 func TestIntegration_C38_OverlayCorrupt(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Minute)
 	defer cancel()
@@ -215,10 +216,10 @@ func TestIntegration_C38_OverlayCorrupt(t *testing.T) {
 		t.Fatal(err)
 	}
 	s.transcript.step("overwrote %s with other bytes", path.Base(last.uri))
-	liveErr := requireUnreadableLive(t, s, a, runID)
+	liveLoss := requireDegradedLive(t, s, a, runID)
 	finishOverlayRun(t, s, a, runID, g)
-	s.transcript.figure("live_get_run", liveErr.Error())
-	t.Logf("C38: overlay %s corrupted: live GetRun %v; run SUCCEEDED; archive complete", path.Base(last.uri), connect.CodeOf(liveErr))
+	s.transcript.figure("live_get_run", liveLoss)
+	t.Logf("C38: overlay %s corrupted: live GetRun degraded (%s); run SUCCEEDED; archive complete", path.Base(last.uri), liveLoss)
 }
 
 // TestIntegration_C39_ADroppedPublish: the projection worker's connection to

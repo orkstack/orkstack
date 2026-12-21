@@ -75,10 +75,10 @@ func TestBlobs_ConditionalWrites(t *testing.T) {
 			if _, _, err := b.get(ctx, key, 0); !errors.Is(err, errBlobNotFound) {
 				t.Fatalf("replace recreated a removed object: %v", err)
 			}
-			if err := b.put(ctx, key, "", []byte("plain")); err != nil {
+			if _, err := b.put(ctx, key, "", []byte("plain")); err != nil {
 				t.Fatalf("put: %v", err)
 			}
-			if err := b.put(ctx, key, "", []byte("plain again")); err != nil {
+			if _, err := b.put(ctx, key, "", []byte("plain again")); err != nil {
 				t.Fatalf("put over an object: %v", err)
 			}
 		})
@@ -98,7 +98,7 @@ func TestBlobs_ListInKeyOrder(t *testing.T) {
 	for name, b := range blobBackends(t) {
 		t.Run(name, func(t *testing.T) {
 			for _, key := range keys {
-				if err := b.put(ctx, key, "", []byte(key)); err != nil {
+				if _, err := b.put(ctx, key, "", []byte(key)); err != nil {
 					t.Fatalf("put %q: %v", key, err)
 				}
 			}
@@ -184,7 +184,7 @@ func TestBlobs_GetRange(t *testing.T) {
 			if _, _, err := b.getRange(ctx, key, 0, 1); !errors.Is(err, errBlobNotFound) {
 				t.Fatalf("range of a missing object = %v, want errBlobNotFound", err)
 			}
-			if err := b.put(ctx, key, "", []byte("0123456789")); err != nil {
+			if _, err := b.put(ctx, key, "", []byte("0123456789")); err != nil {
 				t.Fatalf("put: %v", err)
 			}
 			data, total, err := b.getRange(ctx, key, 3, 4)
@@ -254,7 +254,7 @@ func TestLocalBlobs_APutNeverLandsInAPrunedDirectory(t *testing.T) {
 	const rounds = 200
 	for i := range rounds {
 		dir := "metadata/refs/" + strconv.Itoa(i) + "/"
-		if err := b.put(ctx, dir+"first", "", nil); err != nil {
+		if _, err := b.put(ctx, dir+"first", "", nil); err != nil {
 			t.Fatal(err)
 		}
 		var wg sync.WaitGroup
@@ -265,7 +265,7 @@ func TestLocalBlobs_APutNeverLandsInAPrunedDirectory(t *testing.T) {
 				t.Errorf("removeKeys: %v", err)
 			}
 		}()
-		if err := b.put(ctx, dir+"second", "", nil); err != nil {
+		if _, err := b.put(ctx, dir+"second", "", nil); err != nil {
 			t.Fatalf("round %d: a put racing a prune failed: %v", i, err)
 		}
 		wg.Wait()

@@ -56,7 +56,7 @@ func TestTriggerStore_GetIsBoundedByMaxTriggerBytes(t *testing.T) {
 	if err != nil {
 		t.Fatalf("trigger key: %v", err)
 	}
-	if err := store.b.put(ctx, key, "application/json", bytes.Repeat([]byte("t"), MaxTriggerBytes+1)); err != nil {
+	if _, err := store.b.put(ctx, key, "application/json", bytes.Repeat([]byte("t"), MaxTriggerBytes+1)); err != nil {
 		t.Fatal(err)
 	}
 	if _, found, err := store.Get(ctx, id); !errors.Is(err, ErrObjectTooLarge) || found {
@@ -75,7 +75,7 @@ func TestWebhookStore_GetIsBoundedByMaxWebhookBytes(t *testing.T) {
 	if err != nil {
 		t.Fatalf("webhook key: %v", err)
 	}
-	if err := store.b.put(ctx, key, "application/json", bytes.Repeat([]byte("w"), MaxWebhookBytes+1)); err != nil {
+	if _, err := store.b.put(ctx, key, "application/json", bytes.Repeat([]byte("w"), MaxWebhookBytes+1)); err != nil {
 		t.Fatal(err)
 	}
 	if _, found, err := store.Get(ctx, id); !errors.Is(err, ErrObjectTooLarge) || found {
@@ -94,7 +94,7 @@ func TestRunArchive_CleanupStateIsBoundedByMaxCleanupStateBytes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := archive.b.put(ctx, key, "application/json", bytes.Repeat([]byte("c"), MaxCleanupStateBytes+1)); err != nil {
+	if _, err := archive.b.put(ctx, key, "application/json", bytes.Repeat([]byte("c"), MaxCleanupStateBytes+1)); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := archive.CleanupState(ctx, runID); !errors.Is(err, ErrObjectTooLarge) {
@@ -115,10 +115,10 @@ func TestRunArchive_EndingBodyIsBoundedByMaxArchiveBodyBytes(t *testing.T) {
 		t.Fatal(err)
 	}
 	for size, tooBig := range map[int]bool{32: false, 33: true} {
-		if err := archive.b.put(ctx, key, "application/x-ndjson", bytes.Repeat([]byte("a"), size)); err != nil {
+		if _, err := archive.b.put(ctx, key, "application/x-ndjson", bytes.Repeat([]byte("a"), size)); err != nil {
 			// A second put of the same key is refused as a replace; remove first.
 			_ = archive.b.remove(ctx, key)
-			if err := archive.b.put(ctx, key, "application/x-ndjson", bytes.Repeat([]byte("a"), size)); err != nil {
+			if _, err := archive.b.put(ctx, key, "application/x-ndjson", bytes.Repeat([]byte("a"), size)); err != nil {
 				t.Fatal(err)
 			}
 		}
@@ -144,7 +144,7 @@ func TestSnapshotStore_ReadIsBoundedByMaxSnapshotBytes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := store.b.put(ctx, key, SnapshotContentType, bytes.Repeat([]byte("s"), 33)); err != nil {
+	if _, err := store.b.put(ctx, key, SnapshotContentType, bytes.Repeat([]byte("s"), 33)); err != nil {
 		t.Fatal(err)
 	}
 	uri := store.b.locate(key)
@@ -168,7 +168,7 @@ func TestDeliveryBodyStore_GetIsBoundedByMaxDeliveryBodyBytes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := store.b.put(ctx, key, DeliveryBodyContentType, body); err != nil {
+	if _, err := store.b.put(ctx, key, DeliveryBodyContentType, body); err != nil {
 		t.Fatal(err)
 	}
 	if got, err := store.GetDeliveryBody(ctx, "dlv-20261211T000000.000000001Z-0123456789abcdef", digest); !errors.Is(err, ErrObjectTooLarge) || got != nil {
@@ -197,7 +197,7 @@ func TestLogStore_ChunkCeilings(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := store.b.put(ctx, key, LogChunkContentType, bytes.Repeat([]byte("l"), MaxLogChunkReadBytes+1)); err != nil {
+	if _, err := store.b.put(ctx, key, LogChunkContentType, bytes.Repeat([]byte("l"), MaxLogChunkReadBytes+1)); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := store.ReadLogChunks(ctx, ref, 0, 0, 0); !errors.Is(err, ErrObjectTooLarge) {
@@ -225,7 +225,7 @@ func TestLocalBlobs_VersionOfFileStreams(t *testing.T) {
 	}
 	ctx := context.Background()
 	body := bytes.Repeat([]byte("v"), 1<<20)
-	if err := b.put(ctx, "metadata/ceilings/big", "x", body); err != nil {
+	if _, err := b.put(ctx, "metadata/ceilings/big", "x", body); err != nil {
 		t.Fatal(err)
 	}
 	got, err := b.fileVersion("metadata/ceilings/big")
@@ -263,7 +263,7 @@ func TestRunArchive_ObjectListIsBoundedByMaxObjectList(t *testing.T) {
 	}
 	list := `["a","b","c"]`
 	withCeiling(t, &maxObjectList, int64(len(list)))
-	if err := archive.b.put(ctx, key, "application/json", []byte(list)); err != nil {
+	if _, err := archive.b.put(ctx, key, "application/json", []byte(list)); err != nil {
 		t.Fatal(err)
 	}
 	if ids, found, err := archive.readObjectList(ctx, key); err != nil || !found || len(ids) != 3 {
@@ -272,7 +272,7 @@ func TestRunArchive_ObjectListIsBoundedByMaxObjectList(t *testing.T) {
 	if err := archive.b.remove(ctx, key); err != nil {
 		t.Fatal(err)
 	}
-	if err := archive.b.put(ctx, key, "application/json", []byte(list+" ")); err != nil {
+	if _, err := archive.b.put(ctx, key, "application/json", []byte(list+" ")); err != nil {
 		t.Fatal(err)
 	}
 	if ids, found, err := archive.readObjectList(ctx, key); !errors.Is(err, ErrObjectTooLarge) || found || ids != nil {

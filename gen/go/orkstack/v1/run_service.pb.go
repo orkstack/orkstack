@@ -2331,12 +2331,37 @@ type SubmitRunRequest struct {
 	// idempotency_key, optional, makes a retry safe: a repeat under the same
 	// key, in the same namespace and, with auth.mode enforce, by the same
 	// caller, is answered with the run the key names instead of starting a
-	// second one, even when the first answer was lost.
+	// second one, even when the first answer was lost, and even while the
+	// namespace is held, full or over budget. That answer skips admission for
+	// the retry: it admits no new run.
+	//
 	// A key belongs to one submission: the same key with another
 	// orkflow_name, orkflow_version as written, source_run_id or input is
 	// refused ALREADY_EXISTS. allow_empty_pool, no_cache and origin_reference
 	// are not part of that comparison. A key stays bound for
 	// engine.idempotency_ttl (24h by default).
+	//
+	// Run again by key: a run again sent with no input after its source run no
+	// longer holds one (or is gone), naming no Orkflow name or version other
+	// than that of the run its key names, is the same submission as the run
+	// again of that source the key names. Its run comes from the claim's own
+	// recorded origin and Orkflow, never from a request field; a request naming
+	// another Orkflow is not answered, and one naming another version is
+	// refused FAILED_PRECONDITION naming the run's version. An empty object
+	// input ({}) is an input, not the key-only shape; a Payload with no data is
+	// no input.
+	//
+	// A later submission under a claimed key whose run never started is
+	// prepared afresh; if its preparation refuses, the answer names the key and
+	// its reason. A claim so new that its start may still land answers
+	// UNAVAILABLE asking to submit again under the same key later; an older one
+	// whose run can no longer start answers FAILED_PRECONDITION with its code
+	// (SOURCE_RUN_GONE, SOURCE_INPUT_DROPPED, or the refusal's own code) and by
+	// when the key is free again (the claim's recorded timeout). Once the
+	// cluster's retention passes a lower value than the claim's own life, the
+	// answer is UNAVAILABLE asking for a new key. A claim reset by hand is
+	// refused INTERNAL CLAIM_RESET: the key is free again by the claim's own
+	// timeout at the latest, and terminating the claim frees it sooner.
 	IdempotencyKey string `protobuf:"bytes,4,opt,name=idempotency_key,json=idempotencyKey,proto3" json:"idempotency_key,omitempty"`
 	// namespace selects which namespace's orkflow_name is submitted. Empty is
 	// the default namespace. A name is unique WITHIN a namespace, so this is
@@ -2360,8 +2385,11 @@ type SubmitRunRequest struct {
 	// run again` and the run page's Run again. The server confirms the run
 	// exists IN THIS NAMESPACE before minting anything; an unknown id, or a
 	// run of another namespace, is NOT_FOUND naming it, on the rule every run
-	// read follows. It is never an idempotency key and never reuses one: a
-	// re-run is a new execution with a new id (docs/UI_CLI_PARITY.md).
+	// read follows. A source whose archive lost its input refuses a request
+	// with no input (absent, or a Payload with no data) FAILED_PRECONDITION,
+	// as with an empty input object; a caller who sends the input loses
+	// nothing. It is never an idempotency key and never reuses one: a re-run
+	// is a new execution with a new id (docs/UI_CLI_PARITY.md).
 	SourceRunId string `protobuf:"bytes,8,opt,name=source_run_id,json=sourceRunId,proto3" json:"source_run_id,omitempty"`
 	// no_cache runs this submission without reading any memo: every cached
 	// task runs its container and refreshes its memo. It applies to every run
@@ -2717,8 +2745,13 @@ type ResolveAwaitResponse struct {
 	// passed by the store's clock. The run decides whether it takes it, and
 	// repeating the request changes nothing.
 	DeadlinePassed bool `protobuf:"varint,10,opt,name=deadline_passed,json=deadlinePassed,proto3" json:"deadline_passed,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// warnings say what this answer could not check: when a plain run's saved
+	// state could not be read, its await's state was not checked, repeat
+	// detection was not available, and the run records as an event whether it
+	// applied the answer.
+	Warnings      []string `protobuf:"bytes,8,rep,name=warnings,proto3" json:"warnings,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *ResolveAwaitResponse) Reset() {
@@ -2812,6 +2845,13 @@ func (x *ResolveAwaitResponse) GetDeadlinePassed() bool {
 		return x.DeadlinePassed
 	}
 	return false
+}
+
+func (x *ResolveAwaitResponse) GetWarnings() []string {
+	if x != nil {
+		return x.Warnings
+	}
+	return nil
 }
 
 // A run id addresses a run INSIDE a namespace, exactly as an orkflow name
@@ -3211,8 +3251,11 @@ func (x *ListRunArtifactsRequest) GetItem() int32 {
 }
 
 type ListRunArtifactsResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Artifacts     []*RunArtifact         `protobuf:"bytes,1,rep,name=artifacts,proto3" json:"artifacts,omitempty"`
+	state     protoimpl.MessageState `protogen:"open.v1"`
+	Artifacts []*RunArtifact         `protobuf:"bytes,1,rep,name=artifacts,proto3" json:"artifacts,omitempty"`
+	// read_losses is what the run's read could not show; set only when the
+	// artifacts were read from an earlier saved state, and never stored.
+	ReadLosses    []string `protobuf:"bytes,2,rep,name=read_losses,json=readLosses,proto3" json:"read_losses,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -3250,6 +3293,13 @@ func (*ListRunArtifactsResponse) Descriptor() ([]byte, []int) {
 func (x *ListRunArtifactsResponse) GetArtifacts() []*RunArtifact {
 	if x != nil {
 		return x.Artifacts
+	}
+	return nil
+}
+
+func (x *ListRunArtifactsResponse) GetReadLosses() []string {
+	if x != nil {
+		return x.ReadLosses
 	}
 	return nil
 }
@@ -3482,7 +3532,10 @@ type ListTaskAttemptsResponse struct {
 	// timings is one entry per task or fan-out item whose wait for an Orker
 	// applies — a container task that was scheduled, or an item of one — in
 	// the order attempts lists them. Derived on read and never stored.
-	Timings       []*TaskAttemptsTiming `protobuf:"bytes,2,rep,name=timings,proto3" json:"timings,omitempty"`
+	Timings []*TaskAttemptsTiming `protobuf:"bytes,2,rep,name=timings,proto3" json:"timings,omitempty"`
+	// read_losses is what the run's read could not show; set only when the
+	// attempts were read from an earlier saved state, and never stored.
+	ReadLosses    []string `protobuf:"bytes,3,rep,name=read_losses,json=readLosses,proto3" json:"read_losses,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -3527,6 +3580,13 @@ func (x *ListTaskAttemptsResponse) GetAttempts() []*TaskAttempt {
 func (x *ListTaskAttemptsResponse) GetTimings() []*TaskAttemptsTiming {
 	if x != nil {
 		return x.Timings
+	}
+	return nil
+}
+
+func (x *ListTaskAttemptsResponse) GetReadLosses() []string {
+	if x != nil {
+		return x.ReadLosses
 	}
 	return nil
 }
@@ -3849,8 +3909,11 @@ type GetArtifactProvenanceResponse struct {
 	// any other reason fails the call.
 	ReferencesUnreadable int64                  `protobuf:"varint,6,opt,name=references_unreadable,json=referencesUnreadable,proto3" json:"references_unreadable,omitempty"`
 	ComputedAt           *timestamppb.Timestamp `protobuf:"bytes,7,opt,name=computed_at,json=computedAt,proto3" json:"computed_at,omitempty"`
-	unknownFields        protoimpl.UnknownFields
-	sizeCache            protoimpl.SizeCache
+	// read_losses is what the addressed run's read could not show; set only
+	// when its references were read from an earlier saved state.
+	ReadLosses    []string `protobuf:"bytes,8,rep,name=read_losses,json=readLosses,proto3" json:"read_losses,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *GetArtifactProvenanceResponse) Reset() {
@@ -3928,6 +3991,13 @@ func (x *GetArtifactProvenanceResponse) GetReferencesUnreadable() int64 {
 func (x *GetArtifactProvenanceResponse) GetComputedAt() *timestamppb.Timestamp {
 	if x != nil {
 		return x.ComputedAt
+	}
+	return nil
+}
+
+func (x *GetArtifactProvenanceResponse) GetReadLosses() []string {
+	if x != nil {
+		return x.ReadLosses
 	}
 	return nil
 }
@@ -4473,7 +4543,10 @@ type InspectRunResponse struct {
 	Attempts []*LiveAttempt `protobuf:"bytes,2,rep,name=attempts,proto3" json:"attempts,omitempty"`
 	// computed_at is the engine's clock at the time of the answer; every age a
 	// client prints is measured against it, never against the browser's clock.
-	ComputedAt    *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=computed_at,json=computedAt,proto3" json:"computed_at,omitempty"`
+	ComputedAt *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=computed_at,json=computedAt,proto3" json:"computed_at,omitempty"`
+	// read_losses is what the run's read could not show; set only when the
+	// attempts were read from an earlier saved state, and never stored.
+	ReadLosses    []string `protobuf:"bytes,4,rep,name=read_losses,json=readLosses,proto3" json:"read_losses,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -4525,6 +4598,13 @@ func (x *InspectRunResponse) GetAttempts() []*LiveAttempt {
 func (x *InspectRunResponse) GetComputedAt() *timestamppb.Timestamp {
 	if x != nil {
 		return x.ComputedAt
+	}
+	return nil
+}
+
+func (x *InspectRunResponse) GetReadLosses() []string {
+	if x != nil {
+		return x.ReadLosses
 	}
 	return nil
 }
@@ -7290,7 +7370,7 @@ const file_orkstack_v1_run_service_proto_rawDesc = "" +
 	"valuesJson\x12\x16\n" +
 	"\x06reject\x18\x05 \x01(\bR\x06reject\x12\x16\n" +
 	"\x06reason\x18\x06 \x01(\tR\x06reason\x12\x1c\n" +
-	"\tredeliver\x18\a \x01(\bR\tredeliver\"\xc2\x02\n" +
+	"\tredeliver\x18\a \x01(\bR\tredeliver\"\xde\x02\n" +
 	"\x14ResolveAwaitResponse\x12\x15\n" +
 	"\x06run_id\x18\x01 \x01(\tR\x05runId\x12\x1c\n" +
 	"\tnamespace\x18\x02 \x01(\tR\tnamespace\x12\x17\n" +
@@ -7301,7 +7381,8 @@ const file_orkstack_v1_run_service_proto_rawDesc = "" +
 	"\x10delivery_pending\x18\a \x01(\bR\x0fdeliveryPending\x123\n" +
 	"\atold_at\x18\t \x01(\v2\x1a.google.protobuf.TimestampR\x06toldAt\x12'\n" +
 	"\x0fdeadline_passed\x18\n" +
-	" \x01(\bR\x0edeadlinePassed\"D\n" +
+	" \x01(\bR\x0edeadlinePassed\x12\x1a\n" +
+	"\bwarnings\x18\b \x03(\tR\bwarnings\"D\n" +
 	"\rGetRunRequest\x12\x15\n" +
 	"\x06run_id\x18\x01 \x01(\tR\x05runId\x12\x1c\n" +
 	"\tnamespace\x18\x02 \x01(\tR\tnamespace\"4\n" +
@@ -7344,9 +7425,11 @@ const file_orkstack_v1_run_service_proto_rawDesc = "" +
 	"\tnamespace\x18\x02 \x01(\tR\tnamespace\x12\x17\n" +
 	"\atask_id\x18\x03 \x01(\tR\x06taskId\x12\x17\n" +
 	"\x04item\x18\x04 \x01(\x05H\x00R\x04item\x88\x01\x01B\a\n" +
-	"\x05_item\"R\n" +
+	"\x05_item\"s\n" +
 	"\x18ListRunArtifactsResponse\x126\n" +
-	"\tartifacts\x18\x01 \x03(\v2\x18.orkstack.v1.RunArtifactR\tartifacts\"\xc8\x01\n" +
+	"\tartifacts\x18\x01 \x03(\v2\x18.orkstack.v1.RunArtifactR\tartifacts\x12\x1f\n" +
+	"\vread_losses\x18\x02 \x03(\tR\n" +
+	"readLosses\"\xc8\x01\n" +
 	"\x13ReadArtifactRequest\x12\x15\n" +
 	"\x06run_id\x18\x01 \x01(\tR\x05runId\x12\x1c\n" +
 	"\tnamespace\x18\x02 \x01(\tR\tnamespace\x12\x17\n" +
@@ -7364,10 +7447,12 @@ const file_orkstack_v1_run_service_proto_rawDesc = "" +
 	"\tnamespace\x18\x02 \x01(\tR\tnamespace\x12\x17\n" +
 	"\atask_id\x18\x03 \x01(\tR\x06taskId\x12\x17\n" +
 	"\x04item\x18\x04 \x01(\x05H\x00R\x04item\x88\x01\x01B\a\n" +
-	"\x05_item\"\x8b\x01\n" +
+	"\x05_item\"\xac\x01\n" +
 	"\x18ListTaskAttemptsResponse\x124\n" +
 	"\battempts\x18\x01 \x03(\v2\x18.orkstack.v1.TaskAttemptR\battempts\x129\n" +
-	"\atimings\x18\x02 \x03(\v2\x1f.orkstack.v1.TaskAttemptsTimingR\atimings\"\xa9\x01\n" +
+	"\atimings\x18\x02 \x03(\v2\x1f.orkstack.v1.TaskAttemptsTimingR\atimings\x12\x1f\n" +
+	"\vread_losses\x18\x03 \x03(\tR\n" +
+	"readLosses\"\xa9\x01\n" +
 	"\x12TaskAttemptsTiming\x12\x17\n" +
 	"\atask_id\x18\x01 \x01(\tR\x06taskId\x12\x17\n" +
 	"\x04item\x18\x02 \x01(\x05H\x00R\x04item\x88\x01\x01\x12:\n" +
@@ -7395,7 +7480,7 @@ const file_orkstack_v1_run_service_proto_rawDesc = "" +
 	"\x0erun_created_at\x18\a \x01(\v2\x1a.google.protobuf.TimestampR\frunCreatedAt\x12\x17\n" +
 	"\x04item\x18\b \x01(\x05H\x00R\x04item\x88\x01\x01\x12+\n" +
 	"\x11orkflow_namespace\x18\t \x01(\tR\x10orkflowNamespaceB\a\n" +
-	"\x05_item\"\xab\x03\n" +
+	"\x05_item\"\xcc\x03\n" +
 	"\x1dGetArtifactProvenanceResponse\x124\n" +
 	"\bartifact\x18\x01 \x01(\v2\x18.orkstack.v1.ArtifactRefR\bartifact\x12#\n" +
 	"\rbytes_present\x18\x02 \x01(\bR\fbytesPresent\x12@\n" +
@@ -7407,7 +7492,9 @@ const file_orkstack_v1_run_service_proto_rawDesc = "" +
 	"references\x123\n" +
 	"\x15references_unreadable\x18\x06 \x01(\x03R\x14referencesUnreadable\x12;\n" +
 	"\vcomputed_at\x18\a \x01(\v2\x1a.google.protobuf.TimestampR\n" +
-	"computedAt\"\x83\x01\n" +
+	"computedAt\x12\x1f\n" +
+	"\vread_losses\x18\b \x03(\tR\n" +
+	"readLosses\"\x83\x01\n" +
 	"\x11InspectRunRequest\x12\x15\n" +
 	"\x06run_id\x18\x01 \x01(\tR\x05runId\x12\x1c\n" +
 	"\tnamespace\x18\x02 \x01(\tR\tnamespace\x12\x17\n" +
@@ -7449,13 +7536,15 @@ const file_orkstack_v1_run_service_proto_rawDesc = "" +
 	"\x04pool\x18\x01 \x01(\tR\x04pool\x12\x16\n" +
 	"\x06orkers\x18\x02 \x01(\x05R\x06orkers\x129\n" +
 	"\breserved\x18\x03 \x01(\v2\x1d.orkstack.v1.ResourceQuantityR\breserved\x129\n" +
-	"\bcapacity\x18\x04 \x01(\v2\x1d.orkstack.v1.ResourceQuantityR\bcapacity\"\xbb\x01\n" +
+	"\bcapacity\x18\x04 \x01(\v2\x1d.orkstack.v1.ResourceQuantityR\bcapacity\"\xdc\x01\n" +
 	"\x12InspectRunResponse\x122\n" +
 	"\n" +
 	"run_status\x18\x01 \x01(\x0e2\x13.orkstack.v1.StatusR\trunStatus\x124\n" +
 	"\battempts\x18\x02 \x03(\v2\x18.orkstack.v1.LiveAttemptR\battempts\x12;\n" +
 	"\vcomputed_at\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\n" +
-	"computedAt\"\x7f\n" +
+	"computedAt\x12\x1f\n" +
+	"\vread_losses\x18\x04 \x03(\tR\n" +
+	"readLosses\"\x7f\n" +
 	"\x0fDiffRunsRequest\x12\x1e\n" +
 	"\vfrom_run_id\x18\x01 \x01(\tR\tfromRunId\x12\x1a\n" +
 	"\tto_run_id\x18\x02 \x01(\tR\atoRunId\x12\x1c\n" +

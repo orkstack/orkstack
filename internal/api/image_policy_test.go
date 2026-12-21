@@ -138,15 +138,16 @@ func (r *stampResolver) Resolve(_ context.Context, uses, reference string) (*ork
 // registry, a stamping resolver, and (when a signer is involved) a registry
 // double serving signatures.
 type policyFixture struct {
-	svc      *api.Service
-	orkflows engine.OrkflowStore
-	policies *memImagePolicies
-	reg      *fakeRegistry
-	starter  *fakeStarter
-	double   *cosigntest.Double
-	key      *cosigntest.Key
-	resolver *stampResolver
-	logs     *lockedBuffer
+	svc          *api.Service
+	orkflows     engine.OrkflowStore
+	policies     *memImagePolicies
+	reg          *fakeRegistry
+	starter      *fakeStarter
+	double       *cosigntest.Double
+	key          *cosigntest.Key
+	resolver     *stampResolver
+	logs         *lockedBuffer
+	incarnations *artifacts.IncarnationStore
 }
 
 type policyOptions struct {
@@ -159,14 +160,15 @@ func newPolicyFixture(t *testing.T, opts policyOptions, namespaces ...*orkstackv
 	key, err := cosigntest.GenerateKey()
 	must.OK(t, err)
 	f := &policyFixture{
-		orkflows: engine.NewMemoryOrkflowStore(),
-		policies: &memImagePolicies{},
-		reg:      newFakeRegistry(namespaces...),
-		starter:  &fakeStarter{},
-		double:   cosigntest.NewDouble(t),
-		key:      key,
-		resolver: &stampResolver{},
-		logs:     &lockedBuffer{},
+		orkflows:     engine.NewMemoryOrkflowStore(),
+		policies:     &memImagePolicies{},
+		reg:          newFakeRegistry(namespaces...),
+		starter:      &fakeStarter{},
+		double:       cosigntest.NewDouble(t),
+		key:          key,
+		resolver:     &stampResolver{},
+		logs:         &lockedBuffer{},
+		incarnations: testIncarnationStore(t),
 	}
 	f.svc = f.service(opts)
 	return f
@@ -177,11 +179,13 @@ func newPolicyFixture(t *testing.T, opts policyOptions, namespaces ...*orkstackv
 func (f *policyFixture) service(opts policyOptions) *api.Service {
 	var counter int
 	cfg := api.Config{
-		Orkflows:   f.orkflows,
-		Namespaces: f.reg,
-		Starter:    f.starter,
-		Resolver:   f.resolver,
-		Logger:     slog.New(slog.NewTextHandler(f.logs, nil)),
+		Orkflows:     f.orkflows,
+		Namespaces:   f.reg,
+		Starter:      f.starter,
+		Resolver:     f.resolver,
+		Capabilities: &fakeCapabilities{},
+		Incarnations: f.incarnations,
+		Logger:       slog.New(slog.NewTextHandler(f.logs, nil)),
 		NewRunID: func() string {
 			counter++
 			return fmt.Sprintf("run-%03d", counter)

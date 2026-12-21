@@ -148,11 +148,24 @@ type RunSnapshotStore interface {
 	// RunSnapshotOverlayKey and returns its URI. Like WriteSnapshot, writing
 	// the same coordinates again overwrites and returns the same URI.
 	WriteSnapshotOverlay(ctx context.Context, namespace, runID string, sequence int64, data []byte) (string, error)
+	// WriteSnapshotVersion is WriteSnapshot answering the store version of
+	// the object it wrote: PutObject's ETag on S3, the SHA-256 locally. The
+	// engine's base cache records it so a writer can check that a cached base
+	// is still the object it wrote (E157).
+	WriteSnapshotVersion(ctx context.Context, namespace, runID string, sequence int64, data []byte) (uri, version string, err error)
 	// ReadSnapshot fetches the bytes at a URI WriteSnapshot,
 	// WriteSnapshotOverlay or WriteContinuation returned; the caller decodes them. A missing snapshot
 	// returns an error matching ErrNotFound; a URI outside the snapshot prefix
 	// returns an error matching ErrInvalidURI.
 	ReadSnapshot(ctx context.Context, uri string) ([]byte, error)
+	// ReadSnapshotVersion is ReadSnapshot answering the store version the
+	// read gave the bytes, so a reader that caches a base records that
+	// version.
+	ReadSnapshotVersion(ctx context.Context, uri string) (data []byte, version string, err error)
+	// SnapshotVersion answers the store version of the object at uri
+	// without reading its body: HeadObject's ETag on S3, the file's SHA-256
+	// locally. A missing snapshot returns an error matching ErrNotFound.
+	SnapshotVersion(ctx context.Context, uri string) (string, error)
 	// DeleteSnapshot removes one snapshot. It is idempotent: deleting a
 	// snapshot that is already gone returns nil.
 	DeleteSnapshot(ctx context.Context, uri string) error

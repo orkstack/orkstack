@@ -523,6 +523,7 @@ PY
 		each_lines) check_example "$name" "$S" "rows=$S per_row=$S per_batch=$S report=$S" ;;
 		hand_off_artifacts) check_example "$name" "$S" "build=$S checksum=$S verify=$S" ;;
 		http_post) check_example "$name" "$S" "publish=$S archive=$S summarize=$S" ;;
+		idempotent_submit) check_example "$name" "$S" "mark=$S" ;;
 		inputs_and_escaping) check_example "$name" "$S" "regional=$S publish=SKIPPED archive=$S" ;;
 		notify_block) check_example "$name" "$S" "body=$S post=$S" ;;
 		order_saga)

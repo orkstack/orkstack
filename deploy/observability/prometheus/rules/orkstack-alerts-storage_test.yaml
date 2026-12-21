@@ -237,6 +237,397 @@ tests:
   - eval_time: 5m
     alertname: OrkStackRunLost
     exp_alerts: []
+- name: 'OrkStackArchivedWithoutKey: appears'
+  interval: 5m
+  input_series:
+  - series: ork_build_info{ork_deployment="d"}
+    values: 1x420
+  - series: ork_archive_sweep_runs_total{outcome="archived_without_key",ork_deployment="d"}
+    values: _x390 1x20
+  alert_rule_test:
+  - eval_time: 1955m
+    alertname: OrkStackArchivedWithoutKey
+    exp_alerts:
+    - exp_labels:
+        component: archive
+        ork_deployment: d
+        severity: critical
+      exp_annotations:
+        dashboard: /d/orkstack
+        description: At its final pass before the cluster deletes it, a finished run whose payload key no engine held was archived from what is plaintext, with a gap for what is sealed.
+        runbook_url: https://github.com/orkstack/orkstack/blob/main/docs/RUNBOOKS.md#orkstackarchivedwithoutkey
+        summary: An encrypted run was archived without its payload key.
+- name: 'OrkStackArchivedWithoutKey: steady for 2 days'
+  interval: 10m
+  input_series:
+  - series: ork_build_info{ork_deployment="d"}
+    values: 1x300
+  - series: ork_archive_sweep_runs_total{outcome="archived_without_key",ork_deployment="d"}
+    values: 5x300
+  alert_rule_test:
+  - eval_time: 48h
+    alertname: OrkStackArchivedWithoutKey
+    exp_alerts: []
+- name: 'OrkStackArchivedWithoutKey: 10m gap, same value'
+  interval: 5m
+  input_series:
+  - series: ork_build_info{ork_deployment="d"}
+    values: 1x420
+  - series: ork_archive_sweep_runs_total{outcome="archived_without_key",ork_deployment="d"}
+    values: 1x400 _x2 1x20
+  alert_rule_test:
+  - eval_time: 2030m
+    alertname: OrkStackArchivedWithoutKey
+    exp_alerts: []
+- name: 'OrkStackArchivedWithoutKey: growth during a 20m gap'
+  interval: 5m
+  input_series:
+  - series: ork_build_info{ork_deployment="d"}
+    values: 1x420
+  - series: ork_archive_sweep_runs_total{outcome="archived_without_key",ork_deployment="d"}
+    values: 1x400 _x4 2x20
+  alert_rule_test:
+  - eval_time: 2030m
+    alertname: OrkStackArchivedWithoutKey
+    exp_alerts:
+    - exp_labels:
+        component: archive
+        ork_deployment: d
+        severity: critical
+      exp_annotations:
+        dashboard: /d/orkstack
+        description: At its final pass before the cluster deletes it, a finished run whose payload key no engine held was archived from what is plaintext, with a gap for what is sealed.
+        runbook_url: https://github.com/orkstack/orkstack/blob/main/docs/RUNBOOKS.md#orkstackarchivedwithoutkey
+        summary: An encrypted run was archived without its payload key.
+- name: 'OrkStackArchivedWithoutKey: same Orker under a new instance'
+  interval: 5m
+  input_series:
+  - series: ork_build_info{ork_deployment="d"}
+    values: 1x420
+  - series: ork_archive_sweep_runs_total{outcome="archived_without_key",instance="a",ork_deployment="d"}
+    values: 1x400
+  - series: ork_archive_sweep_runs_total{outcome="archived_without_key",instance="b",ork_deployment="d"}
+    values: _x390 1x10
+  alert_rule_test:
+  - eval_time: 1955m
+    alertname: OrkStackArchivedWithoutKey
+    exp_alerts:
+    - exp_labels:
+        component: archive
+        ork_deployment: d
+        severity: critical
+      exp_annotations:
+        dashboard: /d/orkstack
+        description: At its final pass before the cluster deletes it, a finished run whose payload key no engine held was archived from what is plaintext, with a gap for what is sealed.
+        runbook_url: https://github.com/orkstack/orkstack/blob/main/docs/RUNBOOKS.md#orkstackarchivedwithoutkey
+        summary: An encrypted run was archived without its payload key.
+- name: 'OrkStackArchivedWithoutKey: a new Prometheus meets a counter already above 0'
+  interval: 5m
+  input_series:
+  - series: ork_build_info{ork_deployment="d"}
+    values: 1x20
+  - series: ork_archive_sweep_runs_total{outcome="archived_without_key",ork_deployment="d"}
+    values: 7x20
+  alert_rule_test:
+  - eval_time: 5m
+    alertname: OrkStackArchivedWithoutKey
+    exp_alerts: []
+- name: 'OrkStackSnapshotStateLost: fires on the first increment'
+  interval: 5m
+  input_series:
+  - series: ork_build_info{ork_deployment="d"}
+    values: 1x420
+  - series: ork_engine_snapshot_degraded_total{cause="missing",path="live",ork_deployment="d"}
+    values: 0x391 1x20
+  alert_rule_test:
+  - eval_time: 1955m
+    alertname: OrkStackSnapshotStateLost
+    exp_alerts:
+    - exp_labels:
+        cause: missing
+        component: engine
+        ork_deployment: d
+        path: live
+        severity: warning
+      exp_annotations:
+        dashboard: /d/orkstack
+        description: 'A snapshot read or write degraded for cause "missing" on path "live": the run''s saved state may be missing, undecodable or replaced.'
+        runbook_url: https://github.com/orkstack/orkstack/blob/main/docs/RUNBOOKS.md#orkstacksnapshotstatelost
+        summary: A run's saved state could not be read.
+- name: 'OrkStackSnapshotStateLost: appears'
+  interval: 5m
+  input_series:
+  - series: ork_build_info{ork_deployment="d"}
+    values: 1x420
+  - series: ork_engine_snapshot_degraded_total{cause="missing",path="live",ork_deployment="d"}
+    values: _x390 1x20
+  alert_rule_test:
+  - eval_time: 1955m
+    alertname: OrkStackSnapshotStateLost
+    exp_alerts:
+    - exp_labels:
+        cause: missing
+        component: engine
+        ork_deployment: d
+        path: live
+        severity: warning
+      exp_annotations:
+        dashboard: /d/orkstack
+        description: 'A snapshot read or write degraded for cause "missing" on path "live": the run''s saved state may be missing, undecodable or replaced.'
+        runbook_url: https://github.com/orkstack/orkstack/blob/main/docs/RUNBOOKS.md#orkstacksnapshotstatelost
+        summary: A run's saved state could not be read.
+- name: 'OrkStackSnapshotStateLost: steady for 2 days'
+  interval: 10m
+  input_series:
+  - series: ork_build_info{ork_deployment="d"}
+    values: 1x300
+  - series: ork_engine_snapshot_degraded_total{cause="missing",path="live",ork_deployment="d"}
+    values: 5x300
+  alert_rule_test:
+  - eval_time: 48h
+    alertname: OrkStackSnapshotStateLost
+    exp_alerts: []
+- name: 'OrkStackSnapshotStateLost: 10m gap, same value'
+  interval: 5m
+  input_series:
+  - series: ork_build_info{ork_deployment="d"}
+    values: 1x420
+  - series: ork_engine_snapshot_degraded_total{cause="missing",path="live",ork_deployment="d"}
+    values: 1x400 _x2 1x20
+  alert_rule_test:
+  - eval_time: 2030m
+    alertname: OrkStackSnapshotStateLost
+    exp_alerts: []
+- name: 'OrkStackSnapshotStateLost: growth during a 20m gap'
+  interval: 5m
+  input_series:
+  - series: ork_build_info{ork_deployment="d"}
+    values: 1x420
+  - series: ork_engine_snapshot_degraded_total{cause="missing",path="live",ork_deployment="d"}
+    values: 1x400 _x4 2x20
+  alert_rule_test:
+  - eval_time: 2030m
+    alertname: OrkStackSnapshotStateLost
+    exp_alerts:
+    - exp_labels:
+        cause: missing
+        component: engine
+        ork_deployment: d
+        path: live
+        severity: warning
+      exp_annotations:
+        dashboard: /d/orkstack
+        description: 'A snapshot read or write degraded for cause "missing" on path "live": the run''s saved state may be missing, undecodable or replaced.'
+        runbook_url: https://github.com/orkstack/orkstack/blob/main/docs/RUNBOOKS.md#orkstacksnapshotstatelost
+        summary: A run's saved state could not be read.
+- name: 'OrkStackSnapshotStateLost: same Orker under a new instance'
+  interval: 5m
+  input_series:
+  - series: ork_build_info{ork_deployment="d"}
+    values: 1x420
+  - series: ork_engine_snapshot_degraded_total{cause="missing",path="live",instance="a",ork_deployment="d"}
+    values: 1x400
+  - series: ork_engine_snapshot_degraded_total{cause="missing",path="live",instance="b",ork_deployment="d"}
+    values: _x390 1x10
+  alert_rule_test:
+  - eval_time: 1955m
+    alertname: OrkStackSnapshotStateLost
+    exp_alerts:
+    - exp_labels:
+        cause: missing
+        component: engine
+        ork_deployment: d
+        path: live
+        severity: warning
+      exp_annotations:
+        dashboard: /d/orkstack
+        description: 'A snapshot read or write degraded for cause "missing" on path "live": the run''s saved state may be missing, undecodable or replaced.'
+        runbook_url: https://github.com/orkstack/orkstack/blob/main/docs/RUNBOOKS.md#orkstacksnapshotstatelost
+        summary: A run's saved state could not be read.
+- name: 'OrkStackSnapshotStateLost: a new Prometheus meets a counter already above 0'
+  interval: 5m
+  input_series:
+  - series: ork_build_info{ork_deployment="d"}
+    values: 1x20
+  - series: ork_engine_snapshot_degraded_total{cause="missing",path="live",ork_deployment="d"}
+    values: 7x20
+  alert_rule_test:
+  - eval_time: 5m
+    alertname: OrkStackSnapshotStateLost
+    exp_alerts: []
+- name: 'OrkStackSnapshotStateLost: base_changed stays off the page'
+  interval: 5m
+  input_series:
+  - series: ork_build_info{ork_deployment="d"}
+    values: 1x420
+  - series: ork_engine_snapshot_degraded_total{cause="base_changed",path="live",ork_deployment="d"}
+    values: _x390 1x20
+  alert_rule_test:
+  - eval_time: 1955m
+    alertname: OrkStackSnapshotStateLost
+    exp_alerts: []
+- name: 'OrkStackSnapshotStateLost: base_replaced stays off the page'
+  interval: 5m
+  input_series:
+  - series: ork_build_info{ork_deployment="d"}
+    values: 1x420
+  - series: ork_engine_snapshot_degraded_total{cause="base_replaced",path="live",ork_deployment="d"}
+    values: _x390 1x20
+  alert_rule_test:
+  - eval_time: 1955m
+    alertname: OrkStackSnapshotStateLost
+    exp_alerts: []
+- name: 'OrkStackSnapshotBaseCheckFailing: a timeout check growing'
+  interval: 1m
+  input_series:
+  - series: ork_engine_snapshot_base_check_failed_total{verdict="timeout",ork_deployment="d"}
+    values: 0+1x60
+  alert_rule_test:
+  - eval_time: 40m
+    alertname: OrkStackSnapshotBaseCheckFailing
+    exp_alerts:
+    - exp_labels:
+        component: engine
+        ork_deployment: d
+        severity: warning
+        verdict: timeout
+      exp_annotations:
+        dashboard: /d/orkstack
+        description: 'Snapshot base-version checks failed with verdict "timeout" for 30 minutes: while they fail, a replaced base is not healed by the writer.'
+        runbook_url: https://github.com/orkstack/orkstack/blob/main/docs/RUNBOOKS.md#orkstacksnapshotbasecheckfailing
+        summary: The snapshot writer cannot check its base.
+- name: 'OrkStackSnapshotBaseCheckFailing: steady'
+  interval: 1m
+  input_series:
+  - series: ork_engine_snapshot_base_check_failed_total{verdict="timeout",ork_deployment="d"}
+    values: 5x60
+  alert_rule_test:
+  - eval_time: 40m
+    alertname: OrkStackSnapshotBaseCheckFailing
+    exp_alerts: []
+- name: 'OrkStackAwaitStateUnreadable: fires on the first increment'
+  interval: 5m
+  input_series:
+  - series: ork_build_info{ork_deployment="d"}
+    values: 1x420
+  - series: ork_api_await_rows_unreadable_total{door="api",record="none",ork_deployment="d"}
+    values: 0x391 1x20
+  alert_rule_test:
+  - eval_time: 1955m
+    alertname: OrkStackAwaitStateUnreadable
+    exp_alerts:
+    - exp_labels:
+        component: api
+        door: api
+        ork_deployment: d
+        record: none
+        severity: warning
+      exp_annotations:
+        dashboard: /d/orkstack
+        description: An await door refused an answer for an unreadable run (door "api", record "none").
+        runbook_url: https://github.com/orkstack/orkstack/blob/main/docs/RUNBOOKS.md#orkstackawaitstateunreadable
+        summary: An await answer was refused while the run's state could not be read.
+- name: 'OrkStackAwaitStateUnreadable: appears'
+  interval: 5m
+  input_series:
+  - series: ork_build_info{ork_deployment="d"}
+    values: 1x420
+  - series: ork_api_await_rows_unreadable_total{door="api",record="none",ork_deployment="d"}
+    values: _x390 1x20
+  alert_rule_test:
+  - eval_time: 1955m
+    alertname: OrkStackAwaitStateUnreadable
+    exp_alerts:
+    - exp_labels:
+        component: api
+        door: api
+        ork_deployment: d
+        record: none
+        severity: warning
+      exp_annotations:
+        dashboard: /d/orkstack
+        description: An await door refused an answer for an unreadable run (door "api", record "none").
+        runbook_url: https://github.com/orkstack/orkstack/blob/main/docs/RUNBOOKS.md#orkstackawaitstateunreadable
+        summary: An await answer was refused while the run's state could not be read.
+- name: 'OrkStackAwaitStateUnreadable: steady for 2 days'
+  interval: 10m
+  input_series:
+  - series: ork_build_info{ork_deployment="d"}
+    values: 1x300
+  - series: ork_api_await_rows_unreadable_total{door="api",record="none",ork_deployment="d"}
+    values: 5x300
+  alert_rule_test:
+  - eval_time: 48h
+    alertname: OrkStackAwaitStateUnreadable
+    exp_alerts: []
+- name: 'OrkStackAwaitStateUnreadable: 10m gap, same value'
+  interval: 5m
+  input_series:
+  - series: ork_build_info{ork_deployment="d"}
+    values: 1x420
+  - series: ork_api_await_rows_unreadable_total{door="api",record="none",ork_deployment="d"}
+    values: 1x400 _x2 1x20
+  alert_rule_test:
+  - eval_time: 2030m
+    alertname: OrkStackAwaitStateUnreadable
+    exp_alerts: []
+- name: 'OrkStackAwaitStateUnreadable: growth during a 20m gap'
+  interval: 5m
+  input_series:
+  - series: ork_build_info{ork_deployment="d"}
+    values: 1x420
+  - series: ork_api_await_rows_unreadable_total{door="api",record="none",ork_deployment="d"}
+    values: 1x400 _x4 2x20
+  alert_rule_test:
+  - eval_time: 2030m
+    alertname: OrkStackAwaitStateUnreadable
+    exp_alerts:
+    - exp_labels:
+        component: api
+        door: api
+        ork_deployment: d
+        record: none
+        severity: warning
+      exp_annotations:
+        dashboard: /d/orkstack
+        description: An await door refused an answer for an unreadable run (door "api", record "none").
+        runbook_url: https://github.com/orkstack/orkstack/blob/main/docs/RUNBOOKS.md#orkstackawaitstateunreadable
+        summary: An await answer was refused while the run's state could not be read.
+- name: 'OrkStackAwaitStateUnreadable: same Orker under a new instance'
+  interval: 5m
+  input_series:
+  - series: ork_build_info{ork_deployment="d"}
+    values: 1x420
+  - series: ork_api_await_rows_unreadable_total{door="api",record="none",instance="a",ork_deployment="d"}
+    values: 1x400
+  - series: ork_api_await_rows_unreadable_total{door="api",record="none",instance="b",ork_deployment="d"}
+    values: _x390 1x10
+  alert_rule_test:
+  - eval_time: 1955m
+    alertname: OrkStackAwaitStateUnreadable
+    exp_alerts:
+    - exp_labels:
+        component: api
+        door: api
+        ork_deployment: d
+        record: none
+        severity: warning
+      exp_annotations:
+        dashboard: /d/orkstack
+        description: An await door refused an answer for an unreadable run (door "api", record "none").
+        runbook_url: https://github.com/orkstack/orkstack/blob/main/docs/RUNBOOKS.md#orkstackawaitstateunreadable
+        summary: An await answer was refused while the run's state could not be read.
+- name: 'OrkStackAwaitStateUnreadable: a new Prometheus meets a counter already above 0'
+  interval: 5m
+  input_series:
+  - series: ork_build_info{ork_deployment="d"}
+    values: 1x20
+  - series: ork_api_await_rows_unreadable_total{door="api",record="none",ork_deployment="d"}
+    values: 7x20
+  alert_rule_test:
+  - eval_time: 5m
+    alertname: OrkStackAwaitStateUnreadable
+    exp_alerts: []
 - name: 'OrkStackAuditRecordsDropped: appears'
   interval: 5m
   input_series:

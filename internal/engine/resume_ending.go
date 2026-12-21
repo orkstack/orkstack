@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"slices"
 	"time"
 
 	orkstackv1 "github.com/orkstack/orkstack/gen/go/orkstack/v1"
@@ -187,12 +186,13 @@ func (a *SnapshotActivities) archivedBaseEnding(ctx context.Context, in ResumeEn
 			fmt.Sprintf("the archived ending %d of run %s is not its base's ending", scope, in.RunID), ReasonResumePlanUnreadable, err)
 	}
 	BoundErrorCauses(run)
-	// What the archive reduced of this ending, the run ends without too: its
-	// ending keeps those sentences for whoever reads it, and the archive write
-	// (PublishEvent) and the reader (carrySnapshotReductions) state the ones
-	// that still hold for the run and pass none on as a field. What the
-	// archive says of its record is the archive's, not the run's.
-	run.ArchiveLosses = slices.DeleteFunc(run.ArchiveLosses, func(loss string) bool { return !isReduction(loss) })
+	// The archive's losses, of what it reduced or lost of this ending, stay
+	// with the ending for whoever reads it: UnmarshalRunLine keeps them
+	// bounded (ArchiveLossesMax, each within ArchiveLossMaxBytes), and the
+	// archive write (PublishEvent) and the reader (carrySnapshotLosses,
+	// adoptSetAside) order them with the run's own and state the ones that
+	// still hold, passing none on as a field. What the archive says of its
+	// record is the archive's, not the run's.
 	return run, nil
 }
 

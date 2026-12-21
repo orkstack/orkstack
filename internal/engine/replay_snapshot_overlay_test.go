@@ -238,6 +238,22 @@ func (f *fixtureObjects) ReadSnapshot(_ context.Context, uri string) ([]byte, er
 	return data, nil
 }
 
+func (f *fixtureObjects) ReadSnapshotVersion(ctx context.Context, uri string) ([]byte, string, error) {
+	data, err := f.ReadSnapshot(ctx, uri)
+	if err != nil {
+		return nil, "", err
+	}
+	return data, artifacts.ContinuationSHA256(data), nil
+}
+
+func (f *fixtureObjects) SnapshotVersion(_ context.Context, uri string) (string, error) {
+	data, ok := f.byLeaf[path.Base(uri)]
+	if !ok {
+		return "", artifacts.ErrNotFound
+	}
+	return artifacts.ContinuationSHA256(data), nil
+}
+
 func loadFixtureObjects(t *testing.T) *fixtureObjects {
 	t.Helper()
 	entries, err := os.ReadDir(snapshotOverlayObjectsDir)

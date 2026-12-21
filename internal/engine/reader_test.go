@@ -284,6 +284,10 @@ func (s *countingSnapshotStore) WriteSnapshotOverlay(context.Context, string, st
 	return "", fmt.Errorf("not implemented")
 }
 
+func (s *countingSnapshotStore) WriteSnapshotVersion(context.Context, string, string, int64, []byte) (string, string, error) {
+	return "", "", fmt.Errorf("not implemented")
+}
+
 func (s *countingSnapshotStore) ReadSnapshot(_ context.Context, uri string) ([]byte, error) {
 	s.reads++
 	data, ok := s.objects[uri]
@@ -291,6 +295,22 @@ func (s *countingSnapshotStore) ReadSnapshot(_ context.Context, uri string) ([]b
 		return nil, artifacts.ErrNotFound
 	}
 	return data, nil
+}
+
+func (s *countingSnapshotStore) ReadSnapshotVersion(ctx context.Context, uri string) ([]byte, string, error) {
+	data, err := s.ReadSnapshot(ctx, uri)
+	if err != nil {
+		return nil, "", err
+	}
+	return data, artifacts.ContinuationSHA256(data), nil
+}
+
+func (s *countingSnapshotStore) SnapshotVersion(_ context.Context, uri string) (string, error) {
+	data, ok := s.objects[uri]
+	if !ok {
+		return "", artifacts.ErrNotFound
+	}
+	return artifacts.ContinuationSHA256(data), nil
 }
 
 func (s *countingSnapshotStore) WriteContinuation(context.Context, string, string, int64, string, []byte) (string, error) {
@@ -1154,8 +1174,20 @@ func (s *failingSnapshotStore) WriteSnapshotOverlay(context.Context, string, str
 	return "", fmt.Errorf("not implemented")
 }
 
+func (s *failingSnapshotStore) WriteSnapshotVersion(context.Context, string, string, int64, []byte) (string, string, error) {
+	return "", "", s.err
+}
+
 func (s *failingSnapshotStore) ReadSnapshot(context.Context, string) ([]byte, error) {
 	return nil, s.err
+}
+
+func (s *failingSnapshotStore) ReadSnapshotVersion(context.Context, string) ([]byte, string, error) {
+	return nil, "", s.err
+}
+
+func (s *failingSnapshotStore) SnapshotVersion(context.Context, string) (string, error) {
+	return "", s.err
 }
 
 func (s *failingSnapshotStore) WriteContinuation(context.Context, string, string, int64, string, []byte) (string, error) {

@@ -212,34 +212,43 @@ func (r *TemporalRunReader) adoptSetAside(ctx context.Context, runID string, st 
 	// run read from the archive.
 	losses := earlier.GetArchiveLosses()
 	earlier.ArchiveLosses = nil
-	for _, loss := range losses {
-		if !isReduction(loss) {
-			st.lose(loss)
-		}
-	}
 	// The close says how it ended now; its rows are the earlier ending's.
 	earlier.Status, earlier.Error, earlier.FinishedAt = orkstackv1.Status_STATUS_RUNNING, nil, nil
 	earlier.CanceledBy, earlier.CanceledByVerified, earlier.ForceCancelRecord = "", false, ""
 	st.projection.run = mergeRunSnapshot(st.projection.run, earlier)
-	// Of what that archive reduced, the run states before every other loss
-	// what still holds for it as it now reads (reductionsHeld), so
-	// ArchiveDroppedRows and ArchiveDroppedPayloads find it among the leading
-	// losses its archive is read with.
-	st.loseFirst(true, reductionsHeld(losses, st.projection.run)...)
+	// The earlier archive's losses are ordered as the archive write orders
+	// them (PublishEvent), its reductions that must lead first, so
+	// ArchiveDroppedRows and ArchiveDroppedPayloads find them among the
+	// leading losses its archive is read with.
+	st.settleLosses(orderLosses(losses, st.losses, st.projection.run))
 	return true, nil
 }
 
-// carrySnapshotReductions keeps, as the archive's leading losses, those of
-// the reductions a resumed run's ending was written with from its base's
-// archive (archivedBaseEnding, carried off the run by readSnapshotAt) that
-// still hold for the run, as the archive write does (PublishEvent), and says
-// them in the run's error, as adoptSetAside does, so a closed run with no
-// rows is never read as one that had no task. It runs only at the close.
-func (st *scanState) carrySnapshotReductions() {
-	if st.projection.run == nil || len(st.projection.carriedReductions) == 0 {
+// carrySnapshotLosses keeps, among the archive's leading losses, the losses
+// a resumed run's ending was written with from its base's archive
+// (archivedBaseEnding, carried off the run by readSnapshotAt), ordered with
+// the run's own losses as the archive write does (PublishEvent): the
+// reductions that still hold lead, then its own, then the earlier archive's
+// other lines, within ArchiveLossesMax. It says the sentences the run's error
+// does not yet, as adoptSetAside does, so a closed run with no rows is never
+// read as one that had no task. It runs only at the close.
+func (st *scanState) carrySnapshotLosses() {
+	if st.projection.run == nil || len(st.projection.carriedLosses) == 0 {
 		return
 	}
-	st.loseFirst(true, reductionsHeld(st.projection.carriedReductions, st.projection.run)...)
+	st.settleLosses(orderLosses(st.projection.carriedLosses, st.losses, st.projection.run))
+}
+
+// settleLosses replaces the run's losses with ordered, saying in the run's
+// error each sentence that was not already among its losses.
+func (st *scanState) settleLosses(ordered []string) {
+	own := st.losses
+	for _, sentence := range ordered {
+		if !slices.Contains(own, sentence) {
+			st.sayLoss(sentence)
+		}
+	}
+	st.losses = ordered
 }
 
 // clipGaps are the parts of gaps between first and last.

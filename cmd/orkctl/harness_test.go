@@ -324,6 +324,20 @@ func (f *fixture) requests() []string {
 	return append([]string(nil), f.requestLog...)
 }
 
+// fixtureCapabilities answers the API's fleet checks: every engine process it
+// asks about advertises the capability. The default fixture has no engine
+// inventory of its own, and a keyed submit now asks this guard before any
+// claim head read.
+type fixtureCapabilities struct{}
+
+func (fixtureCapabilities) MissingCapability(context.Context, string, engine.CapabilityScope) ([]string, error) {
+	return nil, nil
+}
+
+func (fixtureCapabilities) MissingEngineCapability(context.Context, string) ([]string, error) {
+	return nil, nil
+}
+
 // newFixture starts the real h2c Connect server in-process, mirroring
 // internal/api/service_test.go's harness.
 func newFixture(t *testing.T, activities ...*orkstackv1.ActivityInfo) *fixture {
@@ -354,13 +368,14 @@ func newFixtureWith(
 	namespaces := newMemoryRegistry()
 	counter := 0
 	cfg := api.Config{
-		Orkflows:   engine.NewMemoryOrkflowStore(),
-		Namespaces: namespaces,
-		Runs:       runs,
-		Bus:        bus,
-		Starter:    starter,
-		Activities: staticActivities(activities),
-		Now:        func() time.Time { return fixedNow },
+		Orkflows:     engine.NewMemoryOrkflowStore(),
+		Namespaces:   namespaces,
+		Runs:         runs,
+		Bus:          bus,
+		Starter:      starter,
+		Activities:   staticActivities(activities),
+		Capabilities: fixtureCapabilities{},
+		Now:          func() time.Time { return fixedNow },
 		NewRunID: func() string {
 			counter++
 			return fmt.Sprintf("run-%03d", counter)

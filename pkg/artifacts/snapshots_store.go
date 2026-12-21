@@ -53,9 +53,22 @@ func (s *BlobRunSnapshotStore) WriteSnapshot(
 	sequence int64,
 	data []byte,
 ) (string, error) {
+	uri, _, err := s.WriteSnapshotVersion(ctx, namespace, runID, sequence, data)
+	return uri, err
+}
+
+// WriteSnapshotVersion is WriteSnapshot answering the version of the object
+// it wrote: PutObject's ETag on S3, the SHA-256 of data locally. It is what
+// lets a writer record its own put's version in its base cache.
+func (s *BlobRunSnapshotStore) WriteSnapshotVersion(
+	ctx context.Context,
+	namespace, runID string,
+	sequence int64,
+	data []byte,
+) (uri, version string, err error) {
 	key, err := RunSnapshotKey(namespace, runID, sequence)
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 	return s.putSnapshot(ctx, key, data)
 }
@@ -108,37 +121,66 @@ func (s *BlobRunSnapshotStore) WriteSnapshotOverlay(
 	if err != nil {
 		return "", err
 	}
-	return s.putSnapshot(ctx, key, data)
+	uri, _, err := s.putSnapshot(ctx, key, data)
+	return uri, err
 }
 
-func (s *BlobRunSnapshotStore) putSnapshot(ctx context.Context, key string, data []byte) (string, error) {
+func (s *BlobRunSnapshotStore) putSnapshot(ctx context.Context, key string, data []byte) (string, string, error) {
 	if len(data) == 0 {
-		return "", fmt.Errorf("artifacts: snapshot %q: empty snapshot", s.b.uri(key))
+		return "", "", fmt.Errorf("artifacts: snapshot %q: empty snapshot", s.b.uri(key))
 	}
 	if err := refuseOversize("snapshot "+s.b.uri(key), len(data), maxSnapshotBytes); err != nil {
+		return "", "", err
+	}
+	version, err := s.b.put(ctx, key, SnapshotContentType, data)
+	if err != nil {
+		return "", "", fmt.Errorf("artifacts: put snapshot %q: %w", s.b.uri(key), err)
+	}
+	return s.b.locate(key), version, nil
+}
+
+// SnapshotVersion answers the version of the snapshot at uri, as the store's
+// own put wrote it: the S3 ETag or the local SHA-256. A missing snapshot
+// matches ErrNotFound. It lets a writer compare the base its cache holds
+// with the object the store has now, before writing another overlay on it.
+func (s *BlobRunSnapshotStore) SnapshotVersion(ctx context.Context, uri string) (string, error) {
+	key, err := s.parseURI(uri)
+	if err != nil {
 		return "", err
 	}
-	if err := s.b.put(ctx, key, SnapshotContentType, data); err != nil {
-		return "", fmt.Errorf("artifacts: put snapshot %q: %w", s.b.uri(key), err)
+	version, err := s.b.version(ctx, key)
+	if err != nil {
+		if errors.Is(err, errBlobNotFound) {
+			return "", fmt.Errorf("artifacts: snapshot %q: %w", uri, ErrNotFound)
+		}
+		return "", fmt.Errorf("artifacts: snapshot %q: %w", uri, err)
 	}
-	return s.b.locate(key), nil
+	return version, nil
 }
 
 // ReadSnapshot returns the bytes at a URI WriteSnapshot, WriteSnapshotOverlay
 // or WriteContinuation returned.
 func (s *BlobRunSnapshotStore) ReadSnapshot(ctx context.Context, uri string) ([]byte, error) {
+	data, _, err := s.ReadSnapshotVersion(ctx, uri)
+	return data, err
+}
+
+// ReadSnapshotVersion is ReadSnapshot answering the version the store's read
+// gave the bytes: the ETag on S3, the SHA-256 locally. A base cache filled by
+// a read records this version, so the writer can compare it later.
+func (s *BlobRunSnapshotStore) ReadSnapshotVersion(ctx context.Context, uri string) ([]byte, string, error) {
 	key, err := s.parseURI(uri)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
-	data, _, err := getBounded(ctx, s.b, key, maxSnapshotBytes)
+	data, version, err := getBounded(ctx, s.b, key, maxSnapshotBytes)
 	if err != nil {
 		if errors.Is(err, errBlobNotFound) {
-			return nil, fmt.Errorf("artifacts: snapshot %q: %w", uri, ErrNotFound)
+			return nil, "", fmt.Errorf("artifacts: snapshot %q: %w", uri, ErrNotFound)
 		}
-		return nil, fmt.Errorf("artifacts: snapshot %q: %w", uri, err)
+		return nil, "", fmt.Errorf("artifacts: snapshot %q: %w", uri, err)
 	}
-	return data, nil
+	return data, version, nil
 }
 
 // DeleteSnapshot removes one snapshot. Removing a snapshot that is already

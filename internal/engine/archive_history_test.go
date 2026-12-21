@@ -379,6 +379,13 @@ func (s storeDownAt) ReadSnapshot(ctx context.Context, uri string) ([]byte, erro
 	return s.countingSnapshotStore.ReadSnapshot(ctx, uri)
 }
 
+func (s storeDownAt) ReadSnapshotVersion(ctx context.Context, uri string) ([]byte, string, error) {
+	if uri == s.uri {
+		return nil, "", s.err
+	}
+	return s.countingSnapshotStore.ReadSnapshotVersion(ctx, uri)
+}
+
 // TestArchiveFromHistory_AStoreThatIsDownWritesNothing: a read that may heal
 // never decides that a record is lost, even when the record before it could be
 // read. The archive is immutable, so writing one during an outage would keep

@@ -86,6 +86,7 @@ keeps polling until its retries run out.
 | [each_lines](each_lines.ork.yaml) | a fan-out over the lines of an artifact, one item per line and one per batch of three; the run ends `SUCCEEDED` | `shell` | nothing |
 | [hand_off_artifacts](hand_off_artifacts.ork.yaml) | a file handed to a composed Orkflow by reference, and the file it returns read like any artifact | `shell`, `checksum_block` | `checksum_block` created first |
 | [http_post](http_post.ork.yaml) | a POST whose JSON body is a YAML mapping, and a condition on its status | `http`, `file`, `shell` | internet access to `httpbin.org` |
+| [idempotent_submit](idempotent_submit.ork.yaml) | submit the same idempotency key twice and start one run; abnormal or reset claims retire the key permanently | `shell` | nothing |
 | [inputs_and_escaping](inputs_and_escaping.ork.yaml) | typed inputs; argv, positional arguments, `sh` and jq `vars` against a hostile default | `shell`, `json`, `file` | nothing |
 | [notify_block](notify_block.ork.yaml) | a reusable block: one JSON notification, its status as the declared output | `json`, `http` | internet access to `httpbin.org` |
 | [order_saga](order_saga.ork.yaml) | a saga over an HTTP API: compensate, report either way | `json`, `http`, `notify_block` | `notify_block` created first; internet access to `httpbin.org` |
@@ -227,6 +228,24 @@ orkctl run evidence verify a.tar.gz          # "verified … present members aga
 current now. `diff` lists only what differs; without `--only` it also
 compares each task's duration, which two runs rarely share. The evidence bundle
 needs no server to verify ([RUN_EVIDENCE.md](../docs/RUN_EVIDENCE.md)).
+
+### Idempotency: one key, one run
+
+The `idempotent_submit` example shows the claim-head record. Submit it twice
+with the same key and OrkStack answers the second submission with the first
+run:
+
+```sh
+orkctl orkflow create examples/idempotent_submit.ork.yaml
+orkctl run submit idempotent_submit --idempotency-key idempotent_submit-demo -w
+orkctl run submit idempotent_submit --idempotency-key idempotent_submit-demo -w
+```
+
+Both commands print the same run id and only one run starts. An abnormal or
+reset claim retires the key permanently: a later submission under it is
+refused and told to use another key. Terminating a claim never frees its key
+early; the claim head and activation record live under `metadata/idempotency/`
+and are permanent ([DEPLOY.md](../docs/DEPLOY.md#5-ops-notes)).
 
 ### Runs: pause, unpause, cancel
 

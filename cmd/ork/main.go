@@ -809,6 +809,11 @@ func main() {
 		fmt.Fprintf(os.Stderr, "ork: %v\n", modeArgsErr)
 		os.Exit(2)
 	}
+	activateArgs, args, activateArgsErr := splitActivateClaimProtocol(args)
+	if activateArgsErr != nil {
+		fmt.Fprintf(os.Stderr, "ork: %v\n", activateArgsErr)
+		os.Exit(2)
+	}
 	requested, argsErr := cfgfile.ParseArgs(args, os.LookupEnv)
 	if argsErr == nil && requested.Defaults {
 		fmt.Print(cfgfile.RenderDefaults())
@@ -893,6 +898,13 @@ func main() {
 	if modeArgs.requested {
 		if err := runSetModeRecord(modeArgs, cfg.auth, logger); err != nil {
 			logger.Error("ork --set-mode-record changed nothing", "error", err)
+			os.Exit(1)
+		}
+		os.Exit(0)
+	}
+	if activateArgs.requested {
+		if err := runActivateClaimProtocol(context.Background(), activateArgs, cfg, sinks, logger); err != nil {
+			logger.Error("ork --activate-idempotency-protocol changed nothing", "error", err)
 			os.Exit(1)
 		}
 		os.Exit(0)
@@ -1690,6 +1702,13 @@ func run(logger *slog.Logger, tcfg telemetry.Config, sinks *telemetry.Sinks, cfg
 	if err != nil {
 		return fmt.Errorf("open commit store: %w", err)
 	}
+	// The idempotency claim-head and activation records (metadata/idempotency/):
+	// permanent CAS objects in the deployment's shared bucket, reachable only
+	// with an engine credential.
+	claimHeads, err := artifacts.NewS3ClaimHeadStore(ctx, archiveConfig)
+	if err != nil {
+		return fmt.Errorf("open claim head store: %w", err)
+	}
 
 	// The read model. Every run read leaves this process: a run's history is
 	// its event log, and Temporal hands the same answer to every replica, for
@@ -1805,6 +1824,9 @@ func run(logger *slog.Logger, tcfg telemetry.Config, sinks *telemetry.Sinks, cfg
 	auditVerified := func() bool { return cfg.auth.enabled() }
 	gateActivities.WithResetRecords(auditStore, auditVerified, nil)
 	engine.RegisterGateActivities(runWorker, gateActivities)
+	// The claim-head release local activity of ClaimHeadWorkflow; the Orker
+	// never runs it and its credential cannot reach metadata/idempotency/.
+	engine.RegisterClaimActivities(runWorker, claimHeads)
 	policyCache := telemetry.NewPolicyCache(ctx, sinks, telemetry.PolicySource{
 		List:       namespaces.List,
 		Names:      namespaces.ListNames,
@@ -1851,6 +1873,10 @@ func run(logger *slog.Logger, tcfg telemetry.Config, sinks *telemetry.Sinks, cfg
 	// and those records are dropped as unrouted until a refresh succeeds
 	// (docs/DEPLOY.md, "Where a namespace's records go").
 	observer.WithPolicyCache(policyCache)
+	// Snapshot degradation and base-check metrics are deployment-level, read
+	// from the same default sink whether or not a run's own sink is wired.
+	reader.WithSnapshotObserver(snapshotObserver{observer})
+	snapshotActivities.WithSnapshotObserver(snapshotObserver{observer})
 	if wireEventObserver(tcfg) {
 		if err := policyCache.Load(ctx, telemetry.PolicyLoadBound); err != nil {
 			logger.Warn("telemetry: the namespace policy cache did not load; namespaced records are dropped as unrouted until it does",
@@ -1937,6 +1963,7 @@ func run(logger *slog.Logger, tcfg telemetry.Config, sinks *telemetry.Sinks, cfg
 		cleanupMetrics  *telemetry.CleanupObserver
 		triggerMetrics  *telemetry.TriggerMetrics
 		scheduleMetrics *telemetry.ScheduleMetrics
+		awaitMetrics    *telemetry.AwaitMetrics
 		concMetrics     *telemetry.ConcurrencyMetrics
 		resetMetrics    engine.ResetObserver
 	)
@@ -1953,6 +1980,9 @@ func run(logger *slog.Logger, tcfg telemetry.Config, sinks *telemetry.Sinks, cfg
 		}, logger)
 		triggerMetrics = telemetry.NewTriggerMetrics(sinks.Default(), route, logger)
 		scheduleMetrics = telemetry.NewScheduleMetrics(sinks.Default(), route, objectLabels, logger)
+		if awaitMetrics, err = telemetry.NewAwaitMetrics(sinks.Default()); err != nil {
+			return err
+		}
 		concMetrics = telemetry.NewConcurrencyMetrics(sinks.Default(), route, tcfg.OrkflowLabel, logger)
 		gateActivities.WithArrivalObserver(arrivalObserver{concMetrics}).WithGateReportObserver(gateReportObserver{concMetrics})
 		resetMetrics = resetObserver{concMetrics}
@@ -2324,18 +2354,32 @@ func run(logger *slog.Logger, tcfg telemetry.Config, sinks *telemetry.Sinks, cfg
 		Resolver:      resolver,
 		// The image policy store and the signature verifier, over the same
 		// resolver: one registry client, one credential file.
-		ImagePolicies:             imagePolicies,
-		Signatures:                &dsl.SignatureVerifier{Resolver: resolver},
-		Activities:                activities,
-		RawQueue:                  cfg.defaultRouteOverride,
-		Archive:                   archive,
-		Logs:                      logStore,
-		ArtifactStore:             artifactStore,
-		InputClaims:               claims,
-		Attempts:                  attemptStore,
-		Commits:                   commitStore,
-		Idempotency:               idempotency,
-		OnLegacyPending:           idempotencyInstruments.CountLegacyPending,
+		ImagePolicies:     imagePolicies,
+		Signatures:        &dsl.SignatureVerifier{Resolver: resolver},
+		Activities:        activities,
+		RawQueue:          cfg.defaultRouteOverride,
+		Archive:           archive,
+		Logs:              logStore,
+		ArtifactStore:     artifactStore,
+		InputClaims:       claims,
+		Attempts:          attemptStore,
+		Commits:           commitStore,
+		Idempotency:       idempotency,
+		ClaimHeads:        claimHeads,
+		DeploymentID:      cfg.deployment.Name,
+		TemporalNamespace: cfg.temporalNamespace,
+		OnLegacyPending:   idempotencyInstruments.CountLegacyPending,
+		OnPeekReadFailure: idempotencyInstruments.CountPeekReadFailure,
+		ClaimMetrics: api.ClaimMetricHooks{
+			HeadCAS:         idempotencyInstruments.CountHeadCAS,
+			PoisonedSlot:    idempotencyInstruments.CountPoisonedSlot,
+			RetiredHead:     idempotencyInstruments.CountRetiredHead,
+			StartPending:    idempotencyInstruments.CountStartPending,
+			StartPendingAge: idempotencyInstruments.RecordStartPendingAge,
+			HeadCreated:     idempotencyInstruments.CountHeadCreated,
+			HeadUnscoped:    idempotencyInstruments.CountHeadUnscoped,
+			StaleSlots:      idempotencyInstruments.RecordStaleSlots,
+		},
 		Webhooks:                  webhookRegistry,
 		Redelivery:                webhookDispatcher,
 		Deliveries:                deliveryStore,
@@ -2439,8 +2483,10 @@ func run(logger *slog.Logger, tcfg telemetry.Config, sinks *telemetry.Sinks, cfg
 		FloorThroughputBytesPerSecond: cfg.floorThroughputBytesPerSecond,
 		Observer:                      eventObserver,
 		Admissions:                    admissionObserver,
+		SnapshotObserver:              snapshotObserver{observer},
 		TriggerMetrics:                triggerMetrics,
 		ScheduleMetrics:               scheduleMetrics,
+		AwaitMetrics:                  awaitMetrics,
 		ConcurrencyMetrics:            concMetrics,
 		EventSourceMetrics:            eventSourceMetrics,
 		// One usage measurement is shared by GetUsage and an enforced
@@ -2480,6 +2526,27 @@ func run(logger *slog.Logger, tcfg telemetry.Config, sinks *telemetry.Sinks, cfg
 		return err
 	}
 	deployed.follow(auth.mode)
+	// The read-only stale-slot inventory: one gauge pass at boot and every
+	// five minutes. It lists and reads claim heads and describes their claim
+	// executions; it never writes, CASes or poisons a head.
+	go func() {
+		sweep := func() {
+			if _, err := svc.RefreshStaleClaimSlots(ctx); err != nil {
+				logger.Debug("read-only claim-head stale-slot sweep did not complete", "error", err)
+			}
+		}
+		sweep()
+		ticker := time.NewTicker(5 * time.Minute)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-ticker.C:
+				sweep()
+			}
+		}
+	}()
 	// An event source's instance's mint reads what a task's does not: wired
 	// here, where the access document's cache exists, before the API serves.
 	if auth.access != nil {
@@ -2544,6 +2611,14 @@ func run(logger *slog.Logger, tcfg telemetry.Config, sinks *telemetry.Sinks, cfg
 	logger.Info("temporal workers started",
 		"task_queue", q.run, "event_queue", q.events, "presence_queue", task.EnginesQueue,
 		"orker_queue", q.orker, "pool", cfg.pool)
+	// A fresh deployment (make up, CI, a new deployment) initializes its
+	// claim protocol record active before the API serves keyed submissions;
+	// an existing record (any state) and a legacy namespace are left to the
+	// operator's activation tool.
+	if err := ensureFreshClaimProtocol(ctx, logger, claimHeads, temporalClient, releases,
+		cfg.deployment.Name, cfg.temporalNamespace); err != nil {
+		return err
+	}
 	// Each walk's sources are told to the service, which derives their
 	// states for the gauges as it derives a status.
 	sourcePass.Sources = func(ctx context.Context, sources []engine.PassSource) {

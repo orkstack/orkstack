@@ -207,3 +207,55 @@ func TestInstant_UnsetIsUnknown(t *testing.T) {
 		t.Fatalf("warning with no hard end = %q", got)
 	}
 }
+
+// TestPauseStaleRows_AreTreatedAsUnreadable: rows shown as of an earlier
+// event are not current state: a failing-run precheck cannot conclude its
+// handlers all started, and warnings say deadlines could not be checked
+// instead of deriving await deadlines, child runs or failure-handler advice
+// from stale rows.
+func TestPauseStaleRows_AreTreatedAsUnreadable(t *testing.T) {
+	const staleSentence = "this run's newest saved state could not be read, so its tasks are shown as of an earlier event"
+	expires := pauseNow.Add(7 * 24 * time.Hour)
+	rows := []*orkstackv1.TaskRun{
+		{TaskId: "approve", Status: orkstackv1.Status_STATUS_AWAITING,
+			Await: &orkstackv1.TaskAwait{Deadline: timestamppb.New(pauseNow.Add(3 * time.Hour))}},
+		{TaskId: "child", Status: orkstackv1.Status_STATUS_RUNNING, Child: &orkstackv1.TaskChild{RunId: "ork-c"}},
+		handler("h", orkstackv1.Status_STATUS_RUNNING),
+	}
+	stale := pauseRun(func(r *orkstackv1.Run) {
+		r.ReadLosses = []string{staleSentence}
+		r.Error = &orkstackv1.Error{Code: "X"}
+		r.TaskRuns = rows
+	})
+	if err := pauseRequestRefusal(stale, true, pauseNow); err != nil {
+		t.Fatalf("a failing run with stale rows was refused: %v", err)
+	}
+	got := strings.Join(pauseWarnings(stale, 7*24*time.Hour, expires, false), "\n")
+	for _, want := range []string{
+		"this run's task deadlines could not be checked, because its saved state could not be read",
+		"a failing run's pause that expires stops its failure handlers; unpause it at once",
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("stale failing warnings %q lack %q", got, want)
+		}
+	}
+	for _, unwanted := range []string{"awaited task approve", "running child run", "1 running child"} {
+		if strings.Contains(got, unwanted) {
+			t.Errorf("stale failing warnings %q carry stale row analysis %q", got, unwanted)
+		}
+	}
+
+	healthy := pauseRun(func(r *orkstackv1.Run) {
+		r.ReadLosses = []string{staleSentence}
+		r.TaskRuns = rows
+	})
+	got = strings.Join(pauseWarnings(healthy, time.Hour, pauseNow.Add(time.Hour), false), "\n")
+	if !strings.Contains(got, "this run's task deadlines could not be checked, because its saved state could not be read") {
+		t.Errorf("stale healthy warnings %q lack the uncertainty warning", got)
+	}
+	for _, unwanted := range []string{"awaited task approve", "running child run", "the run is failing", "failing run's pause"} {
+		if strings.Contains(got, unwanted) {
+			t.Errorf("stale healthy warnings %q carry stale or failing advice %q", got, unwanted)
+		}
+	}
+}

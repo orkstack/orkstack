@@ -51,8 +51,13 @@ func RegisterWorkflows(w WorkflowRegistrar) {
 	// lives for ORK_IDEMPOTENCY_TTL (default 24h), so pinning it would strand
 	// a key holder on a version an operator wants to decommission, and that
 	// version would never report Drained.
-	w.RegisterWorkflowWithOptions(IdempotencyClaimWorkflow, workflow.RegisterOptions{
-		Name:               ClaimWorkflowType,
+	//
+	// IdempotencyClaimWorkflow (LegacyClaimWorkflowType) is deliberately not
+	// registered or polled by this release: new claims run as
+	// ClaimHeadWorkflow (per-token executions and the lease-only resume mode)
+	// and old legacy workers are drained before activation.
+	w.RegisterWorkflowWithOptions(ClaimHeadWorkflow, workflow.RegisterOptions{
+		Name:               ClaimHeadWorkflowType,
 		VersioningBehavior: workflow.VersioningBehaviorAutoUpgrade,
 	})
 

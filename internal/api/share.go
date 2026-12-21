@@ -113,10 +113,10 @@ func sharedRootRefusal(runID, owner, orkflow, root string) error {
 	if root != "" {
 		again = fmt.Sprintf("run its root run %s again (orkctl run again %s)", root, root)
 	}
-	return connect.NewError(connect.CodeFailedPrecondition, fmt.Errorf(
+	return connect.NewError(connect.CodeFailedPrecondition, refused(refusalReject, authz.ReasonSharedNotRoot, fmt.Errorf(
 		"%s: run %q ran orkflow %q, which namespace %q shared through composition; it runs only as a child, "+
 			"never as a root run, so it cannot be run again on its own: %s",
-		authz.ReasonSharedNotRoot, runID, owner+"/"+orkflow, owner, again))
+		authz.ReasonSharedNotRoot, runID, owner+"/"+orkflow, owner, again)))
 }
 
 // foreignSecretsRefusal is ForeignSecretsUnboundedError as a Connect error:

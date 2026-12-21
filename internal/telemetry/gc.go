@@ -55,12 +55,12 @@ const (
 // outside its set is never recorded: the record is dropped and logged once.
 var (
 	gcClasses = []string{archive.ClassArtifact, archive.ClassValues, archive.ClassSystemArtifact,
-		"name_manifest", "marker", "run_objects", archive.ClassUnlisted}
+		"name_manifest", "marker", "run_objects", archive.ClassUnlisted, archive.ClassRun}
 	gcOutcomes   = []string{archive.OutcomeDeleted, archive.OutcomeAlreadyGone, archive.OutcomeKept, archive.OutcomeFailed}
 	gcKeptReason = []string{archive.ReasonRunLive, archive.ReasonRunRetained, archive.ReasonRunInGrace,
 		archive.ReasonRunUnverified, archive.ReasonLowWater, archive.ReasonClaimLive, archive.ReasonClaimInGrace,
 		archive.ReasonClaimUnlisted, archive.ReasonClaimOrphaned, archive.ReasonTooManyReferences,
-		archive.ReasonUnparseableKey, archive.ReasonLateCommit}
+		archive.ReasonUnparseableKey, archive.ReasonLateCommit, archive.ReasonNoObjectList}
 	gcFailedReason = []string{archive.ReasonStoreError, archive.ReasonStoreRefused, archive.ReasonListFailed,
 		archive.ReasonListingTooOld, archive.ReasonDeadline}
 	gcReasons = slices.Concat(gcKeptReason, []string{archive.ReasonUnreferenced}, gcFailedReason)

@@ -334,7 +334,7 @@ func TestTombstoneOf(t *testing.T) {
 			key, _ := tombstoneKey(id)
 			for _, body := range []string{"", "x", `{"schemaVersion":2}`, `{"schemaVersion":1,"id":"evs-0123456789abcde0","namespace":"a","name":"b"}`,
 				`{"schemaVersion":1,"id":"` + id + `","namespace":"A B","name":"b"}`, `{"schemaVersion":1,"id":"` + id + `","namespace":"a","name":"b","later":1}`} {
-				if err := s.b.put(ctx, key, "x", []byte(body)); err != nil {
+				if _, err := s.b.put(ctx, key, "x", []byte(body)); err != nil {
 					t.Fatal(err)
 				}
 				if ns, name, found, err := s.TombstoneOf(ctx, id); !found || err != nil || ns != "" || name != "" {

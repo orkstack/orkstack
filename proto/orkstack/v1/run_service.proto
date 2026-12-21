@@ -13,7 +13,44 @@ option go_package = "github.com/orkstack/orkstack/gen/go/orkstack/v1;orkstackv1"
 
 // RunService submits and observes orkflow executions.
 service RunService {
+  // SubmitRun creates and starts a run of one Orkflow version, or answers the
+  // run an idempotency key already names.
+  //
+  // A keyed retry is answered with its run before anything that could refuse
+  // a new submission: a hold, max_running, a budget, the concurrency line and
+  // the source-run check do not refuse an identical retry, or a run-again
+  // retry by key alone, whose run exists. A retry that is answered admits no
+  // new run.
+  //
+  // Errors a keyed submission can answer: INVALID_ARGUMENT for a malformed
+  // key, an invalid origin_reference or a missing orkflow_name; NOT_FOUND for
+  // a missing source_run_id or an unknown Orkflow; FAILED_PRECONDITION when
+  // the run a claimed key names never started and can no longer start (its
+  // source is gone or lost its input, its Orkflow or version is gone, or a
+  // policy refuses it), when the request names another Orkflow version than
+  // the run the key names, or when the key is retired with no matching
+  // existing run (IDEMPOTENCY_KEY_RETIRED); ALREADY_EXISTS when the key was
+  // used for another submission; PERMISSION_DENIED for a shared claim the
+  // caller may not read or an empty orkflow_name it may not read the run's
+  // Orkflow for; UNAVAILABLE while a claimed run has not started yet
+  // (IDEMPOTENCY_START_PENDING), a claim is unattached, sealing or releasing,
+  // a slot table is full (IDEMPOTENCY_KEY_HELD), or the key, claim, protocol
+  // activation, engine rollout or source read waits or is unconfirmed
+  // (CLAIM_PROTOCOL_UNAVAILABLE); INTERNAL when a key read was refused or a
+  // stored key, claim or protocol record could not be read (STORE_REFUSED,
+  // CLUSTER_REFUSED, CLAIM_LIFE_UNREADABLE, CLAIM_RESET,
+  // IDEMPOTENCY_HEAD_UNREADABLE, RUN_STATE_UNREADABLE), with the same-key
+  // guidance; for CLAIM_RESET the key is retired and the caller uses another
+  // key. With task identity on, the dedicated keyed head-scope check may
+  // refuse with IDENTITY_STORE_UNSCOPED. An answer gives no free-by instant
+  // for a held or retired key.
   rpc SubmitRun(SubmitRunRequest) returns (SubmitRunResponse);
+  // GetRun answers one run. A live run whose saved state cannot be read back
+  // answers degraded, with read_losses on the run saying what the read could
+  // not show. A read that fails on a transient store error answers
+  // Unavailable; a refused store request, or an invalid saved state
+  // (RUN_STATE_UNREADABLE), answers Internal; a run that has ended and is
+  // not archived yet answers Unavailable. A run not found is NotFound.
   rpc GetRun(GetRunRequest) returns (GetRunResponse);
   rpc ListRuns(ListRunsRequest) returns (ListRunsResponse);
   rpc CancelRun(CancelRunRequest) returns (CancelRunResponse);
@@ -103,6 +140,11 @@ service RunService {
   // chunks are in the shared store and the task's state comes from the shared
   // cluster, so a replica that started nothing serves a run to completion.
   rpc StreamTaskLogs(StreamTaskLogsRequest) returns (stream TaskLogChunk);
+  // ListRunArtifacts lists the artifact references recorded in a run. A live
+  // run whose task rows cannot be read answers Unavailable with
+  // RUN_TASKS_UNREADABLE; stale rows are answered as of an earlier event and
+  // carry the reason in read_losses. ReadArtifact answers RUN_TASKS_UNREADABLE
+  // when stale rows do not hold the artifact instead of NotFound.
   rpc ListRunArtifacts(ListRunArtifactsRequest) returns (ListRunArtifactsResponse);
   rpc ReadArtifact(ReadArtifactRequest) returns (stream ArtifactChunk);
   // ListTaskAttempts reads back what every attempt of a task did, including
@@ -119,6 +161,10 @@ service RunService {
   // has nothing for comes back as ATTEMPT_OUTCOME_UNREPORTED, so a timeline
   // never has a silent hole where an Orker died. There is no stream: a client
   // refetches on the events it already follows.
+  //
+  // A live run whose task rows cannot be read answers Unavailable with
+  // RUN_TASKS_UNREADABLE; stale rows are answered as of an earlier event and
+  // carry the reason in read_losses.
   rpc ListTaskAttempts(ListTaskAttemptsRequest) returns (ListTaskAttemptsResponse);
   // ResolveAwait completes or rejects an awaited task of a running run. It
   // is a WRITE, addressed inside a namespace exactly as CancelRun is: another
@@ -126,6 +172,12 @@ service RunService {
   // delivered to the run before this returns; the run applies it — a caller
   // that must see the outcome reads the run or follows its events. A repeat
   // of the resolution that already won answers success and delivers nothing.
+  //
+  // A live run whose task rows cannot be read is delivered its answer when
+  // the pinned definition says the task awaits (warnings say the await's
+  // state was not checked and repeat detection was unavailable), or answers
+  // Unavailable with RUN_TASKS_UNREADABLE when the run's results are recorded
+  // by the engine and nothing is on record.
   rpc ResolveAwait(ResolveAwaitRequest) returns (ResolveAwaitResponse);
   // GetArtifactProvenance answers, for ONE recorded artifact, whether its
   // bytes are still in the object store and which archived runs of the
@@ -142,7 +194,10 @@ service RunService {
   // authoritative run. A caller never names an object key or a URI. On the
   // S3 backend an object key embeds its run id, so `references` is the
   // producing run alone; on the local backend identical bytes under one
-  // name are one object, so every run that produced them is listed.
+  // name are one object, so every run that produced them is listed. A live
+  // run whose task rows cannot be read answers Unavailable with
+  // RUN_TASKS_UNREADABLE; stale rows are answered as of an earlier event and
+  // carry the reason in read_losses.
   rpc GetArtifactProvenance(GetArtifactProvenanceRequest) returns (GetArtifactProvenanceResponse);
   // InspectRun answers "what is this task doing right now" for every
   // in-flight task of ONE live run, from the heartbeat detail the Orker
@@ -157,6 +212,10 @@ service RunService {
   // pending now. Temporal keeps a failed attempt's last detail through the
   // retry backoff and until the next attempt's first beat; that detail is
   // never rendered as the new attempt's progress.
+  //
+  // A live run whose task rows cannot be read answers Unavailable with
+  // RUN_TASKS_UNREADABLE; stale rows are answered as of an earlier event and
+  // carry the reason in read_losses.
   rpc InspectRun(InspectRunRequest) returns (InspectRunResponse);
   // DiffRuns compares two runs of ONE namespace field by field: the pinned
   // definition, the input (as a canonical-JSON unified diff), and per task
@@ -214,7 +273,8 @@ service RunService {
   // results it records (docs/TASK_IDENTITY.md), and each task the run's state
   // calls succeeded that has no record. A run whose results the engine does
   // not record has no rows. A run whose state cannot be read answers
-  // Unavailable, never a list without those rows.
+  // Unavailable, never a list without those rows: task rows that cannot be
+  // read answer RUN_TASKS_UNREADABLE.
   rpc ListRecordedResults(ListRecordedResultsRequest) returns (ListRecordedResultsResponse);
 }
 
@@ -549,12 +609,50 @@ message SubmitRunRequest {
   // idempotency_key, optional, makes a retry safe: a repeat under the same
   // key, in the same namespace and, with auth.mode enforce, by the same
   // caller, is answered with the run the key names instead of starting a
-  // second one, even when the first answer was lost.
+  // second one, even when the first answer was lost, and even while the
+  // namespace is held, full or over budget. That answer skips admission for
+  // the retry: it admits no new run.
+  //
   // A key belongs to one submission: the same key with another
   // orkflow_name, orkflow_version as written, source_run_id or input is
   // refused ALREADY_EXISTS. allow_empty_pool, no_cache and origin_reference
-  // are not part of that comparison. A key stays bound for
-  // engine.idempotency_ttl (24h by default).
+  // are not part of that comparison. A key's claim is held for
+  // engine.idempotency_ttl (24h by default); its claim head is permanent.
+  //
+  // Run again by key: a run again sent with no input after its source run no
+  // longer holds one (or is gone), naming no Orkflow name or version other
+  // than that of the run its key names, is the same submission as the run
+  // again of that source the key names. Its run comes from the claim's own
+  // recorded origin and Orkflow, never from a request field; a request naming
+  // another Orkflow is not answered, and one naming another version is
+  // refused FAILED_PRECONDITION naming the run's version. An empty object
+  // input ({}) is an input, not the key-only shape; a Payload with no data is
+  // no input.
+  //
+  // A later submission under a claimed key whose run never started is
+  // prepared afresh; if its preparation refuses, the answer names the key and
+  // its reason (SOURCE_RUN_GONE, SOURCE_INPUT_DROPPED or the refusal's own
+  // code). An unresolved admitted start answers UNAVAILABLE
+  // IDEMPOTENCY_START_PENDING (submit again under the same key for the same
+  // run ID; no takeover; it may retire at the internal deadline). A claim that
+  // is unattached, sealing or releasing, a shared key blocked by an active
+  // owner slot, or a full 128-slot table answers UNAVAILABLE
+  // IDEMPOTENCY_KEY_HELD, with no timestamp or free-by instant; a poisoned
+  // owner slot blocks a shared key with IDEMPOTENCY_KEY_RETIRED. A retired key
+  // is permanent: a matching retry that finds the existing run is answered
+  // with it, otherwise FAILED_PRECONDITION IDEMPOTENCY_KEY_RETIRED (or
+  // INTERNAL CLAIM_RESET for a reset claim) tells the caller to use another
+  // key. Before any head read, the protocol activation record must be active
+  // with no routing reservation and every live engine must advertise
+  // idempotency-head-1, else UNAVAILABLE CLAIM_PROTOCOL_UNAVAILABLE. A start
+  // is admitted per attempt token by the key's exact claim execution; no
+  // StartRun is issued without that admission. A start the cluster definitely
+  // refused is recorded RUN_START_FAILED and calls RefuseStart with its token;
+  // an unknown outcome leaves the token pending. Terminating or resetting a
+  // claim never frees the key sooner: its slot is poisoned and a shared or raw
+  // key retired when observed, and no new claim is made under it. A batch
+  // reset of workflows resets open claim executions too; their keys are retired
+  // as observed, so use another key for any key in doubt.
   string idempotency_key = 4;
   // namespace selects which namespace's orkflow_name is submitted. Empty is
   // the default namespace. A name is unique WITHIN a namespace, so this is
@@ -580,8 +678,11 @@ message SubmitRunRequest {
   // run again` and the run page's Run again. The server confirms the run
   // exists IN THIS NAMESPACE before minting anything; an unknown id, or a
   // run of another namespace, is NOT_FOUND naming it, on the rule every run
-  // read follows. It is never an idempotency key and never reuses one: a
-  // re-run is a new execution with a new id (docs/UI_CLI_PARITY.md).
+  // read follows. A source whose archive lost its input refuses a request
+  // with no input (absent, or a Payload with no data) FAILED_PRECONDITION,
+  // as with an empty input object; a caller who sends the input loses
+  // nothing. It is never an idempotency key and never reuses one: a re-run
+  // is a new execution with a new id (docs/UI_CLI_PARITY.md).
   string source_run_id = 8;
   // no_cache runs this submission without reading any memo: every cached
   // task runs its container and refreshes its memo. It applies to every run
@@ -662,6 +763,12 @@ message ResolveAwaitResponse {
   // passed by the store's clock. The run decides whether it takes it, and
   // repeating the request changes nothing.
   bool deadline_passed = 10;
+
+  // warnings say what this answer could not check: when a plain run's saved
+  // state could not be read, its await's state was not checked, repeat
+  // detection was not available, and the run records as an event whether it
+  // applied the answer.
+  repeated string warnings = 8;
 }
 
 // A run id addresses a run INSIDE a namespace, exactly as an orkflow name
@@ -810,7 +917,12 @@ message ListRunArtifactsRequest {
   optional int32 item = 4;
 }
 
-message ListRunArtifactsResponse { repeated RunArtifact artifacts = 1; }
+message ListRunArtifactsResponse {
+  repeated RunArtifact artifacts = 1;
+  // read_losses is what the run's read could not show; set only when the
+  // artifacts were read from an earlier saved state, and never stored.
+  repeated string read_losses = 2;
+}
 
 message ReadArtifactRequest {
   string run_id = 1;
@@ -850,6 +962,9 @@ message ListTaskAttemptsResponse {
   // applies — a container task that was scheduled, or an item of one — in
   // the order attempts lists them. Derived on read and never stored.
   repeated TaskAttemptsTiming timings = 2;
+  // read_losses is what the run's read could not show; set only when the
+  // attempts were read from an earlier saved state, and never stored.
+  repeated string read_losses = 3;
 }
 
 // TaskAttemptsTiming is the derivation over one task's (or one item's) whole
@@ -949,6 +1064,9 @@ message GetArtifactProvenanceResponse {
   // any other reason fails the call.
   int64 references_unreadable = 6;
   google.protobuf.Timestamp computed_at = 7;
+  // read_losses is what the addressed run's read could not show; set only
+  // when its references were read from an earlier saved state.
+  repeated string read_losses = 8;
 }
 
 message InspectRunRequest {
@@ -1168,6 +1286,9 @@ message InspectRunResponse {
   // computed_at is the engine's clock at the time of the answer; every age a
   // client prints is measured against it, never against the browser's clock.
   google.protobuf.Timestamp computed_at = 3;
+  // read_losses is what the run's read could not show; set only when the
+  // attempts were read from an earlier saved state, and never stored.
+  repeated string read_losses = 4;
 }
 
 message DiffRunsRequest {

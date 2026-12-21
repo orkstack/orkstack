@@ -5,6 +5,8 @@ import (
 	"context"
 	"fmt"
 	"sort"
+	"strconv"
+	"strings"
 	"sync"
 	"testing"
 
@@ -55,6 +57,64 @@ func (s *testSnapshotStore) CreateSnapshot(_ context.Context, namespace, runID s
 
 func (s *testSnapshotStore) SnapshotURI(namespace, runID string, sequence int64) (string, error) {
 	return fmt.Sprintf("memory://snapshots/%s/%s/%d.pb", namespace, runID, sequence), nil
+}
+
+// HighestSnapshotURI is BlobRunSnapshotStore.HighestSnapshotURI over this
+// store's own memory URIs: the highest event sequence any snapshot of a run
+// names, full or overlay, and its URI. The archive without a key asks it for
+// the newest record to keep.
+func (s *testSnapshotStore) HighestSnapshotURI(_ context.Context, namespace, runID string) (int64, string, error) {
+	prefix := fmt.Sprintf("memory://snapshots/%s/%s/", namespace, runID)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var highest int64
+	var uri string
+	for key := range s.objects {
+		tail, ok := strings.CutPrefix(key, prefix)
+		if !ok {
+			continue
+		}
+		digits, ok := strings.CutSuffix(tail, ".pb")
+		if !ok {
+			if digits, ok = strings.CutSuffix(tail, ".ovl"); !ok {
+				continue
+			}
+		}
+		sequence, err := strconv.ParseInt(digits, 10, 64)
+		if err != nil || sequence < 1 || strconv.FormatInt(sequence, 10) != digits {
+			continue
+		}
+		if sequence > highest {
+			highest, uri = sequence, key
+		}
+	}
+	return highest, uri, nil
+}
+
+func (s *testSnapshotStore) WriteSnapshotVersion(ctx context.Context, namespace, runID string, sequence int64, data []byte) (string, string, error) {
+	uri, err := s.WriteSnapshot(ctx, namespace, runID, sequence, data)
+	if err != nil {
+		return uri, "", err
+	}
+	return uri, artifacts.ContinuationSHA256(data), nil
+}
+
+func (s *testSnapshotStore) ReadSnapshotVersion(ctx context.Context, uri string) ([]byte, string, error) {
+	data, err := s.ReadSnapshot(ctx, uri)
+	if err != nil {
+		return data, "", err
+	}
+	return data, artifacts.ContinuationSHA256(data), nil
+}
+
+func (s *testSnapshotStore) SnapshotVersion(_ context.Context, uri string) (string, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	data, ok := s.objects[uri]
+	if !ok {
+		return "", artifacts.ErrNotFound
+	}
+	return artifacts.ContinuationSHA256(data), nil
 }
 
 func (s *testSnapshotStore) WriteSnapshotOverlay(_ context.Context, namespace, runID string, sequence int64, data []byte) (string, error) {

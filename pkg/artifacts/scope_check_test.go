@@ -116,6 +116,31 @@ func TestCheckStoreScope_ReadsEachAnswer(t *testing.T) {
 			outcome: ScopeUnscoped, detail: "list " + IdentityPrefix + "/"},
 		{name: "the sentinel is readable", policy: orker.With(IdentityPrefix+"/", s3scope.Get), seed: true,
 			outcome: ScopeUnscoped, detail: "get " + ScopeSentinelKey},
+		{name: "the idempotency sentinel is readable", policy: orker.With(IdempotencyPrefix+"/", s3scope.Get), seed: true,
+			outcome: ScopeUnscoped, detail: "get " + ScopeIdempotencySentinelKey},
+		{name: "the idempotency sentinel is absent", policy: orker.With(ScopeIdempotencySentinelKey, s3scope.Get).With(IdempotencyPrefix+"/", s3scope.List),
+			script:  answerOn(under(IdempotencyPrefix+"/", s3scope.List), denied),
+			outcome: ScopeUnclear, detail: "get " + ScopeIdempotencySentinelKey + ": the sentinel is absent"},
+		{name: "a broad idempotency GET with NoSuchKey reaches", policy: orker, seed: true,
+			script: answerOn(func(r s3scope.Request) bool {
+				return r.Verb == s3scope.Get && r.Key == IdempotencyPrefix+"/"+ScopeResultsSegment+"/orker-a"
+			}, s3scope.Answer{Status: 404, Code: "NoSuchKey"}),
+			outcome: ScopeUnscoped, detail: "get " + IdempotencyPrefix + "/" + ScopeResultsSegment + "/orker-a"},
+		{name: "a broad idempotency GET reaches", policy: orker, seed: true,
+			script: answerOn(func(r s3scope.Request) bool {
+				return r.Verb == s3scope.Get && r.Key == IdempotencyPrefix+"/"+ScopeResultsSegment+"/orker-a"
+			}, s3scope.Answer{Status: 200}),
+			outcome: ScopeUnscoped, detail: "get " + IdempotencyPrefix + "/" + ScopeResultsSegment + "/orker-a"},
+		{name: "AccessDenied on a broad idempotency GET is scoped", policy: orker, seed: true,
+			script: answerOn(func(r s3scope.Request) bool {
+				return r.Verb == s3scope.Get && r.Key == IdempotencyPrefix+"/"+ScopeResultsSegment+"/orker-a"
+			}, denied),
+			outcome: ScopeScoped, results: ResultsEveryNamespace},
+		{name: "500 on a broad idempotency GET", policy: orker, seed: true,
+			script: answerOn(func(r s3scope.Request) bool {
+				return r.Verb == s3scope.Get && r.Key == IdempotencyPrefix+"/"+ScopeResultsSegment+"/orker-a"
+			}, s3scope.Answer{Status: 500, Code: "InternalError"}),
+			outcome: ScopeUnclear, detail: "InternalError"},
 		{name: "a 2xx to the conditional write", policy: orker, seed: true,
 			script:  answerOn(under(IdentityPrefix+"/", s3scope.Put), s3scope.Answer{Status: 200}),
 			outcome: ScopeUnscoped, detail: "put " + IdentityPrefix + "/", ignored: true},
@@ -166,6 +191,7 @@ func TestCheckStoreScope_ReadsEachAnswer(t *testing.T) {
 			f := newScopeFixture(t, tc.policy)
 			if tc.seed {
 				f.double.objects[ScopeSentinelKey] = []byte(scopeSentinelBody)
+				f.double.objects[ScopeIdempotencySentinelKey] = []byte(scopeIdempotencySentinelBody)
 			}
 			f.proxy.Script(tc.script)
 			timeout := tc.timeout
@@ -204,7 +230,7 @@ func TestCheckStoreScope_ReadsEachAnswer(t *testing.T) {
 			f.double.mu.Lock()
 			defer f.double.mu.Unlock()
 			for key := range f.double.objects {
-				if key != ScopeSentinelKey || !tc.seed {
+				if (key != ScopeSentinelKey && key != ScopeIdempotencySentinelKey) || !tc.seed {
 					t.Errorf("the check left %s behind", key)
 				}
 			}
@@ -231,6 +257,17 @@ func TestCheckStoreScope_AsksEveryCheckedPrefix(t *testing.T) {
 			}) {
 				t.Errorf("no %s of %s/", verb, prefix)
 			}
+		}
+	}
+	for _, wantKey := range []string{
+		ScopeSentinelKey,
+		ScopeIdempotencySentinelKey,
+		IdempotencyPrefix + "/" + ScopeResultsSegment + "/orker-a",
+	} {
+		if !slices.ContainsFunc(requests, func(r s3scope.Request) bool {
+			return r.Verb == s3scope.Get && r.Key == wantKey
+		}) {
+			t.Errorf("no GET of %s", wantKey)
 		}
 	}
 	// Of a read-only prefix the round asks for exactly what is not granted.
@@ -377,25 +414,62 @@ func storePrefixConstants(t *testing.T) []string {
 	return slices.Compact(out)
 }
 
-// TestEnsureScopeSentinel writes the sentinel once and leaves an existing
-// one alone.
+// TestEnsureScopeSentinel writes both sentinels once and leaves existing ones
+// alone; a failed write surfaces.
 func TestEnsureScopeSentinel(t *testing.T) {
 	d := newS3Double(t)
-	client := d.fastClient(t)
+	store := &S3OrkflowStore{client: d.fastClient(t), bucket: d.bucket}
 	for range 2 {
-		if err := ensureScopeSentinel(context.Background(), client, d.bucket); err != nil {
-			t.Fatalf("ensureScopeSentinel: %v", err)
+		if err := store.EnsureScopeSentinel(context.Background()); err != nil {
+			t.Fatalf("EnsureScopeSentinel: %v", err)
 		}
 	}
 	if got := string(d.objects[ScopeSentinelKey]); got != scopeSentinelBody {
-		t.Fatalf("sentinel = %q", got)
+		t.Fatalf("identity sentinel = %q", got)
 	}
-	d.objects[ScopeSentinelKey] = []byte("kept")
-	if err := ensureScopeSentinel(context.Background(), client, d.bucket); err != nil {
+	if got := string(d.objects[ScopeIdempotencySentinelKey]); got != scopeIdempotencySentinelBody {
+		t.Fatalf("idempotency sentinel = %q", got)
+	}
+	d.objects[ScopeSentinelKey] = []byte("kept identity")
+	d.objects[ScopeIdempotencySentinelKey] = []byte("kept idempotency")
+	if err := store.EnsureScopeSentinel(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	if string(d.objects[ScopeSentinelKey]) != "kept" {
+	if string(d.objects[ScopeSentinelKey]) != "kept identity" || string(d.objects[ScopeIdempotencySentinelKey]) != "kept idempotency" {
 		t.Fatal("an existing sentinel was rewritten")
+	}
+
+	// A failure writing either sentinel surfaces and names its path.
+	for _, key := range []string{ScopeSentinelKey, ScopeIdempotencySentinelKey} {
+		t.Run("failure on "+key, func(t *testing.T) {
+			d := newS3Double(t)
+			if key == ScopeIdempotencySentinelKey {
+				d.objects[ScopeSentinelKey] = []byte(scopeSentinelBody)
+			}
+			d.failPuts[key] = 100
+			store := &S3OrkflowStore{client: d.fastClient(t), bucket: d.bucket}
+			err := store.EnsureScopeSentinel(context.Background())
+			if err == nil {
+				t.Fatal("a failed sentinel write returned nil")
+			}
+			if !strings.Contains(err.Error(), key) {
+				t.Fatalf("error %q does not name %s", err, key)
+			}
+		})
+	}
+}
+
+// TestScopeHeadProbeVersion: the dedicated idempotency-head probe version is
+// the one the engine checks.
+func TestScopeHeadProbeVersion(t *testing.T) {
+	if ScopeHeadProbeVersion != "idempotency-head-1" {
+		t.Fatalf("ScopeHeadProbeVersion = %q", ScopeHeadProbeVersion)
+	}
+	if !slices.Contains(ScopeCheckedPrefixes, IdempotencyPrefix) {
+		t.Fatalf("ScopeCheckedPrefixes lacks %q: %q", IdempotencyPrefix, ScopeCheckedPrefixes)
+	}
+	if slices.Contains(OrkerAllowedPrefixes, IdempotencyPrefix) {
+		t.Fatalf("IdempotencyPrefix is on OrkerAllowedPrefixes")
 	}
 }
 

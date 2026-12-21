@@ -60,6 +60,14 @@ func (s terminalRefused) WriteSnapshot(ctx context.Context, namespace, runID str
 	return s.SnapshotStore.WriteSnapshot(ctx, namespace, runID, sequence, data)
 }
 
+func (s terminalRefused) WriteSnapshotVersion(ctx context.Context, namespace, runID string, sequence int64, data []byte) (string, string, error) {
+	run := &orkstackv1.Run{}
+	if s.down.Load() && proto.Unmarshal(data, run) == nil && isTerminalStatus(run.GetStatus()) {
+		return "", "", errors.New("object storage unavailable")
+	}
+	return s.SnapshotStore.WriteSnapshotVersion(ctx, namespace, runID, sequence, data)
+}
+
 func isTerminalStatus(s orkstackv1.Status) bool {
 	return s == orkstackv1.Status_STATUS_FAILED || s == orkstackv1.Status_STATUS_SUCCEEDED || s == orkstackv1.Status_STATUS_CANCELED
 }

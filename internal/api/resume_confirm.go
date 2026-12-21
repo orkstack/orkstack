@@ -74,6 +74,13 @@ type resumeSend struct {
 func (s *Service) confirmResume(
 	ctx context.Context, req *connect.Request[orkstackv1.ResumeRunRequest], base *resumeBase, p *resumePlanned, warnings []*orkstackv1.ResumeWarning,
 ) (*connect.Response[orkstackv1.ResumeRunResponse], error) {
+	// Resume reset uses the lease-only claim mode; while the keyed claim
+	// protocol is not active (or a routing reservation is pending) the reset
+	// is refused before any plan record is written or the run is marked
+	// resumed (design.md §3.7).
+	if err := s.checkClaimProtocolActive(ctx); err != nil {
+		return nil, err
+	}
 	if err := s.archiveSetAside(ctx, base); err != nil {
 		return nil, err
 	}

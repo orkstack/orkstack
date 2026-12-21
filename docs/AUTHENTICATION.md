@@ -661,8 +661,8 @@ says the deployment left `enforce` now, so lowering to `asserted` waits.
 What the record cannot stop: someone who deletes it while every engine is
 down, a bucket lifecycle rule or a restore that removes it, or an engine of
 an earlier release, which knows nothing of it. Exclude `metadata/identity/`
-from every lifecycle rule, and turn on versioning (and object lock, where
-the store has it) for it.
+and `metadata/idempotency/` from every lifecycle rule, and turn on versioning
+(and object lock, where the store has it) for it.
 
 ### The Orker attestation
 
@@ -748,24 +748,44 @@ the key first. A trigger's key is the trigger's. In `observe` and `asserted`
 a key is shared by everybody who submits into its namespace, because the
 caller may be a name nobody verified.
 
-A change of mode moves where a key is claimed, so for one key's life after it
-(the longest `engine.idempotency_ttl` any engine advertises, and five minutes)
-a submission looks in both places:
+The claim-head slots serialize shared and owner coordinates in one record
+([DEPLOY.md](./DEPLOY.md#5-ops-notes), "Idempotency keys"). An enforcing
+submission creates or uses its own owner slot (`owner:<sha256(...)>`) and
+never creates one while a shared slot exists. If a shared slot is present, it
+answers or starts that shared slot only after `mayTakeSharedClaim` / `run.read`
+and never creates or binds an owner slot. An `observe` or `asserted`
+submission with a verified caller first checks and uses its own owner slot
+(matching owner digest) under existing observe semantics; only **other
+owners'** slots block the shared key, with explicit precedence: any poisoned
+slot or poisoned owner answers `IDEMPOTENCY_KEY_RETIRED`; otherwise any active
+owner answers `IDEMPOTENCY_KEY_HELD` (`UNAVAILABLE`, no timestamp), with
+uniform error text that names no other owner's slot. An unverified or
+`asserted` caller has no owner digest and sees any owner slot as blocking with
+the same poisoned-before-active precedence. A shared slot is created only when
+no other-owner slot exists; no two claims are created across coordinates
+because shared and owner slots are serialized by the one head. The old
+`otherClaimsAlive` two-coordinate transition window is gone for the new
+protocol: the head serializes both coordinates atomically and legacy claim
+workers are drained before activation, while the mode record's lowering wait
+is unchanged.
 
-| Mode | A new key is | A submission also reads |
-|---|---|---|
-| `enforce` | the caller's | the namespace's shared key, after the deployment last entered `enforce` |
-| `observe` | the namespace's | the caller's own key, when the request carries a credential that verifies, after the deployment last left `enforce`, or its mode record was written |
-| `asserted` | the namespace's | nothing else: it verifies nobody |
-
-Where the key stands in both places, the caller is answered its own. A shared
-key read in `enforce` may be another caller's. Its run is answered, or started
-if it never was, only to a caller with `run.read` on it; any other is refused
-`permission_denied`, whatever it submitted, and starts nothing: use another
-key. A trigger is answered only the runs it started itself, and is refused 403
-otherwise. Where either place cannot be read, the submission is `unavailable`:
-submit again under the same key. A key that is not valid UTF-8 is refused, in
-every mode.
+Answers and peeks evaluate only the caller's own owner slot digest, the shared
+slot and the head's state/retired; they never disclose another owner's slot
+metadata and use uniform error texts. The 128-slot cap is whole-key: a single
+caller holds one owner slot; filling 128 slots requires 128 distinct owner
+coordinates (a trigger's key is one owner slot), and a shared slot never
+coexists with an owner slot. A poisoned shared slot or raw retirement blocks
+the raw key for all slots; a poisoned owner slot blocks its own coordinate and
+new shared slots while other distinct owner slots remain usable. A matching
+retry of a poisoned or retired key that finds its existing run is answered
+with that run (a shared slot requires `run.read`); otherwise the refusal is
+`IDEMPOTENCY_KEY_RETIRED`, or `CLAIM_RESET` for a reset, telling the caller to
+use another key. Keys are never freed early, and no refusal promises a free-by
+instant for a held, unattached, sealing or retired key. A trigger is answered
+only the runs it started itself, and is refused 403 otherwise. Where a key,
+head or claim cannot be read, the submission is `unavailable` or `internal`
+with "submit again under the same key", and no start is issued blind. A key
+that is not valid UTF-8 is refused, in every mode.
 
 Two things follow from a principal's id being a name. A service account
 deleted and made again under the same name inherits, for a key's life, the
@@ -783,6 +803,7 @@ says what it is in the identity it polls with, after its capabilities:
 hex digits of the SHA-256 of its `auth.admins` and `auth.orkers` (entries
 sorted, so the order they are written in does not matter). For example
 `48213@engine-2@ ork-caps=…,authn-enforce,mode=enforce,claim-ttl=24h0m0s,deployment=orkstack`.
+An engine of this release also advertises the `idempotency-head-1` capability.
 
 Once a minute each enforcing engine reads that channel. An engine whose mode
 is below `enforce` is logged at error level and shown by
@@ -798,6 +819,39 @@ a poller's identity, so the report is advice for an operator, never a
 decision. It refuses nothing: a poller stays listed for minutes after its
 process is gone, so a refusal would turn every deploy into an outage. The
 guard against an engine that does not enforce is the mode record.
+
+A separate **keyed capability guard** does refuse keyed submissions. Every
+engine advertises `idempotency-head-1` in its capabilities on that channel; a
+keyed submission checks that all live engine pollers (workflow channel and
+presence, scoped by deployment and Temporal namespace) advertise it before
+minting a run ID, writing admissions, or reading or CASing a claim head.
+Liveness is Temporal's own fresh poller list and expiry as the presence and
+capability code defines it, with no extra age heuristic; a read error fails
+closed. A live engine lacking the token or an unknown answer refuses keyed
+submissions `UNAVAILABLE` `CLAIM_PROTOCOL_UNAVAILABLE`. Unkeyed submissions,
+schedules and event sources are unaffected; triggers share submit's check and
+refusal.
+
+When task identity is configured or enabled for the deployment, the engine
+writes a sentinel under `metadata/idempotency/`, and every keyed entry point
+(`SubmitRun`, a trigger's `submitFrom`, retries and peeks) runs a **dedicated
+keyed head-scope check** before any head read, peek or candidate, independent
+of whether the Orkflow asks for task identity. It is not the per-tree
+`checkStoreScopedForIdentity` and it does not use an `UnscopedOrkers`
+projection that drops `DescribeOrker` errors: a live Orker whose report is
+missing, errored, not reported, ambiguous or unknown is unconfirmed and
+refuses keyed submissions with `IDENTITY_STORE_UNSCOPED` in both
+`identity.unscoped_orkers: refuse` and `report` modes (report mode only
+affects task-identity run checks). The Orker's probe must fail read, GetObject,
+list, put and delete on the sentinel and prefix, and a broad GET of the
+prefix; its report carries the `idempotency-head-1` probe version. With task
+identity off (local/dev, single-credential `make up`, CI/Seaweed dev stack,
+examples), keyed submissions proceed and a one-time log and metric
+`ork.idempotency.head_unscoped` records that the head is not a security
+boundary in that single trust domain. Production bucket and IAM policy must
+deny every Orker credential read, list and write on `metadata/idempotency/`
+([DEPLOY.md](./DEPLOY.md#an-orkers-own-storage-credential), "An Orker's own
+storage credential").
 
 A value the identity cannot carry (over 100 bytes, or holding a space, a
 comma, `=` or anything but printable ASCII) is left unsaid and logged at

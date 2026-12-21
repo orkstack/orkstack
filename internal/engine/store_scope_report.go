@@ -6,6 +6,7 @@ import (
 	"time"
 
 	orkstackv1 "github.com/orkstack/orkstack/gen/go/orkstack/v1"
+	"github.com/orkstack/orkstack/pkg/artifacts"
 )
 
 // The engine's half of the storage scope check (docs/DEPLOY.md, "An Orker's
@@ -24,7 +25,10 @@ const StoreScopeReportInterval = time.Minute
 type UnscopedOrker struct {
 	OrkerID string
 	// Verdict is "unscoped", "no verdict" (no round has ended either way, or
-	// a scoped verdict lapsed) or "not reported" (an older build).
+	// a scoped verdict lapsed) or "not reported" (an older build). A row
+	// from UnconfirmedHeadScoped can also say "not answered" (the Orker
+	// could not be asked) or "head probe not confirmed" (a scoped report
+	// whose detail is not the head-scope probe version).
 	Verdict string
 	Detail  string
 }
@@ -45,6 +49,49 @@ func UnscopedOrkers(fleet []FleetOrker) []UnscopedOrker {
 		switch d.GetStoreScope() {
 		case orkstackv1.StoreScope_STORE_SCOPE_SCOPED:
 			continue
+		case orkstackv1.StoreScope_STORE_SCOPE_UNSCOPED:
+			u.Verdict = "unscoped"
+		case orkstackv1.StoreScope_STORE_SCOPE_UNKNOWN:
+			u.Verdict = "no verdict"
+		default:
+			u.Verdict = "not reported"
+		}
+		out = append(out, u)
+	}
+	return out
+}
+
+// UnconfirmedHeadScoped lists the Orkers of fleet whose storage-scope report
+// does not confirm the idempotency claim-head prefix was probed for the
+// dedicated keyed check: an Orker that could not be asked (o.Err != nil or
+// Described == nil), one with no/unknown/unscoped verdict, or a scoped report
+// whose Detail is not artifacts.ScopeHeadProbeVersion. It is intentionally
+// different from UnscopedOrkers, which skips unanswered Orkers and does not
+// require the head probe version: the keyed head boundary fails closed on
+// any unconfirmed live Orker. Verdict strings: "unscoped", "no verdict",
+// "not reported", "not answered", "head probe not confirmed".
+func UnconfirmedHeadScoped(fleet []FleetOrker) []UnscopedOrker {
+	var out []UnscopedOrker
+	for _, o := range fleet {
+		d := o.Described
+		if o.Err != nil || d == nil {
+			id := o.Presence.Identity
+			if d != nil && d.GetOrkerId() != "" {
+				id = d.GetOrkerId()
+			}
+			out = append(out, UnscopedOrker{OrkerID: id, Verdict: "not answered", Detail: "did not answer"})
+			continue
+		}
+		u := UnscopedOrker{OrkerID: d.GetOrkerId(), Detail: d.GetStoreScopeDetail()}
+		if u.OrkerID == "" {
+			u.OrkerID = o.Presence.Identity
+		}
+		switch d.GetStoreScope() {
+		case orkstackv1.StoreScope_STORE_SCOPE_SCOPED:
+			if d.GetStoreScopeDetail() == artifacts.ScopeHeadProbeVersion {
+				continue
+			}
+			u.Verdict = "head probe not confirmed"
 		case orkstackv1.StoreScope_STORE_SCOPE_UNSCOPED:
 			u.Verdict = "unscoped"
 		case orkstackv1.StoreScope_STORE_SCOPE_UNKNOWN:

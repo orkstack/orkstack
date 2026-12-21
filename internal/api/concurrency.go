@@ -224,24 +224,31 @@ func (s *Service) checkConcurrencyBounds(wf *orkstackv1.Orkflow) error {
 // built, because a key claimed and never started starts with this
 // submission's. A lookup that fails is no answer: the checks run.
 func (s *Service) keyBound(ctx context.Context, namespace string, claim claimCoords) bool {
-	if claim.own == "" || s.idempotency == nil {
+	if claim.key == "" || claim.headKey == "" {
 		return false
 	}
-	for _, at := range []string{claim.own, claim.other} {
-		if at == "" {
-			continue
-		}
-		_, bound, err := s.idempotency.Lookup(ctx, at)
-		if err != nil {
-			s.logger.Warn("an idempotency key's binding could not be read before the concurrency checks; checking",
-				"namespace", namespace, "error", err)
-			return false
-		}
-		if bound {
-			return true
-		}
+	head, _, exists, err := s.readClaimHeadRaw(ctx, claim.headKey)
+	if err != nil {
+		s.claimLog().Warn("an idempotency key's claim head could not be read before the concurrency checks; checking",
+			"namespace", namespace, "error", err)
+		return false
 	}
-	return false
+	if !exists || head == nil {
+		return false
+	}
+	if head.State == artifacts.ClaimHeadStateRetired {
+		return true
+	}
+	if claim.enforce {
+		return head.Slot(claim.ownerSlot) != nil || head.Slot(artifacts.ClaimSlotShared) != nil
+	}
+	if claim.ownerSlot != "" && head.Slot(claim.ownerSlot) != nil {
+		return true
+	}
+	if head.Slot(artifacts.ClaimSlotShared) != nil {
+		return true
+	}
+	return len(head.Slots) > 0
 }
 
 // planConcurrency is §7.1 steps 3 and 4 and the plan, for the run and for every

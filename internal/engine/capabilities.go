@@ -9,6 +9,7 @@ import (
 	taskqueuepb "go.temporal.io/api/taskqueue/v1"
 
 	"github.com/orkstack/orkstack/internal/payloadcrypt"
+	"github.com/orkstack/orkstack/internal/task"
 )
 
 // Engine capabilities (docs/DEPLOY.md §5, "Engine capabilities and the fleet
@@ -106,12 +107,24 @@ const CapabilityRunTemplateRoots = "run-template-roots"
 // member nor holds itself to it (e63-design.md §5).
 const CapabilityOrkerAttestation = "orker-attestation"
 
+// CapabilityIdempotencyHead is what every keyed submission needs of every
+// live engine of its deployment, on the engine's workflow channel and on the
+// engines' presence channel: a build that writes and inspects the CAS
+// claim-head record for idempotency (E140-CP, design.md §7). Unlike the
+// capabilities above, which gate one run's shape or a feature that falls back
+// while absent, it gates every keyed submission during rollout. While any
+// fresh poller of the deployment lacks it, a keyed submission is refused
+// CLAIM_PROTOCOL_UNAVAILABLE before minting a run ID, writing an admission or
+// touching the claim head; an older build could otherwise start under a key
+// without consulting the head. MissingEngineCapability checks the fleet.
+const CapabilityIdempotencyHead = "idempotency-head-1"
+
 // EngineCapabilities is what this build can run, in the order it advertises
 // them. A later stage appends its own token; a token is never removed while a
 // release that relies on it may still poll.
 var EngineCapabilities = []string{CapabilityEachItems10k, CapabilityDefinitionRef, CapabilitySnapshotOverlay,
 	CapabilityWebhookByID, CapabilityRunTimeout, CapabilityEachLines, CapabilityRunPause, CapabilityConcurrency, CapabilityWorkloadIdentity,
-	CapabilityRunTemplateRoots, CapabilityOrkerAttestation}
+	CapabilityRunTemplateRoots, CapabilityOrkerAttestation, CapabilityIdempotencyHead}
 
 // capabilitySuffix separates a process's SDK identity from what it advertises.
 const capabilitySuffix = " ork-caps="
@@ -276,6 +289,72 @@ func (c *TemporalReleaseCluster) MissingCapability(ctx context.Context, capabili
 				note(poller)
 			}
 		}
+	}
+	out := make([]string, 0, len(missing)+anonymous)
+	for identity := range missing {
+		out = append(out, identity)
+	}
+	sort.Strings(out)
+	for i := 0; i < anonymous; i++ {
+		out = append(out, "")
+	}
+	return out, nil
+}
+
+// MissingEngineCapability returns the identity of every fresh poller of this
+// deployment, on the engine workflow channel and on the engines' presence
+// channel, that does not advertise capability; an empty/identity-less poller
+// counts as missing (returned as ""). Pollers of another deployment are
+// skipped. Any channel/describe error is returned (caller fails closed).
+//
+// Unlike MissingCapability, this checks every fresh poller of the deployment
+// whatever its build or the channel's routing, and never narrows the workflow
+// channel to the current and ramping builds: a keyed submission is decided by
+// the claim protocol wherever an engine polls, so an old engine still
+// registered on any draining build refuses the whole deployment. Presence
+// pollers are filtered by the deployment their identity describes
+// (ParseEngineDescription): one naming no deployment (an old release) is
+// checked and one naming another deployment is skipped.
+func (c *TemporalReleaseCluster) MissingEngineCapability(ctx context.Context, capability string) ([]string, error) {
+	described, err := c.describeChannel(ctx, c.engineQueue, enumspb.TASK_QUEUE_TYPE_WORKFLOW, false)
+	if err != nil {
+		return nil, c.fail(ReleaseOpRead, "describe the engine's channel for the keyed capability check", "", err)
+	}
+	now, within := c.now(), c.freshness()
+	missing := map[string]bool{}
+	var anonymous int
+	note := func(poller *taskqueuepb.PollerInfo) {
+		identity := poller.GetIdentity()
+		if identity == "" {
+			anonymous++
+			return
+		}
+		if !identityHas(identity, capability) {
+			missing[identity] = true
+		}
+	}
+	for _, poller := range described.GetPollers() {
+		if !freshPoller(poller, now, within) {
+			continue
+		}
+		if opts := poller.GetDeploymentOptions(); opts != nil &&
+			opts.GetDeploymentName() != "" && opts.GetDeploymentName() != c.deployment {
+			continue // another deployment's engine shares this namespace
+		}
+		note(poller)
+	}
+	presence, err := c.describeChannel(ctx, task.EnginesQueue, enumspb.TASK_QUEUE_TYPE_ACTIVITY, false)
+	if err != nil {
+		return nil, c.fail(ReleaseOpRead, "describe the engines' presence channel for the keyed capability check", "", err)
+	}
+	for _, poller := range presence.GetPollers() {
+		if !freshPoller(poller, now, within) {
+			continue
+		}
+		if d := ParseEngineDescription(poller.GetIdentity()); d.Deployment != "" && d.Deployment != c.deployment {
+			continue // another deployment's engine shares the presence channel
+		}
+		note(poller)
 	}
 	out := make([]string, 0, len(missing)+anonymous)
 	for identity := range missing {

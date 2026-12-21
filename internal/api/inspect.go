@@ -42,11 +42,15 @@ func (s *Service) InspectRun(
 	if err != nil {
 		return nil, err
 	}
+	rows, stale, err := taskRowsOf(run)
+	if err != nil {
+		return nil, err
+	}
 	taskID := req.Msg.GetTaskId()
 	if err := checkItemRequiresTask(taskID, req.Msg.Item); err != nil {
 		return nil, err
 	}
-	if taskID != "" && !hasTask(run, taskID) {
+	if taskID != "" && !hasTaskIn(rows, taskID) {
 		return nil, connect.NewError(connect.CodeNotFound,
 			fmt.Errorf("task %q not found in run %q", taskID, run.GetId()))
 	}
@@ -59,6 +63,7 @@ func (s *Service) InspectRun(
 			RunStatus:  run.GetStatus(),
 			Attempts:   []*orkstackv1.LiveAttempt{},
 			ComputedAt: timestamppb.New(now),
+			ReadLosses: staleReadLosses(run, stale),
 		}), nil
 	}
 	if isTerminalStatus(run.GetStatus()) {
@@ -90,8 +95,8 @@ func (s *Service) InspectRun(
 		return nothingLive()
 	}
 
-	order := make(map[string]int, len(run.GetTaskRuns()))
-	for i, task := range run.GetTaskRuns() {
+	order := make(map[string]int, len(rows))
+	for i, task := range rows {
 		order[task.GetTaskId()] = i
 	}
 	attempts := make([]*orkstackv1.LiveAttempt, 0, len(live.Attempts))
@@ -122,12 +127,13 @@ func (s *Service) InspectRun(
 			return attempts[i].GetTaskId() < attempts[j].GetTaskId()
 		}
 	})
-	s.markCapacityWaits(ctx, run, attempts, now)
+	s.markCapacityWaits(ctx, run, rows, attempts, now)
 	s.fillLiveIdentities(ctx, run, attempts, now)
 	return connect.NewResponse(&orkstackv1.InspectRunResponse{
 		RunStatus:  run.GetStatus(),
 		Attempts:   attempts,
 		ComputedAt: timestamppb.New(now),
+		ReadLosses: staleReadLosses(run, stale),
 	}), nil
 }
 
@@ -159,13 +165,14 @@ const capacityWaitAfter = 2 * time.Second
 func (s *Service) markCapacityWaits(
 	ctx context.Context,
 	run *orkstackv1.Run,
+	rows []*orkstackv1.TaskRun,
 	attempts []*orkstackv1.LiveAttempt,
 	now time.Time,
 ) {
 	if s.inventory == nil {
 		return
 	}
-	waiting, pools := waitingByPool(run, attempts, now)
+	waiting, pools := waitingByPool(rows, attempts, now)
 	if len(pools) == 0 {
 		return
 	}
@@ -207,7 +214,7 @@ func (s *Service) markCapacityWaits(
 // the pool each waits on, and the pools in the order first met: SCHEDULED
 // with no retry backoff for at least capacityWaitAfter, and waitingPool's.
 func waitingByPool(
-	run *orkstackv1.Run,
+	rows []*orkstackv1.TaskRun,
 	attempts []*orkstackv1.LiveAttempt,
 	now time.Time,
 ) (map[string][]*orkstackv1.LiveAttempt, []string) {
@@ -222,8 +229,8 @@ func waitingByPool(
 			continue
 		}
 		if tasks == nil {
-			tasks = make(map[string]*orkstackv1.TaskRun, len(run.GetTaskRuns()))
-			for _, taskRun := range run.GetTaskRuns() {
+			tasks = make(map[string]*orkstackv1.TaskRun, len(rows))
+			for _, taskRun := range rows {
 				tasks[taskRun.GetTaskId()] = taskRun
 			}
 		}

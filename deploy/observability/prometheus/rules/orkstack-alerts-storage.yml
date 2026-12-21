@@ -45,6 +45,47 @@ groups:
       description: The archive sweep found a finished run the cluster had already deleted, with no archive.
       runbook_url: https://github.com/orkstack/orkstack/blob/main/docs/RUNBOOKS.md#orkstackrunlost
       summary: A finished run was lost before it was archived.
+  - alert: OrkStackArchivedWithoutKey
+    expr: sum by (ork_deployment) (((ork_archive_sweep_runs_total{outcome="archived_without_key"} - last_over_time(ork_archive_sweep_runs_total{outcome="archived_without_key"}[1d] offset 1h)) > 0) or ((ork_archive_sweep_runs_total{outcome="archived_without_key"} unless last_over_time(ork_archive_sweep_runs_total{outcome="archived_without_key"}[1d] offset 1h)) and on (ork_deployment) (count by (ork_deployment) (last_over_time(ork_build_info[1d] offset 1h)) > 0))) > 0
+    labels:
+      component: archive
+      severity: critical
+    annotations:
+      dashboard: /d/orkstack
+      description: At its final pass before the cluster deletes it, a finished run whose payload key no engine held was archived from what is plaintext, with a gap for what is sealed.
+      runbook_url: https://github.com/orkstack/orkstack/blob/main/docs/RUNBOOKS.md#orkstackarchivedwithoutkey
+      summary: An encrypted run was archived without its payload key.
+  - alert: OrkStackSnapshotStateLost
+    expr: sum by (ork_deployment, cause, path) (((ork_engine_snapshot_degraded_total{cause!~"base_changed|base_replaced"} - last_over_time(ork_engine_snapshot_degraded_total{cause!~"base_changed|base_replaced"}[1d] offset 10m)) > 0) or ((ork_engine_snapshot_degraded_total{cause!~"base_changed|base_replaced"} unless last_over_time(ork_engine_snapshot_degraded_total{cause!~"base_changed|base_replaced"}[1d] offset 10m)) and on (ork_deployment) (count by (ork_deployment) (last_over_time(ork_build_info[1d] offset 10m)) > 0))) > 0
+    labels:
+      component: engine
+      severity: warning
+    annotations:
+      dashboard: /d/orkstack
+      description: 'A snapshot read or write degraded for cause "{{ $labels.cause }}" on path "{{ $labels.path }}": the run''s saved state may be missing, undecodable or replaced.'
+      runbook_url: https://github.com/orkstack/orkstack/blob/main/docs/RUNBOOKS.md#orkstacksnapshotstatelost
+      summary: A run's saved state could not be read.
+  - alert: OrkStackSnapshotBaseCheckFailing
+    expr: sum by (ork_deployment, verdict) (increase(ork_engine_snapshot_base_check_failed_total[30m])) > 0
+    for: 30m
+    labels:
+      component: engine
+      severity: warning
+    annotations:
+      dashboard: /d/orkstack
+      description: 'Snapshot base-version checks failed with verdict "{{ $labels.verdict }}" for 30 minutes: while they fail, a replaced base is not healed by the writer.'
+      runbook_url: https://github.com/orkstack/orkstack/blob/main/docs/RUNBOOKS.md#orkstacksnapshotbasecheckfailing
+      summary: The snapshot writer cannot check its base.
+  - alert: OrkStackAwaitStateUnreadable
+    expr: sum by (ork_deployment, door, record) (((ork_api_await_rows_unreadable_total - last_over_time(ork_api_await_rows_unreadable_total[1d] offset 10m)) > 0) or ((ork_api_await_rows_unreadable_total unless last_over_time(ork_api_await_rows_unreadable_total[1d] offset 10m)) and on (ork_deployment) (count by (ork_deployment) (last_over_time(ork_build_info[1d] offset 10m)) > 0))) > 0
+    labels:
+      component: api
+      severity: warning
+    annotations:
+      dashboard: /d/orkstack
+      description: An await door refused an answer for an unreadable run (door "{{ $labels.door }}", record "{{ $labels.record }}").
+      runbook_url: https://github.com/orkstack/orkstack/blob/main/docs/RUNBOOKS.md#orkstackawaitstateunreadable
+      summary: An await answer was refused while the run's state could not be read.
   - alert: OrkStackAuditRecordsDropped
     expr: sum by (ork_deployment, action) (((ork_audit_records_total{outcome="dropped"} - last_over_time(ork_audit_records_total{outcome="dropped"}[1d] offset 15m)) > 0) or ((ork_audit_records_total{outcome="dropped"} unless last_over_time(ork_audit_records_total{outcome="dropped"}[1d] offset 15m)) and on (ork_deployment) (count by (ork_deployment) (last_over_time(ork_build_info[1d] offset 15m)) > 0))) > 0
     labels:

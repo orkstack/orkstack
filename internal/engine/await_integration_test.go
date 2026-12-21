@@ -28,6 +28,7 @@ import (
 	"github.com/orkstack/orkstack/gen/go/orkstack/v1/orkstackv1connect"
 	"github.com/orkstack/orkstack/internal/api"
 	"github.com/orkstack/orkstack/internal/engine"
+	"github.com/orkstack/orkstack/internal/identity"
 	"github.com/orkstack/orkstack/internal/task"
 	"github.com/orkstack/orkstack/pkg/artifacts"
 
@@ -45,7 +46,9 @@ type awaitStack struct {
 	namespace  string
 	runQueue   string
 	orkerQueue string
-	snapshots  *testSnapshotStore
+	cfg        artifacts.Config
+	snapshots  engine.SnapshotStore
+	records    *artifacts.RecordStore
 	store      artifacts.Store
 	starter    *engine.TemporalStarter
 	reader     *engine.TemporalRunReader
@@ -61,6 +64,16 @@ type awaitStack struct {
 type awaitStackOptions struct {
 	// noOrker starts no Orker activity worker at all.
 	noOrker bool
+	// s3Snapshots keeps run snapshots in the test's object store, so a test
+	// can delete them.
+	s3Snapshots bool
+	// recordedResults makes every submitted run a run whose results the
+	// engine records: its submit writes an admission and pins plan.Identity,
+	// and the API is wired to the record store and the pause capability.
+	recordedResults bool
+	// taskErr, when set, runs in the stand-in Orker before a task answers;
+	// a returned error fails that attempt.
+	taskErr func(*orkstackv1.ExecuteTaskInput) error
 }
 
 func newAwaitStack(t *testing.T, opts awaitStackOptions) *awaitStack {
@@ -89,12 +102,25 @@ func newAwaitStack(t *testing.T, opts awaitStackOptions) *awaitStack {
 
 	store, err := artifacts.New(cfg)
 	must.OKf(t, err, "open artifact store")
+	var snapshots engine.SnapshotStore = newTestSnapshotStore()
+	if opts.s3Snapshots {
+		s3Snapshots, err := artifacts.NewS3RunSnapshotStore(ctx, cfg)
+		must.OKf(t, err, "open snapshot store")
+		snapshots = s3Snapshots
+	}
+	var records *artifacts.RecordStore
+	if opts.recordedResults {
+		records, err = artifacts.NewRecordStore(ctx, cfg)
+		must.OKf(t, err, "open record store")
+	}
 	token := fmt.Sprintf("%d_%d", os.Getpid(), time.Now().UnixNano())
 	s := &awaitStack{
 		t: t, ctx: ctx, client: temporalClient, namespace: namespace,
 		runQueue:   "ork-await-run-" + token,
 		orkerQueue: "ork-await-tasks-" + token,
-		snapshots:  newTestSnapshotStore(),
+		cfg:        cfg,
+		snapshots:  snapshots,
+		records:    records,
 		store:      store,
 		inputs:     map[string]*orkstackv1.ExecuteTaskInput{},
 	}
@@ -120,6 +146,11 @@ func newAwaitStack(t *testing.T, opts awaitStackOptions) *awaitStack {
 				s.mu.Lock()
 				s.inputs[in.GetRunId()+"/"+in.GetTaskId()] = in
 				s.mu.Unlock()
+				if opts.taskErr != nil {
+					if err := opts.taskErr(in); err != nil {
+						return nil, err
+					}
+				}
 				return &orkstackv1.ExecuteTaskResult{TaskId: in.GetTaskId(), ValuesJson: []byte(`{}`)}, nil
 			},
 			activity.RegisterOptions{Name: task.ActivityExecuteTask})
@@ -127,17 +158,31 @@ func newAwaitStack(t *testing.T, opts awaitStackOptions) *awaitStack {
 		t.Cleanup(orkerWorker.Stop)
 	}
 
-	s.starter = engine.NewTemporalStarterWithOrkerQueue(temporalClient, s.runQueue, s.orkerQueue)
+	s.starter = engine.NewTemporalStarterWithOrkerQueue(temporalClient, s.runQueue, s.orkerQueue).
+		WithClusterIdentity(namespace, "await-integration")
 	s.reader = engine.NewTemporalRunReader(temporalClient).WithSnapshotStore(s.snapshots)
-	s.svc = api.NewService(api.Config{
+	apiStarter := engine.RunStarter(s.starter)
+	if opts.recordedResults {
+		apiStarter = &recordedStartStarter{TemporalStarter: s.starter, records: records}
+	}
+	apiCfg := api.Config{
 		Orkflows:      engine.NewMemoryOrkflowStore(),
-		Starter:       s.starter,
+		Starter:       apiStarter,
 		Reader:        s.reader,
 		RawQueue:      s.orkerQueue,
 		Artifacts:     cfg,
 		ArtifactStore: store,
 		Limits:        engine.DefaultLimits(),
-	})
+		Capabilities:  everyEngineHolds{},
+	}
+	if opts.recordedResults {
+		apiCfg.AwaitRecords = records
+		apiCfg.AwaitChecks = &identity.FollowsCheck{Store: records}
+		apiCfg.RecordedResults = records
+		apiCfg.ClockSkew = time.Minute
+		apiCfg.SnapshotOverlays = true
+	}
+	s.svc = api.NewService(apiCfg)
 	s.serve()
 	return s
 }
@@ -148,8 +193,17 @@ func (s *awaitStack) startRunWorker() {
 		LocalActivityWorkerOnly:     true,
 	})
 	engine.RegisterWorkflows(w)
-	w.RegisterActivityWithOptions(engine.NewSnapshotActivities(s.snapshots).WriteSnapshot,
+	snapshots := engine.NewSnapshotActivities(s.snapshots)
+	w.RegisterActivityWithOptions(snapshots.WriteSnapshot,
 		activity.RegisterOptions{Name: engine.ActivityWriteSnapshot})
+	w.RegisterActivityWithOptions(snapshots.WriteSnapshotOrOverlay,
+		activity.RegisterOptions{Name: engine.ActivityWriteSnapshotOrOverlay})
+	var resolutions engine.ResolutionReader
+	if s.records != nil {
+		resolutions = s.records
+	}
+	w.RegisterActivityWithOptions(engine.NewResolutionReadActivities(resolutions).ReadResolution,
+		activity.RegisterOptions{Name: engine.ActivityReadResolution})
 	must.OKf(s.t, w.Start(), "start run worker")
 	s.runWorker = w
 	s.t.Cleanup(func() {

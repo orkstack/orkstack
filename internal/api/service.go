@@ -11,6 +11,7 @@ import (
 	"math"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"connectrpc.com/connect"
@@ -22,6 +23,7 @@ import (
 	"github.com/orkstack/orkstack/internal/held"
 	"github.com/orkstack/orkstack/internal/identity"
 	"github.com/orkstack/orkstack/internal/listfilter"
+	"github.com/orkstack/orkstack/internal/onceper"
 	"github.com/orkstack/orkstack/internal/payloadcrypt"
 	"github.com/orkstack/orkstack/internal/provider"
 	"github.com/orkstack/orkstack/internal/stablejson"
@@ -78,6 +80,20 @@ type RunArchive interface {
 // is: the namespace router hands one out with every binding.
 type RunReader = engine.RunReader
 
+// ClaimMetricHooks receives the claim-head protocol's counters and gauge
+// values. A nil hook records nothing. No hook receives a raw key, principal
+// or input.
+type ClaimMetricHooks struct {
+	HeadCAS         func(ctx context.Context, result string)
+	PoisonedSlot    func(ctx context.Context, cause string)
+	RetiredHead     func(ctx context.Context, cause string)
+	StartPending    func(ctx context.Context, outcome string)
+	StartPendingAge func(ctx context.Context, seconds float64)
+	HeadCreated     func(ctx context.Context, bytes int)
+	HeadUnscoped    func(ctx context.Context)
+	StaleSlots      func(ctx context.Context, count int64)
+}
+
 // Config wires a Service to its stores and Temporal seams.
 type Config struct {
 	// ReservedAudiences are the audiences no task identity may ask for:
@@ -129,17 +145,36 @@ type Config struct {
 	Runs *engine.RunStore
 	Bus  *engine.EventBus
 
-	// Idempotency decides which run an idempotency key names. `ork` wires
-	// engine.TemporalIdempotency, so the decision is the cluster's and every
-	// replica gets the same answer. Nil substitutes the process-local
-	// claimer, which is correct for one process and therefore for unit tests
-	// only.
+	// Idempotency is the seam to the per-execution claim workflow
+	// (engine.ClaimHeadWorkflow). `ork` wires engine.TemporalIdempotency.
+	// Nil substitutes the in-memory test double, which is correct for one
+	// process and therefore for unit tests only.
 	Idempotency IdempotencyClaimer
+	// ClaimHeads is the durable compare-and-swap claim-head and protocol
+	// store (metadata/idempotency/). Nil substitutes an in-memory store
+	// whose protocol record is active, a unit-test convenience. `ork` wires
+	// the S3 store; an explicitly provided store is used as it is.
+	ClaimHeads *artifacts.ClaimHeadStore
+	// DeploymentID is the deployment identity scoping claim heads and the
+	// protocol record. Empty uses System.DeploymentName, and when that is
+	// empty task.DefaultDeploymentName (the unit-test and local default).
+	DeploymentID string
+	// TemporalNamespace is the Temporal namespace identity scoping claim
+	// heads and the protocol record (ORK_TEMPORAL_NAMESPACE). Empty uses
+	// task.DefaultNamespace; `ork` sets it explicitly.
+	TemporalNamespace string
 
 	// OnLegacyPending is called each time a key claimed by an earlier
 	// release is answered with a pending run that could not be found
 	// (ork.idempotency.legacy_pending). Nil counts nothing.
 	OnLegacyPending func(context.Context)
+	// OnPeekReadFailure is called for each read of a key, its claim life, its
+	// source or its run that could not be read
+	// (ork.api.idempotency.peek_read_failures{stage,verdict}). Nil counts nothing.
+	OnPeekReadFailure func(ctx context.Context, stage, verdict string)
+	// ClaimMetrics count the claim-head protocol's state (docs/DEPLOY.md §5,
+	// "The claim-head and activation metrics"). Zero hooks record nothing.
+	ClaimMetrics ClaimMetricHooks
 
 	// Archive is the durable run history. Nil keeps runs in process only.
 	Archive RunArchive
@@ -370,6 +405,9 @@ type Config struct {
 	// this covers the one that never did, when StartRun fails.
 	Notifier engine.RunNotifier
 
+	// SnapshotObserver receives the snapshot-degraded counter's counts from
+	// LookupRun's closed-run path and the archive read; nil counts nothing.
+	SnapshotObserver engine.SnapshotObserver
 	// Observer is the telemetry seam's counterpart to Notifier: it is
 	// announced the same synthesized RUN_FAILED event, so a run that never
 	// reached Temporal is still counted and logged like any other. The
@@ -387,6 +425,9 @@ type Config struct {
 	// schedule fires and the schedule API's requests. Nil counts nothing.
 	TriggerMetrics  *telemetry.TriggerMetrics
 	ScheduleMetrics *telemetry.ScheduleMetrics
+	// AwaitMetrics counts await door refusals made while a run's task rows
+	// could not be read (ork.api.await.rows_unreadable); nil counts nothing.
+	AwaitMetrics *telemetry.AwaitMetrics
 	// ConcurrencyMetrics counts a concurrency limit's submit refusals as
 	// arrivals (ork.concurrency.arrivals); nil counts none.
 	ConcurrencyMetrics *telemetry.ConcurrencyMetrics
@@ -753,8 +794,16 @@ type Service struct {
 	commits     artifacts.CommitStore
 	logPoll     LogPollOptions
 	idempotency IdempotencyClaimer
-	webhooks    *webhooks.Registry
-	triggers    triggers.Store
+	// claimHeads, claimDeployment and claimTemporalNamespace are the claim
+	// head protocol's object store and scope identities (Config.ClaimHeads,
+	// DeploymentID and TemporalNamespace, defaulted). headUnscopedOnce is the
+	// one-time identity-off notice.
+	claimHeads             *artifacts.ClaimHeadStore
+	claimDeployment        string
+	claimTemporalNamespace string
+	headUnscopedOnce       sync.Once
+	webhooks               *webhooks.Registry
+	triggers               triggers.Store
 	// eventSources and eventSourceSettings are Config's; evaluations bounds
 	// the evaluations each namespace runs at once on this replica.
 	eventSources              eventsources.Store
@@ -842,6 +891,12 @@ type Service struct {
 	awaitSpacings            *artifacts.RecordSpacings
 	awaitTold                awaitTellings
 	awaitLimits              *identity.MintLimits
+	awaitRefusalLogOnce      sync.Once
+	awaitRefusalLog          *onceper.Limiter
+	awaitTellOnce            sync.Once
+	awaitTellLimit           *onceper.Limiter
+	awaitTellFlightsOnce     sync.Once
+	awaitTellFlights         *awaitTellCoalescer
 	storeOffset              storeOffsetReading
 	clockSkew                time.Duration
 	engineBuild              string
@@ -869,14 +924,16 @@ type Service struct {
 	access *AccessControl
 	// rpcMetrics records API calls and open streams (MuxOptions.RPCMetrics);
 	// nil records nothing.
-	rpcMetrics *telemetry.RPCMetrics
-	auditStore artifacts.AuditStore
-	notifier   engine.RunNotifier
-	observer   engine.EventObserver
-	admissions engine.AdmissionObserver
+	rpcMetrics       *telemetry.RPCMetrics
+	auditStore       artifacts.AuditStore
+	notifier         engine.RunNotifier
+	observer         engine.EventObserver
+	admissions       engine.AdmissionObserver
+	snapshotObserver engine.SnapshotObserver
 	// triggerMetrics and scheduleMetrics are Config's; nil counts nothing.
 	triggerMetrics     *telemetry.TriggerMetrics
 	scheduleMetrics    *telemetry.ScheduleMetrics
+	awaitMetrics       *telemetry.AwaitMetrics
 	concurrencyMetrics *telemetry.ConcurrencyMetrics
 	eventSourceMetrics *telemetry.EventSourceEngineMetrics
 	// usage measures a namespace's reserved consumption for GetUsage and for
@@ -1007,9 +1064,11 @@ type Service struct {
 	// starts stands in for the cluster's first-start read when no reader
 	// is wired (a unit test); retentionRead caches the cluster's reported
 	// retention; onLegacyPending counts a legacy key answered PENDING.
-	starts          processStarts
-	retentionRead   retentionReading
-	onLegacyPending func(context.Context)
+	starts            processStarts
+	retentionRead     retentionReading
+	onLegacyPending   func(context.Context)
+	onPeekReadFailure func(ctx context.Context, stage, verdict string)
+	claimMetrics      ClaimMetricHooks
 }
 
 // NewService builds a Service, filling in defaults for anything omitted.
@@ -1042,7 +1101,12 @@ func NewService(cfg Config) *Service {
 		commits:                   cfg.Commits,
 		logPoll:                   cfg.LogPoll,
 		idempotency:               cfg.Idempotency,
+		claimHeads:                cfg.ClaimHeads,
+		claimDeployment:           firstNonEmpty(cfg.DeploymentID, cfg.System.DeploymentName, task.DefaultDeploymentName),
+		claimTemporalNamespace:    firstNonEmpty(cfg.TemporalNamespace, task.DefaultNamespace),
 		onLegacyPending:           cfg.OnLegacyPending,
+		onPeekReadFailure:         cfg.OnPeekReadFailure,
+		claimMetrics:              cfg.ClaimMetrics,
 		webhooks:                  cfg.Webhooks,
 		triggers:                  cfg.Triggers,
 		eventSources:              cfg.EventSources,
@@ -1072,6 +1136,7 @@ func NewService(cfg Config) *Service {
 		redelivery:                cfg.Redelivery,
 		notifier:                  cfg.Notifier,
 		observer:                  cfg.Observer,
+		snapshotObserver:          cfg.SnapshotObserver,
 		identityAdmissions:        cfg.IdentityAdmissions,
 		providers:                 cfg.Providers,
 		payloadEncryptionEnabled:  cfg.PayloadEncryptionEnabled,
@@ -1089,6 +1154,7 @@ func NewService(cfg Config) *Service {
 		clockSkew:                 cfg.ClockSkew,
 		triggerMetrics:            cfg.TriggerMetrics,
 		scheduleMetrics:           cfg.ScheduleMetrics,
+		awaitMetrics:              cfg.AwaitMetrics,
 		concurrencyMetrics:        cfg.ConcurrencyMetrics,
 		eventSourceMetrics:        cfg.EventSourceMetrics,
 		artifacts:                 cfg.Artifacts,
@@ -1225,6 +1291,31 @@ func NewService(cfg Config) *Service {
 		// wires the Temporal claimer, so this line is unreachable from it.
 		svc.idempotency = newInMemoryClaimer()
 	}
+	if svc.claimHeads == nil {
+		// Unit-test posture only: a fresh in-memory head store whose
+		// protocol record is already active. An explicitly configured store
+		// is used as it is, so a test or deployment can start absent,
+		// pre_protocol or activating and see CLAIM_PROTOCOL_UNAVAILABLE. A
+		// claimer that provides a shared store (in-process test doubles
+		// standing for the shared bucket) supplies it here.
+		if provider, ok := svc.idempotency.(interface {
+			ClaimHeadStore() *artifacts.ClaimHeadStore
+		}); ok {
+			svc.claimHeads = provider.ClaimHeadStore()
+		}
+	}
+	if svc.claimHeads == nil {
+		svc.claimHeads = artifacts.NewClaimHeadStoreOn(artifacts.NewMemoryCAS())
+		if key, err := artifacts.ClaimProtocolKey(svc.claimDeployment, svc.claimTemporalNamespace); err == nil {
+			if _, err := svc.claimHeads.PutProtocol(context.Background(), key, &artifacts.ClaimProtocol{
+				FormatVersion: artifacts.ClaimProtocolFormatVersion,
+				MinProtocol:   artifacts.ClaimProtocolMin,
+				State:         artifacts.ClaimProtocolStateActive,
+			}, artifacts.PutConditions{IfAbsent: true}); err != nil {
+				svc.logger.Error("the in-memory claim protocol record could not be initialized", "error", err)
+			}
+		}
+	}
 	if svc.webhooks == nil {
 		svc.webhooks = webhooks.NewRegistry()
 	}
@@ -1233,6 +1324,9 @@ func NewService(cfg Config) *Service {
 	}
 	if svc.now == nil {
 		svc.now = time.Now
+	}
+	if clk, ok := svc.idempotency.(interface{ setClock(func() time.Time) }); ok {
+		clk.setClock(svc.now)
 	}
 	svc.usage = newUsageMeter(cfg.Archive, cfg.Attempts, cfg.UsageCacheTTL, svc.now)
 	svc.poolScope = newPoolScopeCache(PoolScopeCacheTTL, svc.now)
@@ -1276,8 +1370,12 @@ func (s *Service) binding(namespace string) (engine.Binding, error) {
 func (s *Service) locate(ctx context.Context, runID string) (engine.Binding, error) {
 	binding, err := s.router.Locate(ctx, runID)
 	if err != nil {
-		return engine.Binding{}, connect.NewError(connect.CodeNotFound,
-			fmt.Errorf("run %q: %w", runID, err))
+		if errors.Is(err, engine.ErrRunNotLocated) {
+			return engine.Binding{}, connect.NewError(connect.CodeNotFound,
+				fmt.Errorf("run %q: %w", runID, engine.ErrRunNotLocated))
+		}
+		return engine.Binding{}, redacted(connect.CodeUnavailable,
+			fmt.Sprintf("run %q could not be located", runID), "try again", err)
 	}
 	return binding, nil
 }
@@ -2081,8 +2179,16 @@ type submission struct {
 	// caller's own word and what an error quotes back to them; the claim
 	// authority is asked about claim, which is a different string.
 	key string
-	// claim is where the key is claimed (claim_key.go).
+	// msg is the request this submission was prepared from, for the D4
+	// run-again key-only matching rules.
+	msg *orkstackv1.SubmitRunRequest
+	// claim is the claimed key's resolved coordinates and head path
+	// (claim_key.go / claim_head.go).
 	claim claimCoords
+	// claimSlot and attemptToken are the exact head slot and per-attempt
+	// admission token every keyed StartRun carries (claim_head.go).
+	claimSlot    *artifacts.ClaimSlot
+	attemptToken string
 	// origin is what started this run, decided and validated by the door
 	// that accepted it before prepare ran. It rides the plan into history and
 	// the pending run into the response, the claim and a failed start's
@@ -2124,15 +2230,59 @@ func (s *Service) SubmitRun(
 	ctx context.Context,
 	req *connect.Request[orkstackv1.SubmitRunRequest],
 ) (*connect.Response[orkstackv1.SubmitRunResponse], error) {
-	// originForRequest validates origin_reference, then checks source_run_id,
-	// then builds the origin. It is the Connect door's half of "every door
-	// validates its own reference before submitFrom"; the trigger door
-	// (triggers.go) is the other half.
-	origin, received, err := s.originForRequest(ctx, req)
-	if err != nil {
-		return nil, err
+	// The reference is the request's own mistake and costs nothing: validate
+	// it before the read-only key peek, so an invalid reference is refused
+	// even when the key would have answered a run.
+	if err := ValidateOriginReference(req.Msg.GetOriginReference()); err != nil {
+		return s.answerSubmission(ctx, nil, connect.NewError(connect.CodeInvalidArgument, err))
 	}
-	return s.submitWith(ctx, req.Msg, origin, received)
+	// The read-only peek runs before the source check and prepare, so a
+	// keyed retry is answered with its run even while a hold, max_running, a
+	// budget or the source check would refuse the submission.
+	state := &peekState{}
+	source := &sourceRead{}
+	provisional := submitOrigin(ctx, req, req.Msg.GetSourceRunId())
+	res := s.peekKeyedWith(ctx, req.Msg, provisional, source, state)
+	if res.answered {
+		return s.answerSubmission(ctx, res.resp, res.err)
+	}
+	origin, received, err := s.originForRequest(ctx, req, source)
+	if err != nil {
+		return s.refusalSubmission(ctx, state, err)
+	}
+	return s.submitWith(ctx, req.Msg, origin, received, state)
+}
+
+// answerSubmission is the one tail every submit answer leaves through: a
+// caller that gave up is told so, and a run is never handed out with the
+// trace context the request was started in.
+func (s *Service) answerSubmission(
+	ctx context.Context,
+	resp *connect.Response[orkstackv1.SubmitRunResponse],
+	err error,
+) (*connect.Response[orkstackv1.SubmitRunResponse], error) {
+	if err != nil {
+		return nil, callerGaveUp(ctx, err)
+	}
+	if resp != nil && resp.Msg != nil && resp.Msg.GetRun() != nil {
+		resp.Msg.Run = withoutTraceparent(resp.Msg.GetRun())
+	}
+	return resp, nil
+}
+
+// refusalSubmission answers a submission refused after the peek: an unstarted
+// claim the exact peek saw is answered by unstartedClaimAnswer, a transient
+// key read folds the refusal after its wait, and anything else is the refusal.
+func (s *Service) refusalSubmission(ctx context.Context, state *peekState, refusal error) (*connect.Response[orkstackv1.SubmitRunResponse], error) {
+	if state != nil && state.unstarted != nil {
+		u := state.unstarted
+		resp, err := s.unstartedClaimAnswerFor(ctx, u.key, &u.slot, refusal)
+		return s.answerSubmission(ctx, resp, err)
+	}
+	if state != nil && state.transient != nil {
+		return s.answerSubmission(ctx, nil, foldPeekRefusal(state.transient, refusal))
+	}
+	return s.answerSubmission(ctx, nil, refusal)
 }
 
 // withoutTraceparent is run without the trace context it was started in, for
@@ -2172,7 +2322,14 @@ func (s *Service) submitFrom(
 	msg *orkstackv1.SubmitRunRequest,
 	origin *orkstackv1.RunOrigin,
 ) (*connect.Response[orkstackv1.SubmitRunResponse], error) {
-	return s.submitWith(ctx, msg, origin, nil)
+	// The trigger door peeks its key before prepare too, with the door's own
+	// origin; it never supplies source facts (a trigger request names none).
+	state := &peekState{}
+	res := s.peekKeyedWith(ctx, msg, origin, nil, state)
+	if res.answered {
+		return s.answerSubmission(ctx, res.resp, res.err)
+	}
+	return s.submitWith(ctx, msg, origin, nil, state)
 }
 
 // submitWith is submitFrom of a run that receives artifacts, which the door
@@ -2182,14 +2339,15 @@ func (s *Service) submitWith(
 	msg *orkstackv1.SubmitRunRequest,
 	origin *orkstackv1.RunOrigin,
 	received []engine.NamedArtifactPlan,
+	state *peekState,
 ) (*connect.Response[orkstackv1.SubmitRunResponse], error) {
 	sub, err := s.prepareWith(ctx, msg, origin, prepareOptions{received: received})
 	if err != nil {
-		return nil, callerGaveUp(ctx, err)
+		return s.refusalSubmission(ctx, state, err)
 	}
 	// What is gone is refused before an id is minted or a key claimed.
 	if err := s.checkReceived(ctx, received); err != nil {
-		return nil, callerGaveUp(ctx, err)
+		return s.refusalSubmission(ctx, state, err)
 	}
 
 	// A keyed submission asks the claimer which run the key names before it
@@ -2199,17 +2357,14 @@ func (s *Service) submitWith(
 	// its recorded failed run because a claim is never released.
 	var resp *connect.Response[orkstackv1.SubmitRunResponse]
 	if sub.key != "" {
-		resp, err = s.submitKeyed(ctx, sub)
+		resp, err = s.submitKeyedWith(ctx, sub, state != nil && state.unbound)
 	} else {
 		resp, err = s.submitUnkeyed(ctx, sub)
 	}
 	if err != nil {
-		return nil, callerGaveUp(ctx, err)
+		return s.answerSubmission(ctx, nil, err)
 	}
-	// Submitting is not reading, through whichever door: a key's holder may
-	// be answered another caller's run.
-	resp.Msg.Run = withoutTraceparent(resp.Msg.GetRun())
-	return resp, nil
+	return s.answerSubmission(ctx, resp, nil)
 }
 
 // prepare turns a request into a routed submission, or refuses it.
@@ -2521,6 +2676,7 @@ func (s *Service) prepareWith(
 		plan:             plan,
 		namespace:        ns.GetName(),
 		key:              msg.GetIdempotencyKey(),
+		msg:              msg,
 		claim:            claim,
 		origin:           origin,
 		start:            start,
@@ -3267,14 +3423,20 @@ func (s *Service) LookupRun(ctx context.Context, runID string) (*orkstackv1.Run,
 	if err != nil {
 		return nil, err
 	}
+	var readerErr error
 	if binding.Reader != nil {
 		run, err := binding.Reader.GetRun(ctx, runID)
 		switch {
 		case err == nil:
 			return run, nil
+		case closedSnapshotLoss(err):
+			// A closed run's snapshot is gone, undecodable or an overlay object
+			// was lost: the archive holds the finished run's complete body, so
+			// it is tried first. Only when no archive exists does the loss count
+			// and answer (path closed).
+			readerErr = err
 		case !errors.Is(err, artifacts.ErrNotFound):
-			return nil, connect.NewError(connect.CodeUnavailable,
-				fmt.Errorf("read run %q: %w", runID, err))
+			return nil, snapshotReadFailure(runID, err)
 		}
 	} else if run, ok := s.runs.Get(runID); ok {
 		return run, nil
@@ -3285,11 +3447,75 @@ func (s *Service) LookupRun(ctx context.Context, runID string) (*orkstackv1.Run,
 		case err == nil:
 			return run, nil
 		case !errors.Is(err, artifacts.ErrNotFound):
-			return nil, connect.NewError(connect.CodeInternal,
-				fmt.Errorf("read run %q from archive: %w", runID, err))
+			if readerErr != nil {
+				s.countClosedSnapshotLoss(ctx, readerErr)
+			}
+			return nil, redacted(connect.CodeInternal,
+				fmt.Sprintf("run %q could not be read from the archive", runID), "try again", err)
 		}
 	}
+	if readerErr != nil {
+		s.countClosedSnapshotLoss(ctx, readerErr)
+		if errors.Is(readerErr, engine.ErrClosedRunStateMissing) {
+			return nil, connect.NewError(connect.CodeUnavailable,
+				errors.New("this run has ended and its record is not archived yet; try again"))
+		}
+		return nil, snapshotStateUnreadable(runID, readerErr)
+	}
 	return nil, connect.NewError(connect.CodeNotFound, fmt.Errorf("run %q not found", runID))
+}
+
+// closedSnapshotLoss reports a closed run's snapshot failure that the archive
+// answers first: a missing state (ErrClosedRunStateMissing, which matches
+// artifacts.ErrNotFound), an undecodable snapshot, an overlay object lost, or
+// a changed base. A plain artifacts.ErrNotFound is not one — an unknown run
+// stays NotFound — and neither a transient store failure nor an integrity
+// failure is.
+func closedSnapshotLoss(err error) bool {
+	if engine.SnapshotStoreFailed(err) {
+		return false
+	}
+	if errors.Is(err, engine.ErrClosedRunStateMissing) ||
+		errors.Is(err, engine.ErrSnapshotUndecodable) ||
+		errors.Is(err, engine.ErrSnapshotObjectLost) {
+		return true
+	}
+	cause, ok := engine.SnapshotLossCause(err)
+	return ok && cause == engine.SnapshotCauseBaseChanged
+}
+
+func (s *Service) countClosedSnapshotLoss(ctx context.Context, err error) {
+	if s.snapshotObserver == nil {
+		return
+	}
+	if cause, ok := engine.SnapshotLossCause(err); ok {
+		s.snapshotObserver.ObserveSnapshotDegraded(ctx, cause, engine.SnapshotPathClosed)
+	}
+}
+
+// snapshotStateUnreadable is the Internal answer for a snapshot that cannot
+// be read at all, or an integrity failure of one: the reason's code and no
+// raw error text reach the client.
+func snapshotStateUnreadable(runID string, err error) error {
+	return redacted(connect.CodeInternal,
+		fmt.Sprintf("%s: run %q's saved state could not be read", engine.RunStateUnreadableCode, runID), "try again", err)
+}
+
+// snapshotReadFailure classifies a failed run read: an integrity failure is
+// Internal with RUN_STATE_UNREADABLE; every other error is judged by
+// outageVerdict (a wait is Unavailable, an uncertain verdict such as a
+// refused store credential is Internal with its code).
+func snapshotReadFailure(runID string, err error) error {
+	v := outageVerdict(err)
+	subject := fmt.Sprintf("run %q could not be read", runID)
+	if !engine.SnapshotStoreFailed(err) &&
+		(errors.Is(err, engine.ErrContinuationObjectInvalid) || errors.Is(err, engine.ErrSnapshotOverlayInvalid)) {
+		return snapshotStateUnreadable(runID, err)
+	}
+	if v.class == refusalUncertain {
+		return redacted(connect.CodeInternal, v.code+": "+subject, "try again", err)
+	}
+	return redacted(connect.CodeUnavailable, subject, "try again", err)
 }
 
 // LookupRunIn resolves a run by id INSIDE one namespace, and is the read every
@@ -3336,11 +3562,26 @@ func (s *Service) lookupRunInResolved(ctx context.Context, runID, namespace stri
 	return run, nil
 }
 
+// ErrRunNotInNamespace marks the NotFound a namespaced run read answers for a
+// run of another namespace or an unknown id. It is a package sentinel so the
+// source check can tell that refusal from any other NotFound.
+var ErrRunNotInNamespace = errors.New("run is not in this namespace")
+
+// runNotInNamespaceError is errRunNotInNamespace's inner error: its text is
+// the NotFound message, and errors.Is finds ErrRunNotInNamespace through it.
+type runNotInNamespaceError struct {
+	runID, namespace string
+}
+
+func (e *runNotInNamespaceError) Error() string {
+	return fmt.Sprintf("run %q not found in namespace %q", e.runID, e.namespace)
+}
+func (e *runNotInNamespaceError) Unwrap() error { return ErrRunNotInNamespace }
+
 // errRunNotInNamespace is the NotFound for a run of another namespace, worded
 // once for LookupRunIn and runNamespaceIn alike.
 func errRunNotInNamespace(runID, namespace string) error {
-	return connect.NewError(connect.CodeNotFound,
-		fmt.Errorf("run %q not found in namespace %q", runID, namespace))
+	return connect.NewError(connect.CodeNotFound, &runNotInNamespaceError{runID: runID, namespace: namespace})
 }
 
 // runNamespaceIn answers LookupRunIn's question — does this run exist in this
@@ -3423,7 +3664,8 @@ func (s *Service) runFactsIn(ctx context.Context, runID, namespace string) (runF
 				}
 			}
 		case !errors.Is(err, artifacts.ErrNotFound):
-			return runFacts{}, connect.NewError(connect.CodeUnavailable, fmt.Errorf("read run %q: %w", runID, err))
+			return runFacts{}, redacted(connect.CodeUnavailable,
+				fmt.Sprintf("run %q could not be read", runID), "try again", err)
 		}
 	} else if run, ok := s.runs.Get(runID); ok {
 		found, runNamespace = true, run.GetNamespace()
@@ -3436,8 +3678,8 @@ func (s *Service) runFactsIn(ctx context.Context, runID, namespace string) (runF
 			found, runNamespace = true, run.GetNamespace()
 			facts = archivedFacts(run)
 		case !errors.Is(err, artifacts.ErrNotFound):
-			return runFacts{}, connect.NewError(connect.CodeInternal,
-				fmt.Errorf("read run %q from archive: %w", runID, err))
+			return runFacts{}, redacted(connect.CodeInternal,
+				fmt.Sprintf("run %q could not be read from the archive", runID), "try again", err)
 		}
 	}
 	if !found || artifacts.ResolveNamespace(runNamespace) != resolved {

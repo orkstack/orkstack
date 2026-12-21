@@ -105,6 +105,7 @@ func TestEngineObserver_RecordsContinuationInstruments(t *testing.T) {
 func TestEngineObserver_RecordArchiveSweep(t *testing.T) {
 	type gauges struct {
 		unconfirmed, listFailed, tooLong, lastSuccess int64
+		keyUnavailable                                int64
 		expiry                                        float64
 		seen                                          map[string]bool
 	}
@@ -132,6 +133,8 @@ func TestEngineObserver_RecordArchiveSweep(t *testing.T) {
 						g.tooLong = data.DataPoints[0].Value
 					case "ork.archive.sweep.last_success":
 						g.lastSuccess = data.DataPoints[0].Value
+					case "ork.archive.sweep.key_unavailable":
+						g.keyUnavailable = data.DataPoints[0].Value
 					}
 				case metricdata.Gauge[float64]:
 					if m.Name == "ork.archive.sweep.earliest_expiry" {
@@ -151,34 +154,37 @@ func TestEngineObserver_RecordArchiveSweep(t *testing.T) {
 	// A clean pass with nothing to do: every series exists, at zero.
 	observer.RecordArchiveSweep(ctx, ArchiveSweepPass{At: first})
 	counts, g := read(reader)
-	for _, outcome := range []string{"archived", "failed", "expired"} {
+	for _, outcome := range []string{"archived", "failed", "expired", "archived_without_key"} {
 		if !g.seen[outcome] || counts[outcome] != 0 {
 			t.Fatalf("after a quiet pass the %s series = %v (seen %v), want present at 0", outcome, counts[outcome], g.seen[outcome])
 		}
 	}
-	if g.lastSuccess != first.Unix() || g.listFailed != 0 || g.tooLong != 0 || g.unconfirmed != 0 || g.expiry != 0 {
+	if g.lastSuccess != first.Unix() || g.listFailed != 0 || g.tooLong != 0 || g.unconfirmed != 0 || g.keyUnavailable != 0 || g.expiry != 0 {
 		t.Fatalf("after a quiet pass gauges = %+v, want last success %d and the rest 0", g, first.Unix())
 	}
 
-	// A dated risk.
-	observer.RecordArchiveSweep(ctx, ArchiveSweepPass{Archived: 2, Failed: 1, Expired: 1, Unconfirmed: 7,
-		SecondsToExpiry: 3600, IntervalTooLong: true, At: first.Add(time.Minute)})
-	// A blind pass: the index could not be listed, the risk is undated.
+	// A dated risk, with one run archived without its key and two whose key
+	// no engine holds.
+	observer.RecordArchiveSweep(ctx, ArchiveSweepPass{Archived: 2, Unverified: 1, ArchivedWithoutKey: 1, Failed: 1, Expired: 1,
+		KeyUnavailable: 2, Unconfirmed: 7, SecondsToExpiry: 3600, IntervalTooLong: true, At: first.Add(time.Minute)})
+	// A blind pass: the index could not be listed, the risk is undated, and
+	// the key-unavailable gauge keeps its previous value.
 	observer.RecordArchiveSweep(ctx, ArchiveSweepPass{Archived: 1, Unconfirmed: 3, ListFailed: true, At: first.Add(2 * time.Minute)})
-	// A pass whose store stopped answering.
+	// A pass whose store stopped answering: the gauge keeps its value too.
 	observer.RecordArchiveSweep(ctx, ArchiveSweepPass{Unconfirmed: 3, StoreFailed: true, SecondsToExpiry: 60, At: first.Add(3 * time.Minute)})
 	var none *EngineObserver
 	none.RecordArchiveSweep(ctx, ArchiveSweepPass{Archived: 9, Unconfirmed: 9, SecondsToExpiry: 9, At: first})
 
 	counts, g = read(reader)
-	if counts["archived"] != 3 || counts["failed"] != 1 || counts["expired"] != 1 {
-		t.Fatalf("counted %v, want 3 archived, 1 failed, 1 expired", counts)
+	if counts["archived"] != 3 || counts["unverified"] != 1 || counts["archived_without_key"] != 1 ||
+		counts["failed"] != 1 || counts["expired"] != 1 {
+		t.Fatalf("counted %v, want 3 archived (1 unverified, 1 without its key), 1 failed and 1 expired", counts)
 	}
 	if g.unconfirmed != 3 || g.expiry != 60 {
 		t.Fatalf("gauges = %+v, want 3 unconfirmed and 60 s to expiry from the last pass", g)
 	}
-	if g.listFailed != 0 || g.tooLong != 0 {
-		t.Fatalf("gauges = %+v, want the last pass's list_failed and interval_too_long (0)", g)
+	if g.listFailed != 0 || g.tooLong != 0 || g.keyUnavailable != 2 {
+		t.Fatalf("gauges = %+v, want the last pass's list_failed and interval_too_long (0), and key_unavailable kept at 2", g)
 	}
 	if want := first.Add(time.Minute).Unix(); g.lastSuccess != want {
 		t.Fatalf("last success = %d, want %d: neither blind pass is a success", g.lastSuccess, want)

@@ -30,6 +30,7 @@ import (
 	orkstackv1 "github.com/orkstack/orkstack/gen/go/orkstack/v1"
 	"github.com/orkstack/orkstack/internal/dsl"
 	"github.com/orkstack/orkstack/internal/listfilter"
+	"github.com/orkstack/orkstack/internal/onceper"
 	"github.com/orkstack/orkstack/internal/payloadcrypt"
 	"github.com/orkstack/orkstack/internal/runstatus"
 	"github.com/orkstack/orkstack/internal/task"
@@ -260,6 +261,12 @@ type TemporalRunReader struct {
 	endings EarlierEndings
 	// bases resolves snapshot overlays (WithBaseCache); nil caches none.
 	bases *SnapshotBaseCache
+	// snapshotObserver receives degraded snapshot reads; nil records
+	// nothing. snapshotLossLog is the once-per-run limiter of the reader's
+	// loss warning.
+	snapshotObserver SnapshotObserver
+	snapshotLogOnce  sync.Once
+	snapshotLossLog  *onceper.Limiter
 
 	// admin is the narrowed seam NamespaceRetention, SetNamespaceRetention,
 	// LookupWorkflow and DeleteWorkflow use. It is set from the same Temporal
@@ -1209,13 +1216,13 @@ func quotedExecutionStatuses(statuses []enumspb.WorkflowExecutionStatus) string 
 // runProjection is one run's history, decoded.
 type runProjection struct {
 	run *orkstackv1.Run
-	// carriedReductions are the reductions the last snapshot that carried
-	// any brought from a base's archive, off the run (readSnapshotAt); they
-	// are judged against the run as it is at the close (reductionsHeld).
-	carriedReductions []string
-	events            []*orkstackv1.Event
-	snapshotURI       string
-	snapshotLoaded    bool
+	// carriedLosses are the losses the last snapshot that carried any
+	// brought from a base's archive, off the run (readSnapshotAt); they are
+	// ordered against the run as it is at the close (orderLosses).
+	carriedLosses  []string
+	events         []*orkstackv1.Event
+	snapshotURI    string
+	snapshotLoaded bool
 	// priorSnapshotURI is the newest snapshot URI DIFFERENT from snapshotURI —
 	// the one referenced by the second-newest lifecycle event, unless that
 	// event reused the newest one's object (a lean-path TASK_STARTED). Nearly
@@ -1352,32 +1359,52 @@ func (r *TemporalRunReader) scanWith(
 		// projection assembled from history still names the run, its orkflow,
 		// status and input; only the snapshot overlay is lost. The tolerance
 		// lives at this call site rather than inside loadSnapshot because the
-		// closed-run site needs the opposite contract. A transient (non-404)
-		// failure stays fatal so it maps to Unavailable, not to a silently
-		// degraded answer, and so does a continuation object that failed
-		// verification.
+		// closed-run site needs the opposite contract. A transient failure (a
+		// read that may heal) still fails the read so it maps to Unavailable or
+		// Internal by outageVerdict, never to a silently degraded answer, and
+		// so does a continuation object or an overlay that failed integrity
+		// (another run's base, a base outside the run).
 		if err := r.loadSnapshot(ctx, runID, projection); err != nil {
-			if !errors.Is(err, artifacts.ErrNotFound) {
+			cause, degrade := liveSnapshotLoss(err)
+			if !degrade {
 				return nil, err
 			}
-			// The newest snapshot is gone, but nearly every lifecycle event
-			// writes its own snapshot before it publishes (workflow.go's emit),
-			// so the newest OTHER object — priorSnapshotURI — is nearly as
-			// complete — in particular it still carries TaskRuns, which
-			// startedRun never has at all. Right after a switch the newest is
-			// the checkpoint and the other is the switch snapshot, the exact
-			// state at the switch, so the fallback is exact. One bounded
-			// fallback attempt, not a walk further back: the point is to
-			// survive one miss on the object an event's own publish just
-			// wrote, not to paper over a store that is actually down.
+			// The newest snapshot is gone or does not decode, but nearly every
+			// lifecycle event writes its own snapshot before it publishes
+			// (workflow.go's emit), so the newest OTHER object —
+			// priorSnapshotURI — is nearly as complete — in particular it still
+			// carries TaskRuns, which startedRun never has at all. Right after a
+			// switch the newest is the checkpoint and the other is the switch
+			// snapshot, the exact state at the switch, so the fallback is exact.
+			// One bounded fallback attempt, not a walk further back: the point
+			// is to survive one loss on the object an event's own publish just
+			// wrote, not to paper over a store that is actually down. The newest
+			// missing and the newest undecodable fall back the same way, so
+			// corruption of either snapshot is handled one way.
 			prior, priorErr := r.readSnapshotAt(ctx, runID, projection.priorSnapshotURI, projection)
-			switch {
-			case priorErr == nil:
+			var priorCause string
+			if priorErr == nil {
 				projection.run = mergeRunSnapshot(projection.run, prior)
 				projection.snapshotLoaded = true
-			case errors.Is(priorErr, ErrContinuationObjectInvalid), errors.Is(priorErr, ErrSnapshotOverlayInvalid):
-				return nil, priorErr
+				appendReadLoss(projection.run, priorSnapshotSentence)
+			} else {
+				var priorDegrade bool
+				priorCause, priorDegrade = liveSnapshotLoss(priorErr)
+				if !priorDegrade {
+					// A failed read returns no run and counts no loss: a
+					// transient fallback error fails the read (E157-D1), and an
+					// integrity failure stays fatal.
+					return nil, priorErr
+				}
+				appendReadLoss(projection.run, liveStateMissingSentence)
 			}
+			// The read now answers degraded: count the lost state and warn once
+			// per run. A prior loss of another cause is its own series.
+			r.observeSnapshotDegraded(ctx, cause, SnapshotPathLive)
+			if priorCause != "" && priorCause != cause {
+				r.observeSnapshotDegraded(ctx, priorCause, SnapshotPathLive)
+			}
+			r.logSnapshotLoss(ctx, runID, cause, err)
 			// Degrade with what history already recorded: the newest published
 			// lifecycle event's run status, so a run that got past PENDING is
 			// not reported as if it never started.
@@ -1653,15 +1680,19 @@ func (r *TemporalRunReader) scanExecution(
 				}
 			}
 			if wantRun {
-				// For a CLOSED run a missing snapshot stays fatal — and stays
-				// matching artifacts.ErrNotFound — on purpose: the API layer
+				// For a CLOSED run a lost snapshot stays fatal — and stays a
+				// sentinel the API recognizes — on purpose: the API layer
 				// answers that error from the archive, which holds the finished
-				// run's complete body, task runs included. Tolerating the miss
+				// run's complete body, task runs included. Tolerating the loss
 				// here would hand back a partial run and shadow that better
-				// answer. The tolerance in scanWith is only for runs still
-				// executing, which have no archive body yet.
+				// answer. A missing object is ErrClosedRunStateMissing (matching
+				// artifacts.ErrNotFound); an undecodable or lost overlay object
+				// keeps its sentinel so the API tries the archive first and,
+				// only when no archive exists, answers RUN_STATE_UNREADABLE.
+				// The tolerance in scanWith is only for runs still executing,
+				// which have no archive body yet.
 				if err := r.loadSnapshot(ctx, runID, projection); err != nil {
-					return "", err
+					return "", closedSnapshotError(runID, err)
 				}
 			}
 			if st.forArchive && !adopted {
@@ -1669,7 +1700,7 @@ func (r *TemporalRunReader) scanExecution(
 					return "", err
 				}
 			}
-			st.carrySnapshotReductions()
+			st.carrySnapshotLosses()
 			closed := RunClose{Status: status, Cause: cause, Forced: forced, FailedTask: st.failedTask}
 			if at := historyEvent.GetEventTime(); at != nil {
 				closed.At = at.AsTime()
@@ -1870,6 +1901,112 @@ func (r *TemporalRunReader) loadSnapshot(
 	return nil
 }
 
+// closedRunStateMissingError is the reader's answer when a closed run's
+// snapshot object is gone. It matches artifacts.ErrNotFound, so the API
+// tries the archive first, and is told from a run that never existed: once
+// the archive is gone too, the answer is Unavailable, never NotFound.
+type closedRunStateMissingError struct{}
+
+func (*closedRunStateMissingError) Error() string {
+	return "the run has ended and its saved state is not archived yet"
+}
+
+func (*closedRunStateMissingError) Is(target error) bool { return target == artifacts.ErrNotFound }
+
+// ErrClosedRunStateMissing matches artifacts.ErrNotFound: a closed run's
+// state is missing and the archive is the next place the API looks.
+var ErrClosedRunStateMissing error = &closedRunStateMissingError{}
+
+// RunStateUnreadableCode is the reason code an API answer carries when a
+// closed run's saved state could not be read and no archive holds the run.
+const RunStateUnreadableCode = "RUN_STATE_UNREADABLE"
+
+// The sentences a live read leaves in Run.read_losses when its saved state
+// cannot be read back. They stay on the response: never stored, published
+// or archived, and at most 16 sentences.
+const (
+	liveStateMissingSentence = "this run's saved state could not be read back, so its tasks are not shown"
+	priorSnapshotSentence    = "this run's newest saved state could not be read, so its tasks are shown as of an earlier event"
+	readLossesMax            = 16
+)
+
+// appendReadLoss adds sentence to run's read_losses once, within its bound.
+func appendReadLoss(run *orkstackv1.Run, sentence string) {
+	if run == nil || sentence == "" || len(run.GetReadLosses()) >= readLossesMax {
+		return
+	}
+	for _, had := range run.GetReadLosses() {
+		if had == sentence {
+			return
+		}
+	}
+	run.ReadLosses = append(run.ReadLosses, sentence)
+}
+
+// liveSnapshotLoss decides whether a live read's snapshot error degrades the
+// read, and names the cause it is counted under. A transient store failure
+// (errSnapshotStoreFailed, or any store error outside the loss sentinels) and
+// an integrity failure (another run's base, a base outside the run, a
+// continuation object that failed verification) fail the read. Checked in
+// this order: store failure first, then a lost or undecodable object, then
+// the base digest mismatch (which a live run degrades on and the writer
+// heals), then the integrity rule.
+func liveSnapshotLoss(err error) (cause string, degrade bool) {
+	switch {
+	case errors.Is(err, errSnapshotStoreFailed):
+		return "", false
+	case errors.Is(err, ErrSnapshotObjectLost):
+		if cause, ok := SnapshotLossCause(err); ok {
+			return cause, true
+		}
+		return SnapshotCauseOverlayMissing, true
+	case errors.Is(err, ErrSnapshotUndecodable):
+		if cause, ok := SnapshotLossCause(err); ok {
+			return cause, true
+		}
+		return SnapshotCauseUndecodable, true
+	case errors.Is(err, artifacts.ErrNotFound):
+		return SnapshotCauseMissing, true
+	}
+	if cause, ok := SnapshotLossCause(err); ok && cause == SnapshotCauseBaseChanged {
+		return cause, true
+	}
+	return "", false
+}
+
+// closedSnapshotError maps a closed run's snapshot failure to the sentinel
+// the API acts on: a missing object to ErrClosedRunStateMissing (matching
+// artifacts.ErrNotFound, so the archive is tried first); an undecodable,
+// lost overlay object or changed base keeps its cause (SnapshotLossCause), so
+// the archive is tried first too; a transient store failure and an integrity
+// failure propagate unchanged.
+func closedSnapshotError(runID string, err error) error {
+	switch {
+	case errors.Is(err, errSnapshotStoreFailed):
+		return err
+	case errors.Is(err, ErrSnapshotUndecodable), errors.Is(err, ErrSnapshotObjectLost):
+		return fmt.Errorf("engine: run %s: %w", runID, err)
+	case errors.Is(err, artifacts.ErrNotFound):
+		return fmt.Errorf("engine: run %s: %w", runID, ErrClosedRunStateMissing)
+	}
+	return err
+}
+
+// logSnapshotLoss logs a live read's degraded snapshot once per run per
+// throttle, counting what it suppresses, and logs a replaced base at Error.
+func (r *TemporalRunReader) logSnapshotLoss(ctx context.Context, runID, cause string, err error) {
+	if !r.snapshotLossLimiter().Allow(runID) {
+		r.observeLogSuppressed(ctx, LogSiteSnapshotLoss)
+		return
+	}
+	attrs := []any{"run_id", runID, "cause", cause, "path", SnapshotPathLive, "error", err}
+	if cause == SnapshotCauseBaseChanged {
+		slog.ErrorContext(ctx, "a live run's newest saved state names a base that has been rewritten; its tasks are shown as of an earlier event or not shown", attrs...)
+		return
+	}
+	slog.WarnContext(ctx, "a live run's saved state could not be read; its tasks are shown as of an earlier event or not shown", attrs...)
+}
+
 // readSnapshotAt fetches and decodes one snapshot object. It is the shared
 // primitive behind loadSnapshot's newest-object read and the live-run
 // fallback to the prior one; neither call site's own tolerance for a miss
@@ -1893,14 +2030,10 @@ func (r *TemporalRunReader) readSnapshotAt(
 	if r.snapshots == nil {
 		return nil, fmt.Errorf("engine: read snapshot of run %s: snapshot store is not configured", runID)
 	}
-	var reference *orkstackv1.ContinuationObject
-	decode := func(data []byte, _ *orkstackv1.ContinuationObject) (*orkstackv1.Run, error) {
-		run := &orkstackv1.Run{}
-		if err := proto.Unmarshal(data, run); err != nil {
-			return nil, err
-		}
-		return run, nil
-	}
+	var (
+		reference *orkstackv1.ContinuationObject
+		decode    func([]byte, *orkstackv1.ContinuationObject) (*orkstackv1.Run, error)
+	)
 	switch {
 	case projection != nil && projection.checkpoint != nil && uri == projection.checkpoint.GetUri():
 		reference, decode = projection.checkpoint, DecodeCheckpoint
@@ -1920,14 +2053,14 @@ func (r *TemporalRunReader) readSnapshotAt(
 		}
 		BoundErrorCauses(run)
 		if losses := run.GetArchiveLosses(); len(losses) > 0 {
-			// A resumed run's ending carries its base archive's reductions
-			// (archivedBaseEnding): the close states those that still hold
-			// (carrySnapshotReductions), and no read hands on the field, which
+			// A resumed run's ending carries its base archive's losses
+			// (archivedBaseEnding): the close orders them with the run's own
+			// (carrySnapshotLosses), and no read hands on the field, which
 			// is said only of a run read from its archive.
 			run = proto.Clone(run).(*orkstackv1.Run)
 			run.ArchiveLosses = nil
 			if projection != nil {
-				projection.carriedReductions = losses
+				projection.carriedLosses = losses
 			}
 		}
 		return run, nil
@@ -1985,6 +2118,17 @@ func startedRun(
 		run.Status = orkstackv1.Status_STATUS_RUNNING
 		run.CreatedAt = cloneTime(carry.GetCreatedAt())
 		run.StartedAt = cloneTime(carry.GetStartedAt())
+	}
+	// The memo says whether the engine records the run's results, in
+	// plaintext. A field present but not decodable fails closed: the flag
+	// only ever causes a refusal or a label, never grants anything (§4.1).
+	recorded, err := memoBool(dc, attrs.GetMemo(), MemoResultsRecorded)
+	if err != nil {
+		run.ResultsRecorded = true
+		slog.Warn("a run's results_recorded memo field cannot be decoded; it is shown as recorded",
+			"run", runID, "error", err)
+	} else {
+		run.ResultsRecorded = recorded
 	}
 	payloads := attrs.GetInput().GetPayloads()
 	if dc.keyless != nil {
@@ -2045,6 +2189,10 @@ func startedRun(
 		if err == nil {
 			run.Origin = plan.Origin.Proto()
 			run.RunContext = (&runState{plan: plan}).runContextState()
+			// A degraded live read still says whether the run can be paused:
+			// the plan pins it, as the workflow's snapshot sets it from its
+			// own signal channel (startedRun already decodes the plan).
+			run.Pausable = plan.Pause != nil
 		}
 	}
 	return run, nil
@@ -2124,6 +2272,34 @@ func (r *TemporalRunReader) memoTime(memo *commonpb.Memo, key string) (time.Time
 		return time.Time{}, false
 	}
 	return at.UTC(), true
+}
+
+// memoBool reads one boolean memo field, written by RunStartMemo as the
+// string "true" or, by another writer, as a JSON boolean. A field the memo
+// does not carry is false and no error. A field it carries that cannot be
+// decoded as a boolean is an error; callers whose flag only refuses or labels
+// treat that as true, never as absent.
+func memoBool(dc converter.DataConverter, memo *commonpb.Memo, key string) (bool, error) {
+	payload, ok := memo.GetFields()[key]
+	if !ok {
+		return false, nil
+	}
+	var value any
+	if err := dc.FromPayload(payload, &value); err != nil {
+		return false, fmt.Errorf("memo %s: %w", key, err)
+	}
+	switch v := value.(type) {
+	case bool:
+		return v, nil
+	case string:
+		switch v {
+		case "true":
+			return true, nil
+		case "false":
+			return false, nil
+		}
+	}
+	return false, fmt.Errorf("memo %s is %T, not a boolean", key, value)
 }
 
 // memoString reads one memo field; a field the memo does not carry reads as
@@ -2606,6 +2782,12 @@ func mergeRunSnapshot(base, next *orkstackv1.Run) *orkstackv1.Run {
 	// A run whose start was sealed stays encrypted whatever a snapshot says,
 	// and its key's state is the read's: a snapshot holds none.
 	next.PayloadEncrypted = next.GetPayloadEncrypted() || base.GetPayloadEncrypted()
+	// Whether the engine records the run's results is true if either says so:
+	// an omitted flag in a snapshot never takes back the start's.
+	next.ResultsRecorded = next.GetResultsRecorded() || base.GetResultsRecorded()
+	// Pausable is set from the plan on a degraded read and from the workflow's
+	// own snapshot otherwise; an omitted flag never takes back a true one.
+	next.Pausable = next.GetPausable() || base.GetPausable()
 	if next.GetPayloadKeyState() == orkstackv1.PayloadKeyState_PAYLOAD_KEY_STATE_UNSPECIFIED {
 		next.PayloadKeyState, next.PayloadKeyDetail, next.PayloadKeySince = base.GetPayloadKeyState(), base.GetPayloadKeyDetail(), base.GetPayloadKeySince()
 	}

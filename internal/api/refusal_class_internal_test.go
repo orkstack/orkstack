@@ -163,6 +163,8 @@ var unmarked = map[string]struct {
 	"orkflowStoreError":             {1, "a version stored twice, which no read meets"},
 	"s.claimCoordsOf":               {1, "an idempotency key, which a message's start has none of"},
 	"unknownStart":                  {1, "a kind of start nobody names, which an event source's is not"},
+	// Wraps a refusal and keeps the cause's classification through Unwrap.
+	"redacted": {1, "the cause's own mark or typed error classifies the wrapped refusal"},
 }
 
 // TestPrepare_EveryRefusalIsClassified: every Connect error made on the path

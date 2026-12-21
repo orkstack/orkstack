@@ -52,7 +52,7 @@ func TestTasksOnRecord_ListsRangesThenEachUnreachedTask(t *testing.T) {
 		}
 		if i%3 != 0 { // every third task has nothing on record
 			// put, not create: 800 synced writes are most of the test's time.
-			if err := b.put(ctx, k, "application/json", []byte("{}")); err != nil {
+			if _, err := b.put(ctx, k, "application/json", []byte("{}")); err != nil {
 				t.Fatal(err)
 			}
 		}
@@ -135,7 +135,7 @@ func TestTasksOnRecord_CountsObjectsAndSkipsPastATaskWithMany(t *testing.T) {
 	}
 	put := func(key string) {
 		t.Helper()
-		if err := b.put(ctx, key, "application/json", []byte("{}")); err != nil {
+		if _, err := b.put(ctx, key, "application/json", []byte("{}")); err != nil {
 			t.Fatal(err)
 		}
 	}

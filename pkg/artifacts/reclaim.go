@@ -82,6 +82,18 @@ func ObjectProducerPrefix(objectID string) (string, bool) {
 	return path.Join(segments[0], segments[1], segments[2]) + "/", true
 }
 
+// RunProducerPrefix is the prefix every object one run produced under one
+// orkflow segment lies under, derived from its orkflow and run id:
+// orkflows/{s3ProvenanceComponent(orkflow)}/{run}/. ok is false for an empty
+// orkflow (which would otherwise name the unattributed segment) and for an
+// empty or unclean run id.
+func RunProducerPrefix(orkflow, runID string) (string, bool) {
+	if orkflow == "" || !isCleanS3Component(runID) || runID == s3UnattributedComponent {
+		return "", false
+	}
+	return path.Join(s3OrkflowNamespace, s3ProvenanceComponent(orkflow), runID) + "/", true
+}
+
 // ObjectTaskAndName reads an S3-layout object id's task and artifact
 // segments: the exact name when the segment is clean, the readable head of a
 // sanitized one otherwise. ok is false for any other id.

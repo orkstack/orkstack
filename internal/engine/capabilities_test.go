@@ -3,6 +3,7 @@ package engine
 import (
 	"bytes"
 	"context"
+	"errors"
 	"reflect"
 	"slices"
 	"sort"
@@ -75,6 +76,9 @@ func TestEngineIdentity_AdvertisesCapabilities(t *testing.T) {
 	}
 	if !identityHas(identity, CapabilityEachItems10k) {
 		t.Fatalf("%q does not advertise %s", identity, CapabilityEachItems10k)
+	}
+	if !identityHas(identity, CapabilityIdempotencyHead) {
+		t.Fatalf("%q does not advertise %s", identity, CapabilityIdempotencyHead)
 	}
 	for _, other := range []string{"123@host-a@", "123@host-a@ ork-caps=", "", "456@b@ ork-caps=definition-ref"} {
 		if identityHas(other, CapabilityEachItems10k) {
@@ -269,6 +273,123 @@ func TestEngineReplicas_CountsDistinctIdentitiesRegardlessOfCapsSuffix(t *testin
 func TestEngineCapabilities_SayOrkerAttestation(t *testing.T) {
 	if !slices.Contains(EngineCapabilities, CapabilityOrkerAttestation) || CapabilityOrkerAttestation != "orker-attestation" {
 		t.Fatalf("EngineCapabilities = %v; want %q", EngineCapabilities, "orker-attestation")
+	}
+}
+
+// TestEngineCapabilities_SayIdempotencyHead: this build advertises the claim
+// protocol's capability on every engine identity, so keyed submissions can
+// refuse the whole deployment while an old engine still polls.
+func TestEngineCapabilities_SayIdempotencyHead(t *testing.T) {
+	if CapabilityIdempotencyHead != "idempotency-head-1" || !slices.Contains(EngineCapabilities, CapabilityIdempotencyHead) {
+		t.Fatalf("CapabilityIdempotencyHead = %q, EngineCapabilities = %v; want %q", CapabilityIdempotencyHead, EngineCapabilities, "idempotency-head-1")
+	}
+	if !identityHas(EngineIdentity("1@host@"), CapabilityIdempotencyHead) {
+		t.Fatalf("%q does not advertise %s", EngineIdentity("1@host@"), CapabilityIdempotencyHead)
+	}
+	if identityHas("1@host@ ork-caps=each-items-10k,definition-ref", CapabilityIdempotencyHead) {
+		t.Fatalf("an older build's identity read as advertising %s", CapabilityIdempotencyHead)
+	}
+}
+
+// TestMissingEngineCapability_ChecksEveryFreshEngineOfThisDeployment: both
+// the workflow channel and the engines' presence channel are read, every
+// fresh poller of this deployment is checked whatever its build or the
+// channel's routing, another deployment's poller is skipped, and a missing
+// or anonymous identity counts as lacking the capability.
+func TestMissingEngineCapability_ChecksEveryFreshEngineOfThisDeployment(t *testing.T) {
+	cluster, fake, _ := newFakeReleaseCluster(t, "")
+	unversionedOther := capsPoller("8@other-unversioned@", true, "", "")
+	unversionedOther.DeploymentOptions = &deploymentpb.WorkerDeploymentOptions{DeploymentName: "other"}
+	fake.channels[task.DefaultQueue] = &workflowservice.DescribeTaskQueueResponse{
+		Pollers: []*taskqueuepb.PollerInfo{
+			capsPoller(capsTagged("1@a@"), true, "", ""),
+			capsPoller("2@b@", true, "", ""),
+			capsPoller("2@b@", true, "", ""), // one process, two records
+			capsPoller("3@stale@", false, "", ""),
+			capsPoller("4@draining@", true, "orkstack", "v0"), // a draining build still polls
+			capsPoller("9@other@", true, "other", "v1"),
+			unversionedOther,
+			capsPoller("", true, "", ""),
+			capsPoller("6@nocaps@ ork-caps=", true, "", ""),
+		},
+		// Routing names v2/v3, but a draining build still decides work under a
+		// shared key, so it is checked regardless of routing.
+		VersioningInfo: capsRoutedTo("v2", "v3"),
+	}
+	fake.channels[task.EnginesQueue] = &workflowservice.DescribeTaskQueueResponse{Pollers: []*taskqueuepb.PollerInfo{
+		capsPoller(EngineIdentityWith("1@a@", EngineDescription{Deployment: "orkstack"}.Tokens()...), true, "", ""),
+		capsPoller("7@presence-old@ ork-caps=deployment=orkstack", true, "", ""),
+		capsPoller("4@draining@", true, "", ""), // same identity as the workflow record: once
+		capsPoller("9@other-presence@ ork-caps=deployment=other", true, "", ""),
+		capsPoller("5@presence-nodeployment@ ork-caps=mode=enforce", true, "", ""),
+	}}
+	got, err := cluster.MissingEngineCapability(context.Background(), CapabilityIdempotencyHead)
+	must.OKf(t, err, "MissingEngineCapability")
+	want := []string{"2@b@", "4@draining@", "5@presence-nodeployment@ ork-caps=mode=enforce",
+		"6@nocaps@ ork-caps=", "7@presence-old@ ork-caps=deployment=orkstack", ""}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("missing = %q, want %q", got, want)
+	}
+	if len(fake.channelReqs) != 2 {
+		t.Fatalf("%d describes, want 2: %v", len(fake.channelReqs), fake.channelReqs)
+	}
+	for i, want := range []struct {
+		queue string
+		kind  enumspb.TaskQueueType
+	}{{task.DefaultQueue, enumspb.TASK_QUEUE_TYPE_WORKFLOW}, {task.EnginesQueue, enumspb.TASK_QUEUE_TYPE_ACTIVITY}} {
+		req := fake.channelReqs[i]
+		if req.GetTaskQueue().GetName() != want.queue || req.GetTaskQueueType() != want.kind || !asksDefaultMode(req) {
+			//lint:ignore SA1019 the failure names the deprecated api mode to show it is unset
+			mode := req.GetApiMode()
+			t.Fatalf("describe %d = %s as %v (mode %v), want %s as %v in default mode", i,
+				req.GetTaskQueue().GetName(), req.GetTaskQueueType(), mode, want.queue, want.kind)
+		}
+	}
+}
+
+func TestMissingEngineCapability_AllCapableIsEmpty(t *testing.T) {
+	cluster, fake, _ := newFakeReleaseCluster(t, "")
+	fake.channels[task.DefaultQueue] = &workflowservice.DescribeTaskQueueResponse{Pollers: []*taskqueuepb.PollerInfo{
+		capsPoller(EngineIdentity("1@a@"), true, "", ""),
+		capsPoller(EngineIdentity("2@b@"), true, "orkstack", "v2"),
+		capsPoller("9@other@", true, "other", "v1"),
+		capsPoller("3@stale@", false, "", ""),
+	}}
+	fake.channels[task.EnginesQueue] = &workflowservice.DescribeTaskQueueResponse{Pollers: []*taskqueuepb.PollerInfo{
+		capsPoller(EngineIdentityWith("1@a@", EngineDescription{Deployment: "orkstack"}.Tokens()...), true, "", ""),
+		capsPoller(EngineIdentity("2@b@"), true, "", ""),
+		capsPoller("9@other@ ork-caps=deployment=other", true, "", ""),
+		capsPoller("3@stale@", false, "", ""),
+	}}
+	got, err := cluster.MissingEngineCapability(context.Background(), CapabilityIdempotencyHead)
+	must.OKf(t, err, "MissingEngineCapability")
+	if len(got) != 0 {
+		t.Fatalf("missing = %q, want none", got)
+	}
+}
+
+func TestMissingEngineCapability_DescribeFailureIsAnError(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		queue string
+	}{{"workflow channel", task.DefaultQueue}, {"presence channel", task.EnginesQueue}} {
+		t.Run(tc.name, func(t *testing.T) {
+			cluster, fake, _ := newFakeReleaseCluster(t, "")
+			if tc.queue == task.EnginesQueue {
+				fake.channels[task.DefaultQueue] = &workflowservice.DescribeTaskQueueResponse{Pollers: []*taskqueuepb.PollerInfo{
+					capsPoller(EngineIdentity("1@a@"), true, "", ""),
+				}}
+			}
+			fake.channelErr[tc.queue] = serviceerror.NewUnavailable("down")
+			got, err := cluster.MissingEngineCapability(context.Background(), CapabilityIdempotencyHead)
+			if err == nil {
+				t.Fatalf("a failed describe was read as a fleet with the capability: %q", got)
+			}
+			var clusterErr *ReleaseClusterError
+			if !errors.As(err, &clusterErr) || clusterErr.Op != ReleaseOpRead {
+				t.Fatalf("err = %v, want a ReleaseOpRead error", err)
+			}
+		})
 	}
 }
 

@@ -313,3 +313,148 @@ func TestIntegration_ArtifactGC_ReclaimsOnlyTheUnreferenced(t *testing.T) {
 	}
 	t.Logf("EVIDENCE held_by_open_older_run=true reclaimed_unreferenced=true kept_open_reference=true kept_retained_reference=true kept_late_commit=true dry_run_deleted_nothing=true store_down_deleted_nothing=true objects=%v", report.Objects)
 }
+
+// reducedRunForGC builds a run whose task rows force its archive under the
+// ceiling (so it is archived reduced), attaches refs to its first task, and
+// returns the run and a body limit that fits its reduced line.
+func reducedRunForGC(t *testing.T, runID, orkflow, owner string, old time.Time, refs []*orkstackv1.ArtifactRef) (*orkstackv1.Run, int64) {
+	t.Helper()
+	run := &orkstackv1.Run{
+		Id: runID, Namespace: gcNamespace, OrkflowName: orkflow, OrkflowNamespace: owner,
+		Status:    orkstackv1.Status_STATUS_SUCCEEDED,
+		CreatedAt: timestamppb.New(old.Add(-time.Minute)), FinishedAt: timestamppb.New(old),
+	}
+	for i := 0; i < 64; i++ {
+		row := &orkstackv1.TaskRun{TaskId: fmt.Sprintf("task-%02d", i), Status: orkstackv1.Status_STATUS_SUCCEEDED}
+		if i == 0 {
+			row.Artifacts = refs
+		}
+		run.TaskRuns = append(run.TaskRuns, row)
+	}
+	losses := []string{engine.RunRowsTooLargeSentence}
+	fits, err := engine.MarshalRunArchiveStating(withoutRows(run, false), nil, losses)
+	must.OKf(t, err, "encode the reduced run")
+	whole, err := engine.MarshalRunArchive(run, nil)
+	must.OKf(t, err, "encode the whole run")
+	if len(whole) <= len(fits) {
+		t.Fatalf("the whole body (%d) must be larger than the reduced one (%d)", len(whole), len(fits))
+	}
+	return run, int64(len(fits))
+}
+
+// A reduced run whose run-objects list was deleted is still reclaimed from
+// the producer prefix its orkflow and run id derive: a dry run keeps its
+// objects and reports them, and a deleting pass removes them.
+func TestIntegration_ArtifactGC_ReclaimsAReducedRunWithNoObjectList(t *testing.T) {
+	f := newGCFixture(t)
+	old := time.Now().Add(-48 * time.Hour)
+	runID := fmt.Sprintf("ork-gc-reduced-%d", time.Now().UnixNano())
+	refs := f.produce(t, runID, "a.txt", "b.txt")
+	run, limit := reducedRunForGC(t, runID, "gc_flow", "", old, refs)
+	archiver := engine.NewRunArchiver(f.archive).WithBodyLimit(limit)
+	must.OKf(t, archiver.Archive(f.ctx, run, nil), "archive %s reduced", runID)
+	body, err := archiver.ReclaimBody(f.ctx, runID)
+	must.OKf(t, err, "ReclaimBody")
+	if !body.RowsDropped || body.Orkflow != "gc_flow" || len(body.Objects) != 0 {
+		t.Fatalf("ReclaimBody = %+v, want a reduced body carrying gc_flow and no objects", body)
+	}
+	f.retire(t, runID)
+	must.OKf(t, f.archive.RemoveRunObjectList(f.ctx, runID), "delete the run-objects list")
+	_, err = f.sweeper.RunOnce(f.ctx)
+	must.OKf(t, err, "sweep")
+	f.awaitStoreAge(t, gcTestGrace+4*time.Second)
+
+	dry := f.reclaimer(archivecleanup.ReclaimDryRun, f.archive)
+	dry.RunOnce(f.ctx)
+	dryReport := dry.RunOnce(f.ctx)
+	if dryReport.Err != nil {
+		t.Fatal(dryReport.Err)
+	}
+	for _, ref := range refs {
+		if !f.present(t, ref) {
+			t.Fatalf("the dry run deleted %s", ref.GetUri())
+		}
+	}
+	want := int64(len(refs))
+	if got := dryReport.Objects[archivecleanup.TallyKey{Namespace: gcNamespace, Class: archivecleanup.ClassArtifact,
+		Outcome: archivecleanup.OutcomeWouldDelete, Reason: archivecleanup.ReasonUnreferenced}].Objects; got != want {
+		t.Fatalf("dry run would delete %d objects, want %d: %+v", got, want, dryReport.Objects)
+	}
+
+	gc := f.reclaimer(archivecleanup.ReclaimDelete, f.archive)
+	gc.RunOnce(f.ctx)
+	report := gc.RunOnce(f.ctx)
+	if report.Err != nil || len(report.Held) != 0 {
+		t.Fatalf("delete pass = %s held %v err %v", report.Outcome, report.Held, report.Err)
+	}
+	for _, ref := range refs {
+		if f.present(t, ref) {
+			t.Fatalf("the reduced run's object %s survived with no object list", ref.GetUri())
+		}
+	}
+	if got := report.Objects[archivecleanup.TallyKey{Namespace: gcNamespace, Class: archivecleanup.ClassArtifact,
+		Outcome: archivecleanup.OutcomeDeleted, Reason: archivecleanup.ReasonUnreferenced}].Objects; got != want {
+		t.Fatalf("deleted %d objects, want %d: %+v", got, want, report.Objects)
+	}
+}
+
+// The prefix a reduced run derives from its orkflow and run id equals the
+// prefix of every key a composed child and a shared-Orkflow child produced:
+// the shared child's namespace owner is not part of the key.
+func TestIntegration_ArtifactGC_DerivedPrefixCoversComposedAndSharedChildren(t *testing.T) {
+	f := newGCFixture(t)
+	old := time.Now().Add(-48 * time.Hour)
+	for _, tc := range []struct {
+		name, orkflow, owner string
+	}{
+		{"composed child", "composed_child_flow", ""},
+		{"shared child", "shared_child_flow", "owner_ns"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			runID := fmt.Sprintf("ork-gc-child-%d", time.Now().UnixNano())
+			var refs []*orkstackv1.ArtifactRef
+			written := map[string]bool{}
+			for _, task := range []string{"fit", "report"} {
+				name := task + ".txt"
+				ref, err := f.objects.Put(f.ctx, name, strings.NewReader("bytes of "+name), artifacts.PutOptions{
+					Metadata: artifacts.Provenance{Orkflow: tc.orkflow, RunID: runID, TaskID: task}.Metadata(nil),
+				})
+				must.OKf(t, err, "put %s", name)
+				refs = append(refs, &orkstackv1.ArtifactRef{Name: ref.Name, Uri: ref.URI, Sha256: ref.SHA256, SizeBytes: ref.SizeBytes})
+				id, ok := artifacts.ObjectIDFromURI(ref.URI)
+				if !ok {
+					t.Fatalf("object URI %q names no object", ref.URI)
+				}
+				written[id] = true
+			}
+			run, limit := reducedRunForGC(t, runID, tc.orkflow, tc.owner, old, refs)
+			archiver := engine.NewRunArchiver(f.archive).WithBodyLimit(limit)
+			must.OKf(t, archiver.Archive(f.ctx, run, nil), "archive %s reduced", runID)
+			body, err := archiver.ReclaimBody(f.ctx, runID)
+			must.OKf(t, err, "ReclaimBody")
+			if !body.RowsDropped || body.Orkflow != tc.orkflow {
+				t.Fatalf("ReclaimBody = %+v, want rows dropped and orkflow %q (not the owner)", body, tc.orkflow)
+			}
+			prefix, ok := artifacts.RunProducerPrefix(body.Orkflow, runID)
+			if !ok {
+				t.Fatalf("RunProducerPrefix(%q, %q) is not ok", body.Orkflow, runID)
+			}
+			for id := range written {
+				fromKey, ok := artifacts.ObjectProducerPrefix(id)
+				if !ok || fromKey != prefix || !strings.HasPrefix(id, prefix) {
+					t.Fatalf("key %q: ObjectProducerPrefix = %q, %v; RunProducerPrefix = %q", id, fromKey, ok, prefix)
+				}
+			}
+			objects, more, err := f.archive.ListUnder(f.ctx, prefix, 100)
+			must.OKf(t, err, "list under derived prefix")
+			if more || len(objects) != len(written) {
+				t.Fatalf("listing under %q returned %d objects (more=%v), want the %d written", prefix, len(objects), more, len(written))
+			}
+			for _, o := range objects {
+				if !written[o.Key] {
+					t.Fatalf("listing under %q returned %q, which the child did not write", prefix, o.Key)
+				}
+			}
+		})
+	}
+}

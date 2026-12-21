@@ -64,15 +64,78 @@ func TestScopeWatch_Verdict(t *testing.T) {
 			if (got.ConfirmedAt != nil) != tc.confirmed {
 				t.Errorf("confirmed at = %v, want set=%v", got.ConfirmedAt, tc.confirmed)
 			}
-			// The detail names the verdict's reason and, after it, what an
+			// A scoped verdict's detail is the head-scope probe version;
+			// otherwise it names the verdict's reason and, after it, what an
 			// unclear last round found.
-			if n := len(tc.rounds); n > 0 && !strings.Contains(got.Detail, tc.rounds[n-1].Detail) {
+			if got.Scope == orkstackv1.StoreScope_STORE_SCOPE_SCOPED {
+				if got.Detail != artifacts.ScopeHeadProbeVersion {
+					t.Errorf("a scoped report's detail = %q, want %q", got.Detail, artifacts.ScopeHeadProbeVersion)
+				}
+			} else if n := len(tc.rounds); n > 0 && !strings.Contains(got.Detail, tc.rounds[n-1].Detail) {
 				t.Errorf("detail = %q, want it to name the last round's %q", got.Detail, tc.rounds[n-1].Detail)
 			}
 			if tc.want == orkstackv1.StoreScope_STORE_SCOPE_UNSCOPED && !strings.Contains(got.Detail, roundUnscoped.Detail) {
 				t.Errorf("an unscoped verdict's detail %q lost its reason %q", got.Detail, roundUnscoped.Detail)
 			}
 		})
+	}
+}
+
+// TestScopeWatch_ScopedReportNamesHeadProbeVersion: a scoped verdict's detail
+// is exactly the head-scope probe version this build's check ran, through
+// later unclear rounds too, so an older build's scoped report is told apart
+// and leaves the head prefix unconfirmed.
+func TestScopeWatch_ScopedReportNamesHeadProbeVersion(t *testing.T) {
+	clock := time.Date(2026, 11, 15, 12, 0, 0, 0, time.UTC)
+	w := newTestScopeWatch(time.Hour, func() time.Time { return clock }, nil)
+	w.observe(roundScoped)
+	if got := w.Report(); got.Scope != orkstackv1.StoreScope_STORE_SCOPE_SCOPED || got.Detail != artifacts.ScopeHeadProbeVersion {
+		t.Fatalf("scoped report = %v %q, want SCOPED %q", got.Scope, got.Detail, artifacts.ScopeHeadProbeVersion)
+	}
+	w.observe(roundUnclear)
+	if got := w.Report(); got.Scope != orkstackv1.StoreScope_STORE_SCOPE_SCOPED || got.Detail != artifacts.ScopeHeadProbeVersion {
+		t.Fatalf("scoped report after an unclear round = %v %q, want SCOPED %q", got.Scope, got.Detail, artifacts.ScopeHeadProbeVersion)
+	}
+	// A scoped round whose own detail carried something else still reports
+	// only the probe version.
+	w.observe(artifacts.ScopeRound{Outcome: artifacts.ScopeScoped, Detail: "a scoped round's own detail"})
+	if got := w.Report(); got.Scope != orkstackv1.StoreScope_STORE_SCOPE_SCOPED || got.Detail != artifacts.ScopeHeadProbeVersion {
+		t.Fatalf("scoped report with a round detail = %v %q, want SCOPED %q", got.Scope, got.Detail, artifacts.ScopeHeadProbeVersion)
+	}
+}
+
+// TestScopeWatch_UnscopedAndUnknownKeepDetail: an unscoped verdict keeps its
+// reached prefix (and an unclear round's finding after it), an unknown one
+// keeps the unclear finding or says no round has ended, and a lapsed scoped
+// verdict keeps none of the probe version.
+func TestScopeWatch_UnscopedAndUnknownKeepDetail(t *testing.T) {
+	clock := time.Date(2026, 11, 15, 12, 0, 0, 0, time.UTC)
+	now := func() time.Time { return clock }
+	w := newTestScopeWatch(time.Hour, now, nil)
+	if got := w.Report(); got.Scope != orkstackv1.StoreScope_STORE_SCOPE_UNKNOWN || got.Detail != "the first round has not ended" {
+		t.Fatalf("before a round = %v %q", got.Scope, got.Detail)
+	}
+	w.observe(roundUnscoped)
+	if got := w.Report(); got.Scope != orkstackv1.StoreScope_STORE_SCOPE_UNSCOPED || got.Detail != roundUnscoped.Detail {
+		t.Fatalf("unscoped report = %v %q, want UNSCOPED %q", got.Scope, got.Detail, roundUnscoped.Detail)
+	}
+	w.observe(roundUnclear)
+	if got := w.Report(); got.Scope != orkstackv1.StoreScope_STORE_SCOPE_UNSCOPED ||
+		!strings.Contains(got.Detail, roundUnscoped.Detail) || !strings.Contains(got.Detail, roundUnclear.Detail) {
+		t.Fatalf("unscoped report after an unclear round = %v %q", got.Scope, got.Detail)
+	}
+
+	u := newTestScopeWatch(time.Hour, now, nil)
+	u.observe(roundUnclear)
+	if got := u.Report(); got.Scope != orkstackv1.StoreScope_STORE_SCOPE_UNKNOWN || got.Detail != roundUnclear.Detail {
+		t.Fatalf("unclear-only report = %v %q, want UNKNOWN %q", got.Scope, got.Detail, roundUnclear.Detail)
+	}
+
+	lapsed := newTestScopeWatch(time.Hour, now, nil)
+	lapsed.observe(roundScoped)
+	clock = clock.Add(2*time.Hour + time.Second)
+	if got := lapsed.Report(); got.Scope != orkstackv1.StoreScope_STORE_SCOPE_UNKNOWN || got.Detail == artifacts.ScopeHeadProbeVersion {
+		t.Fatalf("lapsed scoped report = %v %q, want UNKNOWN without the probe version", got.Scope, got.Detail)
 	}
 }
 
@@ -213,8 +276,9 @@ func TestDescribeOrker_ReportsTheStoreScope(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if result.GetStoreScope() != orkstackv1.StoreScope_STORE_SCOPE_UNSPECIFIED || result.GetStoreScopeConfirmedAt() != nil {
-		t.Fatalf("an Orker with no watch reported %v", result.GetStoreScope())
+	if result.GetStoreScope() != orkstackv1.StoreScope_STORE_SCOPE_UNSPECIFIED ||
+		result.GetStoreScopeDetail() != "" || result.GetStoreScopeConfirmedAt() != nil {
+		t.Fatalf("an Orker with no watch reported %v %q", result.GetStoreScope(), result.GetStoreScopeDetail())
 	}
 
 	round := artifacts.ScopeRound{Outcome: artifacts.ScopeScoped, Results: artifacts.ResultsByNamespace}
@@ -227,10 +291,20 @@ func TestDescribeOrker_ReportsTheStoreScope(t *testing.T) {
 		t.Fatal(err)
 	}
 	if result.GetStoreScope() != orkstackv1.StoreScope_STORE_SCOPE_SCOPED ||
-		!strings.Contains(result.GetStoreScopeDetail(), roundUnclear.Detail) ||
+		result.GetStoreScopeDetail() != artifacts.ScopeHeadProbeVersion ||
 		result.GetStoreScopeConfirmedAt() == nil ||
 		result.GetResultsScope() != orkstackv1.ResultsScope_RESULTS_SCOPE_BY_NAMESPACE {
 		t.Fatalf("DescribeOrker = scope %v, detail %q, confirmed %v, results %v", result.GetStoreScope(),
 			result.GetStoreScopeDetail(), result.GetStoreScopeConfirmedAt(), result.GetResultsScope())
+	}
+
+	// An unscoped verdict keeps its reached prefix as the reported detail.
+	w.observe(roundUnscoped)
+	result, err = activities.DescribeOrker(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.GetStoreScope() != orkstackv1.StoreScope_STORE_SCOPE_UNSCOPED || result.GetStoreScopeDetail() != roundUnscoped.Detail {
+		t.Fatalf("DescribeOrker after an unscoped round = scope %v, detail %q", result.GetStoreScope(), result.GetStoreScopeDetail())
 	}
 }

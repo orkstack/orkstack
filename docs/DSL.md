@@ -1331,7 +1331,7 @@ awaiting.
   JSON whatever `Content-Type` it declares, as on the trigger route
   ([ORKFLOW_TRIGGERS.md](ORKFLOW_TRIGGERS.md), "Invoking a trigger"). A `5xx`
   answer says to send the resolution again (the same one twice is one) and
-  never why; the cause is in the engine's log.
+  never its cause; the reason code that begins `message` ([REASONS.md](./REASONS.md)) says which kind of fault it is, and the cause is in the engine's log.
 
 A completion's values are bounded by the deployment's values limit and stored
 as an immutable object; they reach a downstream container only as its

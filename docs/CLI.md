@@ -3726,7 +3726,7 @@ Flags:
 
 - `--allow-empty-pool` — submit even when the selected pool has no live Orkers
 - `--dry-run` — print the exact new submission without starting it
-- `--idempotency-key STRING` — fresh dedupe key for the new run
+- `--idempotency-key STRING` — dedupe key for the new run; with no input, finds the run after the source lost its input or was removed
 - `-i, --input STRINGARRAY` — override source input as key=value (repeatable)
 - `--input-json STRING` — JSON object merged into source inputs before --input
 - `--no-cache` — ignore every memo for this run: each cached task runs its container and refreshes its memo

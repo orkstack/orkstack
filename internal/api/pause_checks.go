@@ -58,9 +58,14 @@ func pauseRequestRefusal(run *orkstackv1.Run, pause bool, now time.Time) error {
 			return pauseRefused(engine.RunAlreadyPausedCode,
 				"run %q is already paused because its parent run %q is paused", id, run.GetPausedByParent().GetParentRunId())
 		}
-		if run.GetError() != nil && !hasHandlerToStart(run) {
-			return pauseRefused(engine.RunEndingCode,
-				"run %q is failing and all its failure handlers have started; a pause would hold nothing", id)
+		if run.GetError() != nil {
+			// The failing-run check needs current rows: with rows unreadable or
+			// stale it is skipped and the pause is delivered for the workflow to
+			// decide.
+			if rows, stale, rowsErr := taskRowsOf(run); rowsErr == nil && !stale && !hasHandlerToStartRows(rows) {
+				return pauseRefused(engine.RunEndingCode,
+					"run %q is failing and all its failure handlers have started; a pause would hold nothing", id)
+			}
 		}
 		return nil
 	}
@@ -74,10 +79,10 @@ func pauseRequestRefusal(run *orkstackv1.Run, pause bool, now time.Time) error {
 	return nil
 }
 
-// hasHandlerToStart reports whether a failure handler of run has not
-// started: one a pause would hold.
-func hasHandlerToStart(run *orkstackv1.Run) bool {
-	for _, task := range run.GetTaskRuns() {
+// hasHandlerToStartRows reports whether rows name a failure handler that has
+// not started: one a pause would hold.
+func hasHandlerToStartRows(rows []*orkstackv1.TaskRun) bool {
+	for _, task := range rows {
 		join := task.GetJoin()
 		if (join == orkstackv1.JoinPolicy_JOIN_POLICY_ANY_FAILED || join == orkstackv1.JoinPolicy_JOIN_POLICY_ALL_DONE) &&
 			task.GetStatus() == orkstackv1.Status_STATUS_PENDING {
@@ -112,11 +117,20 @@ func pauseTimeoutOf(asked time.Duration, plan engine.PausePlan) (time.Duration, 
 // paused with it, and a schedule that cancels it at its next fire.
 func pauseWarnings(run *orkstackv1.Run, length time.Duration, expires time.Time, cancelOther bool) []string {
 	var warnings []string
+	rows, stale, rowsErr := taskRowsOf(run)
+	unchecked := rowsErr != nil || stale
+	if unchecked {
+		rows = nil // stale rows are of an earlier event and settle nothing
+		warnings = append(warnings, "this run's task deadlines could not be checked, because its saved state could not be read")
+	}
 	before := func(at *timestamppb.Timestamp) bool { return at != nil && at.AsTime().Before(expires) }
 	if run.GetError() != nil {
 		warnings = append(warnings, fmt.Sprintf(
 			"the run is failing; pausing holds its failure handlers and keeps it open, counted toward max_running, for up to %s",
 			length))
+		if unchecked {
+			warnings = append(warnings, "a failing run's pause that expires stops its failure handlers; unpause it at once")
+		}
 	}
 	if timeout := run.GetTimeout(); timeout.GetDeadline() != nil && before(timeout.GetDeadline()) && !timeout.GetTimedOut() {
 		warnings = append(warnings, fmt.Sprintf(
@@ -124,7 +138,7 @@ func pauseWarnings(run *orkstackv1.Run, length time.Duration, expires time.Time,
 			instant(timeout.GetDeadline()), instant(timeout.GetHardEnd())))
 	}
 	children := 0
-	for _, task := range run.GetTaskRuns() {
+	for _, task := range rows {
 		if deadline := task.GetAwait().GetDeadline(); deadline != nil && task.GetStatus() == orkstackv1.Status_STATUS_AWAITING && before(deadline) {
 			warnings = append(warnings, fmt.Sprintf(
 				"awaited task %s's deadline is %s, before this pause ends; it will then time out", task.GetTaskId(), instant(deadline)))

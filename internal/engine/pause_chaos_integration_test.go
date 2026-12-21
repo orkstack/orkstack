@@ -59,6 +59,15 @@ func (h *heldSnapshots) WriteSnapshotOverlay(ctx context.Context, namespace, run
 	return h.SnapshotStore.WriteSnapshotOverlay(ctx, namespace, runID, sequence, data)
 }
 
+func (h *heldSnapshots) WriteSnapshotVersion(ctx context.Context, namespace, runID string, sequence int64, data []byte) (string, string, error) {
+	if h.hold(runID) {
+		if err := h.hook.call("event-snapshot", sequence); err != nil {
+			return "", "", err
+		}
+	}
+	return h.SnapshotStore.WriteSnapshotVersion(ctx, namespace, runID, sequence, data)
+}
+
 // pauseChaosDoc: a runs (its Orker holds it until the test releases it) and
 // b needs a.
 const pauseChaosDoc = `apiVersion: orkstack/v1

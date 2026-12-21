@@ -413,6 +413,13 @@ func (r *refusingStore) WriteSnapshotOverlay(ctx context.Context, namespace, run
 	return r.SnapshotStore.WriteSnapshotOverlay(ctx, namespace, runID, sequence, data)
 }
 
+func (r *refusingStore) WriteSnapshotVersion(ctx context.Context, namespace, runID string, sequence int64, data []byte) (string, string, error) {
+	if r.refuse(runID, sequence) {
+		return "", "", errors.New("the object store refused the snapshot")
+	}
+	return r.SnapshotStore.WriteSnapshotVersion(ctx, namespace, runID, sequence, data)
+}
+
 // indexedUnder counts the running runs the cluster's index lists as holding
 // or waiting at gate.
 func indexedUnder(t *testing.T, s *canStack, gate string) int64 {

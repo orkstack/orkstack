@@ -131,6 +131,9 @@ type awaitResolution struct {
 	redeliver bool
 	// who is the caller as authentication found it.
 	who authn.RecordedPrincipal
+	// rows are the run's task rows as the read gave them (an earlier saved
+	// state's stale rows included); nil when the rows could not be read.
+	rows []*orkstackv1.TaskRun
 }
 
 // isTerminalRunStatus is a run status nothing moves on from.
@@ -142,16 +145,10 @@ func awaitStatusWord(status orkstackv1.Status) string {
 	return enumname.Of(status)
 }
 
-// taskRunIn is one task's run record, or nil when the read model has none yet
-// (a run whose first snapshot has not been written).
-func taskRunIn(run *orkstackv1.Run, taskID string) *orkstackv1.TaskRun {
-	for _, tr := range run.GetTaskRuns() {
-		if tr.GetTaskId() == taskID {
-			return tr
-		}
-	}
-	return nil
-}
+// awaitStateUncheckedWarning is what the plain run's answer, and the
+// callback's 202 body, says when its task rows could not be read and the
+// resolution was delivered without the read-model state pre-check.
+const awaitStateUncheckedWarning = "the await's state was not checked, repeat detection was not available, and the run records as an event whether it applied the answer"
 
 // checkAwaitReason holds a rejection's reason to its bound.
 func checkAwaitReason(reason string) error {
@@ -222,55 +219,83 @@ func (s *Service) resolveAwait(ctx context.Context, r awaitResolution) (*orkstac
 	digest := sha256.Sum256(r.values)
 	valuesSHA := hex.EncodeToString(digest[:])
 
-	// 2. The state, from the read model. An identical repeat of the winning
-	//    resolution is answered as the first delivery was, whether or not the
-	//    run has ended since, so a caller retrying after a lost response is
-	//    told success and nothing is sent twice.
-	taskRun := taskRunIn(r.run, r.taskID)
-	status := taskRun.GetStatus()
-	if status == orkstackv1.Status_STATUS_UNSPECIFIED {
-		status = orkstackv1.Status_STATUS_PENDING
-	}
-	repeatable := !r.redeliver
-	if recorded && repeatable && (status == orkstackv1.Status_STATUS_SUCCEEDED || status == orkstackv1.Status_STATUS_FAILED) {
-		var err error
-		if repeatable, err = s.repeatsRecord(ctx, r, taskRun, valuesSHA); err != nil {
-			return nil, err
+	// The run's task rows, through the one accessor. A read with a loss and
+	// no rows, or with stale rows, skips the read-model state pre-check: a
+	// plain run's answer is delivered for the workflow to decide, while a
+	// run whose results the engine records writes no record (stale rows count
+	// as none).
+	rows, stale, rowsErr := taskRowsOf(r.run)
+	r.rows = rows
+	degraded := rowsErr != nil || stale
+	var taskRun *orkstackv1.TaskRun
+	if recorded && degraded {
+		if !r.redeliver {
+			if r.reject {
+				if err := checkAwaitReason(r.reason); err != nil {
+					return nil, err
+				}
+			} else {
+				limit := r.start.Plan.Limits.Proto().GetValuesMaxBytes()
+				if err := dsl.ValidateAwaitValues(task.GetAwait(), r.values, limit); err != nil {
+					return nil, connect.NewError(connect.CodeInvalidArgument, err)
+				}
+			}
 		}
+		return s.resolveRecordedLostRows(ctx, r, valuesSHA, response)
 	}
-	switch {
-	case repeatable && status == orkstackv1.Status_STATUS_SUCCEEDED && !r.reject &&
-		taskRun.GetValuesRef().GetSha256() == valuesSHA:
-		response.ValuesSha256 = valuesSHA
-		response.Repeat = true
-		return response, nil
-	case repeatable && status == orkstackv1.Status_STATUS_FAILED && r.reject &&
-		taskRun.GetError().GetCode() == engine.AwaitRejectedCode &&
-		taskRun.GetError().GetMessage() == engine.AwaitRejectedMessage(r.taskID, r.reason):
-		response.Repeat = true
-		return response, nil
-	case isTerminalRunStatus(r.run.GetStatus()):
-		return nil, connect.NewError(connect.CodeFailedPrecondition,
-			fmt.Errorf("run %q has ended (%s); an await of an ended run cannot be resolved",
-				runID, awaitStatusWord(r.run.GetStatus())))
-	case status == orkstackv1.Status_STATUS_PENDING:
-		return nil, connect.NewError(connect.CodeFailedPrecondition,
-			fmt.Errorf("await %q has not started awaiting; resolve it once it is AWAITING (its needs are not complete yet)",
-				r.taskID))
-	case status == orkstackv1.Status_STATUS_AWAITING:
-	case status == orkstackv1.Status_STATUS_SKIPPED:
-		return nil, connect.NewError(connect.CodeFailedPrecondition,
-			fmt.Errorf("await %q was skipped; it accepts no resolution", r.taskID))
-	case status == orkstackv1.Status_STATUS_CANCELED:
-		return nil, connect.NewError(connect.CodeFailedPrecondition,
-			fmt.Errorf("await %q was canceled when its run ended; it accepts no resolution", r.taskID))
-	default:
-		word := awaitStatusWord(status)
-		if code := taskRun.GetError().GetCode(); code != "" {
-			word += " (" + code + ")"
+	if !recorded && degraded {
+		response.Warnings = append(response.Warnings, awaitStateUncheckedWarning)
+	} else {
+		// 2. The state, from the read model. An identical repeat of the
+		//    winning resolution is answered as the first delivery was,
+		//    whether or not the run has ended since, so a caller retrying
+		//    after a lost response is told success and nothing is sent twice.
+		taskRun, _ = taskRowIn(rows, r.taskID)
+		status := taskRun.GetStatus()
+		if status == orkstackv1.Status_STATUS_UNSPECIFIED {
+			status = orkstackv1.Status_STATUS_PENDING
 		}
-		return nil, connect.NewError(connect.CodeFailedPrecondition,
-			fmt.Errorf("await %q is %s; it accepts no resolution", r.taskID, word))
+		repeatable := !r.redeliver
+		if recorded && repeatable && (status == orkstackv1.Status_STATUS_SUCCEEDED || status == orkstackv1.Status_STATUS_FAILED) {
+			var err error
+			if repeatable, err = s.repeatsRecord(ctx, r, taskRun, valuesSHA); err != nil {
+				return nil, err
+			}
+		}
+		switch {
+		case repeatable && status == orkstackv1.Status_STATUS_SUCCEEDED && !r.reject &&
+			taskRun.GetValuesRef().GetSha256() == valuesSHA:
+			response.ValuesSha256 = valuesSHA
+			response.Repeat = true
+			return response, nil
+		case repeatable && status == orkstackv1.Status_STATUS_FAILED && r.reject &&
+			taskRun.GetError().GetCode() == engine.AwaitRejectedCode &&
+			taskRun.GetError().GetMessage() == engine.AwaitRejectedMessage(r.taskID, r.reason):
+			response.Repeat = true
+			return response, nil
+		case isTerminalRunStatus(r.run.GetStatus()):
+			return nil, connect.NewError(connect.CodeFailedPrecondition,
+				fmt.Errorf("run %q has ended (%s); an await of an ended run cannot be resolved",
+					runID, awaitStatusWord(r.run.GetStatus())))
+		case status == orkstackv1.Status_STATUS_PENDING:
+			return nil, connect.NewError(connect.CodeFailedPrecondition,
+				fmt.Errorf("await %q has not started awaiting; resolve it once it is AWAITING (its needs are not complete yet)",
+					r.taskID))
+		case status == orkstackv1.Status_STATUS_AWAITING:
+		case status == orkstackv1.Status_STATUS_SKIPPED:
+			return nil, connect.NewError(connect.CodeFailedPrecondition,
+				fmt.Errorf("await %q was skipped; it accepts no resolution", r.taskID))
+		case status == orkstackv1.Status_STATUS_CANCELED:
+			return nil, connect.NewError(connect.CodeFailedPrecondition,
+				fmt.Errorf("await %q was canceled when its run ended; it accepts no resolution", r.taskID))
+		default:
+			word := awaitStatusWord(status)
+			if code := taskRun.GetError().GetCode(); code != "" {
+				word += " (" + code + ")"
+			}
+			return nil, connect.NewError(connect.CodeFailedPrecondition,
+				fmt.Errorf("await %q is %s; it accepts no resolution", r.taskID, word))
+		}
 	}
 
 	// 3. The request.
@@ -379,8 +404,8 @@ func awaitStartOf(ctx context.Context, binding engine.Binding, runID string) (*e
 			return nil, connect.NewError(connect.CodeFailedPrecondition,
 				fmt.Errorf("run %q has ended and is no longer live", runID))
 		}
-		return nil, connect.NewError(connect.CodeUnavailable,
-			fmt.Errorf("read the start of run %q: %w", runID, err))
+		return nil, redacted(connect.CodeUnavailable,
+			fmt.Sprintf("the start of run %q could not be read", runID), "try again", err)
 	}
 	return resolvedStart(ctx, binding, runID, start)
 }
@@ -397,8 +422,8 @@ func resolvedStart(ctx context.Context, binding engine.Binding, runID string, st
 	}
 	wf, err := binding.Reader.RunDefinition(ctx, runID, start)
 	if err != nil {
-		return nil, connect.NewError(connect.CodeUnavailable,
-			fmt.Errorf("read the definition of run %q: %w", runID, err))
+		return nil, redacted(connect.CodeUnavailable,
+			fmt.Sprintf("the definition of run %q could not be read", runID), "try again", err)
 	}
 	resolved := *start
 	resolved.Orkflow = wf

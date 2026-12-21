@@ -156,19 +156,24 @@ func runLogs(cmd *cobra.Command, g *globalFlags, req logsRequest) error {
 	defer cancel()
 
 	if req.taskID != "" {
-		if req.follow && len(run.GetTaskRuns()) == 0 && !isRunTerminal(run) {
+		if req.follow && len(run.GetReadLosses()) == 0 && len(run.GetTaskRuns()) == 0 && !isRunTerminal(run) {
 			// A just-accepted run has no task runs until its first workflow
 			// step records them; a follower attaching in that window waits
-			// for them instead of calling the task a typo.
+			// for them instead of calling the task a typo. With a read loss
+			// the rows may never be shown here: stream by task id instead of
+			// polling.
 			if run, err = awaitTaskRuns(ctx, cmd, g, req.runID); err != nil {
 				return err
 			}
 		}
-		if !runHasTask(run, req.taskID) {
+		if len(run.GetReadLosses()) == 0 && !runHasTask(run, req.taskID) {
 			return fmt.Errorf("run %s has no task %q (tasks: %s)",
 				req.runID, req.taskID, joinTaskIDs(run))
 		}
 		return streamOneTaskLog(ctx, cmd, g, req, req.taskID, writer, false)
+	}
+	if len(run.GetReadLosses()) > 0 && len(run.GetTaskRuns()) == 0 {
+		return rowsOrLossError(run)
 	}
 	if !req.follow {
 		// A replay of a whole run is sequential, so the output is the same on
@@ -609,7 +614,7 @@ func awaitTaskRuns(ctx context.Context, cmd *cobra.Command, g *globalFlags, runI
 		}
 		wait, interrupted = logDiscoveryInterval, 0
 		run := resp.Msg.GetRun()
-		if len(run.GetTaskRuns()) > 0 || isRunTerminal(run) {
+		if len(run.GetTaskRuns()) > 0 || len(run.GetReadLosses()) > 0 || isRunTerminal(run) {
 			return run, nil
 		}
 	}

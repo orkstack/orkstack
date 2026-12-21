@@ -3374,7 +3374,9 @@
 						{/each}
 					{/snippet}
 					<div data-testid="task-list">
-						{#if rowChunks}
+						{#if tasks.length === 0 && run.readLosses?.length}
+							<p class="tasks-note" role="status" data-testid="run-tasks-read-losses">{run.readLosses.join('; ')}</p>
+						{:else if rowChunks}
 							<!-- Cut into chunks a long list's layout can skip whole, not row by row. -->
 							{#each rowChunks as chunk, c (c)}<div class="rows-chunk" {@attach lightChunk(c)}>{@render taskRows(chunk, litChunks.has(c))}</div>{/each}
 						{:else}
@@ -3608,6 +3610,7 @@
 
 		<aside class="run-aside" aria-label="Run details">
 			{#if run?.archiveLosses?.length}<p class="note mb-4 px-3 py-2 text-sm" role="status" data-testid="run-archive-reduced">The archive of this run does not hold: {run.archiveLosses.join('; ')}.{archiveDroppedRows(run.archiveLosses) ? ' A run with no task rows here may still have had them.' : ''}</p>{/if}
+			{#if run?.readLosses?.length}<p class="note mb-4 px-3 py-2 text-sm" role="status" data-testid="run-read-losses">This read of the run could not show: {run.readLosses.join('; ')}.</p>{/if}
 			{#if forceMayExist && !forceCancel && forceStale}<p class="note mb-4 px-3 py-2 text-sm" role="status" data-testid="force-cancel-unread">Where the force cancel stands could not be read, and is asked again: {forceStale}</p>{/if}
 			{#if forceCancel && run}
 				{#key forceCancel.requestId}<RunForceCancelCard runId={run.id} namespace={data.namespace} current={forceCancel} ended={isTerminal(runStatus)} allowed={forceAllowed} cascadeAllowed={forceCascadeAllowed} {runHref} stale={forceStale} asked={forceRequest !== '' && forceCancel.requestId !== forceRequest} onstopped={readForceCancel} onagain={() => (forceDialog = true)} />{/key}

@@ -38,7 +38,8 @@ func enginesOf(old map[string]bool, builds ...string) releaseEngines {
 
 func identityReleaseService(stub *stubReleases, engines engine.EnginePresenceReader) *api.Service {
 	return api.NewService(api.Config{Fleet: releaseFleet(), Releases: stub, EnginePresence: engines,
-		Now: func() time.Time { return releaseT0.Add(15 * time.Minute) }})
+		ClaimHeads: newPreProtocolClaimHeads(),
+		Now:        func() time.Time { return releaseT0.Add(15 * time.Minute) }})
 }
 
 // A release's open runs that use task identity are counted beside its runs;

@@ -50,8 +50,9 @@ func (h *StatsHandler) GetUsage(
 		budget != nil && msg.GetLookback().AsDuration() == budget.GetPeriod().AsDuration()
 	if response.GetBudgetWindow() {
 		response.BudgetReached = engine.BudgetReached(budget, engine.BudgetUsage{
-			CPUSeconds: response.GetTotal().GetCpuSeconds(),
-			GiBSeconds: response.GetTotal().GetGibSeconds(),
+			CPUSeconds:  response.GetTotal().GetCpuSeconds(),
+			GiBSeconds:  response.GetTotal().GetGibSeconds(),
+			RunsReduced: response.GetRunsReduced(),
 		})
 	}
 	return connect.NewResponse(response), nil

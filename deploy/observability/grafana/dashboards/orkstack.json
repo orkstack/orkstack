@@ -8054,11 +8054,22 @@
                 "type": "prometheus",
                 "uid": "${prom}"
               },
+              "expr": "max(ork_archive_sweep_key_unavailable)",
+              "instant": false,
+              "legendFormat": "key unavailable",
+              "range": true,
+              "refId": "B"
+            },
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${prom}"
+              },
               "expr": "max(ork_archive_sweep_list_failed)",
               "instant": false,
               "legendFormat": "index not read",
               "range": true,
-              "refId": "B"
+              "refId": "C"
             },
             {
               "datasource": {
@@ -8069,11 +8080,11 @@
               "instant": false,
               "legendFormat": "interval too long",
               "range": true,
-              "refId": "C"
+              "refId": "D"
             }
           ],
           "title": "Archive sweep",
-          "description": "Finished runs the sweep could not confirm archived; 1 while it could not read the run index to its end, or while two intervals reach the cluster's retention.",
+          "description": "Finished runs the sweep could not confirm archived, finished runs whose payload key no engine holds, and 1 while it could not read the run index to its end, or while two intervals reach the cluster's retention.",
           "transparent": false,
           "datasource": {
             "type": "prometheus",

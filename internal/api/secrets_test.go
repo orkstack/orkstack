@@ -54,6 +54,7 @@ const exfilRefusal = `namespace "sandbox" may not resolve "env:PROD_DB_PASSWORD"
 // secretPolicyService is one engine replica over a shared catalog and
 // registry: two of these over the same stores are two replicas.
 func secretPolicyService(
+	t *testing.T,
 	orkflows engine.OrkflowStore,
 	reg *fakeRegistry,
 	starter *fakeStarter,
@@ -62,12 +63,14 @@ func secretPolicyService(
 	runs := engine.NewRunStore()
 	counter := 0
 	return api.NewService(api.Config{
-		Orkflows:    orkflows,
-		Namespaces:  reg,
-		Runs:        runs,
-		Bus:         engine.NewEventBus(),
-		Starter:     starter,
-		Idempotency: claimer,
+		Orkflows:     orkflows,
+		Namespaces:   reg,
+		Runs:         runs,
+		Bus:          engine.NewEventBus(),
+		Starter:      starter,
+		Idempotency:  claimer,
+		Capabilities: &fakeCapabilities{},
+		Incarnations: testIncarnationStore(t),
 		NewRunID: func() string {
 			counter++
 			return fmt.Sprintf("run-%03d", counter)
@@ -91,7 +94,7 @@ func tighten(t *testing.T, reg *fakeRegistry, allowed ...string) {
 func TestValidateOrkflow_ReportsAForbiddenSecretOnItsFieldPath(t *testing.T) {
 	orkflows := engine.NewMemoryOrkflowStore()
 	reg := newFakeRegistry(&orkstackv1.Namespace{Name: "sandbox", AllowedSecrets: []string{"env:SANDBOX_*"}})
-	svc, _ := secretPolicyService(orkflows, reg, &fakeStarter{}, nil)
+	svc, _ := secretPolicyService(t, orkflows, reg, &fakeStarter{}, nil)
 
 	resp, err := svc.ValidateOrkflow(context.Background(), connect.NewRequest(
 		&orkstackv1.ValidateOrkflowRequest{Yaml: exfilOrkflow, Namespace: "sandbox"}))
@@ -125,7 +128,7 @@ func TestValidateOrkflow_ReportsAForbiddenSecretOnItsFieldPath(t *testing.T) {
 func TestApplyOrkflow_RefusesASecretTheNamespaceDoesNotAllow(t *testing.T) {
 	orkflows := engine.NewMemoryOrkflowStore()
 	reg := newFakeRegistry(&orkstackv1.Namespace{Name: "sandbox", AllowedSecrets: []string{"env:SANDBOX_*"}})
-	svc, _ := secretPolicyService(orkflows, reg, &fakeStarter{}, nil)
+	svc, _ := secretPolicyService(t, orkflows, reg, &fakeStarter{}, nil)
 
 	_, err := svc.ApplyOrkflow(context.Background(), connect.NewRequest(
 		&orkstackv1.ApplyOrkflowRequest{Yaml: exfilOrkflow, Namespace: "sandbox"}))
@@ -150,11 +153,11 @@ func TestSubmitRun_RefusesASecretTheNamespaceDoesNotAllow(t *testing.T) {
 	reg := newFakeRegistry(&orkstackv1.Namespace{Name: "sandbox"})
 	starter := &fakeStarter{}
 	claimer := newSharedClaimer()
-	a, _ := secretPolicyService(orkflows, reg, starter, claimer)
+	a, _ := secretPolicyService(t, orkflows, reg, starter, claimer)
 	mustApply(t, a, exfilOrkflow, "sandbox")
 
 	tighten(t, reg, "env:SANDBOX_*")
-	b, _ := secretPolicyService(orkflows, reg, starter, claimer)
+	b, _ := secretPolicyService(t, orkflows, reg, starter, claimer)
 	for _, key := range []string{"", "exfil-once"} {
 		_, err := b.SubmitRun(context.Background(), connect.NewRequest(&orkstackv1.SubmitRunRequest{
 			OrkflowName: "exfil", Namespace: "sandbox", IdempotencyKey: key,
@@ -186,7 +189,7 @@ func TestSubmitRun_AllowEmptyPoolDoesNotBypassTheSecretCheck(t *testing.T) {
 	orkflows := engine.NewMemoryOrkflowStore()
 	reg := newFakeRegistry(&orkstackv1.Namespace{Name: "sandbox"})
 	starter := &fakeStarter{}
-	svc, _ := secretPolicyService(orkflows, reg, starter, nil)
+	svc, _ := secretPolicyService(t, orkflows, reg, starter, nil)
 	mustApply(t, svc, exfilOrkflow, "sandbox")
 	tighten(t, reg, "env:SANDBOX_*")
 
@@ -204,7 +207,7 @@ func TestSubmitRun_AllowEmptyPoolDoesNotBypassTheSecretCheck(t *testing.T) {
 func TestSubmitRun_APermittedSecretPassesAndTheRunStarts(t *testing.T) {
 	reg := newFakeRegistry(&orkstackv1.Namespace{Name: "sandbox", AllowedSecrets: []string{"env:SANDBOX_*"}})
 	starter := &fakeStarter{}
-	svc, _ := secretPolicyService(engine.NewMemoryOrkflowStore(), reg, starter, nil)
+	svc, _ := secretPolicyService(t, engine.NewMemoryOrkflowStore(), reg, starter, nil)
 	mustApply(t, svc, permittedOrkflow, "sandbox")
 
 	if _, err := svc.SubmitRun(context.Background(), connect.NewRequest(&orkstackv1.SubmitRunRequest{
@@ -227,7 +230,7 @@ func TestSubmitRun_APermittedSecretPassesAndTheRunStarts(t *testing.T) {
 func TestSubmitRun_AnAcceptedRunIsNotRevisitedWhenTheListTightens(t *testing.T) {
 	reg := newFakeRegistry(&orkstackv1.Namespace{Name: "sandbox"})
 	starter := &fakeStarter{}
-	svc, _ := secretPolicyService(engine.NewMemoryOrkflowStore(), reg, starter, nil)
+	svc, _ := secretPolicyService(t, engine.NewMemoryOrkflowStore(), reg, starter, nil)
 	mustApply(t, svc, exfilOrkflow, "sandbox")
 
 	accepted, err := svc.SubmitRun(context.Background(), connect.NewRequest(&orkstackv1.SubmitRunRequest{

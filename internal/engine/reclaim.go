@@ -38,6 +38,7 @@ func (a *RunArchiver) ReclaimBody(ctx context.Context, runID string) (archive.Ru
 	body := archive.RunBody{
 		RunID:     run.GetId(),
 		Namespace: artifacts.ResolveNamespace(run.GetNamespace()),
+		Orkflow:   run.GetOrkflowName(),
 		Terminal:  terminalRunStatus(run.GetStatus()),
 		Objects:   reclaimObjects(run),
 

@@ -35,7 +35,7 @@ func TestDeliveryBodies_StoreReadAndDelete(t *testing.T) {
 			if want := DeliveryBodyPrefix + "/" + testDeliveryID + "/" + sum + ".json"; key != want {
 				t.Fatalf("key = %q, want %q", key, want)
 			}
-			if err := b.put(ctx, key, "", []byte("tampered")); err != nil {
+			if _, err := b.put(ctx, key, "", []byte("tampered")); err != nil {
 				t.Fatal(err)
 			}
 			if _, err := store.GetDeliveryBody(ctx, testDeliveryID, sum); !errors.Is(err, ErrDeliveryBodyAltered) {

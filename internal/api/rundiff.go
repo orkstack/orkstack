@@ -127,6 +127,14 @@ func (s *Service) DiffRuns(
 	if err != nil {
 		return nil, sideError("to", err)
 	}
+	fromRows, _, err := taskRowsOf(fromRun)
+	if err != nil {
+		return nil, err
+	}
+	toRows, _, err := taskRowsOf(toRun)
+	if err != nil {
+		return nil, err
+	}
 
 	res := &orkstackv1.DiffRunsResponse{
 		From:                 shallowRun(fromRun),
@@ -164,7 +172,7 @@ func (s *Service) DiffRuns(
 		}
 	}
 
-	universe, fromTasks, toTasks := taskUniverse(fromRun, toRun)
+	universe, fromTasks, toTasks := taskUniverse(fromRows, toRows)
 	res.TasksCompared = int32(len(universe))
 	for _, taskID := range universe {
 		fromTask, toTask := fromTasks[taskID], toTasks[taskID]
@@ -433,21 +441,21 @@ func (s *Service) pinnedDefinition(ctx context.Context, run *orkstackv1.Run) (pi
 
 // taskUniverse is every task id of both runs: the from-run's in its order,
 // then the to-run's that the from-run lacks, in the to-run's order.
-func taskUniverse(from, to *orkstackv1.Run) ([]string, map[string]*orkstackv1.TaskRun, map[string]*orkstackv1.TaskRun) {
-	index := func(run *orkstackv1.Run) map[string]*orkstackv1.TaskRun {
-		tasks := make(map[string]*orkstackv1.TaskRun, len(run.GetTaskRuns()))
-		for _, task := range run.GetTaskRuns() {
+func taskUniverse(fromRows, toRows []*orkstackv1.TaskRun) ([]string, map[string]*orkstackv1.TaskRun, map[string]*orkstackv1.TaskRun) {
+	index := func(rows []*orkstackv1.TaskRun) map[string]*orkstackv1.TaskRun {
+		tasks := make(map[string]*orkstackv1.TaskRun, len(rows))
+		for _, task := range rows {
 			if _, seen := tasks[task.GetTaskId()]; !seen {
 				tasks[task.GetTaskId()] = task
 			}
 		}
 		return tasks
 	}
-	fromTasks, toTasks := index(from), index(to)
+	fromTasks, toTasks := index(fromRows), index(toRows)
 	universe := make([]string, 0, len(fromTasks)+len(toTasks))
 	seen := map[string]bool{}
-	for _, run := range []*orkstackv1.Run{from, to} {
-		for _, task := range run.GetTaskRuns() {
+	for _, rows := range [][]*orkstackv1.TaskRun{fromRows, toRows} {
+		for _, task := range rows {
 			if !seen[task.GetTaskId()] {
 				seen[task.GetTaskId()] = true
 				universe = append(universe, task.GetTaskId())

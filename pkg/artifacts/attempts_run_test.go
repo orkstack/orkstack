@@ -24,7 +24,8 @@ func putAttemptUnsynced(ctx context.Context, store AttemptStore, record *orkstac
 	if err != nil {
 		return err
 	}
-	return blob.b.put(ctx, key, AttemptContentType, document)
+	_, err = blob.b.put(ctx, key, AttemptContentType, document)
+	return err
 }
 
 // countingRunReader counts the round trips ReadRunAttempts makes.

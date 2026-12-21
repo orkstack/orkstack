@@ -230,6 +230,12 @@ func (c *countingStore) WriteSnapshotOverlay(ctx context.Context, namespace, run
 	return c.SnapshotStore.WriteSnapshotOverlay(ctx, namespace, runID, sequence, data)
 }
 
+func (c *countingStore) WriteSnapshotVersion(ctx context.Context, namespace, runID string, sequence int64, data []byte) (string, string, error) {
+	c.fullBytes.Add(int64(len(data)))
+	c.fulls.Add(1)
+	return c.SnapshotStore.WriteSnapshotVersion(ctx, namespace, runID, sequence, data)
+}
+
 func (c *countingStore) total() int64 { return c.fullBytes.Load() + c.overlayBytes.Load() }
 
 // overlayFlatDocument is n plain tasks that start together.

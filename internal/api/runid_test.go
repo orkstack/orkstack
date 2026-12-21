@@ -102,11 +102,13 @@ func newRunIDFixture(t *testing.T, starter api.RunStarter, archive api.RunArchiv
 	t.Helper()
 	runs, bus := engine.NewRunStore(), engine.NewEventBus()
 	svc := api.NewService(api.Config{
-		Orkflows: engine.NewMemoryOrkflowStore(),
-		Runs:     runs,
-		Bus:      bus,
-		Starter:  starter,
-		Archive:  archive,
+		Orkflows:     engine.NewMemoryOrkflowStore(),
+		Runs:         runs,
+		Bus:          bus,
+		Starter:      starter,
+		Archive:      archive,
+		Capabilities: &fakeCapabilities{},
+		Incarnations: testIncarnationStore(t),
 	})
 	if _, err := svc.ApplyOrkflow(context.Background(),
 		connect.NewRequest(&orkstackv1.ApplyOrkflowRequest{Yaml: helloYAML(t)})); err != nil {

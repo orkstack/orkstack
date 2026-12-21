@@ -80,9 +80,12 @@ export function submitCli(args: {
 	 * dialog does, instead of `orkctl run submit <name>`.
 	 */
 	sourceRunId?: string;
+	/** True for a key-only run again: no input is sent, so no input.json is. */
+	keyOnly?: boolean;
 }): string {
 	const namespace = args.namespace || 'default';
-	const flags: CliWord[] = ['-n', namespace, '--version', args.version, '--input-json', rawWord('"$(cat input.json)"')];
+	const flags: CliWord[] = ['-n', namespace];
+	if (!args.keyOnly) flags.push('--version', args.version, '--input-json', rawWord('"$(cat input.json)"'));
 	if (args.idempotencyKey) flags.push('--idempotency-key', args.idempotencyKey);
 	if (args.allowEmptyPool) flags.push('--allow-empty-pool');
 	if (args.noCache) flags.push('--no-cache');
@@ -90,6 +93,7 @@ export function submitCli(args: {
 	const command = args.sourceRunId
 		? cliLine(['orkctl', 'run', 'again'], [args.sourceRunId], flags)
 		: cliLine(['orkctl', 'run', 'submit'], [args.name], flags);
+	if (args.keyOnly) return command;
 	return `printf '%s\\n' ${shellQuote(JSON.stringify(args.input))} > input.json\n${command}`;
 }
 

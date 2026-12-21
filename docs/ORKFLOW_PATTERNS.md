@@ -300,7 +300,8 @@ Never cache a task with a side effect. Give a compensation `retry:` and make
 it safe to run twice.
 
 Examples: [order_saga](../examples/order_saga.ork.yaml),
-[notify_block](../examples/notify_block.ork.yaml).
+[notify_block](../examples/notify_block.ork.yaml),
+[idempotent_submit](../examples/idempotent_submit.ork.yaml).
 
 ## A non-2xx answer is data
 
@@ -604,6 +605,7 @@ Examples: [decide_and_route](../examples/decide_and_route.ork.yaml),
 | [`examples/each_lines.ork.yaml`](../examples/each_lines.ork.yaml) | a fan-out over an artifact's lines, one item per line and per batch | "Batch transforms into one prepare task" |
 | [`examples/hand_off_artifacts.ork.yaml`](../examples/hand_off_artifacts.ork.yaml) | a file handed to a composed Orkflow and one taken back | "Reuse a block with declared outputs" |
 | [`examples/http_post.ork.yaml`](../examples/http_post.ork.yaml) | a POST whose JSON body is a YAML mapping, and its status | "Pass values as data, never as code", "A non-2xx answer is data" |
+| [`examples/idempotent_submit.ork.yaml`](../examples/idempotent_submit.ork.yaml) | submit the same idempotency key twice and start one run; abnormal or reset claims retire the key permanently | "Side effects are at-least-once" |
 | [`examples/inputs_and_escaping.ork.yaml`](../examples/inputs_and_escaping.ork.yaml) | typed inputs and escaping | "Pass values as data, never as code" |
 | [`examples/notify_block.ork.yaml`](../examples/notify_block.ork.yaml) | a reusable notification block | "Reuse a block with declared outputs", "Pass values as data, never as code" |
 | [`examples/order_saga.ork.yaml`](../examples/order_saga.ork.yaml) | a saga over an HTTP API | "Undo what was done: failure handlers and sagas", "Side effects are at-least-once", "A non-2xx answer is data", "Reuse a block with declared outputs" |

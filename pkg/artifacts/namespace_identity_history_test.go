@@ -122,7 +122,7 @@ func TestNamespacePolicy_ARevisionIsHeldToItsName(t *testing.T) {
 		t.Fatalf("a generation with no such revision = %v, %v", ok, err)
 	}
 	key := policyRevisionKey("payments", 1, head.SHA256)
-	if err := b.put(ctx, key, "application/json", []byte(`{"v":1}`)); err != nil {
+	if _, err := b.put(ctx, key, "application/json", []byte(`{"v":1}`)); err != nil {
 		t.Fatal(err)
 	}
 	if _, _, err := s.NamespacePolicyRevision(ctx, "payments", 1, head.SHA256, id); !errors.Is(err, ErrPolicyUnreadable) {

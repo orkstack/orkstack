@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 )
@@ -71,6 +72,58 @@ func TestProducingRunFromObjectKey(t *testing.T) {
 				t.Fatalf("ProducingRunFromObjectKey(%q) = %q, %v; want %q, %v", tt.key, got, ok, tt.want, tt.ok)
 			}
 		})
+	}
+}
+
+func TestRunProducerPrefix_MatchesTheObjectKeys(t *testing.T) {
+	const runID = "ork-1755302400123456789-1"
+	cases := []struct {
+		name    string
+		orkflow string
+		wantOK  bool
+	}{
+		{"clean name", "hello_ork", true},
+		{"clean dotted name", "etl.v1-flow_a", true},
+		{"name over 56 bytes", strings.Repeat("a", 57), true},
+		{"name with slash", "a/b", true},
+		{"name with dot dot", "..", true},
+		{"name with tilde", "a~b", true},
+		{"empty name", "", false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got, ok := RunProducerPrefix(tc.orkflow, runID)
+			if ok != tc.wantOK {
+				t.Fatalf("RunProducerPrefix(%q, %q) ok=%v, want %v (%q)", tc.orkflow, runID, ok, tc.wantOK, got)
+			}
+			if !ok {
+				if got != "" {
+					t.Fatalf("RunProducerPrefix(%q, %q) = %q when not ok", tc.orkflow, runID, got)
+				}
+				return
+			}
+			segments := strings.Split(strings.TrimSuffix(got, "/"), "/")
+			if len(segments) != 3 || segments[0] != s3OrkflowNamespace || segments[2] != runID {
+				t.Fatalf("RunProducerPrefix(%q, %q) = %q, want three segments ending in the run id", tc.orkflow, runID, got)
+			}
+			if !strings.HasSuffix(got, "/") {
+				t.Fatalf("RunProducerPrefix(%q, %q) = %q, want a trailing slash", tc.orkflow, runID, got)
+			}
+			key := s3ObjectKey(Provenance{Orkflow: tc.orkflow, RunID: runID, TaskID: "build"}, "out.txt", testDigest)
+			fromKey, fromKeyOK := ObjectProducerPrefix(key)
+			if !fromKeyOK || got != fromKey {
+				t.Fatalf("RunProducerPrefix(%q, %q) = %q, ObjectProducerPrefix(%q) = %q, %v", tc.orkflow, runID, got, key, fromKey, fromKeyOK)
+			}
+			if !strings.HasPrefix(key, got) {
+				t.Fatalf("object key %q is not under the derived prefix %q", key, got)
+			}
+		})
+	}
+
+	for _, badRun := range []string{"", "..", "a/b", "a b", ".hidden", "~x", strings.Repeat("x", 57), s3UnattributedComponent} {
+		if got, ok := RunProducerPrefix("hello_ork", badRun); ok || got != "" {
+			t.Errorf("RunProducerPrefix(hello_ork, %q) = %q, %v; want not ok", badRun, got, ok)
+		}
 	}
 }
 

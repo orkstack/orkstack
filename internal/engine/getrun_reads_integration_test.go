@@ -90,6 +90,13 @@ func (c soakCountingSnapshots) ReadSnapshot(ctx context.Context, uri string) ([]
 	return data, err
 }
 
+func (c soakCountingSnapshots) ReadSnapshotVersion(ctx context.Context, uri string) ([]byte, string, error) {
+	data, version, err := c.SnapshotStore.ReadSnapshotVersion(ctx, uri)
+	c.reads.snapshotReads.Add(1)
+	c.reads.snapshotBytes.Add(int64(len(data)))
+	return data, version, err
+}
+
 func (c soakCountingSnapshots) ReadContinuationRange(ctx context.Context, uri string, wantSize, offset, length int64) ([]byte, error) {
 	data, err := c.SnapshotStore.ReadContinuationRange(ctx, uri, wantSize, offset, length)
 	c.reads.snapshotReads.Add(1)

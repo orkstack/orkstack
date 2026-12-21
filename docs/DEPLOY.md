@@ -36,7 +36,7 @@ the built binaries (`cmd/orkctl/tworeplica_read_integration_test.go`,
            └────────────────┴───────────┬────┴────────────────┘
                                         │   one Temporal namespace
                               ┌─────────┴─────────┐
-                              │     Temporal      │  ork-tasks           run workflows + idempotency claims
+                              │     Temporal      │  ork-tasks           run workflows + idempotency claim executions
                               │                   │  ork-engine-events   projection
                               └─────────┬─────────┘  ORK_ORKER_QUEUE…    task activities, one queue per pool
            ┌────────────────┬───────────┴────┬────────────────┐
@@ -58,7 +58,7 @@ scale by adding processes and both survive losing one.
 | orkflow definitions | the bucket | `artifacts.S3OrkflowStore`, opened at boot by `openOrkflowStore` (`cmd/ork/main.go`). It keeps no cache, so a create on one replica is visible to every other |
 | live runs — status, task state, event stream | Temporal history | `engine.TemporalRunReader` (`internal/engine/reader.go`), handed to the API as `Binding.Reader` by `engine.NamespaceRouter` (`internal/engine/router.go`) |
 | finished runs, past retention | the bucket — **once `ORK_ARTIFACT_BACKEND=s3`** | `engine.NewRunArchiver` over `artifacts.NewRunArchive`, written by the terminal `PublishEvent`. The default backend is `local`: a directory on each host, so replicated it is one archive per replica (§1) |
-| idempotency keys | Temporal | `engine.IdempotencyClaimWorkflow` (`internal/engine/claim.go`), held for `ORK_IDEMPOTENCY_TTL` |
+| idempotency keys | Temporal and the bucket | `engine.ClaimHeadWorkflow` (`internal/engine/claim.go`), one per-token claim execution at a unique workflow id, plus the claim-head and protocol activation records under `metadata/idempotency/` (`docs/STORAGE.md`), held for `ORK_IDEMPOTENCY_TTL` |
 | artifacts | the bucket — **once `ORK_ARTIFACT_BACKEND=s3`** | `pkg/artifacts`; events and payloads carry refs, never bytes. Same default, same consequence: on `local` an Orker writes to its own disk and no other host can read the bytes back |
 | the in-process `RunStore` / `EventBus` | one process, and only that one | **write side only**: the candidate run a submission creates, the stream of a run whose start failed, and the archive + webhook write path. Behind a wired reader they are never read (`internal/api/service.go`, `LookupRun`). Its live feed hands each subscriber a run's events in sequence order without a gap, though publishes land in any order: an event waits until every number before it has arrived, a number the run never published is served as a `STREAM_GAP` event once the run's terminal event arrives, and a number still missing after a minute ends the stream `unavailable`, naming it (`internal/engine/bus.go`) |
 
@@ -149,7 +149,7 @@ needs `ORK_S3_*` either way.
   `websocket upgrade refused` with the origin, the host and this variable's
   value.
 - **Every replica is also a worker host.** It polls `ork-tasks` (run workflows
-  and idempotency claims) and `ork-engine-events` (projection). Adding a
+  and idempotency claim executions) and `ork-engine-events` (projection). Adding a
   replica therefore adds workflow capacity as well as API capacity, and it is
   why a run outlives the replica that started it: the next workflow task goes
   to another replica's poller.
@@ -866,7 +866,7 @@ then the variable it becomes.
 | `engine.allowed_hosts` | `ORK_ALLOWED_HOSTS` | *(empty)* | `ork` | comma-separated names the API listener answers to in a request's `Host` header, besides the ones it always admits: an IP address, `localhost` and every name under it, a name without a dot, and the host `ORK_HTTP_ADDR` names. An entry is a name (`orkstack.example.com`), `*.suffix` for every name under a suffix of two labels or more, or `*` for any `Host`; space around an entry and empty entries are ignored, and an entry with a scheme, a port or a path, or a pattern over a top-level name (`*.com`), is refused at boot. Any other `Host` is refused `403`, which stops DNS rebinding through a public name. List every name with a dot the engine is reached by: a Kubernetes `svc.namespace` name or FQDN, a proxy that keeps the browser's `Host`, the name `orkctl` or a caller dials (§ "The web UI") |
 | `engine.ui.enabled` | `ORK_UI_ENABLED` | `true` | `ork` | serve the web UI at `/` on the API listener, beside the Connect API and the WebSocket bridge; `false` leaves the listener the API alone (§ "The web UI") |
 | `engine.ui.dir` | `ORK_UI_DIR` | *(empty: the build compiled into `ork`)* | `ork` | serve the UI build in this directory (`ui/build`, written by `cd ui && bun run build`) instead of the one compiled into `ork`; refused at boot if it holds no `index.html`, or if `ORK_UI_ENABLED=false` |
-| `engine.idempotency_ttl` | `ORK_IDEMPOTENCY_TTL` | `24h` | `ork` | how long an idempotency key stays bound; the cluster keeps a finished run at least this long plus five minutes (§5, "Ops notes", idempotency keys). Set it the same on every engine |
+| `engine.idempotency_ttl` | `ORK_IDEMPOTENCY_TTL` | `24h` | `ork` | how long an idempotency key's claim execution stays bound; the cluster keeps a finished run at least this long plus five minutes (§5, "Ops notes", idempotency keys). Set it the same on every engine. The TTL timer is anchored to the claim's `AttachedAt` (`Attach` time), with the fixed `claimGrace` of five minutes before the internal deadline; there is no fence margin |
 | `engine.each_max_items` | `ORK_EACH_MAX_ITEMS` | `1000` | `ork` | the most items one Orkflow's fan-outs (`each:`) may declare in total — the sum of their `max_items`, where an item is one array element, one line, or one `batch:` of lines ([DSL.md](DSL.md#fan-out-over-an-artifacts-lines-over_artifact)). Default 1000. Lowers it, or raises it up to the built-in 10,000; above 1,000 it needs `engine.continuation.enabled` (refused at boot otherwise, naming both keys). Checked at validate and create, and again at submit, so lowering it refuses new runs of an Orkflow created under the old value. A submit that needs more than 1,000 items is refused while an `ork` process of a build that new runs start on (any process, on an unversioned fleet) runs a release older than the one that raised the maximum; a draining older build does not block it (§5, "Engine capabilities and the fleet check"). Before rolling back below that release, lower it to 1,000 and wait for such runs (§4) |
 | `engine.orkflow_max_tasks` | `ORK_ORKFLOW_MAX_TASKS` | `4000` | `ork` | the most tasks one Orkflow may declare (`docs/DSL.md`, "How many tasks an Orkflow may declare"). A fan-out counts once whatever its `max_items`, and a composed task counts once whatever its child declares. A whole number, 1 or more; anything else is refused at boot. Checked at validate, create and plan, and again at submit, so lowering it refuses new runs of an Orkflow created above the new value. A deployment lowers or raises it. The default is the largest size the task soak measured (its per-generation history, snapshot, in-flight, workflow-code, read-latency and run-page thresholds, with plain tasks and small outputs); above it a deployment runs unmeasured, and the boot warns naming the measured size. The task soak runs in the nightly and pre-release proofs, not in every merge proof (docs/PROOFS.md). Independently, a stage of more than X plain tasks that start together may stop `RUN_HISTORY_LIMIT` in its first history, explicitly, and the boot warns when this is above X. X is a size to stay within, not a promise: at or below it a flat stage of plain tasks cannot reach that limit before it carries on, and other limits still apply. X is 4,389 at the defaults and moves with `engine.history.max_events`, `engine.continuation.events`, `engine.continuation.bytes`, `engine.continuation.restore_timeout` and `engine.run_max_in_flight`; §5, "Task ceiling and the flat-stage bound", gives its closed form. With `engine.continuation.enabled` off a run has one history: an unset key defaults to the smaller of 4,000 and `engine.history.max_events / 50` (1,024 at the default limit; the boot logs the effective value), and an explicit value above that quotient is refused at boot, naming the three keys |
 | `engine.history.max_events` | `ORK_HISTORY_MAX_EVENTS` | `51200` | `ork` | the cluster's per-execution history event limit. A run stops `RUN_HISTORY_LIMIT` before reaching it, counting what its own failure path still needs, instead of being terminated by the cluster with no reason. **Set it to the cluster's real limit if an operator changed it:** a value above the real limit defeats the guard, and one below stops runs early. Even at the default, a run that would finish just under the limit with much work still pending now stops `RUN_HISTORY_LIMIT`, because its failure path's reserve is kept back: 16 events per running task, 8 per pending task, 24 per open await, 12 per open pin, 48 per failure handler, plus 96 — about 8,100 for a 1,000-task flat stage with every task running. At least 100; anything else is refused at boot. Read at submit, so a change applies to new runs |
@@ -1073,7 +1073,7 @@ then the variable it becomes.
 | `identity.results.commit_wait` | `ORK_IDENTITY_RESULTS_COMMIT_WAIT` | `15m` | `ork` | 30 s to 1 h: how long an Orker waits for an engine at a commit, for a run whose results the engine records (`docs/TASK_IDENTITY.md`, "Results the engine records"), and nothing else. Submit adds it to such a run's transfer budget, `engine.limits.transfer_budget_seconds` when that is set, so it is pinned per run. It is longer than a rolling restart of the engines: a task with one attempt, the DSL's default, fails when no engine answers for the whole wait though its container succeeded, so give a task that must not be lost that way a `retry:` |
 | `identity.issuance.records` | `ORK_IDENTITY_ISSUANCE_RECORDS` | `required` | `ork` | `required`: a mint records what it issued before it answers, and a record it cannot write fails the mint (`IDENTITY_UNAVAILABLE`); `off`: nothing is recorded |
 | `identity.admission_cache_bytes` | `ORK_IDENTITY_ADMISSION_CACHE_BYTES` | `134217728` | `ork` | the bytes of admission records a replica's mints keep in memory, the least recently used dropped first: 1 MiB to 4 GiB. A record never changes, so a kept one is never stale |
-| `identity.unscoped_orkers` | `ORK_IDENTITY_UNSCOPED_ORKERS` | `refuse` | `ork` | `refuse`: no new run that uses task identity is accepted while a live Orker of a pool it would run on reports an unscoped or unchecked storage credential (`IDENTITY_STORE_UNSCOPED`); `report`: such Orkers are only reported |
+| `identity.unscoped_orkers` | `ORK_IDENTITY_UNSCOPED_ORKERS` | `refuse` | `ork` | `refuse`: no new run that uses task identity is accepted while a live Orker of a pool it would run on reports an unscoped or unchecked storage credential (`IDENTITY_STORE_UNSCOPED`); `report`: such Orkers are only reported. When task identity is configured/enabled, the dedicated keyed head-scope check for `metadata/idempotency/` still refuses keyed submissions with `IDENTITY_STORE_UNSCOPED` in both modes while a live Orker's report is missing, errored, not reported, ambiguous or unknown (`§5`, "An Orker's own storage credential") |
 | `payload_encryption.enabled` | `ORK_PAYLOAD_ENCRYPTION_ENABLED` | `true` | `ork` | payload encryption ([PAYLOAD_ENCRYPTION.md](./PAYLOAD_ENCRYPTION.md)): the engine holds the engines' payload keys and reads and writes encrypted payloads with them. In force only with `ORK_BUILD_ID`, `auth.mode: enforce`, `identity.issuer` and at least one key file; without one the engine boots with it unavailable and says why, beginning with a `PAYLOAD_ENCRYPTION_*` reason ([REASONS.md](./REASONS.md#payload-encryption-unavailable); `orkctl admin info`). Nothing is encrypted until `payload_encryption.allowed_keys` allows a key and a namespace selects it |
 | `payload_encryption.engine_key_files` | `ORK_PAYLOAD_ENCRYPTION_ENGINE_KEY_FILES` | *(empty)* | `ork` | absolute paths of files of 32 random bytes each, readable by their owner only (0400 or 0600; a link, such as a mounted secret, is judged by its target), the same on every engine; every key opens what it wrapped, and the first one every engine holds wraps new runs. Each file is read at boot, whether or not encryption is enabled, and one that does not read refuses the boot. Never remove a file while a run wrapped under it is open |
 | `payload_encryption.rotate_every` | `ORK_PAYLOAD_ENCRYPTION_ROTATE_EVERY` | `24h` | `ork` | at least `1m`: how long an engine derives new runs' keys from one data key of a namespace before it makes another ([PAYLOAD_ENCRYPTION.md](./PAYLOAD_ENCRYPTION.md)) |
@@ -2396,7 +2396,10 @@ but not against whoever holds such a credential. Give each Orker a credential
 of its own, limited to the prefixes it needs, and keep the engine's broader
 one for `ork` alone.
 
-An Orker needs exactly this, and nothing else. Each prefix ends in its slash.
+An Orker needs exactly this, and nothing else. Each prefix ends in its slash;
+the engine-only prefixes listed below with "nothing" must be refused, and
+`metadata/idempotency/` is listed because the scope check tests that the
+credential is refused there.
 
 | Prefix | An Orker needs |
 | --- | --- |
@@ -2409,6 +2412,7 @@ An Orker needs exactly this, and nothing else. Each prefix ends in its slash.
 | `metadata/probes/` | put, get, list, delete |
 | `metadata/receipts/`, `metadata/staging/event-sources/` | put |
 | `metadata/run-context/` | get; never list |
+| `metadata/idempotency/` (idempotency claim heads and protocol activation record) | nothing: engine credential only. An Orker's credential must be refused put, get, list and delete on the prefix, including a broad GET of it; permanent, never a lifecycle rule |
 
 Where the store separates listing from reading, as AWS S3 does, grant listing
 by prefix for every prefix above where the Orker reads a key that may not
@@ -2480,15 +2484,34 @@ and `RUN_CONTEXT_UNAVAILABLE` says it may be either. On AWS S3:
           ]
         }
       }
+    },
+    {
+      "Effect": "Deny",
+      "Action": ["s3:GetObject", "s3:PutObject", "s3:DeleteObject"],
+      "Resource": "arn:aws:s3:::BUCKET/metadata/idempotency/*"
+    },
+    {
+      "Effect": "Deny",
+      "Action": "s3:ListBucket",
+      "Resource": "arn:aws:s3:::BUCKET",
+      "Condition": {
+        "StringLike": {
+          "s3:prefix": ["metadata/idempotency/*"]
+        }
+      }
     }
   ]
 }
 ```
 
 Grant no other action: not a copy from another prefix, not `s3:PutBucketPolicy`,
-lifecycle or versioning, not a delete of an object version. Then, once every
-Orker runs with its own credential, **rotate the credential they shared**: a
-copy of it on a retired host is reported by nobody.
+lifecycle or versioning, not a delete of an object version. Where the
+idempotency claim head is a security boundary, the explicit Deny keeps every
+Orker credential out of `metadata/idempotency/` even if a broader role is
+attached later; the allow-list grants nothing there, and `metadata/idempotency/`
+must never be expired by a bucket lifecycle rule. Then, once every Orker runs
+with its own credential, **rotate the credential they shared**: a copy of it
+on a retired host is reported by nobody.
 
 **The scope check.** Every Orker tests its own credential at boot, every
 `orker.store_scope_recheck` (§1, `1h`), and a minute after a round that could
@@ -2497,9 +2520,12 @@ under `metadata/probes/` first, as its control; then, for every control-plane
 prefix, a conditional write, a conditional delete and a one-key listing; then,
 for the two prefixes above an Orker may only read, `metadata/attested/` and
 `metadata/run-context/`, the same write and delete, and for
-`metadata/run-context/` the listing; then
-a read of `metadata/identity/sentinel`, which every engine writes at boot.
-Only the store's own error code counts, never the HTTP status alone:
+`metadata/run-context/` the listing; then a read of `metadata/identity/sentinel`,
+which every engine writes at boot, and a read and GetObject of
+`metadata/idempotency/sentinel`, a list, conditional write and conditional
+delete under `metadata/idempotency/`, and a broad GET of that prefix, all of
+which the credential must be refused. Only the store's own error code counts,
+never the HTTP status alone:
 
 | The store answers a request outside the allow-list | Means |
 | --- | --- |
@@ -2519,11 +2545,32 @@ confirmation is older than two re-check intervals lapses to no verdict. The
 verdict, when it was last confirmed and the last round's finding (the first
 prefix reached, or the store's code) are on the Orker's `DescribeOrker`
 answer, as `store_scope`, `store_scope_confirmed_at` and `store_scope_detail`,
-and `results_scope` says whether the credential may write every namespace's
+with the head-scope probe's version (`idempotency-head-1`) for the
+`metadata/idempotency/` check; a report missing that version, errored, not
+reported, ambiguous or unknown is unconfirmed. `results_scope` says whether
+the credential may write every namespace's
 results or only named ones. The Orker logs at error at every round while its
 verdict is not scoped, and every engine logs at error, once a minute, each
 live Orker whose verdict is not scoped or that reports none (an older
 release).
+
+When task identity is configured or enabled for the deployment, the engine
+writes `metadata/idempotency/sentinel` and every keyed entry point — `SubmitRun`,
+a trigger's `submitFrom`, retries and peeks — runs a dedicated keyed head-scope
+check before any head read, peek or candidate, independent of whether the
+Orkflow asks for task identity. It is not the per-tree
+`checkStoreScopedForIdentity` and it does not use an `UnscopedOrkers`
+projection that drops `DescribeOrker` errors: a live Orker whose head-scope
+report is missing, errored, not reported, ambiguous or unknown is unconfirmed
+and refuses keyed submissions with `IDENTITY_STORE_UNSCOPED` in both
+`identity.unscoped_orkers: refuse` and `report` modes. Report mode only
+affects task-identity run checks; the keyed head boundary still refuses while
+unconfirmed. On a deployment with task identity off (local/dev,
+single-credential `make up`, CI/Seaweed dev stack, examples), keyed submissions
+proceed and a one-time log and metric `ork.idempotency.head_unscoped` says the
+head is not a security boundary in that single trust domain. Production bucket
+and IAM policy must deny every Orker credential read, list and write on
+`metadata/idempotency/`.
 
 The check decides nothing: it never cordons an Orker, never stops one and
 never ends a task. Only the store's existing health check pauses an Orker
@@ -2545,10 +2592,10 @@ What it cannot tell:
   answer anything. And the allow-list itself lets any Orker write any
   namespace's commits and memos, so a stolen credential can still forge a
   result or poison a cached task's memo, scoped or not.
-- Reading is tested on one object only, the sentinel, because a missing key
+- Reading is tested on the sentinels only, because a missing key
   cannot tell a reader from a non-reader. A credential that may read but not
   list another control-plane prefix (webhook secrets, the audit trail) passes;
-  one that may list it does not. A round that finds the sentinel missing
+  one that may list it does not. A round that finds a sentinel missing
   where it may read cannot tell, so it is unclear, never scoped.
 - Each engine reports on its own, so a deployment with three engines logs each
   unscoped Orker three times a minute.
@@ -2885,6 +2932,21 @@ still holds until its body is there. A release before this wrote the body first,
 so a write of that time that stopped short keeps its body: the run reads by id,
 and the sweep does not repair it, so it is not listed and not retired.
 
+**A run whose payload key no engine holds.** A finished run whose payloads
+were sealed under an engines' payload key no engine holds is counted at risk
+with that cause, apart from any other failure; each pass logs it and reports
+it on `ork.archive.sweep.key_unavailable` (§7, "Lifecycle metrics"). At its
+final pass, at least two cleanup intervals before the cluster deletes it, the
+sweep archives it from what is plaintext — who the run is, from its memo, its
+newest record, and one gap line, reason `PAYLOAD_KEY_UNAVAILABLE` — and counts
+it as `archived_without_key` beside `archived` in `ork.archive.sweep.runs`.
+The sealed start, events and values are then lost permanently, even after the
+alert `OrkStackArchivedWithoutKey` clears; the archive states the loss as a
+gap. Restoring the engines' payload key file the runs were sealed under, from
+where the deployment keeps it, to every engine, readable by the engine's user
+only, lets runs still open be archived whole. A pass cut short (its index
+listing or object storage failed) keeps the gauge's previous value.
+
 **Workload artifact bytes are not reclaimed automatically.** The archive
 records which objects each run references, and `DeleteUnreferencedObjects`
 can delete an object no archived run claims, but the cleanup worker does not
@@ -2916,7 +2978,9 @@ definitions and registries; `metadata/commits/` holds the commits a retry
 adopts, `metadata/snapshots/` what live reads need and `metadata/run-context/`
 what a live run's tasks read about it, all three reclaimed by cleanup at
 retention; `metadata/runs/`, `metadata/run-resumes/` and
-`metadata/index/` are the archive.
+`metadata/index/` are the archive; and `metadata/idempotency/` holds the
+permanent claim heads and protocol activation record, never GC'd or deleted by
+OrkStack, whose expiry by a rule could let a second run start under one key.
 That includes `metadata/snapshots/{ns}/{run}/continuations/`: the event
 segments, switch snapshots and saved state a run that carried on into a fresh
 history wrote (§2, "Runs that span several executions"). A live run reads its
@@ -3059,13 +3123,13 @@ one misconfiguration to watch for. Check both boot lines print the same
 
 | worker | queue | versioned | behaviour |
 |---|---|---|---|
-| run worker (`ork`) | `ork-tasks` — **fixed** | yes | `RunWorkflow` = **Pinned**, `ScheduleFireWorkflow` = **Pinned**, `WebhookDeliveryWorkflow` = **Pinned**, `IdempotencyClaimWorkflow` = **AutoUpgrade** |
+| run worker (`ork`) | `ork-tasks` — **fixed** | yes | `RunWorkflow` = **Pinned**, `ScheduleFireWorkflow` = **Pinned**, `WebhookDeliveryWorkflow` = **Pinned**, `ClaimHeadWorkflow` = **AutoUpgrade** |
 | Orker (`orker`) | `ORK_ORKER_QUEUE` (default `ork-tasks`) | yes | task activities only; must match the engine |
 | projection worker (`ork`) | `ork-engine-events` | **no** | `PublishEvent`, and a webhook delivery's `SendWebhookAttempt` and `SettleWebhookDelivery` |
 
 **`ORK_ORKER_QUEUE` does not move the engine.** It names the queue Orkers poll
 and the queue the engine dispatches task activities to. The queue that hosts
-`RunWorkflow` and the idempotency claims is `internal/task.DefaultQueue` — the
+`RunWorkflow` and the idempotency claim executions is `internal/task.DefaultQueue` — the
 constant `ork-tasks` — whatever `ORK_ORKER_QUEUE` says (`cmd/ork/main.go`,
 `queuesFor`; `TestQueues_OrkerQueueMovesTaskExecutionOnly`). With the variable
 unset both names are `ork-tasks` and the distinction is invisible; set it, and
@@ -3120,11 +3184,17 @@ the one that queued a delivery still poll it, an attempt can reach one that has
 no such activity; that attempt fails and counts against the delivery's four.
 Finish a rollout's engines before relying on delivery during it.
 
-**Why the claim workflow is AutoUpgrade.** Its history is one update and one
-timer, its command stream is independent of run semantics, and it lives for
-`ORK_IDEMPOTENCY_TTL` (default 24h). Pinning it would strand a long-lived key
-holder on a version you want to decommission, and that version would never
-report `Drained`.
+**Why `ClaimHeadWorkflow` is AutoUpgrade.** It binds one submission snapshot,
+attaches once the claim-head CAS succeeds, runs its TTL timer and releases its
+slot through one activity; its command stream is independent of run semantics,
+and it lives for `ORK_IDEMPOTENCY_TTL` (default 24h). Pinning it would strand
+a long-lived claim holder on a version you want to decommission, and that
+version would never report `Drained`. The legacy `IdempotencyClaimWorkflow`
+type is registered and polled only by pre-cutover releases; this release
+neither registers nor polls it, old histories are not replayed, and residual
+old-API requests find no worker or binding and cannot start. The new attach,
+unattached-deadline, release-activity and internal-deadline command paths enter
+only through `workflow.GetVersion` gates with recorded history fixtures.
 
 **Why the projection worker is unversioned.** `PublishEvent` writes the read
 model and the archive from arguments the workflow already computed. It carries
@@ -3410,6 +3480,19 @@ release runs nothing at all (§1).
    `await.timeout_seconds`), while any fan-out item is unsettled, while a
    composed child runs (children are counted as runs), and while a failing
    run's failure handlers run.
+
+**Keyed submissions across the idempotency claim-head cutover.** A release
+that carries the claim-head protocol neither registers nor polls the legacy
+`IdempotencyClaimWorkflow`. Stop and drain old engines — their API endpoints,
+listeners and workers — before promoting the release to current; once it is
+current, legacy claim executions have no old worker. Keyed submissions pause
+`CLAIM_PROTOCOL_UNAVAILABLE` until the deployment's protocol activation record
+is `active` with no routing reservation, and every routing change (promote,
+ramp, rollback) briefly reserves in that record; retry a keyed submit after
+the reservation clears. Unkeyed submissions, schedules and event sources
+continue unaffected; triggers share submit's keyed refusal. Run the internal
+activation tool described in §5, "Idempotency keys", after the old processes
+are drained and one of its activation paths holds.
 
 The rollout is held end to end by
 `TestIntegration_PinnedRunFinishesOnItsOwnVersionWhileNewRunsMoveOn` (the run
@@ -3744,6 +3827,27 @@ from `--abandon-identity-runs`: abandoning one kind of run never abandons the
 other. Admin → Releases shows the same counts and offers no button for the
 override.
 
+### Rolling back past the idempotency claim-head protocol
+
+Once the deployment's protocol activation/transition record exists — the
+record under `metadata/idempotency/` described in §5, "Idempotency keys" — a
+rollback to a release that predates the claim-head CAS protocol is prohibited.
+Old code ignores claim heads and the activation record and could admit a
+second run under a key whose slot is active, poisoned or retired. Treat the
+upgrade as one-way: `orkctl release` rollback and promote refuse a build
+lacking `idempotency-head-1` as a routing target once the record is
+`activating` or `active`, or `pre_protocol` with an activation reservation;
+for in-doubt work use another idempotency key, or restore object storage from
+a backup outside normal operations, accepting that runs started since the
+backup are lost. A pending routing reservation left by a crash is resolved by
+rerunning the internal activation tool
+(`ork --activate-idempotency-protocol --confirm-old-drained`), which completes
+the Temporal-side fence with a fresh Describe/conflict token to a safe target
+and clears the reservation only after a subsequent Describe shows the routing
+revision advanced past or the opaque conflict token changed from the recorded
+baseline; until then the reservation stays pending and keyed submissions and
+activation stay blocked. Manual out-of-band routing is unsupported.
+
 ### Back to unversioned workers
 
 To take a deployment out of versioned routing altogether — an escape hatch,
@@ -3963,10 +4067,11 @@ cannot see its pin hosts, so check pin hosts by hand for that rollout.
   a `WARN visibility does not index concurrency limits` naming it, and the
   engine still boots. A KeywordList attribute counts against the visibility
   store's own limit for that type, separately from the keywords.
-- **A double submit is settled by the cluster, not by a replica.** One
-  `--idempotency-key` sent to two replicas at once returns one run id, because
-  the claim is a Temporal workflow (`engine.IdempotencyClaimWorkflow`), not
-  process memory. Retries are safe from any address behind the load balancer.
+- **A double submit is settled by the claim-head record and the cluster, not by a replica.** One
+  `--idempotency-key` sent to two replicas at once returns one run id: the key's
+  slot is serialized by the claim-head record under `metadata/idempotency/keys/`
+  and the claim is a per-attempt Temporal workflow (`engine.ClaimHeadWorkflow`),
+  not process memory. Retries are safe from any address behind the load balancer.
   A key is scoped to the ork namespace it was submitted into, so two tenants
   can both submit `nightly` and get their own run; unscoped, the second would
   be answered with the first tenant's run id and its work would never start.
@@ -3974,45 +4079,448 @@ cannot see its pin hosts, so check pin hosts by hand for that rollout.
   ([AUTHENTICATION.md](./AUTHENTICATION.md#idempotency-keys), "Idempotency
   keys").
 - **Idempotency keys: one key, one submission, one run id, at most one run.**
-  - *A key is bound to what was submitted.* The claim holds the submission's
+  - *The claim-head record.* Each key has a mutable, create-if-absent-then-compare-and-swap record at
+    `metadata/idempotency/keys/<sha256(deploymentID || 0x1F || temporalNamespace || 0x1F || namespaceID || 0x1F || sharedClaimKey)>.json`.
+    The digest is the full 64-hex SHA-256 and no raw names appear in the path.
+    `deploymentID` is the resolved deployment identity (`ORK_DEPLOYMENT_NAME` /
+    task deployment), `temporalNamespace` is `ORK_TEMPORAL_NAMESPACE`, and
+    `namespaceID` is the namespace's immutable incarnation id (`ns_default` for
+    the default namespace), resolved with ensure=true and read directly and
+    uncached, not through the 10-second incarnation cache. If any of the three
+    cannot be resolved or minted, the submission fails closed
+    (`CLAIM_PROTOCOL_UNAVAILABLE`/`STORE_REFUSED`) before any claim or start.
+    The record is mutated only by ETag compare-and-swap (`If-Match`, or
+    `If-None-Match: *` on create), bounded to 256 KiB serialized, 128 slots and
+    32 pending start attempts per binding, with `format_version: 1`. Slots are
+    sorted by name: `"shared"` or `"owner:<sha256(ownedClaimKey)>"` in full hex.
+    It holds no raw key, principal or input—only small slot metadata (token,
+    `claim_workflow_id`, `claim_execution` RunID, `run_id`, optional
+    `previous_run_id`, `binding_state`, `legacy`, `fingerprint`, small
+    `identity` and `slot_state`/`poison_reason`/`poisoned_at`). Slot-table
+    overflow refuses `IDEMPOTENCY_KEY_HELD`; pending-attempt overflow refuses
+    `IDEMPOTENCY_START_PENDING`; a corrupt, oversized or over-depth head fails
+    closed (`IDEMPOTENCY_HEAD_UNREADABLE`/`STORE_REFUSED`) and is never
+    overwritten. CAS retries are bounded by `submitWorkBound`; a store outage or
+    exhausted contention fails closed `STORE_REFUSED`, with no claim or start.
+    Head rules: a retired head blocks new slots of every kind; a poisoned
+    shared slot or raw retirement blocks the raw key for all slots; a poisoned
+    owner slot blocks that owner and new shared slots permanently while other
+    distinct owner slots remain usable; a shared slot is created only when no
+    slot exists, and an owner slot only when no shared slot exists (distinct
+    owner slots up to 128); the same slot is joined or inspected, never
+    overwritten. An enforcing submission with a shared slot present answers or
+    uses the shared slot after `mayTakeSharedClaim`/`run.read` and never
+    creates an owner slot. An observe or asserted submission with a verified
+    caller first checks and uses its own owner slot; other owners' slots block
+    shared with poisoned-before-active precedence: any poisoned slot or owner
+    answers `IDEMPOTENCY_KEY_RETIRED`, else any active owner answers
+    `IDEMPOTENCY_KEY_HELD` (`UNAVAILABLE`, no timestamp), with uniform text
+    regardless of which other owner occupies the head. An unverified/asserted
+    caller with no owner digest sees any owner slot as blocking, with the same
+    precedence. Answers and peeks evaluate only the caller's own owner slot
+    digest, the shared slot and head state/retired; they never disclose another
+    owner's slot metadata and use uniform error texts. The 128-slot cap is
+    whole-key: a single caller holds one owner slot; filling 128 slots requires
+    128 distinct owner coordinates (a trigger's key is one owner slot); a shared
+    slot never coexists with an owner slot.
+    The record is permanent: no GC, no bucket lifecycle rule and no OrkStack
+    delete, even after every slot is released. One small head per key per
+    deployment, Temporal namespace and namespace incarnation remains forever;
+    this is an accepted storage-growth risk operators audit under
+    `metadata/idempotency/keys/`, with metrics
+    `ork.idempotency.heads_created_total` and
+    `ork.idempotency.head_created_bytes_total`. Different deployments and
+    separate Temporal namespaces sharing one bucket do not collide; distinct
+    Temporal clusters sharing a bucket must use unique deployment
+    (`ORK_DEPLOYMENT_NAME`) and Temporal namespace names, and two deployments on
+    one Temporal namespace remain unsupported. Key scope is per namespace
+    incarnation: deleting a namespace with active keyed work discards its head
+    space, and a recreated namespace gets fresh keys, so two runs with the same
+    key across incarnations are possible while an old-incarnation run is live.
+    Operators must not delete a namespace with active keyed work and must use
+    new keys after any delete/recreate.
+    There is no OrkStack API, CLI or RPC for claims. Operators inspect the head
+    object with engine credentials and store tooling, use the slot's
+    `claim_workflow_id` and `claim_execution` with Temporal tooling, and read
+    logs and metrics. `ork.idempotency.stale_slots` is a read-only gauge of
+    active/legacy slots whose latest Temporal execution is mismatch/reset/
+    abnormal or legacy running, observed by keyed-path inspection and a
+    read-only sweep and never mutating heads. Metrics
+    `ork.idempotency.head_cas_total{result}`,
+    `ork.idempotency.poisoned_slots_total{cause}`,
+    `ork.idempotency.retired_total{cause}`,
+    `ork.idempotency.start_pending{outcome}` and the one-time
+    `ork.idempotency.head_unscoped` carry no key or principal labels; logs carry
+    hashed/digested key identifiers, slot, token, workflow/execution ids, cause
+    and operator guidance, never raw key, principal or input.
+  - *Claim executions and start admission.* Each new claim attempt runs `ClaimHeadWorkflow` under a unique token T and a
+    unique workflow ID derived from the head key digest, slot and token (for
+    example `ork-idem-` plus 32 hex of
+    `sha256(headKeyDigest || 0x1F || slot || 0x1F || token)`). Workflow IDs are
+    never reused (a duplicate start fails), and there is no single fixed claim
+    workflow ID per key. This release does not register or poll the legacy
+    `IdempotencyClaimWorkflow` type; old workers are drained, old histories are
+    not replayed, residual old-API requests find no worker or binding and cannot
+    start, and the old-API drain wait is `submitWorkBound` before activation.
+    A new execution starts Unattached with its binding snapshot; its TTL timer
+    does not start and it refuses `AdmitStart`/`Rebind` until the API sends
+    `Attach(token, execution)` after the successful head CAS and before any
+    `AdmitStart`. Attach matches the start token and the execution's current
+    RunID, records `AttachedAt` (deterministic workflow time), starts the TTL
+    timer and is idempotent for the same token/execution; any other
+    token/execution is rejected. Attachment state is workflow state, not a
+    head field. An unattached execution exits at its
+    attachment deadline (fixed `submitWorkBound`, 30 s) with a deliberate error,
+    no head release and no run; the API best-effort abandons/terminates an
+    unattached execution on head CAS loss or caller error. A retry observing an
+    active slot and a running unattached execution may send `Attach` before that
+    deadline; if the execution exited unattached, the active slot stays and
+    later observation poisons/retires it. The head records `claim_execution`
+    from the start handle or immediate Describe before its CAS; no slot points
+    to a normally completed claim from a pre-attach TTL expiry. The workflow
+    carries no Temporal execution timeout, no RetryPolicy on start and no
+    ContinueAsNew; new command paths are version-gated with recorded history
+    fixtures.
+    After Attach, the TTL is anchored to `AttachedAt`, and the internal
+    `claimGrace` deadline is `AttachedAt + TTL + claimGrace` (`claimGrace` is
+    fixed at 5 minutes and pinned in the per-token start input like the TTL). At
+    the TTL boundary with no unresolved admitted start, the workflow sets
+    `Sealing=true` in durable state before running the release activity;
+    `AdmitStart` and `Rebind` are rejected once sealed or at/past the TTL, a
+    pre-seal update that adds a pending token makes the workflow wait without
+    releasing, and `ConfirmStarted` for an already-started run remains
+    idempotent while sealing. The release activity is the only slot remover: it
+    derives the workflow's current execution RunID at runtime and CAS-removes
+    only its own slot when slot token and `claim_execution` equal it. A reset
+    execution's new RunID cannot remove the original slot and its release is a
+    no-op, leaving the head for poisoning. The activity retries, holding the
+    workflow and key during a store outage; after release the workflow returns
+    and accepts no update. With unresolved pending starts, the workflow waits
+    through TTL until the internal deadline, then returns a deliberate FAILED
+    error without release; the slot stays active and the next observation
+    poisons/retires it. There is no takeover.
+    Starts are admitted per attempt token: the claim execution holds `Attached`,
+    `AttachedAt`, `Started` and a bounded `PendingStarts` set (at most 32
+    tokens, sorted for deterministic state). The API mints a fresh token per
+    start attempt and calls `AdmitStart(runID, attemptToken)` on the exact claim
+    execution before every `StartRun`; the binding run ID must match, Attached
+    must be true, `Started` returns started, an already-pending token returns
+    admitted idempotently, 32 pending refuses `IDEMPOTENCY_START_PENDING`, and
+    otherwise the token is added. No `StartRun` is issued without a successful
+    admission; a failed or unreachable admit starts nothing. `ConfirmStarted(runID)`
+    sets `Started` and clears `PendingStarts`; `RefuseStart(runID, attemptToken)`
+    removes only that exact token and repeats as a no-op. It is used for a
+    definite start refusal (which records `RUN_START_FAILED`) and for a
+    definite pre-start failure before the starter runs (withdrawing the token,
+    recording nothing); an unknown/timeout outcome leaves the token pending. A
+    retry may admit a new
+    token and start the same claimed run ID (a single-use run ID accepts at most
+    one execution); observing the run as its own calls `ConfirmStarted`.
+    `ClaimLifeOf`/`ClaimedAt` target the exact execution. Describe supplies
+    status and reset detection (`LastResetTime`, latest-RunID mismatch, legacy
+    `FirstRunId != ownRun`), and the deterministic `claim_life` Query returns
+    `Attached`, `AttachedAt` (nullable before attach), TTL, `Started`,
+    `PendingStarts`, `Sealing` and pending count. When attached and not
+    sealing/releasing, `freeBy` is `AttachedAt + TTL + claimGrace` (anchored to
+    `AttachedAt`, not a run start or Describe StartTime); while
+    unattached, sealing or releasing, answers carry no free-by instant and use
+    held/attaching/start-pending wording. A failed `claim_life` Query or an
+    empty execution is `CLAIM_LIFE_UNREADABLE` (`INTERNAL`), never guessed.
+    Every new claim creation reads the head and inspects the relevant slot's
+    Temporal latest execution; it never joins, advances or overwrites a reset,
+    missing, abnormal or legacy slot. Describing the slot's workflow ID with an
+    empty run ID reads its latest RunID; if the workflow ID is missing or the
+    latest RunID differs from the stored `claim_execution` (reset or new run),
+    the slot is poisoned (a shared-caused abnormal end retires the raw key)
+    before refusing, and the reset execution is never joined. Only a matching
+    latest RunID is inspected: RUNNING with a non-legacy slot is joined or used
+    (updates target its exact RunID; a running unattached execution may receive
+    Attach first); a `legacy=true` slot is never joined or advanced, new claims
+    are held/refused, and when it ends observation poisons/retires it and
+    answers any existing run; `binding_state=rebind_pending` is reconciled
+    before any start; terminated/canceled/timed-out/failed/reset slots are
+    poisoned before refusing; a missing execution (Temporal NotFound) while a
+    slot is active is abnormal and poisoned/retired, never freed; a
+    COMPLETED-normal execution with a lingering slot is re-read once and, if
+    still present, poisoned/retired as inconsistent—never removed and never
+    answered as a normal free key.
+    A poisoned or retired slot preserves run id, fingerprint and identity. A
+    matching retry shape—exact fingerprint, or existing run-again identity
+    rules using the slot's identity and origin/Orkflow, plus slot authorization
+    (shared slot requires `mayTakeSharedClaim`/`run.read`; owner slot requires
+    the caller's own digest or trigger)—that finds an existing run in the
+    cluster or archive is answered with that run. If no run exists, the answer
+    is `IDEMPOTENCY_KEY_RETIRED` (`FAILED_PRECONDITION`) or `CLAIM_RESET`
+    (`INTERNAL`), telling the caller to use another key; a poisoned or retired
+    answer never uses a stale or foreign run id. Only R2 after `synced`
+    evidence, or an existing run with matching metadata, may be answered.
+    Rebind is coordinated through the head: when the old claimed run ID R1 is
+    observed foreign/taken, the API CASes the head slot (token and stored
+    `claim_execution` match) to `run_id=R2`, the new fingerprint and identity,
+    `binding_state=rebind_pending` and `previous_run_id=R1`; only after that CAS
+    succeeds does it call Temporal `Rebind` R1->R2; only after Rebind succeeds
+    does it CAS the slot to `binding_state=synced`. No `AdmitStart`/`StartRun`
+    occurs before `synced`; on Rebind success the claim clears
+    `Started`/`PendingStarts` and requires new admission. A head CAS failure or
+    lost response, Rebind failure or crash starts nothing; reconciliation reads
+    the head and the running binding, sets `synced` only when the binding
+    matches the new candidate, otherwise poisons/retires, and never answers
+    stale R1 or starts.
+  - *Protocol activation record and routing reservation fence.* Per deployment and Temporal namespace there is a create/CAS
+    activation/transition record at
+    `metadata/idempotency/<sha256(deploymentID || 0x1F || temporalNamespace)>/protocol.json`
+    (`format_version: 1`, `min_protocol: "claim-head-1"`): state
+    `pre_protocol|activating|active`, `routing_epoch`, nullable
+    `routing_reservation` {token, operation, target_build,
+    prior_routing_fingerprint, target_routing_fingerprint,
+    prior_routing_revision, prior_routing_conflict_token, started_at},
+    `legacy_census_at` and `activated_at`. It is permanent, has no GC and is
+    engine-credential only. Keyed submissions are allowed only in `active` with
+    `routing_reservation` null; absent, `pre_protocol`, `activating`, a pending
+    reservation, an unreadable record or a store failure refuses
+    `CLAIM_PROTOCOL_UNAVAILABLE` before candidate or head work. The
+    revision/opaque conflict-token baseline is captured from the same Temporal
+    Describe as `prior_routing_fingerprint`; the adapter exposes it, and
+    reservation initialization and fence recovery fail closed if it cannot
+    supply a numeric revision or opaque token.
+    Every new-release routing operation (`promote`, `ramp`, `rollback`, target
+    release) and any activation routing change CAS-acquires the reservation
+    (creating `pre_protocol` with it if absent) before Temporal `SetRouting`,
+    recording prior/target fingerprints and that baseline. Unified old-target
+    predicate: a build lacking `idempotency-head-1` may be a routing target only
+    when the protocol record does not exist or is `pre_protocol` with no
+    activation reservation; once `activating` or `active`, current and ramping
+    routing targets must advertise `idempotency-head-1`. After `SetRouting`
+    succeeds, CAS increments `routing_epoch` and clears the reservation; a
+    definite failure clears it without an epoch. Crash recovery never clears on
+    prior-match alone (an already-sent `SetRouting` with a valid conflict token
+    may commit later): recovery/activation performs a Temporal-side fence write
+    with a fresh Describe/conflict token to a safe target for the current
+    protocol state, requiring the write to succeed AND a subsequent Describe to
+    show the routing revision advanced past (or the opaque conflict token
+    changed from) the recorded baseline before clearing or committing the
+    recorded target. If no safe target exists, the adapter cannot supply a
+    revision/opaque token, or the baseline change cannot be confirmed, the
+    reservation stays pending: activation and keyed submissions stay blocked,
+    nothing clears automatically, and manual out-of-band routing is unsupported.
+    Operator recovery is to rerun the activation tool to complete the
+    Temporal-side fence; a crash before any routing RPC was sent is
+    indistinguishable from one sent after the crash, and both require the fence.
+    Activation is performed by the internal admin tool
+    (`ork --activate-idempotency-protocol --confirm-old-drained`, with the
+    optional `--idempotency-protocol-path fresh|legacy-census|natural-drain`
+    selecting the path, `fresh` by default; an internal `ork` flag with no new
+    public API, CLI, RPC or configuration setting; it runs with the
+    deployment's config and credentials, and `--confirm-old-drained` asserts
+    the old API endpoints, listeners and workers are drained). It transitions
+    `pre_protocol -> activating -> active`; any
+    activation routing change uses the reservation above and is
+    completed/fenced/cleared before the `active` CAS. The `active` CAS requires
+    `routing_reservation` null, current and ramping routing targets advertising
+    `idempotency-head-1`, live fresh engine pollers, routing unchanged since the
+    pre-CAS reads (`routing_epoch`, revision/opaque token and fingerprints), the
+    old-poller census empty, and one of three activation paths:
+    (a) a fresh Temporal namespace with no old-type executions (verify
+    namespace creation time and age, retention and listing;
+    bootstrap/no-live-runs only—moving a namespace strands live runs);
+    (b) a complete legacy census while namespace retention demonstrably covers
+    every legacy claim (the tool checks creation, retention and listing; an
+    unreadable or expired legacy claim or unprovable coverage refuses
+    `CLAIM_PROTOCOL_UNAVAILABLE` and requires a fresh namespace). The census
+    skips old `resume-reset:` lease executions (resume leases, never migrated,
+    poisoned or blocking) and branches on legacy execution status: RUNNING ->
+    migrate to an active `legacy=true` head slot preserving metadata (old
+    workers are drained so it cannot advance or start; new claims are held or
+    refused; when it ends observation poisons/retires it and answers the
+    existing run, no new start); TERMINATED/CANCELED/TIMED_OUT/FAILED/RESET
+    (abnormal) -> poisoned/retired slot preserving metadata, answering an
+    existing run or refusing, no new start; COMPLETED normally -> write no head,
+    so the key is free and reusable normally. If census finds two legacy
+    executions (shared + owner) for one raw key, both running/abnormal, it
+    migrates both captured slots and sets head `state=retired` with
+    `retired_reason=legacy_overlap` before serving keyed; migrated slots are
+    never joinable, and a matching retry on either coordinate answers its
+    existing run;
+    (c) natural drain on an existing namespace: all old engine processes,
+    listeners and workers are drained (no old pollers, endpoints removed), no
+    legacy-type RUNNING execution remains according to the Temporal listing (the
+    server's finite execution timeout closes stragglers; `max(ttl+claimGrace)`
+    is only an upper estimate, not a normative bound), and `submitWorkBound` has
+    passed after the old stop. Accepted limitation: under (c), legacy keys whose
+    claims ended abnormally or expired before activation may be reused fresh
+    under the new protocol; only keys captured by census/migration or with
+    post-activation heads get permanent retirement and retired answers. Do not
+    resume keyed traffic merely after terminating old claims without an
+    applicable path.
+    Once this release is current, legacy `IdempotencyClaimWorkflow` executions
+    have no old worker: stop and drain old engines before promote, and keyed
+    submissions resume only at `active`. Rollback to a pre-protocol release once
+    the activation record exists is prohibited (old code ignores heads and could
+    duplicate a run); treat the upgrade as one-way, use another key, or restore
+    a backup outside normal operations. Fresh `make up` and CI empty deployments
+    initialize the protocol record to `active` via the activation tool (empty
+    legacy census, no old pollers) before serving keyed submissions;
+    identity-off does not bypass `active`. Bucket co-tenants must use unique
+    deployment (`ORK_DEPLOYMENT_NAME`) and Temporal namespace names.
+  - *Capability guard and poller liveness.* Every engine advertises `idempotency-head-1` in its caps on the
+    engines' presence channel (`ork-engines`,
+    [AUTHENTICATION.md](./AUTHENTICATION.md#every-engine-enforces), "Every
+    engine enforces"). A keyed submission checks that every live engine poller
+    (workflow channel and presence, scoped by deployment and Temporal namespace)
+    advertises `idempotency-head-1` before minting a run ID, writing admissions,
+    or reading/CASing the head. Liveness is exactly Temporal's fresh poller
+    list/expiry per the existing presence and capability code, with no extra
+    age heuristic; any read error fails closed. A live engine lacking the token
+    or an unknown answer refuses keyed submissions `UNAVAILABLE`
+    `CLAIM_PROTOCOL_UNAVAILABLE`. Unkeyed submissions, schedules and event
+    sources are unaffected; triggers share submit's keyed check.
+  - *Resume reset and lease-only claims.* While the protocol is not `active` (or a routing reservation is pending), a resume
+    reset's claim lease is refused `CLAIM_PROTOCOL_UNAVAILABLE`, and the guard
+    runs before `confirmResume` writes the resume plan (`recordResume`) or
+    marks the run resumed (`resumeEndings.MarkResumed`): nothing is written or
+    marked on refusal. Legacy resume leases are drained and ignored. After
+    activation, `ResumeClaims` uses `ClaimHeadWorkflow` in lease-only mode: no
+    head slot, CAS, activation check, attach, release activity or head access;
+    a fixed deterministic workflow ID `ClaimWorkflowID(resumeClaimKey)` with its
+    own start TTL (not `AttachedAt`) and the existing `claim` Update/`binding`
+    Query lifecycle. A frozen legacy lease at the same workflow ID fails closed
+    until its finite execution timeout closes, and a new lease never attaches
+    to it. The legacy census skips old `resume-reset:` lease executions.
+  - *Dedicated keyed Orker head-scope check.* When task identity is configured or enabled, every keyed entry point
+    (`SubmitRun`, a trigger's `submitFrom`, retries and peeks) runs a dedicated
+    keyed head-scope check before any head read, peek or candidate, independent
+    of whether the Orkflow asks for identity. It requires every live Orker's
+    scoped report covering `metadata/idempotency/` (engine-written
+    `metadata/idempotency/sentinel`; the probe must fail read/GetObject/list/
+    put/delete and a broad GET of the prefix); a report missing, errored, not
+    reported, ambiguous or unknown is unconfirmed and refuses
+    `IDENTITY_STORE_UNSCOPED` in both `identity.unscoped_orkers: refuse` and
+    `report` modes. It is not the per-tree `checkStoreScopedForIdentity` and
+    does not drop `DescribeOrker` errors. With task identity off (local/dev,
+    single-credential `make up`, CI/Seaweed, examples), keyed submissions
+    proceed with a one-time log/metric `ork.idempotency.head_unscoped`;
+    production bucket/IAM policy must deny every Orker credential read, list
+    and write on `metadata/idempotency/`. See "An Orker's own storage
+    credential".
+  - *A retry is answered before anything that could refuse it.* Every keyed
+    submission takes one read-only look at its key before the source-run check
+    and preparation: a hold, `max_running`, an enforced budget, a concurrency
+    refusal, a changed image policy or a source whose archive lost its input
+    do not refuse an identical retry whose run exists. An answer from that
+    look admits no new run; a retry it cannot answer goes through the ordinary
+    path unchanged. A key read that fails is `unavailable`, with "submit again
+    under the same key" (or `internal` with `STORE_REFUSED`, `CLUSTER_REFUSED`,
+    `RUN_STATE_UNREADABLE`, `CLAIM_LIFE_UNREADABLE`, `CLAIM_RESET` or
+    `IDEMPOTENCY_HEAD_UNREADABLE` when the read would fail again); if
+    preparation refuses the submission in the same breath, the answer names
+    that refusal after the wait. The look reads the key's claim-head document
+    (one head for shared and owner slots, not two independent claim workflows),
+    plus one source read when the request names a source and one claim describe
+    (`ClaimLifeOf`) when the key names a run that never started. It is
+    read-only: it never writes, CASes or poisons a slot; the later claim path
+    performs the poison CAS, and until then the active/poisoned head slot still
+    blocks new claim creation. Answers and peeks evaluate only the caller's own
+    owner slot digest, the shared slot and head state/retired.
+  - *A key is bound to what was submitted.* The claim and its head slot hold the submission's
     fingerprint: the Orkflow, the version as the caller wrote it (none when
     it wrote none, so a retry across a promotion is the same submission), the
     run it asks to run again, and the input as sent (key order and spacing
     do not matter). The same key with any of those different is refused
     `already_exists`. `allow_empty_pool`, `no_cache` and `origin_reference`
-    are not part of it.
+    are not part of it. A Payload with no data is no input, the same rule the
+    source-run check uses: a run again carrying no input against a source
+    whose archive lost its input is refused `failed_precondition`, keyed or
+    not, and an empty object (`{}`) is an input.
+  - *Run again by key.* A run again sent with no input after its source run no
+    longer holds one (or is gone), naming no Orkflow name or version other
+    than that of the run its key names, is answered as the run again of that
+    source the key names: its run comes from the slot's recorded identity and
+    origin (or archive), never from a request field. A request naming another
+    Orkflow is not answered; one naming another version is refused
+    `failed_precondition` naming the run's version. `orkctl run again
+    --idempotency-key` and the run page send that shape when the source
+    returned no input and no input overrides were given, or when the source
+    is gone. A source that still holds its input keeps `already_exists` for a
+    no-input request under the key.
   - *A retry reads the key's run id, and what it reads decides.* It looks in
     the cluster first, then the archive. The key's own run is answered; a
     run the cluster let go is answered from the archive; and only when both
     say there is no such run is the id started, by the retry, under its own
-    origin. Anything that cannot be read is `unavailable`, never a start. So
-    a replica lost between its claim and its start strands nothing: the next
-    retry starts the id.
+    origin, after the head admits the attempt in the exact claim execution.
+    Anything that cannot be read is `unavailable`, never a start. So a replica
+    lost between its claim and its start strands nothing: the next retry
+    starts the id.
+  - *A key whose claimed run never started.* A later submission under a
+    claimed key that does not find its run is prepared afresh; its preparation
+    is what admits or refuses it, naming the key. A claim with an unresolved
+    admitted start or 32 pending attempts answers `IDEMPOTENCY_START_PENDING`
+    (`unavailable`; submit again under the same key for the same run ID; no
+    takeover; it may retire at the internal deadline). A claim that is
+    unattached, sealing or releasing, a shared request blocked by an active
+    owner slot, or a full 128-slot table answers `IDEMPOTENCY_KEY_HELD`
+    (`unavailable`, no timestamp or free-by; retry later, or use another key
+    for a full slot table). If the run can no longer start, preparation
+    answers `failed_precondition` with its code (`SOURCE_RUN_GONE`,
+    `SOURCE_INPUT_DROPPED`, `ORKFLOW_NOT_FOUND` or the refusal's own code); for
+    `SOURCE_INPUT_DROPPED`, resending the original input under the same key
+    starts the claimed run while the claim can accept it. A retired head or
+    poisoned slot with no matching existing run answers `IDEMPOTENCY_KEY_RETIRED`
+    (`failed_precondition`), or `CLAIM_RESET` (`internal`) for a reset, telling
+    the caller to use another key; a matching retry that finds the existing run
+    is answered with that run first. No answer gives a free-by instant for a
+    held, unattached, sealing or retired key. A key read that fails answers
+    `internal` with `STORE_REFUSED`, `CLUSTER_REFUSED`,
+    `IDEMPOTENCY_HEAD_UNREADABLE`, `CLAIM_LIFE_UNREADABLE` or `CLAIM_RESET`, or
+    `unavailable`; no start is issued blind. Before any candidate or head read,
+    the capability guard and protocol activation checks apply and refuse
+    `CLAIM_PROTOCOL_UNAVAILABLE`. Once the cluster's retention can no longer
+    hold a claim execution that names a run, a missing execution is treated
+    abnormal and poisons/retires its slot; a retry is answered with an existing
+    matching run or refused retired and told to use a new key.
+  - *Operator termination, reset and batch resets never free a key early.*
+    There is no OrkStack command to free a key sooner and no record is edited
+    by hand. Raw Temporal terminate or reset of a claim execution (find it by
+    the slot's `claim_workflow_id`/`claim_execution`, workflow type
+    `ClaimHeadWorkflow`) runs no release activity, leaves the head slot active
+    (or poisoned) and blocks replacement even before observation; the next
+    claim observation sees closed/reset/missing and CASes poison/retire before
+    refusing. Use another key. A batch reset of workflows also resets open claim
+    executions; each observed reset poisons its slot and retires a shared/raw
+    key (`CLAIM_RESET`; no free-by), so use another key for any key in doubt. A
+    claim workflow reset after normal release cannot remove a new slot because
+    its new RunID no longer matches the slot's `claim_execution`.
   - *A start whose answer was lost is never recorded as a failure.* The
     engine reads the id: a run that landed is answered, and one that did not
     is `unavailable` with nothing recorded, for the retry to read again
     (`resource_exhausted` when the cluster said it was rate-limiting, and
     `canceled` or `deadline_exceeded` when the caller left first, as a
     `CancelRun` or schedule call the cluster could not answer is). Only
-    a start the cluster refused (invalid, not found, permission, failed
-    precondition, unimplemented) is recorded as `RUN_START_FAILED`; if that
-    record cannot be written, the submission says so (`unavailable`) instead
-    of reporting a failure no replica can find.
-  - *An id held by something else is replaced once.* When the key's id was
-    started by something that is not the key's own run, the key moves to a
-    fresh id once; a second refused id is `unavailable`, and nothing is
-    recorded under an id the submission does not own.
+    a start the cluster definitely refused (invalid, not found, permission,
+    failed precondition, unimplemented) is recorded as `RUN_START_FAILED`, and
+    the caller calls `RefuseStart(runID, attemptToken)` for its pending token;
+    an unknown outcome leaves that token pending until a retry or the internal
+    deadline. If that record cannot be written, the submission says so
+    (`unavailable`) instead of reporting a failure no replica can find.
+  - *An id held by something else rebinds through the head once.* When the
+    key's id was started by something that is not the key's own run, the head
+    slot moves through `rebind_pending` (R2 metadata, `previous_run_id=R1`) to
+    `synced` around Temporal `Rebind` R1->R2; no `AdmitStart`/`StartRun` before
+    `synced`. A failed head CAS, lost response, failed Rebind or crash starts
+    nothing and reconciles to `synced` only with matching binding evidence or
+    poisons/retires; a poisoned/retired answer never uses stale or foreign R1
+    and answers R2 only with synced evidence or existing matching metadata.
   - *The engine finishes on its own clock.* Once it has a candidate, it
-    spends up to 30 s on the claim and the start whatever the caller's
-    deadline; a caller that left learns the outcome by submitting again
-    under its key. A callback token is disclosed only to the submission that
-    started the run.
+    spends up to 30 s on the protocol check, claim-head CAS, attach, admission
+    and start whatever the caller's deadline; a caller that left learns the
+    outcome by submitting again under its key. A callback token is disclosed
+    only to the submission that started the run.
   - *A key claimed by v0.3.0* (or answered by a v0.3.0 engine during a
-    rollout or a rollback) carries no fingerprint and is answered as v0.3.0
+    rollout before activation) carries no fingerprint and is answered as v0.3.0
     answered it: its run if found, its pending run if not, never started.
     Each pending answer logs a warning and counts
-    `ork.idempotency.legacy_pending`. All such claims end one
-    `engine.idempotency_ttl` after the last engine is upgraded.
+    `ork.idempotency.legacy_pending`. Activation drains old workers and accounts
+    for such legacy executions by its paths; after activation old types are not
+    polled or replayed, and old assertions cannot create a head.
   - *The cluster keeps a finished run at least a key's life.* The retention
     OrkStack sets on the cluster is the largest of the maximum run retention,
     `engine.idempotency_ttl` plus five minutes and
@@ -4021,9 +4529,10 @@ cannot see its pin hosts, so check pin hosts by hand for that rollout.
     could act again), plus the enforcement margin; an engine that cannot raise
     it to that refuses to boot; no namespace's run retention changes, and runs are retired when
     they were. Set `engine.idempotency_ttl` the same on every engine. After
-    lowering it, or the maximum run retention, a key claimed before is not
-    started again once its claim is older than the retention the cluster
-    reports: such a submission is `unavailable` and asks for a new key.
+    lowering it, or the maximum run retention, a claim execution missing once
+    the cluster no longer holds it is treated abnormal and poisons/retires its
+    slot; a retry is answered with an existing matching run or refused retired
+    and told to use a new key.
 - **One namespace, one deployment.** The engine's queue name is fixed, so two
   OrkStack deployments in one namespace would fight over the current version of
   `ork-tasks`. Give each environment its own namespace, as above.
@@ -6254,7 +6763,7 @@ goes through (`orkctl run submit`, `run again`, the UI's submit dialog, a
 trigger invoke, a schedule fire) — after the namespace and orkflow resolve
 and before any pool is looked at, so `--allow-empty-pool` does not bypass them. A refusal is
 `failed_precondition`, synchronous, and leaves nothing behind: no run id, no
-idempotency claim, no recorded run. Nothing is queued; releasing a hold starts
+idempotency claim head, no recorded run. Nothing is queued; releasing a hold starts
 nothing that was refused while it was set.
 
 - **`orkctl namespace update NS --hold "REASON"`** closes the namespace to new
@@ -6289,11 +6798,12 @@ nothing that was refused while it was set.
   when some are queued it is `resource_exhausted`, names how many ("2 of them
   queued on concurrency limits"), and a trigger answers it as busy rather than
   refused. A refusal with none queued reads as before.
-- **A keyed repeat is refused while held or at the cap.** Admission runs
-  before an `idempotency_key` is looked at, so repeating a key whose first
-  submission was accepted returns the refusal instead of that run while the
-  namespace is held or full. The run the key names is unaffected and readable
-  by id and in `run list`.
+- **A keyed repeat is answered even while held or at the cap.** The read-only
+  key look runs before admission, so repeating an `idempotency_key` whose
+  first submission was accepted returns that run instead of the refusal while
+  the namespace is held or full; a retry it cannot answer goes through
+  admission unchanged. The run the key names is unaffected and readable by id
+  and in `run list`.
 - **Rolling upgrade.** A release that predates admission discards both
   fields and admits, so during a rollout a hold is enforced only by replicas
   that know it; an older `orkctl` writing a held namespace back through
@@ -6459,6 +6969,12 @@ orkctl namespace update analytics --clear-budget              # unbounded
   when it finishes); submits admitted between one measurement and the next;
   and, when records are missing, the consumption they would have shown. A lock
   would remove it, and `AGENTS.md` §2.1 forbids building one.
+- **Runs archived without their task rows count as zero.** A run whose archive
+  dropped its task rows (`docs/STORAGE.md`, "Read ceilings") contributes no
+  usage: the measurement counts how many such runs the period holds
+  (`runs_reduced`), a soft budget's usage report and `orkctl stats usage` print
+  that count, and an enforced refusal names how many runs of the period were
+  archived without their task rows and that their usage is not counted.
 - **Missing evidence only understates.** A period longer than a namespace's run
   retention, with `ORK_CLEANUP_ENABLED=true`, measures only what cleanup has not
   reclaimed — `coverage begins …` shows where — so an enforced budget can admit
@@ -7152,14 +7668,31 @@ overlay and its base — and verifies the base against that digest.
   decommissioned, not merely drained. Only a submit whose run tree has a run
   over 256 rows reads the poller list, twice (the engine and projection
   channels).
-- **A late write.** A failed attempt of an event's snapshot write can land
-  after its retry and replace a full `{seq}.pb` that overlays were already
-  written against. Those overlays then cannot be read: a live `GetRun` of
-  that run answers `UNAVAILABLE`, never a mixed or degraded run, until the
-  run's next full snapshot, at most 64 events later — sooner when the writer
-  misses its cache and sees the change. A process whose cache still holds
-  the verified bytes answers correctly. The run itself, its last snapshot
-  and its archive are unaffected.
+- **The writer's base check.** Before every overlay, on a cache hit too, the
+  writer asks the base's version in the store — `HeadObject`'s ETag on S3,
+  the file's SHA-256 locally — under the smaller of 1 s and a quarter of the
+  attempt's remaining deadline. A base whose version answers NotFound is
+  dropped and a full snapshot written (`base_missing`); one whose version
+  changed is dropped and a full snapshot written (`base_replaced`). Any
+  other error, the bound included, or a cached entry with no version keeps
+  today's overlay on the cached base, counted `base_check_failed{verdict}`
+  (`timeout`, `no_version`, `store_refused`, `outage`) and logged at most
+  once per run per 10 minutes. Run snapshots are marshalled deterministically
+  (`proto.MarshalOptions{Deterministic: true}`), so a late write of the same
+  state is byte-identical and keeps its version and digest. Plain `{seq}.pb`
+  writes still overwrite, which a run reset on the cluster needs.
+- **A lost or replaced base on read.** A live `GetRun` whose newest snapshot
+  is missing or undecodable, or whose overlay base is gone or undecodable,
+  falls back to the prior snapshot (or to no task rows), sets `read_losses`
+  to say so, and counts `ork.engine.snapshot.degraded{cause, path}`. A base
+  whose bytes changed under a live run (`base_changed`) degrades the same
+  way and is logged at Error once per run; the writer's next overlay sees
+  the new version and writes a full snapshot, so the run heals at its next
+  event. Another run's base, or a base outside the run, stays fatal. A
+  closed run tries its archive first, and only with no archive answers
+  `RUN_STATE_UNREADABLE` (`Internal`) or, for a missing state, `Unavailable`
+  ("this run has ended and its record is not archived yet; try again"). The
+  run itself, its last snapshot and its archive are unaffected.
 - **Never expire a `{seq}.pb` with a lifecycle rule while its run lives**:
   overlays name it (§1, "Retention cleanup and bucket lifecycle rules").
 
@@ -7725,6 +8258,34 @@ release (§5 "Ops notes", idempotency keys). It should stay at zero once one
 `engine.idempotency_ttl` has passed after the last engine was upgraded; a
 rising count during a rollout names runs that may never start.
 
+`ork.api.idempotency.peek_read_failures` (engine) counts the read-only key
+look every keyed submission makes before anything that could refuse it, by
+`stage` (`lookup`, `lookup_decode`, `first_start`, `claim_life`, `retention`,
+`snapshot`, `source` or `run`) and `verdict` (the closed-set classification:
+a wait cause, `STORE_REFUSED`, `CLUSTER_REFUSED`, `CLAIM_LIFE_UNREADABLE`,
+`CLAIM_RESET`, `RUN_STATE_UNREADABLE` or `UNDECODABLE`). The key is never a
+label; each failure is logged at Warn. Alert on an increase, since a persistent
+verdict (`STORE_REFUSED`, `CLUSTER_REFUSED`, an undecodable record) makes
+keyed submissions refuse until it is fixed.
+
+The claim-head and activation metrics (engine; no key or principal label)
+report keyed state: `ork.idempotency.head_cas_total{result}` for claim-head CAS
+attempts by result (`applied`, `conflict` or `failed`),
+`ork.idempotency.poisoned_slots_total{cause}` and
+`ork.idempotency.retired_total{cause}`, `ork.idempotency.start_pending{outcome}`
+(`admitted`, `started`, `refused`, `pending` or `unavailable`) with its age in
+seconds as `ork.idempotency.start_pending_age`, `ork.idempotency.heads_created_total`
+and `ork.idempotency.head_created_bytes_total` for permanent head growth
+operators audit under `metadata/idempotency/keys/`, the one-time
+`ork.idempotency.head_unscoped` when task identity is off, and the read-only
+`ork.idempotency.stale_slots` gauge of active/legacy slots whose Temporal
+execution is mismatch/reset/abnormal or legacy running (observing it never
+mutates a head; the engine sweeps at boot and every five minutes). Logs carry hashed or digested key identifiers, slot, token,
+workflow and execution ids, cause and operator guidance, never a raw key,
+principal or input. Protocol activation and routing-reservation CAS/fence
+activity logs the operation, target build and routing epoch, never a key or
+principal.
+
 `ork.identity.keys_copy_stale` (engine) counts each refresh, about once a
 minute, after which the engine's copy of the published signing keys was
 older than `identity.keys_copy_max_age`: it then signs nothing and verifies
@@ -8069,8 +8630,13 @@ policy names one — they can land on a different sink than the process default
 | `ork.run.continuation.duration` | `ork.namespace`, `phase` | engine, seconds a switch's write (`write`) or a whole restore (`restore`) took |
 | `ork.run.continuation.hold.duration` | `ork.namespace` | engine, seconds a run held new tasks before it carried on (0 when it found a moment with nothing running on its own) |
 | `ork.run.continuation.read.attempts` | `ork.namespace` | engine, the attempt each successful read of a saved state succeeded on |
-| `ork.archive.sweep.runs` | `outcome` | engine, once per finished run with no archive the archive sweep came to (§1, "The archive sweep"): `archived`, `failed` (it tries again next pass), `expired` (the cluster had already let it go: the run is lost), or `unverified` (also counted as archived: a force cancel's record in its close could not be verified before the cluster deletes it). Every outcome's series is present, at zero, from the first pass |
+| `ork.engine.snapshot.degraded` | `cause`, `path` | engine, once per degraded snapshot read or write: `cause` is `missing`, `undecodable`, `overlay_missing`, `base_missing`, `base_replaced`, `base_changed` or `base_undecodable`, and `path` is `live`, `closed` or `archive`. The live reader counts a loss once per read; a closed run counts nothing when its archive answers, and a writer counts `base_missing` or `base_replaced` when it heals a cached base with a full snapshot. **Alert on this** for every cause but `base_changed` and `base_replaced` |
+| `ork.engine.snapshot.base_check_failed` | `verdict` | engine, once per snapshot base-version check that could not decide: `timeout` past its bound, `no_version` for a store that answers no ETag on put, `store_refused` for a refused store request, or `outage` for any other failure. **Alert when growing for 30 minutes** |
+| `ork.engine.log_suppressed` | `site` | engine, once per log line a once-per-key throttle suppressed (once per key per 10 minutes, bounded: 256 keys for the snapshot sites, 4096 for the await sites): `snapshot_loss` for the reader's degraded-read warning, `snapshot_base_check` for the writer's base-check warning, `await_rows_unreadable` for the await door's refusal log, `await_rows_telling` for its repeat tellings |
+| `ork.api.await.rows_unreadable` | `door`, `record` | API, once per await door refusal made while a live run's task rows could not be read: `door` is `api` or `callback`, and `record` is what the record read said (`found`, `none`, `unread`). The run is not a label; the log names it. **Alert on this** (`AwaitStateUnreadable`) |
+| `ork.archive.sweep.runs` | `outcome` | engine, once per finished run with no archive the archive sweep came to (§1, "The archive sweep"): `archived`, `failed` (it tries again next pass), `expired` (the cluster had already let it go: the run is lost), `unverified` (also counted as archived: a force cancel's record in its close could not be verified before the cluster deletes it), or `archived_without_key` (also counted as archived: at its final pass no engine held its payload key, so its sealed start, events and values are a gap). Every outcome's series is present, at zero, from the first pass |
 | `ork.archive.sweep.unconfirmed` | — | engine, each pass: finished runs it could not confirm have an archive. **Alert on this above zero.** While object storage is down it counts every finished run the pass did not reach, archived or not |
+| `ork.archive.sweep.key_unavailable` | — | engine, each complete pass: finished runs whose payload key no engine holds and which the pass did not archive (a run archived without its key counts as `archived_without_key` instead); a pass that could not list the index or lost object storage keeps its previous value. **Alert on this above zero** with ArchiveUnconfirmed and ArchiveLossImminent |
 | `ork.archive.sweep.earliest_expiry` | — | engine, each pass: seconds left until the first of those runs expires: 0 when the pass has none or could not date them, so an undated risk reads as imminent, and negative once that time has passed. Read it only while `ork.archive.sweep.unconfirmed` is above zero |
 | `ork.archive.sweep.list_failed` | — | engine, each pass: 1 when the pass could not read the cluster's index of finished runs to its end, so its counts are only what it reached; else 0. **Alert on 1** |
 | `ork.archive.sweep.interval_too_long` | — | engine, each pass: 1 when two cleanup intervals reach the cluster's retention, so a run can be deleted before a pass looks at it; else 0. **Alert on 1**, and shorten `ORK_CLEANUP_INTERVAL` |

@@ -2,6 +2,7 @@ package engine
 
 import (
 	"context"
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -100,13 +101,36 @@ type ReleaseCluster interface {
 	AwaitRouting(ctx context.Context, want Routing, within time.Duration) (bool, error)
 }
 
+// RoutingBaseline is what one Temporal Describe of the deployment's routing
+// says, for the claim protocol's routing reservation fence. Revision is the
+// cluster's numeric routing revision when it exposes one (0 when none);
+// ConflictToken is the cluster's opaque conflict token from the same Describe
+// as Routing, encoded base64.RawURLEncoding ("" when absent).
+type RoutingBaseline struct {
+	Revision      int64
+	ConflictToken string
+}
+
+// Valid reports whether the cluster supplied a baseline that can be compared
+// (a positive revision or a non-empty conflict token).
+func (b RoutingBaseline) Valid() bool {
+	return b.Revision > 0 || b.ConflictToken != ""
+}
+
 // ReleaseObservation is one read of the deployment's releases.
 type ReleaseObservation struct {
 	DeploymentName string
 	Routing        Routing
-	CurrentSince   time.Time
-	RampingSince   time.Time
-	Releases       []ObservedRelease
+	// RoutingRevision and RoutingConflictToken are the baseline the same
+	// Describe reported beside Routing: the numeric routing revision when the
+	// cluster exposes one (0 when none), and the opaque conflict token
+	// encoded base64.RawURLEncoding ("" when absent). RoutingBaseline returns
+	// them as one value; SetRouting keeps and passes back the raw token.
+	RoutingRevision      int64
+	RoutingConflictToken string
+	CurrentSince         time.Time
+	RampingSince         time.Time
+	Releases             []ObservedRelease
 	// EngineReplicas maps a build id to its live engine processes; the key ""
 	// counts processes started without ORK_BUILD_ID.
 	EngineReplicas map[string]int
@@ -118,6 +142,12 @@ type ReleaseObservation struct {
 	// Describe; SetRouting passes it back. Unexported: it never leaves the
 	// engine.
 	conflictToken []byte
+}
+
+// RoutingBaseline returns the routing baseline captured beside Routing by the
+// same Describe.
+func (o ReleaseObservation) RoutingBaseline() RoutingBaseline {
+	return RoutingBaseline{Revision: o.RoutingRevision, ConflictToken: o.RoutingConflictToken}
 }
 
 // ObservedRelease is one release the cluster still lists.
@@ -157,7 +187,8 @@ const (
 	// ReleaseOpRead is any read: Describe, DescribeVersion, a channel
 	// description, the run index.
 	ReleaseOpRead ReleaseClusterOp = "read"
-	// ReleaseOpWrite is SetRouting's one call.
+	// ReleaseOpWrite is a routing write: SetRouting's one call, or the one
+	// write FenceRouting makes.
 	ReleaseOpWrite ReleaseClusterOp = "write"
 )
 
@@ -321,14 +352,10 @@ func (c *TemporalReleaseCluster) ObserveReleases(ctx context.Context) (ReleaseOb
 		return obs, c.fail(ReleaseOpRead, "describe the deployment", "", err)
 	}
 
-	routing := desc.Info.RoutingConfig
-	if routing.CurrentVersion != nil {
-		obs.Routing.Current = routing.CurrentVersion.BuildID
-	}
-	if routing.RampingVersion != nil {
-		obs.Routing.Ramping = routing.RampingVersion.BuildID
-		obs.Routing.RampPercent = routing.RampingVersionPercentage
-	}
+	obs.Routing = routingOf(desc.Info.RoutingConfig)
+	// The SDK's Describe response exposes only ConflictToken, not a numeric
+	// routing revision; Revision stays 0 until it does.
+	obs.RoutingConflictToken = encodeRoutingConflictToken(desc.ConflictToken)
 	obs.conflictToken = desc.ConflictToken
 
 	obs.Releases = make([]ObservedRelease, len(desc.Info.VersionSummaries))
@@ -703,6 +730,174 @@ func (c *TemporalReleaseCluster) SetRouting(ctx context.Context, obs ReleaseObse
 		return c.fail(ReleaseOpWrite, "ramp a release", want.Ramping, err)
 	}
 	return nil
+}
+
+// routingOf maps the SDK's routing configuration onto Routing.
+func routingOf(config client.WorkerDeploymentRoutingConfig) Routing {
+	var routing Routing
+	if config.CurrentVersion != nil {
+		routing.Current = config.CurrentVersion.BuildID
+	}
+	if config.RampingVersion != nil {
+		routing.Ramping = config.RampingVersion.BuildID
+		routing.RampPercent = config.RampingVersionPercentage
+	}
+	return routing
+}
+
+// encodeRoutingConflictToken renders a cluster conflict token for a routing
+// baseline: base64.RawURLEncoding, "" when there is none.
+func encodeRoutingConflictToken(token []byte) string {
+	if len(token) == 0 {
+		return ""
+	}
+	return base64.RawURLEncoding.EncodeToString(token)
+}
+
+// routingSnapshot is one fresh Describe of the deployment's routing: the
+// routing, the baseline it reported and the raw conflict token the next
+// routing write must hand back.
+type routingSnapshot struct {
+	routing  Routing
+	baseline RoutingBaseline
+	token    []byte
+}
+
+// routingBaselineAdvanced reports whether after moved past prior: the
+// numeric routing revision strictly increased when prior recorded one, else
+// the cluster's non-empty opaque conflict token changed.
+func routingBaselineAdvanced(prior, after RoutingBaseline) bool {
+	if prior.Revision > 0 {
+		return after.Revision > prior.Revision
+	}
+	return after.ConflictToken != "" && after.ConflictToken != prior.ConflictToken
+}
+
+// FenceRouting performs the claim protocol's Temporal-side routing fence.
+// prior is the reservation's recorded baseline; choose is called with the
+// current routing from a FRESH Describe and returns the safe routing target
+// allowed by the current protocol state (ok=false when none exists). The
+// adapter requires prior.Valid() and the fresh baseline Valid(), writes the
+// chosen target through one Temporal routing call using the fresh Describe's
+// conflict token, then describes again and requires the baseline to have
+// advanced beyond prior (Revision > prior.Revision when prior.Revision > 0,
+// else non-empty ConflictToken != prior.ConflictToken). It returns the
+// observed baseline after the confirmed write. If the target equals the
+// current routing, it must still attempt a write that advances the cluster's
+// routing state (or fail closed); a write that succeeds but leaves the
+// baseline unadvanced is an error (reservation must remain pending).
+//
+// This adapter never reads, writes or decides the claim protocol record: the
+// API owns the reservation and clears or commits it only after this method
+// confirms the cluster's routing state advanced.
+func (c *TemporalReleaseCluster) FenceRouting(ctx context.Context, prior RoutingBaseline, choose func(Routing) (Routing, bool)) (RoutingBaseline, error) {
+	handle := c.client.WorkerDeploymentClient().GetHandle(c.deployment)
+	describe := func(ctx context.Context) (routingSnapshot, error) {
+		describeCtx, cancel := context.WithTimeout(ctx, releaseReadTimeout)
+		defer cancel()
+		desc, err := handle.Describe(describeCtx, client.WorkerDeploymentDescribeOptions{})
+		if err != nil {
+			return routingSnapshot{}, err
+		}
+		return routingSnapshot{
+			routing: routingOf(desc.Info.RoutingConfig),
+			// The SDK's Describe response exposes only ConflictToken, not a
+			// numeric routing revision; Revision stays 0 until it does.
+			baseline: RoutingBaseline{ConflictToken: encodeRoutingConflictToken(desc.ConflictToken)},
+			token:    desc.ConflictToken,
+		}, nil
+	}
+	setCurrent := func(ctx context.Context, build string, token []byte) error {
+		writeCtx, cancel := context.WithTimeout(ctx, releaseReadTimeout)
+		defer cancel()
+		_, err := handle.SetCurrentVersion(writeCtx, client.WorkerDeploymentSetCurrentVersionOptions{
+			BuildID:       build,
+			ConflictToken: token,
+		})
+		return err
+	}
+	setRamping := func(ctx context.Context, build string, percent float32, token []byte) error {
+		writeCtx, cancel := context.WithTimeout(ctx, releaseReadTimeout)
+		defer cancel()
+		_, err := handle.SetRampingVersion(writeCtx, client.WorkerDeploymentSetRampingVersionOptions{
+			BuildID:       build,
+			Percentage:    percent,
+			ConflictToken: token,
+		})
+		return err
+	}
+	return c.fenceRouting(ctx, prior, choose, describe, setCurrent, setRamping)
+}
+
+// fenceRouting is FenceRouting over its fresh Describe and routing writes.
+// Production binds them to the deployment handle; tests may bind a Describe
+// that exposes a numeric routing revision, which the SDK's response does not.
+func (c *TemporalReleaseCluster) fenceRouting(
+	ctx context.Context,
+	prior RoutingBaseline,
+	choose func(Routing) (Routing, bool),
+	describe func(context.Context) (routingSnapshot, error),
+	setCurrent func(context.Context, string, []byte) error,
+	setRamping func(context.Context, string, float32, []byte) error,
+) (RoutingBaseline, error) {
+	if !prior.Valid() {
+		return RoutingBaseline{}, c.fail(ReleaseOpRead,
+			"fence the deployment's routing: the reservation recorded no usable routing baseline", "",
+			errors.New("routing baseline has neither a positive revision nor a conflict token"))
+	}
+	fresh, err := describe(ctx)
+	if err != nil {
+		return RoutingBaseline{}, c.fail(ReleaseOpRead, "describe the deployment's routing for the fence", "", err)
+	}
+	if !fresh.baseline.Valid() {
+		return RoutingBaseline{}, c.fail(ReleaseOpRead,
+			"fence the deployment's routing: the cluster supplied no routing baseline", "",
+			errors.New("the deployment Describe returned neither a positive routing revision nor a conflict token"))
+	}
+	target, ok := choose(fresh.routing)
+	if !ok {
+		return RoutingBaseline{}, c.fail(ReleaseOpRead,
+			"fence the deployment's routing: no safe routing target exists", "",
+			errors.New("no safe routing target is allowed by the current protocol state"))
+	}
+	switch {
+	case target.Current != fresh.routing.Current:
+		if err := setCurrent(ctx, target.Current, fresh.token); err != nil {
+			return RoutingBaseline{}, c.fail(ReleaseOpWrite, "make a release current in the routing fence", target.Current, err)
+		}
+	case target.Ramping != fresh.routing.Ramping || target.RampPercent != fresh.routing.RampPercent:
+		percent := target.RampPercent
+		if target.Ramping == "" {
+			percent = 0
+		}
+		if err := setRamping(ctx, target.Ramping, percent, fresh.token); err != nil {
+			return RoutingBaseline{}, c.fail(ReleaseOpWrite, "ramp a release in the routing fence", target.Ramping, err)
+		}
+	default:
+		// The safe target equals the routing the fresh Describe reported.
+		// The fence must still attempt one routing write so the cluster
+		// advances its routing state beyond the reservation's recorded
+		// baseline; a delayed SetRouting carrying the old conflict token then
+		// cannot commit. A real cluster may answer a same-current write as
+		// an errNoChange success with the unchanged conflict token, or refuse
+		// it (e.g. "already current"); either way the Describe below fails
+		// this fence closed and the reservation stays pending. Verify this
+		// same-routing write against the pinned Temporal cluster in an
+		// integration test.
+		if err := setCurrent(ctx, target.Current, fresh.token); err != nil {
+			return RoutingBaseline{}, c.fail(ReleaseOpWrite, "advance the deployment's routing state for the fence", target.Current, err)
+		}
+	}
+	after, err := describe(ctx)
+	if err != nil {
+		return RoutingBaseline{}, c.fail(ReleaseOpRead, "describe the deployment's routing after the fence write", target.Current, err)
+	}
+	if !routingBaselineAdvanced(prior, after.baseline) {
+		return RoutingBaseline{}, c.fail(ReleaseOpWrite,
+			"confirm the routing fence write advanced the deployment's routing baseline", target.Current,
+			errors.New("the routing baseline after the fence write did not advance beyond the reservation's recorded baseline"))
+	}
+	return after.baseline, nil
 }
 
 // AwaitRouting reads the engine's channel in default mode — the read dispatch

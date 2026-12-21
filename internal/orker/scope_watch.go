@@ -70,7 +70,10 @@ const (
 	verdictUnscoped
 )
 
-// ScopeReport is what DescribeOrker says of the verdict.
+// ScopeReport is what DescribeOrker says of the verdict. Detail is the
+// head-scope probe version for a scoped verdict (so an older build's scoped
+// report, whose detail is empty or something else, is unconfirmed for the
+// head prefix), and otherwise the verdict's reason.
 type ScopeReport struct {
 	Scope       orkstackv1.StoreScope
 	Detail      string
@@ -213,7 +216,8 @@ func (w *ScopeWatch) reportLocked(now time.Time) ScopeReport {
 		return ScopeReport{Scope: orkstackv1.StoreScope_STORE_SCOPE_UNKNOWN, Detail: "the first round has not ended"}
 	}
 	// The detail is the verdict's reason, then what the last round found
-	// when it could not tell.
+	// when it could not tell. A scoped verdict replaces it below with the
+	// head-scope probe version.
 	detail := w.decided.Detail
 	if w.last.Outcome == artifacts.ScopeUnclear && w.last.Detail != "" {
 		if detail != "" {
@@ -230,6 +234,11 @@ func (w *ScopeWatch) reportLocked(now time.Time) ScopeReport {
 		r.Scope = orkstackv1.StoreScope_STORE_SCOPE_SCOPED
 		if now.Sub(w.confirmedAt) > 2*w.cfg.Recheck {
 			r.Scope = orkstackv1.StoreScope_STORE_SCOPE_UNKNOWN
+		} else {
+			// A scoped report names the head-scope probe version this
+			// build's check ran, so an older build's scoped report (empty
+			// or other detail) is unconfirmed for the head prefix.
+			r.Detail = artifacts.ScopeHeadProbeVersion
 		}
 	case verdictUnscoped:
 		r.Scope = orkstackv1.StoreScope_STORE_SCOPE_UNSCOPED

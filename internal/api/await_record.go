@@ -88,6 +88,14 @@ func (t *awaitTellings) told(key string, now time.Time) (time.Time, bool) {
 	return at, true
 }
 
+// last is when key was last noted, whether or not the pace since has passed.
+func (t *awaitTellings) last(key string) (time.Time, bool) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	at, ok := t.at[key]
+	return at, ok
+}
+
 func (t *awaitTellings) note(key string, now time.Time) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
@@ -121,6 +129,7 @@ type awaitDoor struct {
 	want      artifacts.RecordWant
 	resp      *orkstackv1.ResolveAwaitResponse
 	clock     *artifacts.AnswerClock
+	rows      []*orkstackv1.TaskRun
 	// instant is the store's own time as step 3's read was answered, taken at
 	// at by this replica's; dated says the store gave one.
 	instant, at time.Time
@@ -171,7 +180,7 @@ func (s *Service) repeatsRecord(ctx context.Context, r awaitResolution, row *ork
 		return false, connect.NewError(connect.CodeResourceExhausted, errors.New("too many requests that resolved nothing; ask again in a minute"))
 	}
 	ctx, clock := artifacts.WithAnswerClock(ctx)
-	d := &awaitDoor{s: s, r: r, valuesSHA: valuesSHA, clock: clock}
+	d := &awaitDoor{s: s, r: r, valuesSHA: valuesSHA, clock: clock, rows: r.rows}
 	found, err := d.lookup(ctx, row)
 	if err != nil {
 		if connect.CodeOf(err) == connect.CodeUnavailable {
@@ -224,7 +233,7 @@ func (r awaitResolution) limitKey() string {
 // recordedDoor is the nine steps, and whether they made a record.
 func (s *Service) recordedDoor(ctx context.Context, r awaitResolution, row *orkstackv1.TaskRun, valuesSHA string, resp *orkstackv1.ResolveAwaitResponse) (*orkstackv1.ResolveAwaitResponse, bool, error) {
 	ctx, clock := artifacts.WithAnswerClock(ctx)
-	d := &awaitDoor{s: s, r: r, valuesSHA: valuesSHA, resp: resp, clock: clock}
+	d := &awaitDoor{s: s, r: r, valuesSHA: valuesSHA, resp: resp, clock: clock, rows: r.rows}
 	// 1. The run's admission, and the row's deadline.
 	if err := d.admit(ctx, row); err != nil {
 		return nil, false, err
@@ -260,7 +269,7 @@ func (d *awaitDoor) admit(ctx context.Context, row *orkstackv1.TaskRun) error {
 	d.sha = d.r.start.Plan.Identity.AdmissionSHA256
 	// What the run's state says of its resumes; establish believes none of it.
 	d.scope = uint64(max(row.GetResultEpoch(), 0))
-	d.scopes = identity.Scopes{Resume: stateNewestScope(d.r.run), Root: d.r.start.Plan.Identity.RootScope}
+	d.scopes = identity.Scopes{Resume: stateNewestScopeRows(d.rows), Root: d.r.start.Plan.Identity.RootScope}
 	ns, runID := artifacts.ResolveNamespace(d.r.run.GetNamespace()), d.r.run.GetId()
 	read, err := d.s.awaitRecords.ReadAdmission(ctx, ns, runID, d.sha)
 	switch {
@@ -277,11 +286,12 @@ func (d *awaitDoor) admit(ctx context.Context, row *orkstackv1.TaskRun) error {
 	return nil
 }
 
-// stateNewestScope is the newest resume run's state says ran one of its tasks
-// again: every resume runs at least one. 0 for none, and in a run below a root.
-func stateNewestScope(run *orkstackv1.Run) uint64 {
+// stateNewestScopeRows is the newest resume run's state says ran one of its
+// tasks again: every resume runs at least one. 0 for none, and in a run below
+// a root.
+func stateNewestScopeRows(rows []*orkstackv1.TaskRun) uint64 {
 	newest := int64(0)
-	for _, row := range run.GetTaskRuns() {
+	for _, row := range rows {
 		newest = max(newest, row.GetResultEpoch())
 		for _, item := range row.GetItems() {
 			newest = max(newest, item.GetResultEpoch())
@@ -334,7 +344,7 @@ func (d *awaitDoor) read(ctx context.Context) (artifacts.RecordRead[*artifacts.R
 		// deadline. Whether it could be told changes nothing of the answer.
 		telling, cancel := context.WithTimeout(context.WithoutCancel(ctx), awaitTellBound)
 		defer cancel()
-		d.deliver(telling, d.bare())
+		d.deliver(telling, d.bare(), invalidRecordPaceKey(d.r.run.GetId(), d.r.taskID, read.Object))
 		return read, awaitRefused(reasonResolutionRecordInvalid,
 			"the record on file for await %q cannot be used; the run fails the task when it reads it", d.r.taskID)
 	}
@@ -373,12 +383,12 @@ func (d *awaitDoor) standing(ctx context.Context, f *artifacts.RecordedFound) (*
 		may, err := d.mayLearn(learning, detail)
 		if err != nil {
 			// Whatever the caller may learn, the run is told of what stands.
-			d.deliver(ctx, d.bare())
+			d.deliver(ctx, d.bare(), d.key)
 			return nil, err
 		}
 		same = may
 	}
-	toldAt, told, ended := d.deliver(ctx, d.bare())
+	toldAt, told, ended, _ := d.deliver(ctx, d.bare(), d.key)
 	if same {
 		d.resp.Repeat = !d.r.redeliver
 		// A redeliver decides nothing, so it tells what was decided only to a
@@ -521,7 +531,7 @@ func (d *awaitDoor) recorded(ctx context.Context, rec *orkstackv1.RecordedValues
 	case err == nil && read.Answer == artifacts.RecordInvalid:
 		d.s.logger.Error("a resolution just recorded cannot be used", "namespace", d.adm.Namespace, "run", d.adm.RunID, "task", d.r.taskID,
 			"object", read.Object, "reason", read.Reason)
-		d.deliver(ctx, d.bare())
+		d.deliver(ctx, d.bare(), d.key)
 		return nil, awaitRefused(reasonResolutionRecordInvalid,
 			"the record on file for await %q cannot be used; the run fails the task when it reads it", d.r.taskID)
 	case err == nil && read.Answer == artifacts.RecordFound && !read.Value.StoredAt().IsZero():
@@ -551,7 +561,7 @@ func (d *awaitDoor) recorded(ctx context.Context, rec *orkstackv1.RecordedValues
 	if !d.r.reject && len(d.r.values) <= awaitInlineValuesLimit {
 		signal.ValuesJson = d.r.values
 	}
-	toldAt, told, ended := d.deliver(ctx, signal)
+	toldAt, told, ended, _ := d.deliver(ctx, signal, d.key)
 	return d.answer(toldAt, told, ended, passed)
 }
 
@@ -648,17 +658,17 @@ func (d *awaitDoor) notFollowed(ctx context.Context, err error) error {
 // deliver tells the run of the record, at most once a pace from this
 // replica: the time of the telling this answer stands on, whether there is
 // one, and whether the cluster says the run has ended.
-func (d *awaitDoor) deliver(ctx context.Context, signal *orkstackv1.AwaitSignal) (toldAt time.Time, told, ended bool) {
-	if at, ok := d.s.awaitTold.told(d.key, d.s.now()); ok {
-		return at, true, false
+func (d *awaitDoor) deliver(ctx context.Context, signal *orkstackv1.AwaitSignal, paceKey string) (toldAt time.Time, told, ended, keyRefused bool) {
+	if at, ok := d.s.awaitTold.told(paceKey, d.s.now()); ok {
+		return at, true, false, false
 	}
 	told, err := d.tell(ctx, signal)
 	if told {
 		at := d.s.now().UTC()
-		d.s.awaitTold.note(d.key, at)
-		return at, true, false
+		d.s.awaitTold.note(paceKey, at)
+		return at, true, false, false
 	}
-	return time.Time{}, false, errors.Is(err, engine.ErrRunEnded)
+	return time.Time{}, false, errors.Is(err, engine.ErrRunEnded), errors.Is(err, engine.ErrSignalKeyRefused)
 }
 
 func (d *awaitDoor) tell(ctx context.Context, signal *orkstackv1.AwaitSignal) (bool, error) {

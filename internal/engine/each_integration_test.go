@@ -62,11 +62,12 @@ type eachE2E struct {
 	alpine     string
 	workRoot   string
 
-	mu         sync.Mutex
-	scheduled  map[string]int // ExecuteTask invocations per task or task#item
-	runWorker  worker.Worker
-	orkers     []worker.Worker
-	containers map[string]int
+	mu          sync.Mutex
+	scheduled   map[string]int // ExecuteTask invocations per task or task#item
+	runWorker   worker.Worker
+	eventWorker worker.Worker
+	orkers      []worker.Worker
+	containers  map[string]int
 	// registerRun registers more on the run worker, before it starts.
 	registerRun func(worker.Worker)
 	// runContexts, when set, is where every Orker reads run-context objects.
@@ -153,15 +154,25 @@ func startEachE2EOver(t *testing.T, withDocker bool, tracing eachE2ETracing, ove
 		t.Cleanup(e.temporal.Close)
 	}
 	e.startRunWorker()
+	e.startEventWorker()
+	return e
+}
+
+// startEventWorker starts this deployment's projection worker over the
+// engine's current client, so a test that replaces the engine can stop it and
+// start one under the new engines' payload keys.
+func (e *eachE2E) startEventWorker() {
 	eventWorker := worker.New(e.temporal, engine.EventQueue, worker.Options{
 		DisableRegistrationAliasing: true, DisableWorkflowWorker: true,
 	})
 	eventWorker.RegisterActivityWithOptions(
-		engine.NewEventActivities(e.bus, e.runs).WithSnapshotStore(e.snapshots).WithEventObserver(tracing.observer).PublishEvent,
+		engine.NewEventActivities(e.bus, e.runs).WithSnapshotStore(e.snapshots).WithEventObserver(e.tracing.observer).PublishEvent,
 		activity.RegisterOptions{Name: engine.ActivityPublishEvent})
-	must.OKf(t, eventWorker.Start(), "start event worker")
-	t.Cleanup(eventWorker.Stop)
-	return e
+	must.OKf(e.t, eventWorker.Start(), "start event worker")
+	e.t.Cleanup(eventWorker.Stop)
+	e.mu.Lock()
+	e.eventWorker = eventWorker
+	e.mu.Unlock()
 }
 
 func (e *eachE2E) startRunWorker() {

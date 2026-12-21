@@ -120,6 +120,16 @@ func newAdmissionWorld(t *testing.T, o admissionOptions) *admissionWorld {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if o.fleet == nil {
+		// A live, scoped Orker reporting the head-scope probe version: the
+		// dedicated keyed head-scope check passes so these tests reach the
+		// admission ordering and record behavior they measure.
+		o.fleet = fleetOf(&orkstackv1.DescribeOrkerResult{
+			OrkerId:          "orker-head-scoped",
+			StoreScope:       orkstackv1.StoreScope_STORE_SCOPE_SCOPED,
+			StoreScopeDetail: artifacts.ScopeHeadProbeVersion,
+		})
+	}
 	svc := api.NewService(api.Config{
 		ReservedAudiences:      o.reserved,
 		RunContexts:            runContexts,
@@ -128,6 +138,7 @@ func newAdmissionWorld(t *testing.T, o admissionOptions) *admissionWorld {
 		Bus:                    engine.NewEventBus(),
 		Starter:                starter,
 		Idempotency:            o.claimer,
+		Capabilities:           &fakeCapabilities{},
 		Issuer:                 admissionTestIssuer(t, o.trustDomain),
 		IdentityAdmissions:     store,
 		IdentityUnscopedOrkers: identity.UnscopedReport,
@@ -371,6 +382,16 @@ func (c *observedClaimer) Claim(ctx context.Context, key string, candidate engin
 		c.onClaimKey(key)
 	}
 	return c.sharedClaimer.Claim(ctx, key, candidate)
+}
+
+func (c *observedClaimer) StartClaimHead(ctx context.Context, workflowID string, in engine.ClaimWorkflowInput, candidate engine.Claim) (string, engine.Claim, error) {
+	if c.onClaim != nil {
+		c.onClaim()
+	}
+	if c.onClaimKey != nil {
+		c.onClaimKey(in.Key)
+	}
+	return c.sharedClaimer.StartClaimHead(ctx, workflowID, in, candidate)
 }
 
 // TestSubmitRun_AKeyedSubmissionAdmitsBeforeTheClaim: the record is in

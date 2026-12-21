@@ -248,10 +248,10 @@ func (a *EventActivities) PublishEvent(
 	// archive (archivedBaseEnding): a run's archive_losses are said only of a
 	// run read from its archive. The snapshot is shared, so what the rest is
 	// handed is a clone.
-	record, carried := run.GetForceCancelRecord(), run.GetArchiveLosses()
-	if record != "" || len(carried) > 0 {
+	record, carried, readLosses := run.GetForceCancelRecord(), run.GetArchiveLosses(), run.GetReadLosses()
+	if record != "" || len(carried) > 0 || len(readLosses) > 0 {
 		run = proto.Clone(run).(*orkstackv1.Run)
-		run.ForceCancelRecord, run.ArchiveLosses = "", nil
+		run.ForceCancelRecord, run.ArchiveLosses, run.ReadLosses = "", nil, nil
 	}
 	// A canceled run's end names who canceled it, which only the run's own
 	// record holds (applyCanceledBy). The walk the archive write makes anyway
@@ -345,10 +345,10 @@ func (a *EventActivities) PublishEvent(
 		snapshot.ForceCancelRecord = record
 	}
 	read := *archived
-	if held := reductionsHeld(carried, snapshot); len(held) > 0 {
-		// Leading, so ArchiveDroppedRows and ArchiveDroppedPayloads find them.
-		read.Losses = reductionsFirst(held, read.Losses)
-	}
+	// The earlier archive's reductions that still hold lead, so
+	// ArchiveDroppedRows and ArchiveDroppedPayloads find them, then the
+	// run's own losses, then the other losses its earlier archive carried.
+	read.Losses = orderLosses(carried, read.Losses, snapshot)
 	// Returning the error makes Temporal retry the activity, so a transient
 	// storage failure heals itself instead of silently dropping the run. A
 	// permanent loss, or numbers the history never published, cannot heal, so

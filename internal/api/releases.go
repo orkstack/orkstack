@@ -17,6 +17,7 @@ import (
 
 	orkstackv1 "github.com/orkstack/orkstack/gen/go/orkstack/v1"
 	"github.com/orkstack/orkstack/internal/engine"
+	"github.com/orkstack/orkstack/pkg/artifacts"
 )
 
 // Releases (docs/DEPLOY.md §3): which build of OrkStack takes new runs, and
@@ -1076,8 +1077,19 @@ func (s *Service) PromoteRelease(
 	if obs.Routing.Ramping == build {
 		want.Ramping, want.RampPercent = "", 0
 	}
+	reservation, err := s.beginRoutingChange(ctx, obs, want, artifacts.ClaimRoutingOpPromote, build)
+	if err != nil {
+		return nil, err
+	}
 	if err := s.releases.SetRouting(ctx, obs, want); err != nil {
+		if cerr := s.endRoutingChange(ctx, reservation, false); cerr != nil {
+			s.logger.Warn("release promote: the failed routing change's claim protocol reservation could not be cleared",
+				"build_id", build, "error", cerr)
+		}
 		return nil, releaseClusterError(err, true, build)
+	}
+	if err := s.endRoutingChange(ctx, reservation, true); err != nil {
+		return nil, err
 	}
 	confirmed := s.confirmRouting(ctx, want)
 	s.logger.Info("release promoted", "build_id", build, "previous", obs.Routing.Current,
@@ -1255,8 +1267,19 @@ func (s *Service) RampRelease(
 		}
 		want.Ramping, want.RampPercent = build, float32(percent)
 	}
+	reservation, err := s.beginRoutingChange(ctx, obs, want, artifacts.ClaimRoutingOpRamp, build)
+	if err != nil {
+		return nil, err
+	}
 	if err := s.releases.SetRouting(ctx, obs, want); err != nil {
+		if cerr := s.endRoutingChange(ctx, reservation, false); cerr != nil {
+			s.logger.Warn("release ramp: the failed routing change's claim protocol reservation could not be cleared",
+				"build_id", build, "error", cerr)
+		}
 		return nil, releaseClusterError(err, true, build)
+	}
+	if err := s.endRoutingChange(ctx, reservation, true); err != nil {
+		return nil, err
 	}
 	confirmed := s.confirmRouting(ctx, want)
 	s.logger.Info("release ramped", "build_id", build, "percent", percent,

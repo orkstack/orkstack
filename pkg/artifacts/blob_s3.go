@@ -185,9 +185,24 @@ func (b *s3Blobs) putInput(key, contentType string, body []byte) *s3.PutObjectIn
 	return in
 }
 
-func (b *s3Blobs) put(ctx context.Context, key, contentType string, body []byte) error {
-	_, err := b.client.PutObject(ctx, b.putInput(key, contentType, body))
-	return err
+func (b *s3Blobs) put(ctx context.Context, key, contentType string, body []byte) (string, error) {
+	out, err := b.client.PutObject(ctx, b.putInput(key, contentType, body))
+	if err != nil {
+		return "", err
+	}
+	return aws.ToString(out.ETag), nil
+}
+
+// version reports the store's ETag for key without reading its body.
+func (b *s3Blobs) version(ctx context.Context, key string) (string, error) {
+	out, err := b.client.HeadObject(ctx, &s3.HeadObjectInput{Bucket: aws.String(b.bucket), Key: aws.String(key)})
+	if err != nil {
+		if isNotFound(err) {
+			return "", errBlobNotFound
+		}
+		return "", err
+	}
+	return aws.ToString(out.ETag), nil
 }
 
 func (b *s3Blobs) create(ctx context.Context, key, contentType string, body []byte) error {

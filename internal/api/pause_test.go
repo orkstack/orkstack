@@ -222,6 +222,58 @@ func TestPauseRun_WarnsOfAChildRunWhoseTimeoutEndsFirst(t *testing.T) {
 	}
 }
 
+// A nested child whose saved state is stale or unreadable has no current
+// descendants or deadlines to inspect: the warning names that child and
+// traversal continues to its current siblings.
+func TestPauseRun_WarnsOfADegradedChildAndContinues(t *testing.T) {
+	f := pauseFixture(t, &fakeCapabilities{})
+	now := time.Now()
+	soon := timestamppb.New(now.Add(time.Hour).UTC().Truncate(time.Second))
+	child := func(task, id string) *orkstackv1.TaskRun {
+		return &orkstackv1.TaskRun{TaskId: task, Status: orkstackv1.Status_STATUS_RUNNING, Child: &orkstackv1.TaskChild{RunId: id}}
+	}
+	staleSentence := "this run's newest saved state could not be read, so its tasks are shown as of an earlier event"
+	f.runs.Save(&orkstackv1.Run{
+		Id: "ork-r", Status: orkstackv1.Status_STATUS_RUNNING, Pausable: true, OrkflowName: "hello_ork",
+		TaskRuns: []*orkstackv1.TaskRun{
+			child("stale", "ork-stale"),
+			child("unreadable", "ork-unreadable"),
+			child("lookup", "ork-missing"),
+			child("current", "ork-c"),
+		},
+	})
+	f.runs.Save(&orkstackv1.Run{
+		Id: "ork-stale", Status: orkstackv1.Status_STATUS_RUNNING, OrkflowName: "stale",
+		ReadLosses: []string{staleSentence},
+		TaskRuns:   []*orkstackv1.TaskRun{child("hidden", "ork-grandchild")},
+	})
+	f.runs.Save(&orkstackv1.Run{Id: "ork-grandchild", Status: orkstackv1.Status_STATUS_RUNNING, OrkflowName: "hidden",
+		Timeout: &orkstackv1.RunTimeout{Deadline: soon}})
+	f.runs.Save(&orkstackv1.Run{
+		Id: "ork-unreadable", Status: orkstackv1.Status_STATUS_RUNNING, OrkflowName: "unreadable",
+		ReadLosses: []string{"this run's saved state could not be read back, so its tasks are not shown"},
+	})
+	f.runs.Save(&orkstackv1.Run{Id: "ork-c", Status: orkstackv1.Status_STATUS_RUNNING, OrkflowName: "current",
+		Timeout: &orkstackv1.RunTimeout{Deadline: soon}})
+
+	resp, err := f.runClient().PauseRun(context.Background(), connect.NewRequest(&orkstackv1.PauseRunRequest{RunId: "ork-r", DryRun: true}))
+	must.OKf(t, err, "PauseRun dry run")
+	got := strings.Join(resp.Msg.GetWarnings(), "\n")
+	for _, want := range []string{
+		`this run's child "ork-stale"'s task deadlines could not be checked, because its saved state could not be read`,
+		`this run's child "ork-unreadable"'s task deadlines could not be checked, because its saved state could not be read`,
+		"child run ork-missing (composed task lookup) could not be read, so its timeout was not checked",
+		"child run ork-c (composed task current)'s timeout ends at " + soon.AsTime().Format(time.RFC3339),
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("warnings\n%s\nlack %q", got, want)
+		}
+	}
+	if strings.Contains(got, "ork-grandchild") {
+		t.Errorf("warnings treat stale child rows as current, naming the hidden grandchild:\n%s", got)
+	}
+}
+
 // A dry run makes the checks and answers the warnings, and sends nothing.
 func TestPauseRun_DryRunSendsNothing(t *testing.T) {
 	f := pauseFixture(t, &fakeCapabilities{})

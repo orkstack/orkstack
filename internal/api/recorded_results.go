@@ -55,6 +55,7 @@ type RecordedResults interface {
 type recordedRun struct {
 	s        *Service
 	run      *orkstackv1.Run
+	rows     []*orkstackv1.TaskRun
 	ns, sha  string
 	resumes  []artifacts.ResumeRecord
 	inChild  bool
@@ -99,7 +100,11 @@ func (s *Service) ListRecordedResults(
 	if err != nil {
 		return nil, err
 	}
-	if msg.GetTaskId() != "" && !hasTask(run, msg.GetTaskId()) {
+	taskRows, _, err := taskRowsOf(run)
+	if err != nil {
+		return nil, err
+	}
+	if msg.GetTaskId() != "" && !hasTaskIn(taskRows, msg.GetTaskId()) {
 		return nil, connect.NewError(connect.CodeNotFound, fmt.Errorf("task %q not found in run %q", msg.GetTaskId(), run.GetId()))
 	}
 	ctx, cancel := context.WithTimeout(ctx, recordedCallBound)
@@ -123,7 +128,8 @@ func (s *Service) ListRecordedResults(
 	} else if rows, next, err = r.page(ctx, msg.GetTaskId(), string(after), size); err != nil {
 		var un *artifacts.RecordStoreUnanswered
 		if !errors.As(err, &un) {
-			return nil, connect.NewError(connect.CodeUnavailable, fmt.Errorf("run %q's records could not be listed: %w", run.GetId(), err))
+			return nil, redacted(connect.CodeUnavailable,
+				fmt.Sprintf("run %q's records could not be listed", run.GetId()), "try again", err)
 		}
 		s.logger.Warn("a run's records could not be listed", "namespace", r.ns, "run", run.GetId(), "error", err)
 		away = true
@@ -181,7 +187,8 @@ func (s *Service) listWithoutRecords(ctx context.Context, run *orkstackv1.Run) (
 	case errors.Is(err, engine.ErrRunNotFound):
 		return nil, connect.NewError(connect.CodeFailedPrecondition, fmt.Errorf("run %q has left the cluster; whether its results were recorded can no longer be read", run.GetId()))
 	case err != nil:
-		return nil, connect.NewError(connect.CodeUnavailable, fmt.Errorf("read the start of run %q: %w", run.GetId(), err))
+		return nil, redacted(connect.CodeUnavailable,
+			fmt.Sprintf("the start of run %q could not be read", run.GetId()), "try again", err)
 	case start.Plan.Identity != nil:
 		return nil, errNoRecordsToList()
 	}
@@ -208,7 +215,11 @@ func (s *Service) recordedRunOf(ctx context.Context, run *orkstackv1.Run) (*reco
 	if s.recordedResults == nil {
 		return nil, errNoRecordsToList()
 	}
-	r := &recordedRun{s: s, run: run, ns: artifacts.ResolveNamespace(run.GetNamespace()),
+	rows, _, err := taskRowsOf(run)
+	if err != nil {
+		return nil, err
+	}
+	r := &recordedRun{s: s, run: run, rows: rows, ns: artifacts.ResolveNamespace(run.GetNamespace()),
 		inChild: run.GetOrigin().GetKind() == orkstackv1.RunOriginKind_RUN_ORIGIN_KIND_PARENT_RUN}
 	// The listing and the resumes, beside what each row costs.
 	if err := s.recordedReads.replica.WaitN(ctx, 2); err != nil {
@@ -229,7 +240,8 @@ func (s *Service) recordedRunOf(ctx context.Context, run *orkstackv1.Run) (*reco
 			return nil, connect.NewError(connect.CodeUnavailable, fmt.Errorf("run %q's admission could not be found; try again", run.GetId()))
 		}
 	case err != nil:
-		return nil, connect.NewError(connect.CodeUnavailable, fmt.Errorf("read the start of run %q: %w", run.GetId(), err))
+		return nil, redacted(connect.CodeUnavailable,
+			fmt.Sprintf("the start of run %q could not be read", run.GetId()), "try again", err)
 	case start.Plan.Identity != nil:
 		r.sha = start.Plan.Identity.AdmissionSHA256
 	}
@@ -267,10 +279,22 @@ func (s *Service) mayShowHeld(ctx context.Context, run *orkstackv1.Run) (bool, e
 // attestedRun says a run whose admission is gone had its results recorded: a
 // result of it names an engine's record.
 func attestedRun(run *orkstackv1.Run) bool {
+	rows, _, err := taskRowsOf(run)
+	if err != nil {
+		// Unknown is not proof of either answer; mayHoldRecords counts an
+		// unreadable run as one that may hold records.
+		return false
+	}
+	return attestedRows(rows)
+}
+
+// attestedRows says rows name an engine's recorded result in an attested
+// commit.
+func attestedRows(rows []*orkstackv1.TaskRun) bool {
 	recorded := func(tr *orkstackv1.TaskRun) bool {
 		return strings.Contains(tr.GetCommit().GetUri(), "/"+artifacts.AttestedPrefix+"/")
 	}
-	return slices.ContainsFunc(run.GetTaskRuns(), func(tr *orkstackv1.TaskRun) bool {
+	return slices.ContainsFunc(rows, func(tr *orkstackv1.TaskRun) bool {
 		return recorded(tr) || slices.ContainsFunc(tr.GetItems(), recorded)
 	})
 }
@@ -295,7 +319,7 @@ func (r *recordedRun) expected(task, after, upTo string) []recordedCandidate {
 			out = append(out, recordedCandidate{name: n, rel: rel, expected: true})
 		}
 	}
-	for _, tr := range r.run.GetTaskRuns() {
+	for _, tr := range r.rows {
 		if task != "" && tr.GetTaskId() != task {
 			continue
 		}
@@ -371,7 +395,7 @@ func cutRecorded(all []recordedCandidate, size int, reached string, more bool) (
 // ended without theirs.
 func (r *recordedRun) unapplied(task, after string, size int) ([]recordedCandidate, string) {
 	var all []recordedCandidate
-	for _, tr := range r.run.GetTaskRuns() {
+	for _, tr := range r.rows {
 		if tr.GetAwait().GetDeadline() == nil || (task != "" && tr.GetTaskId() != task) || resolutionApplied(tr) {
 			continue
 		}
@@ -523,7 +547,7 @@ func (r *recordedRun) describe(c recordedCandidate, row *orkstackv1.RecordedResu
 
 // task is the state of the task, or of the item, a record is of.
 func (r *recordedRun) task(n artifacts.RecordName) *orkstackv1.TaskRun {
-	for _, tr := range r.run.GetTaskRuns() {
+	for _, tr := range r.rows {
 		if tr.GetTaskId() != n.TaskID {
 			continue
 		}

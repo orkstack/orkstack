@@ -93,7 +93,7 @@ func TestAccessCatalogue_Numbers(t *testing.T) {
 func newAccessService(t testing.TB) *Service {
 	t.Helper()
 	return NewService(Config{Orkflows: engine.NewMemoryOrkflowStore(), Runs: engine.NewRunStore(), Bus: engine.NewEventBus(),
-		AuditStore: artifacts.NewMemoryAuditStore()})
+		AuditStore: artifacts.NewMemoryAuditStore(), Capabilities: testHeadCaps{}})
 }
 
 // accessFor builds an AccessControl in mode over a document holding roles

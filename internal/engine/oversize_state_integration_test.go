@@ -47,6 +47,14 @@ func (r *sizeRefusingStore) WriteSnapshot(ctx context.Context, namespace, runID 
 	return r.SnapshotStore.WriteSnapshot(ctx, namespace, runID, sequence, data)
 }
 
+func (r *sizeRefusingStore) WriteSnapshotVersion(ctx context.Context, namespace, runID string, sequence int64, data []byte) (string, string, error) {
+	if r.snapshotAt != 0 && sequence == r.snapshotAt && runID == r.runID {
+		r.refused.Add(1)
+		return "", "", fmt.Errorf("artifacts: snapshot s3://bucket/snapshots/%s/%d.pb is %d bytes, over the ceiling: %w", runID, sequence, len(data), artifacts.ErrObjectTooLarge)
+	}
+	return r.SnapshotStore.WriteSnapshotVersion(ctx, namespace, runID, sequence, data)
+}
+
 // A switch whose saved state the store refuses as too large does not fail the
 // run: it carries on in its current history, finishes, and never starts a
 // second generation.

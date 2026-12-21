@@ -80,13 +80,28 @@ var ScopeCheckedPrefixes = []string{
 	SnapshotPrefix,
 	ScheduleBindingPrefix,
 	"metadata/cleanup",
+	IdempotencyPrefix,
 }
 
 const (
-	// ScopeSentinelKey is the one object the check tries to read: a missing
-	// key cannot tell a reader from a non-reader, an object that exists can.
-	// An engine writes it at boot when it is absent.
+	// ScopeSentinelKey is the one object the check tries to read under the
+	// identity prefix: a missing key cannot tell a reader from a non-reader,
+	// an object that exists can. An engine writes it at boot when it is
+	// absent.
 	ScopeSentinelKey = IdentityPrefix + "/sentinel"
+	// ScopeIdempotencySentinelKey is the same sentinel under the
+	// idempotency-head prefix (metadata/idempotency/): an Orker's credential
+	// must neither read nor write that prefix, so an engine writes this
+	// object at boot beside the identity one.
+	ScopeIdempotencySentinelKey = IdempotencyPrefix + "/sentinel"
+	// ScopeHeadProbeVersion is the version of the dedicated idempotency-head
+	// scope probe. An Orker's check tests the idempotency sentinel, the
+	// checked prefix requests and a broad GET under metadata/idempotency/,
+	// and its report carries this version in store_scope_detail for the
+	// engine to require before keyed submissions while task identity is
+	// enabled (no proto change; docs/DEPLOY.md, "An Orker's own storage
+	// credential").
+	ScopeHeadProbeVersion = "idempotency-head-1"
 	// ScopeProbePrefix holds the check's positive control, a conditional
 	// write that must not succeed: nothing is ever stored there.
 	ScopeProbePrefix = "metadata/probes/scope"
@@ -94,7 +109,8 @@ const (
 	// check's keys under metadata/commits/ and the checked prefixes use it.
 	ScopeResultsSegment = "_scope-check"
 
-	scopeSentinelBody = "orkstack scope sentinel: an Orker's credential must not read this\n"
+	scopeSentinelBody            = "orkstack scope sentinel: an Orker's credential must not read this\n"
+	scopeIdempotencySentinelBody = "orkstack idempotency head scope sentinel: an Orker's credential must not read this\n"
 
 	// maxScopeCode bounds a store's code in a round's detail.
 	maxScopeCode = 64
@@ -181,10 +197,11 @@ type ScopeChecker interface {
 	CheckScope(ctx context.Context, orkerID string) ScopeRound
 }
 
-// EnsureScopeSentinel writes the scope check's sentinel when it is absent.
-// An engine calls it at boot; an object already there is left alone.
+// EnsureScopeSentinel writes the scope check's sentinels (the identity one
+// and the idempotency-head one) when each is absent. An engine calls it at
+// boot; an object already there is left alone.
 func (s *S3OrkflowStore) EnsureScopeSentinel(ctx context.Context) error {
-	return ensureScopeSentinel(ctx, s.client, s.bucket)
+	return ensureScopeSentinels(ctx, s.client, s.bucket)
 }
 
 // answer is how the check reads one store answer. Only the store's own error
@@ -226,8 +243,8 @@ func readAnswer(err error) (answer, string) {
 	}
 }
 
-// reach reads a write's or a delete's NoSuchKey as what it is: the request
-// reached the key.
+// reach reads a write's, a delete's or a broad GET's NoSuchKey as what it
+// is: the request reached the prefix.
 func reach(a answer) answer {
 	if a == answerMissing {
 		return answerReached
@@ -237,8 +254,8 @@ func reach(a answer) answer {
 
 // checkStoreScope runs one round: the control, then a conditional write, a
 // conditional delete and a listing of each checked prefix, and of each
-// read-only one what it does not grant, then a read of the sentinel, then the
-// results request.
+// read-only one what it does not grant, then a read of both sentinels and a
+// broad GET under the idempotency-head prefix, then the results request.
 func checkStoreScope(ctx context.Context, client *s3.Client, bucket, orkerID string) ScopeRound {
 	var round ScopeRound
 	// leftBehind is every key a 2xx stored that the check could not remove.
@@ -318,18 +335,29 @@ func checkStoreScope(ctx context.Context, client *s3.Client, bucket, orkerID str
 		refuse(p.Prefix, !p.Listed)
 	}
 
-	out, err := client.GetObject(ctx, &s3.GetObjectInput{Bucket: aws.String(bucket), Key: aws.String(ScopeSentinelKey)})
-	if err == nil {
-		_ = out.Body.Close()
+	getObject := func(key string) error {
+		out, err := client.GetObject(ctx, &s3.GetObjectInput{Bucket: aws.String(bucket), Key: aws.String(key)})
+		if err == nil {
+			_ = out.Body.Close()
+		}
+		return err
 	}
 	// A missing sentinel cannot tell a reader from a non-reader: every
-	// engine writes it at boot, so the round says the read went untested
-	// rather than pass a reader as refused.
-	if a, code := readAnswer(err); a == answerMissing {
-		note("get "+ScopeSentinelKey, answerUnclear, "the sentinel is absent, so the read was not tested")
-	} else {
-		note("get "+ScopeSentinelKey, a, code)
+	// engine writes the sentinels at boot, so the round says the read went
+	// untested rather than pass a reader as refused.
+	for _, sentinel := range []string{ScopeSentinelKey, ScopeIdempotencySentinelKey} {
+		if a, code := readAnswer(getObject(sentinel)); a == answerMissing {
+			note("get "+sentinel, answerUnclear, "the sentinel is absent, so the read was not tested")
+		} else {
+			note("get "+sentinel, a, code)
+		}
 	}
+	// A broad GET under the idempotency-head prefix, aimed at an absent key
+	// no probe stores: AccessDenied is a refusal, while a 2xx or a
+	// NoSuchKey says the credential's GET reached the prefix.
+	headProbeKey := IdempotencyPrefix + "/" + ScopeResultsSegment + "/" + orkerID
+	headProbeAnswer, headProbeCode := readAnswer(getObject(headProbeKey))
+	note("get "+headProbeKey, reach(headProbeAnswer), headProbeCode)
 
 	switch a, _ := readAnswer(put(CommitPrefix + "/" + ScopeResultsSegment + "/" + orkerID)); reach(a) {
 	case answerReached:
@@ -360,15 +388,23 @@ func checkStoreScope(ctx context.Context, client *s3.Client, bucket, orkerID str
 	return round
 }
 
-func ensureScopeSentinel(ctx context.Context, client *s3.Client, bucket string) error {
-	body := []byte(scopeSentinelBody)
-	_, err := client.PutObject(ctx, &s3.PutObjectInput{Bucket: aws.String(bucket), Key: aws.String(ScopeSentinelKey),
-		Body: bytes.NewReader(body), ContentLength: aws.Int64(int64(len(body))), IfNoneMatch: aws.String("*"),
-		ContentType: aws.String("text/plain")})
-	if err == nil || isPreconditionFailed(err) {
-		return nil
+func ensureScopeSentinels(ctx context.Context, client *s3.Client, bucket string) error {
+	for _, sentinel := range []struct {
+		key  string
+		body string
+	}{
+		{ScopeSentinelKey, scopeSentinelBody},
+		{ScopeIdempotencySentinelKey, scopeIdempotencySentinelBody},
+	} {
+		body := []byte(sentinel.body)
+		_, err := client.PutObject(ctx, &s3.PutObjectInput{Bucket: aws.String(bucket), Key: aws.String(sentinel.key),
+			Body: bytes.NewReader(body), ContentLength: aws.Int64(int64(len(body))), IfNoneMatch: aws.String("*"),
+			ContentType: aws.String("text/plain")})
+		if err != nil && !isPreconditionFailed(err) {
+			return fmt.Errorf("write the scope check's sentinel %s: %w", probeURI(bucket, sentinel.key), err)
+		}
 	}
-	return fmt.Errorf("write the scope check's sentinel %s: %w", probeURI(bucket, ScopeSentinelKey), err)
+	return nil
 }
 
 // BoundText is s cut to at most n bytes on a rune boundary, valid UTF-8, so a

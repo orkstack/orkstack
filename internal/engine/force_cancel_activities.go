@@ -1138,7 +1138,7 @@ func (a *ForceCancelActivities) Publish(ctx context.Context, in FCStep) (FCPubli
 	if err != nil || event == nil {
 		return out, err
 	}
-	data, err := proto.Marshal(run)
+	data, err := proto.MarshalOptions{Deterministic: true}.Marshal(run)
 	if err != nil {
 		return FCPublished{}, fmt.Errorf("force cancel: marshal the ended run %s: %w", d.RunID, err)
 	}

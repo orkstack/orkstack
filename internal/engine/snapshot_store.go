@@ -3,10 +3,12 @@ package engine
 import (
 	"context"
 	"fmt"
+	"sync"
 
 	"google.golang.org/protobuf/proto"
 
 	orkstackv1 "github.com/orkstack/orkstack/gen/go/orkstack/v1"
+	"github.com/orkstack/orkstack/internal/onceper"
 	"github.com/orkstack/orkstack/pkg/artifacts"
 )
 
@@ -27,6 +29,18 @@ type SnapshotStore interface {
 	// (snapshot_overlay.go).
 	WriteSnapshotOverlay(ctx context.Context, namespace, runID string, sequence int64, data []byte) (string, error)
 	ReadSnapshot(ctx context.Context, uri string) ([]byte, error)
+	// WriteSnapshotVersion is WriteSnapshot answering the version of the
+	// object it wrote (PutObject's ETag on S3, the SHA-256 locally): the
+	// snapshot store's hand-over to the base cache (E157-2). Every
+	// interposing store must implement all three versioned methods so a
+	// promoted method cannot bypass its refusal or hook.
+	WriteSnapshotVersion(ctx context.Context, namespace, runID string, sequence int64, data []byte) (uri, version string, err error)
+	// ReadSnapshotVersion is ReadSnapshot answering the version the store's
+	// read gave the bytes, so a cache filled by a read carries it.
+	ReadSnapshotVersion(ctx context.Context, uri string) (data []byte, version string, err error)
+	// SnapshotVersion answers the version of the snapshot at uri: the
+	// writer checks a cached base against it before each overlay.
+	SnapshotVersion(ctx context.Context, uri string) (string, error)
 	// WriteContinuation and ReadContinuationRange are a run's continuation
 	// objects (artifacts.RunSnapshotStore): written create-if-absent under a
 	// content-addressed key at a switch, and read in ranges by the next
@@ -71,6 +85,13 @@ type SnapshotActivities struct {
 	endings                 ArchivedEndings
 	beforeContinuationWrite func(ctx context.Context, kind string) error
 	beforeContinuationRead  func(ctx context.Context, offset int64) error
+
+	// snapshotObserver receives degraded writes and base-check failures;
+	// nil records nothing. checkLog is the once-per-run limiter of the
+	// base-check warning.
+	snapshotObserver SnapshotObserver
+	checkLogOnce     sync.Once
+	checkLog         *onceper.Limiter
 }
 
 // NewSnapshotActivities returns snapshot activities backed by store.
@@ -113,7 +134,12 @@ func (a *SnapshotActivities) WriteSnapshot(
 	}
 	namespace, runID := run.GetNamespace(), run.GetId()
 	data, err := readLent(run, sequence, func() ([]byte, error) {
-		data, err := proto.Marshal(run)
+		deterministic := run
+		if len(run.GetReadLosses()) > 0 {
+			deterministic = proto.Clone(run).(*orkstackv1.Run)
+			deterministic.ReadLosses = nil
+		}
+		data, err := proto.MarshalOptions{Deterministic: true}.Marshal(deterministic)
 		if err != nil {
 			return nil, fmt.Errorf("engine: marshal snapshot for run %s: %w", runID, err)
 		}

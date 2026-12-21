@@ -1073,6 +1073,11 @@ func (c *countingSnapshots) ReadSnapshot(ctx context.Context, uri string) ([]byt
 	return c.testSnapshotStore.ReadSnapshot(ctx, uri)
 }
 
+func (c *countingSnapshots) ReadSnapshotVersion(ctx context.Context, uri string) ([]byte, string, error) {
+	c.reads++
+	return c.testSnapshotStore.ReadSnapshotVersion(ctx, uri)
+}
+
 // ReadContinuationRange counts as a read too, so "the store was not read"
 // covers range reads.
 func (c *countingSnapshots) ReadContinuationRange(ctx context.Context, uri string, wantSize, offset, length int64) ([]byte, error) {

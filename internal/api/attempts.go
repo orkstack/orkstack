@@ -44,8 +44,12 @@ func (s *Service) ListTaskAttempts(
 	if err != nil {
 		return nil, err
 	}
+	rows, stale, err := taskRowsOf(run)
+	if err != nil {
+		return nil, err
+	}
 	taskID := req.Msg.GetTaskId()
-	if taskID != "" && !hasTask(run, taskID) {
+	if taskID != "" && !hasTaskIn(rows, taskID) {
 		return nil, connect.NewError(connect.CodeNotFound,
 			fmt.Errorf("task %q not found in run %q", taskID, run.GetId()))
 	}
@@ -60,19 +64,19 @@ func (s *Service) ListTaskAttempts(
 	// each) per task and per fan-out item. The answer is identical.
 	if taskID == "" {
 		if reader, ok := s.attempts.(artifacts.RunAttemptReader); ok {
-			attempts, err := s.runAttemptTimelines(ctx, run, reader)
+			attempts, err := s.runAttemptTimelines(ctx, run, rows, reader)
 			if err != nil {
 				return nil, err
 			}
-			return s.attemptsResponse(ctx, run, "", nil, attempts)
+			return s.attemptsResponse(ctx, run, stale, "", nil, attempts)
 		}
 	}
 	// Task order is the snapshot's order, never the store's: the run says what
 	// the tasks are and in which order an operator already sees them, and a
 	// listing sorted by key would put "build" after "apply" for no reason a
 	// reader could see.
-	attempts := make([]*orkstackv1.TaskAttempt, 0, len(run.GetTaskRuns()))
-	for _, task := range run.GetTaskRuns() {
+	attempts := make([]*orkstackv1.TaskAttempt, 0, len(rows))
+	for _, task := range rows {
 		if taskID != "" && task.GetTaskId() != taskID {
 			continue
 		}
@@ -99,7 +103,7 @@ func (s *Service) ListTaskAttempts(
 		logged := s.latestLoggedAttempt(ctx, run.GetId(), task.GetTaskId(), artifacts.NoItem)
 		attempts = append(attempts, taskAttemptTimeline(run, task, records, logged)...)
 	}
-	return s.attemptsResponse(ctx, run, taskID, req.Msg.Item, attempts)
+	return s.attemptsResponse(ctx, run, stale, taskID, req.Msg.Item, attempts)
 }
 
 // attemptsResponse is the answer for the timelines a request selected —
@@ -107,6 +111,7 @@ func (s *Service) ListTaskAttempts(
 func (s *Service) attemptsResponse(
 	ctx context.Context,
 	run *orkstackv1.Run,
+	stale bool,
 	taskID string,
 	item *int32,
 	attempts []*orkstackv1.TaskAttempt,
@@ -116,8 +121,9 @@ func (s *Service) attemptsResponse(
 		return nil, err
 	}
 	return connect.NewResponse(&orkstackv1.ListTaskAttemptsResponse{
-		Attempts: attempts,
-		Timings:  AttemptTimings(run, taskID, item, attempts, retired),
+		Attempts:   attempts,
+		Timings:    AttemptTimings(run, taskID, item, attempts, retired),
+		ReadLosses: staleReadLosses(run, stale),
 	}), nil
 }
 
@@ -158,8 +164,8 @@ func (s *Service) retired(ctx context.Context, runID string) (bool, error) {
 		case errors.Is(err, artifacts.ErrNotFound), errors.Is(err, engine.ErrNoRunArchive):
 			// No record, or no archive to hold one: ask the cluster.
 		default:
-			return false, connect.NewError(connect.CodeUnavailable,
-				fmt.Errorf("read the retirement record of run %q: %w", runID, err))
+			return false, redacted(connect.CodeUnavailable,
+				fmt.Sprintf("the retirement record of run %q could not be read", runID), "try again", err)
 		}
 	}
 	return s.executionRetired(ctx, runID)
@@ -171,8 +177,8 @@ func (s *Service) retired(ctx context.Context, runID string) (bool, error) {
 func (s *Service) executionRetired(ctx context.Context, runID string) (bool, error) {
 	binding, err := s.router.Locate(ctx, runID)
 	if err != nil {
-		return false, connect.NewError(connect.CodeUnavailable,
-			fmt.Errorf("locate the cluster of run %q: %w", runID, err))
+		return false, redacted(connect.CodeUnavailable,
+			fmt.Sprintf("the cluster of run %q could not be located", runID), "try again", err)
 	}
 	if binding.Reader == nil {
 		return false, nil
@@ -188,8 +194,8 @@ func (s *Service) executionRetired(ctx context.Context, runID string) (bool, err
 		// cannot open: the execution is there, so the run was not retired.
 		return false, nil
 	default:
-		return false, connect.NewError(connect.CodeUnavailable,
-			fmt.Errorf("ask the cluster whether run %q was retired: %w", runID, err))
+		return false, redacted(connect.CodeUnavailable,
+			fmt.Sprintf("whether run %q was retired could not be asked", runID), "try again", err)
 	}
 }
 
@@ -202,6 +208,7 @@ func (s *Service) executionRetired(ctx context.Context, runID string) (bool, err
 func (s *Service) runAttemptTimelines(
 	ctx context.Context,
 	run *orkstackv1.Run,
+	rows []*orkstackv1.TaskRun,
 	reader artifacts.RunAttemptReader,
 ) ([]*orkstackv1.TaskAttempt, error) {
 	listed, err := reader.ListRunAttemptRefs(ctx, run.GetId())
@@ -212,7 +219,7 @@ func (s *Service) runAttemptTimelines(
 	// Only the run's own tasks and items are read, and at most
 	// AttemptRecordsPerScopeMax of each: what a key names is a store
 	// writer's, and decides nothing about how much is read.
-	scopes := runAttemptScopes(run)
+	scopes := runAttemptScopes(rows)
 	ours := listed[:0:0]
 	for _, ref := range listed {
 		if scopes[artifacts.LogScope{TaskID: ref.TaskID, Item: ref.Item}] {
@@ -271,8 +278,8 @@ func (s *Service) runAttemptTimelines(
 		}
 		return taskAttemptTimeline(run, row, scoped, mark)
 	}
-	attempts := make([]*orkstackv1.TaskAttempt, 0, len(run.GetTaskRuns()))
-	for _, task := range run.GetTaskRuns() {
+	attempts := make([]*orkstackv1.TaskAttempt, 0, len(rows))
+	for _, task := range rows {
 		if task.GetEach() != nil {
 			for _, item := range task.GetItems() {
 				attempts = append(attempts, timeline(item)...)
@@ -286,9 +293,9 @@ func (s *Service) runAttemptTimelines(
 
 // runAttemptScopes is every scope the run's state names: each task, and
 // each item of a fan-out.
-func runAttemptScopes(run *orkstackv1.Run) map[artifacts.LogScope]bool {
+func runAttemptScopes(rows []*orkstackv1.TaskRun) map[artifacts.LogScope]bool {
 	scopes := map[artifacts.LogScope]bool{}
-	for _, task := range run.GetTaskRuns() {
+	for _, task := range rows {
 		scopes[artifacts.LogScope{TaskID: task.GetTaskId(), Item: artifacts.ItemOf(task.Item)}] = true
 		for _, item := range task.GetItems() {
 			scopes[artifacts.LogScope{TaskID: item.GetTaskId(), Item: artifacts.ItemOf(item.Item)}] = true

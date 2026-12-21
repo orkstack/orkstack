@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	orkstackv1 "github.com/orkstack/orkstack/gen/go/orkstack/v1"
+	"github.com/orkstack/orkstack/pkg/artifacts"
 )
 
 // TestUnscopedOrkers: every live Orker whose verdict is not scoped is
@@ -60,6 +61,48 @@ func (f fixedFleet) DescribeOrkerByID(_ context.Context, id string) (*orkstackv1
 		}
 	}
 	return nil, errors.New("gone")
+}
+
+// TestUnconfirmedHeadScoped: the dedicated keyed head-scope check lists an
+// Orker whose report is unanswered, missing, unscoped, unknown, not reported
+// or scoped without the head probe version; only a scoped report naming the
+// probe version is confirmed, and neither an error nor a missing described id
+// hides an Orker from it.
+func TestUnconfirmedHeadScoped(t *testing.T) {
+	described := func(id string, scope orkstackv1.StoreScope, detail string) FleetOrker {
+		return FleetOrker{Presence: OrkerPresence{Identity: id},
+			Described: &orkstackv1.DescribeOrkerResult{OrkerId: id, StoreScope: scope, StoreScopeDetail: detail}}
+	}
+	fleet := []FleetOrker{
+		described("confirmed", orkstackv1.StoreScope_STORE_SCOPE_SCOPED, artifacts.ScopeHeadProbeVersion),
+		described("old-build", orkstackv1.StoreScope_STORE_SCOPE_SCOPED, ""),
+		described("other-detail", orkstackv1.StoreScope_STORE_SCOPE_SCOPED, "prefix"),
+		described("unscoped", orkstackv1.StoreScope_STORE_SCOPE_UNSCOPED, "reached: put metadata/idempotency/"),
+		described("unknown", orkstackv1.StoreScope_STORE_SCOPE_UNKNOWN, "list metadata/audit/: SlowDown"),
+		described("none", orkstackv1.StoreScope_STORE_SCOPE_UNSPECIFIED, ""),
+		described("other", orkstackv1.StoreScope(99), "detail"),
+		{Presence: OrkerPresence{Identity: "errored"}, Err: errors.New("no answer")},
+		{Presence: OrkerPresence{Identity: "nil-described"}},
+		{Presence: OrkerPresence{Identity: "fallback-id"},
+			Described: &orkstackv1.DescribeOrkerResult{StoreScope: orkstackv1.StoreScope_STORE_SCOPE_UNSCOPED, StoreScopeDetail: "reached"}},
+		{Presence: OrkerPresence{Identity: "presence"},
+			Described: &orkstackv1.DescribeOrkerResult{OrkerId: "described-id", StoreScope: orkstackv1.StoreScope_STORE_SCOPE_SCOPED}},
+	}
+	want := []UnscopedOrker{
+		{OrkerID: "old-build", Verdict: "head probe not confirmed"},
+		{OrkerID: "other-detail", Verdict: "head probe not confirmed", Detail: "prefix"},
+		{OrkerID: "unscoped", Verdict: "unscoped", Detail: "reached: put metadata/idempotency/"},
+		{OrkerID: "unknown", Verdict: "no verdict", Detail: "list metadata/audit/: SlowDown"},
+		{OrkerID: "none", Verdict: "not reported"},
+		{OrkerID: "other", Verdict: "not reported", Detail: "detail"},
+		{OrkerID: "errored", Verdict: "not answered", Detail: "did not answer"},
+		{OrkerID: "nil-described", Verdict: "not answered", Detail: "did not answer"},
+		{OrkerID: "fallback-id", Verdict: "unscoped", Detail: "reached"},
+		{OrkerID: "described-id", Verdict: "head probe not confirmed"},
+	}
+	if got := UnconfirmedHeadScoped(fleet); !reflect.DeepEqual(got, want) {
+		t.Fatalf("unconfirmed head scoped = %+v, want %+v", got, want)
+	}
 }
 
 // TestReportStoreScope_LogsEachUnscopedOrkerAtError: one pass logs every

@@ -233,10 +233,12 @@ tasks:
 `
 
 // scopeCheckRequest reports a request the scope check itself makes: under a
-// checked prefix with its own segment, the sentinel, a one-key listing of a
-// checked prefix, or the results request.
+// checked prefix with its own segment (the results request, and the broad
+// GET under the idempotency-head prefix), either sentinel, a one-key listing
+// of a checked prefix, or the control.
 func scopeCheckRequest(r s3scope.Request) bool {
-	if strings.Contains(r.Key, "/"+artifacts.ScopeResultsSegment+"/") || r.Key == artifacts.ScopeSentinelKey ||
+	if strings.Contains(r.Key, "/"+artifacts.ScopeResultsSegment+"/") ||
+		r.Key == artifacts.ScopeSentinelKey || r.Key == artifacts.ScopeIdempotencySentinelKey ||
 		strings.HasPrefix(r.Key, artifacts.ScopeProbePrefix+"/") {
 		return true
 	}
@@ -262,8 +264,9 @@ func scopeCheckRequest(r s3scope.Request) bool {
 func TestIntegration_TheDocumentedOrkerPolicyIsEnough(t *testing.T) {
 	s := newScopeStack(t, s3scope.OrkerPolicy())
 	scope := s.awaitScope(orkstackv1.StoreScope_STORE_SCOPE_SCOPED)
-	if scope.GetStoreScopeConfirmedAt() == nil || scope.GetStoreScopeDetail() != "" {
-		t.Fatalf("a scoped verdict says %q, confirmed at %v", scope.GetStoreScopeDetail(), scope.GetStoreScopeConfirmedAt())
+	if scope.GetStoreScopeConfirmedAt() == nil || scope.GetStoreScopeDetail() != artifacts.ScopeHeadProbeVersion {
+		t.Fatalf("a scoped verdict says %q, confirmed at %v; want the head-scope probe version %q",
+			scope.GetStoreScopeDetail(), scope.GetStoreScopeConfirmedAt(), artifacts.ScopeHeadProbeVersion)
 	}
 	if scope.GetResultsScope() != orkstackv1.ResultsScope_RESULTS_SCOPE_EVERY_NAMESPACE {
 		t.Fatalf("results scope = %v; the documented policy covers every namespace's results", scope.GetResultsScope())

@@ -1,0 +1,38 @@
+# OrkStack orkflow DSL
+#
+# Submit this Orkflow twice with the same `--idempotency-key` and OrkStack
+# starts one run: the key's claim-head record in object storage binds the run,
+# and the second submission is answered with that run. An abnormal or reset
+# claim retires the key permanently, so a later submission with it is refused
+# `IDEMPOTENCY_KEY_RETIRED` or `CLAIM_RESET` and starts nothing: use another
+# key. Terminating a claim never frees a key early.
+#
+# Pattern: docs/ORKFLOW_PATTERNS.md, "Side effects are at-least-once"
+#
+# With no inputs the run succeeds. Submit twice with one key to see one run:
+#   orkctl orkflow create examples/idempotent_submit.ork.yaml
+#   orkctl run submit idempotent_submit --idempotency-key nightly-check -w
+#   orkctl run submit idempotent_submit --idempotency-key nightly-check -w
+#   orkctl run list -F orkflow=idempotent_submit
+#
+# Rare conditions — a terminated or reset claim, protocol activation, legacy
+# migration, auth-mode overlap and store outage — are proven by tests, not by
+# this example.
+#
+# See it before it runs. The line is a CI check, and the test suite runs it:
+#   orkctl run plan -f examples/idempotent_submit.ork.yaml --assert-runs mark
+apiVersion: orkstack/v1
+kind: Orkflow
+name: idempotent_submit
+version: "0.1.0"
+description: "Submit the same idempotency key twice and start one run; abnormal or reset claims retire the key permanently, so use another key."
+
+tasks:
+  - id: mark
+    uses: shell
+    network: none
+    with:
+      op: exec
+      command:
+        - echo
+        - "idempotent_submit ran once"

@@ -41,7 +41,7 @@ func EnableRecordFormat2() (restore func()) {
 func (w *RecordTestWriter) Values(ctx context.Context, values []byte) (*orkstackv1.ArtifactRef, error) {
 	sum := hexDigest(values)
 	key := "artifacts/identity-test-values/" + sum
-	if err := w.b.put(ctx, key, "application/json", values); err != nil {
+	if _, err := w.b.put(ctx, key, "application/json", values); err != nil {
 		return nil, err
 	}
 	return &orkstackv1.ArtifactRef{Uri: w.b.locate(key), Sha256: sum, SizeBytes: int64(len(values))}, nil
