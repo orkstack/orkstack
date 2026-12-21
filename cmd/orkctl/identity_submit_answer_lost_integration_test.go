@@ -5,6 +5,8 @@ package main
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"os"
@@ -24,6 +26,7 @@ import (
 
 	"github.com/orkstack/orkstack/internal/engine"
 	"github.com/orkstack/orkstack/internal/stablejson"
+	"github.com/orkstack/orkstack/internal/task"
 	"github.com/orkstack/orkstack/internal/testsupport/dextest"
 	"github.com/orkstack/orkstack/internal/testsupport/must"
 	"github.com/orkstack/orkstack/internal/testsupport/proof"
@@ -99,11 +102,13 @@ func TestIntegration_IdentitySubmitAnswerLost(t *testing.T) {
 		return listedIDs(t, s.cli("-n", "default", "--json", "run", "list", "--filter", "orkflow_name=deploy"))
 	}
 
-	// claimID is the claim workflow of key, submitted by the stack's admin:
-	// under enforce a key is its caller's, and its claim's coordinate is the
-	// canonical JSON of its namespace, principal and key
-	// (internal/api/claim_key.go, ownedClaim).
-	claimID := func(key string) string {
+	// slotOf reads key's durable claim-head slot from the bucket as the
+	// stack's admin wrote it: under enforce a key is its caller's, so its slot
+	// is the owner slot derived from the canonical JSON of its namespace,
+	// principal and key (internal/api/claim_key.go, ownedClaim). The head CAS
+	// is the claim-head protocol's linearization point: it names the one claim
+	// workflow execution and run ID that hold the key.
+	slotOf := func(key string) (*artifacts.ClaimSlot, bool) {
 		coord, err := stablejson.Marshal(struct {
 			V         int    `json:"v"`
 			Namespace string `json:"namespace"`
@@ -111,7 +116,21 @@ func TestIntegration_IdentitySubmitAnswerLost(t *testing.T) {
 			Key       string `json:"key"`
 		}{V: 1, Namespace: "default", Principal: "service:dev:admin", Key: key})
 		must.OK(t, err)
-		return engine.ClaimWorkflowID(string(coord))
+		headKey, err := artifacts.ClaimHeadKey(task.DeploymentFromEnv().Name, s.namespace,
+			artifacts.DefaultNamespaceID, "default/"+key)
+		must.OKf(t, err, "claim head key for %s", key)
+		body, ok := s.objectIfPresent(headKey)
+		if !ok {
+			return nil, false
+		}
+		head, err := artifacts.DecodeClaimHead([]byte(body))
+		must.OKf(t, err, "decode claim head for %s", key)
+		sum := sha256.Sum256([]byte(coord))
+		slot := head.Slot(artifacts.ClaimSlotOwner(hex.EncodeToString(sum[:])))
+		if slot == nil || slot.ClaimWorkflowID == "" || slot.ClaimExecution == "" || slot.RunID == "" {
+			return nil, false
+		}
+		return slot, true
 	}
 	// lose submits under key, waits for landed to see the request in the
 	// cluster, and loses its answer: the link goes down and stays down until
@@ -163,8 +182,12 @@ func TestIntegration_IdentitySubmitAnswerLost(t *testing.T) {
 		// error allowed is that no worker answers yet; within two minutes.
 		back := time.Now().Add(2 * time.Minute)
 		for {
+			slot, ok := slotOf(key)
+			if !ok {
+				t.Fatalf("the claim head of %s has no slot", key)
+			}
 			call, cancel := context.WithTimeout(s.ctx, 10*time.Second)
-			_, err := s.temporal.QueryWorkflow(call, claimID(key), "", engine.ClaimQueryName)
+			_, err := s.temporal.QueryWorkflow(call, slot.ClaimWorkflowID, slot.ClaimExecution, engine.ClaimQueryName)
 			cancel()
 			if err == nil {
 				break
@@ -177,11 +200,34 @@ func TestIntegration_IdentitySubmitAnswerLost(t *testing.T) {
 	}
 	claimOf := func(key string) func() (bool, string) {
 		return func() (bool, string) {
-			_, err := describeExecution(s.temporal, s.ctx, claimID(key), "")
-			if err != nil {
-				return false, err.Error()
+			slot, ok := slotOf(key)
+			if !ok {
+				return false, "the claim head has no slot yet"
 			}
-			return true, ""
+			// The head slot is written before Attach; wait until the claim's
+			// history records the Attach update before losing the answer, or
+			// the unattached execution's deadline could poison a slot whose
+			// answer never arrived. Reading history from the cluster itself
+			// (not a worker query) sees that update before the engine's delayed
+			// Attach answer can let it move on to AdmitStart or StartRun.
+			call, cancel := context.WithTimeout(s.ctx, 10*time.Second)
+			defer cancel()
+			iter := s.temporal.GetWorkflowHistory(call, slot.ClaimWorkflowID, slot.ClaimExecution, false,
+				enums.HISTORY_EVENT_FILTER_TYPE_ALL_EVENT)
+			for iter.HasNext() {
+				event, err := iter.Next()
+				if err != nil {
+					return false, err.Error()
+				}
+				if event.GetEventType() != enums.EVENT_TYPE_WORKFLOW_EXECUTION_UPDATE_ACCEPTED {
+					continue
+				}
+				accepted := event.GetWorkflowExecutionUpdateAcceptedEventAttributes()
+				if accepted.GetAcceptedRequest().GetInput().GetName() == engine.ClaimAttachUpdateName {
+					return true, ""
+				}
+			}
+			return false, "the claim is not attached yet"
 		}
 	}
 	// claimed is the run id the cluster's claim of key names.
@@ -197,8 +243,12 @@ func TestIntegration_IdentitySubmitAnswerLost(t *testing.T) {
 		t.Helper()
 		deadline := time.Now().Add(2 * time.Minute)
 		for asked := 0; ; asked++ {
+			slot, ok := slotOf(key)
+			if !ok {
+				t.Fatalf("the claim head of %s has no slot", key)
+			}
 			call, cancel := context.WithTimeout(s.ctx, 10*time.Second)
-			v, err := s.temporal.QueryWorkflow(call, claimID(key), "", engine.ClaimQueryName)
+			v, err := s.temporal.QueryWorkflow(call, slot.ClaimWorkflowID, slot.ClaimExecution, engine.ClaimQueryName)
 			cancel()
 			if err == nil {
 				if asked > 0 {
@@ -208,6 +258,9 @@ func TestIntegration_IdentitySubmitAnswerLost(t *testing.T) {
 				must.OK(t, v.Get(&c))
 				if c.RunID == "" {
 					t.Fatalf("the claim of %s names no run", key)
+				}
+				if c.RunID != slot.RunID {
+					t.Fatalf("the claim of %s names run %s, head slot names %s", key, c.RunID, slot.RunID)
 				}
 				return c.RunID
 			}
@@ -220,10 +273,11 @@ func TestIntegration_IdentitySubmitAnswerLost(t *testing.T) {
 	// again submits under key twice, answers the run id, and waits for the
 	// run to succeed holding its own token.
 	// submitKeyed submits under key as a client that follows the engine's
-	// refusal does: an answer of unavailable that ends "submit again under
-	// the same key" (an engine whose workers are reconnecting to the
-	// cluster cannot read the key's claim yet) is submitted again, within two
-	// minutes, and counted. Any other answer that is not a run fails at once.
+	// refusal does: an unavailable answer that ends "submit again under the
+	// same key", or the INTERNAL CLAIM_LIFE_UNREADABLE reading a reconnecting
+	// engine's claim life cannot get from the cluster yet, is submitted again,
+	// within two minutes, and counted. Any other answer that is not a run
+	// fails at once.
 	submitKeyed := func(t *testing.T, key string) string {
 		t.Helper()
 		const instruction = "submit again under the same key"
@@ -237,7 +291,9 @@ func TestIntegration_IdentitySubmitAnswerLost(t *testing.T) {
 				return parseRunID(t, out)
 			}
 			told := strings.TrimSpace(errOut)
-			if !strings.Contains(told, "submit run: unavailable:") || !strings.HasSuffix(told, instruction) || time.Now().After(deadline) {
+			transient := strings.Contains(told, "submit run: unavailable:") ||
+				(strings.Contains(told, "submit run: internal:") && strings.Contains(told, "CLAIM_LIFE_UNREADABLE"))
+			if !transient || !strings.HasSuffix(told, instruction) || time.Now().After(deadline) {
 				t.Fatalf("submit under %s: exit %d: %s", key, code, errOut)
 			}
 			time.Sleep(time.Second)
@@ -317,7 +373,52 @@ func TestIntegration_IdentitySubmitAnswerLost(t *testing.T) {
 		s.try("-n", "default", "run", "watch", finished)
 		s.succeeded(s.get("default", finished))
 		const key = "admitted-then-forged"
-		lose(t, key, claimOf(key))
+		// Crash the engine after the head slot is written and before any start:
+		// a link loss that ended the submission would delete the candidate's
+		// admission record, as any submission that ends before a start is
+		// attempted does. The head slot and its admission stay in the store
+		// while no run exists, which is the state the forged start meets.
+		// Holding downstream answers keeps the engine from hearing Attach and
+		// moving on to AdmitStart before the test has seen the slot and killed
+		// it.
+		liveAddr := s.addr
+		t.Cleanup(func() { s.addr = liveAddr })
+		doomed := s.replica("ork-admitted-then-forged")
+		doomedAddr := s.addr
+		s.addr = liveAddr
+		must.OK(t, tp.Slow(s.ctx, link, 2*time.Second))
+		t.Cleanup(func() {
+			cleanup, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+			defer cancel()
+			_ = tp.Fast(cleanup, link)
+		})
+		s.addr = doomedAddr
+		sub := s.background("-n", "default", "--timeout", "40s", "run", "submit", "deploy", "--idempotency-key", key)
+		s.addr = liveAddr
+		deadline := time.Now().Add(2 * time.Minute)
+		for {
+			if _, ok := slotOf(key); ok {
+				break
+			}
+			if time.Now().After(deadline) || !sub.running() {
+				t.Fatalf("the admitted claim of %s never wrote its head slot (running=%v exit=%v)\n%s%s",
+					key, sub.running(), sub.exit, sub.out.String(), sub.err.String())
+			}
+			time.Sleep(20 * time.Millisecond)
+		}
+		if err := doomed.process.Kill(); err != nil {
+			t.Fatalf("kill the admitting engine: %v", err)
+		}
+		<-doomed.exited
+		select {
+		case <-sub.done:
+		case <-time.After(30 * time.Second):
+			t.Fatal("the submission to the killed engine did not end")
+		}
+		if sub.exit == nil {
+			t.Fatalf("the submission to the killed engine was answered:\n%s", sub.out.String())
+		}
+		must.OK(t, tp.Fast(s.ctx, link))
 		admitted := claimed(t, key)
 		records := func(id string) []string {
 			var out []string

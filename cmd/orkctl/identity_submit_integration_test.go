@@ -245,6 +245,28 @@ func (s *identityStack) issued(namespace, runID string) []*orkstackv1.IssuedToke
 	return resp.GetRecords()
 }
 
+// objectIfPresent is the body of the bucket's object key and whether it is
+// there: a test polls an object the engine writes without failing on absence.
+func (s *identityStack) objectIfPresent(key string) (string, bool) {
+	s.t.Helper()
+	cfg := artifacts.ConfigFromEnv()
+	raw, err := s3bucket.Client(s.ctx, cfg)
+	must.OK(s.t, err)
+	page, err := raw.ListObjectsV2(s.ctx, &s3.ListObjectsV2Input{Bucket: aws.String(cfg.S3Bucket), Prefix: aws.String(key)})
+	must.OKf(s.t, err, "list %s", key)
+	found := false
+	for _, o := range page.Contents {
+		if aws.ToString(o.Key) == key {
+			found = true
+			break
+		}
+	}
+	if !found {
+		return "", false
+	}
+	return s.object(key), true
+}
+
 // recorded is the keys a run holds under prefix, below its own.
 func (s *identityStack) recorded(prefix, namespace, runID string) []string {
 	s.t.Helper()
