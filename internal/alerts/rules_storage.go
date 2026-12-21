@@ -89,8 +89,10 @@ func storageRules() []Rule {
 			Fix:         "For `missing`, `overlay_missing` or `base_missing`, check the bucket for a lifecycle rule over `metadata/snapshots/` or a foreign writer; for `undecodable` or `base_undecodable`, also bit rot; for `path=archive`, the loss is permanent in the run's archive. A base whose bytes rotted while its version stands needs the writing replica restarted, then pause and unpause the run so its next event writes a snapshot. Never delete a snapshot key of a live run.",
 			Related:     []string{"SnapshotBaseCheckFailing", "ObjectStoreErrors"},
 			Cases: append([]Case{
+				// promtool's xN holds the value through N intervals, so 0x390 is
+				// zero through 1950m and the 1 at 1955m is the first increment.
 				{Name: "fires on the first increment", Interval: "5m", EvalAt: "1955m",
-					Input: []Series{s("ork_build_info", "", "1x420"), s("ork_engine_snapshot_degraded_total", `cause="missing",path="live"`, "0x391 1x20")},
+					Input: []Series{s("ork_build_info", "", "1x420"), s("ork_engine_snapshot_degraded_total", `cause="missing",path="live"`, "0x390 1x20")},
 					Fires: []map[string]string{out("cause", "missing", "path", "live")}},
 			}, append(newCases("ork_engine_snapshot_degraded_total", `cause="missing",path="live"`, out("cause", "missing", "path", "live")),
 				newOther("base_changed stays off the page", "ork_engine_snapshot_degraded_total", `cause="base_changed",path="live"`),
@@ -122,8 +124,10 @@ func storageRules() []Rule {
 			Fix:         "For `record=found`, tell the approver to repeat the answer: the run was told of its record and heals at its event. For `record=none`, or a run whose `read_losses` persists, pause then unpause it (`orkctl run pause RUN`, `orkctl run unpause RUN`) so an event writes a full snapshot from a lost base; then tell the approver to repeat. If `read_losses` still persists, see SnapshotStateLost and SnapshotBaseCheckFailing: while the writer's base check fails, a pause writes an overlay on the cached base and repairs nothing.",
 			Related:     []string{"SnapshotStateLost", "SnapshotBaseCheckFailing", "ObjectStoreErrors"},
 			Cases: append([]Case{
+				// promtool's xN holds the value through N intervals, so 0x390 is
+				// zero through 1950m and the 1 at 1955m is the first increment.
 				{Name: "fires on the first increment", Interval: "5m", EvalAt: "1955m",
-					Input: []Series{s("ork_build_info", "", "1x420"), s("ork_api_await_rows_unreadable_total", `door="api",record="none"`, "0x391 1x20")},
+					Input: []Series{s("ork_build_info", "", "1x420"), s("ork_api_await_rows_unreadable_total", `door="api",record="none"`, "0x390 1x20")},
 					Fires: []map[string]string{out("door", "api", "record", "none")}},
 			}, newCases("ork_api_await_rows_unreadable_total", `door="api",record="none"`, out("door", "api", "record", "none"))...),
 		},

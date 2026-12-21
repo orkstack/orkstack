@@ -338,7 +338,7 @@ tests:
   - series: ork_build_info{ork_deployment="d"}
     values: 1x420
   - series: ork_engine_snapshot_degraded_total{cause="missing",path="live",ork_deployment="d"}
-    values: 0x391 1x20
+    values: 0x390 1x20
   alert_rule_test:
   - eval_time: 1955m
     alertname: OrkStackSnapshotStateLost
@@ -511,7 +511,7 @@ tests:
   - series: ork_build_info{ork_deployment="d"}
     values: 1x420
   - series: ork_api_await_rows_unreadable_total{door="api",record="none",ork_deployment="d"}
-    values: 0x391 1x20
+    values: 0x390 1x20
   alert_rule_test:
   - eval_time: 1955m
     alertname: OrkStackAwaitStateUnreadable
