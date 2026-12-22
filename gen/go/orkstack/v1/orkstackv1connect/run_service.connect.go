@@ -101,16 +101,23 @@ type RunServiceClient interface {
 	// a missing source_run_id or an unknown Orkflow; FAILED_PRECONDITION when
 	// the run a claimed key names never started and can no longer start (its
 	// source is gone or lost its input, its Orkflow or version is gone, or a
-	// policy refuses it), or when the request names another Orkflow version
-	// than the run the key names; ALREADY_EXISTS when the key was used for
-	// another submission; PERMISSION_DENIED for a shared claim the caller may
-	// not read or an empty orkflow_name it may not read the run's Orkflow for;
-	// UNAVAILABLE while a claimed run has not started yet or a key, claim or
-	// source read waits; INTERNAL when a key read was refused or a stored key
-	// record could not be read (STORE_REFUSED, CLUSTER_REFUSED,
-	// CLAIM_LIFE_UNREADABLE, CLAIM_RESET, RUN_STATE_UNREADABLE), with the
-	// same-key guidance, or for CLAIM_RESET the instant the key is free again
-	// and that terminating the claim frees it sooner.
+	// policy refuses it), when the request names another Orkflow version than
+	// the run the key names, or when the key is retired with no matching
+	// existing run (IDEMPOTENCY_KEY_RETIRED); ALREADY_EXISTS when the key was
+	// used for another submission; PERMISSION_DENIED for a shared claim the
+	// caller may not read or an empty orkflow_name it may not read the run's
+	// Orkflow for; UNAVAILABLE while a claimed run has not started yet
+	// (IDEMPOTENCY_START_PENDING), a claim is unattached, sealing or releasing,
+	// a slot table is full (IDEMPOTENCY_KEY_HELD), or the key, claim, protocol
+	// activation, engine rollout or source read waits or is unconfirmed
+	// (CLAIM_PROTOCOL_UNAVAILABLE); INTERNAL when a key read was refused or a
+	// stored key, claim or protocol record could not be read (STORE_REFUSED,
+	// CLUSTER_REFUSED, CLAIM_LIFE_UNREADABLE, CLAIM_RESET,
+	// IDEMPOTENCY_HEAD_UNREADABLE, RUN_STATE_UNREADABLE), with the same-key
+	// guidance; for CLAIM_RESET the key is retired and the caller uses another
+	// key. With task identity on, the dedicated keyed head-scope check may
+	// refuse with IDENTITY_STORE_UNSCOPED. An answer gives no free-by instant
+	// for a held or retired key.
 	SubmitRun(context.Context, *connect.Request[v1.SubmitRunRequest]) (*connect.Response[v1.SubmitRunResponse], error)
 	// GetRun answers one run. A live run whose saved state cannot be read back
 	// answers degraded, with read_losses on the run saying what the read could
@@ -629,16 +636,23 @@ type RunServiceHandler interface {
 	// a missing source_run_id or an unknown Orkflow; FAILED_PRECONDITION when
 	// the run a claimed key names never started and can no longer start (its
 	// source is gone or lost its input, its Orkflow or version is gone, or a
-	// policy refuses it), or when the request names another Orkflow version
-	// than the run the key names; ALREADY_EXISTS when the key was used for
-	// another submission; PERMISSION_DENIED for a shared claim the caller may
-	// not read or an empty orkflow_name it may not read the run's Orkflow for;
-	// UNAVAILABLE while a claimed run has not started yet or a key, claim or
-	// source read waits; INTERNAL when a key read was refused or a stored key
-	// record could not be read (STORE_REFUSED, CLUSTER_REFUSED,
-	// CLAIM_LIFE_UNREADABLE, CLAIM_RESET, RUN_STATE_UNREADABLE), with the
-	// same-key guidance, or for CLAIM_RESET the instant the key is free again
-	// and that terminating the claim frees it sooner.
+	// policy refuses it), when the request names another Orkflow version than
+	// the run the key names, or when the key is retired with no matching
+	// existing run (IDEMPOTENCY_KEY_RETIRED); ALREADY_EXISTS when the key was
+	// used for another submission; PERMISSION_DENIED for a shared claim the
+	// caller may not read or an empty orkflow_name it may not read the run's
+	// Orkflow for; UNAVAILABLE while a claimed run has not started yet
+	// (IDEMPOTENCY_START_PENDING), a claim is unattached, sealing or releasing,
+	// a slot table is full (IDEMPOTENCY_KEY_HELD), or the key, claim, protocol
+	// activation, engine rollout or source read waits or is unconfirmed
+	// (CLAIM_PROTOCOL_UNAVAILABLE); INTERNAL when a key read was refused or a
+	// stored key, claim or protocol record could not be read (STORE_REFUSED,
+	// CLUSTER_REFUSED, CLAIM_LIFE_UNREADABLE, CLAIM_RESET,
+	// IDEMPOTENCY_HEAD_UNREADABLE, RUN_STATE_UNREADABLE), with the same-key
+	// guidance; for CLAIM_RESET the key is retired and the caller uses another
+	// key. With task identity on, the dedicated keyed head-scope check may
+	// refuse with IDENTITY_STORE_UNSCOPED. An answer gives no free-by instant
+	// for a held or retired key.
 	SubmitRun(context.Context, *connect.Request[v1.SubmitRunRequest]) (*connect.Response[v1.SubmitRunResponse], error)
 	// GetRun answers one run. A live run whose saved state cannot be read back
 	// answers degraded, with read_losses on the run saying what the read could

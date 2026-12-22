@@ -91,6 +91,10 @@ const (
 	ErrLocal    = "local"
 	ErrPanic    = "panic"
 	ErrInternal = "internal"
+	// ErrAfterEnd is a contract violation found after the instance's ending
+	// was recorded or as the lanes ended: logged and counted, never changing
+	// the ending.
+	ErrAfterEnd = "after_end"
 )
 
 // Readings is what an instance's gauges read when the meter collects. They are

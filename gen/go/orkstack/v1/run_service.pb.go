@@ -1047,6 +1047,9 @@ const (
 	LiveUsageUnavailableReason_LIVE_USAGE_UNAVAILABLE_REASON_START_FAILED LiveUsageUnavailableReason = 10
 	// CGROUP_UNVERIFIED is UnmeasuredReason's.
 	LiveUsageUnavailableReason_LIVE_USAGE_UNAVAILABLE_REASON_CGROUP_UNVERIFIED LiveUsageUnavailableReason = 11
+	// ENGINE_STATS_UNAVAILABLE is UnmeasuredReason's: the Orker tried the
+	// container engine's stats API and got no reading.
+	LiveUsageUnavailableReason_LIVE_USAGE_UNAVAILABLE_REASON_ENGINE_STATS_UNAVAILABLE LiveUsageUnavailableReason = 12
 )
 
 // Enum value maps for LiveUsageUnavailableReason.
@@ -1064,20 +1067,22 @@ var (
 		9:  "LIVE_USAGE_UNAVAILABLE_REASON_READ_FAILED",
 		10: "LIVE_USAGE_UNAVAILABLE_REASON_START_FAILED",
 		11: "LIVE_USAGE_UNAVAILABLE_REASON_CGROUP_UNVERIFIED",
+		12: "LIVE_USAGE_UNAVAILABLE_REASON_ENGINE_STATS_UNAVAILABLE",
 	}
 	LiveUsageUnavailableReason_value = map[string]int32{
-		"LIVE_USAGE_UNAVAILABLE_REASON_UNSPECIFIED":        0,
-		"LIVE_USAGE_UNAVAILABLE_REASON_NOT_STARTED":        1,
-		"LIVE_USAGE_UNAVAILABLE_REASON_PREPARING":          2,
-		"LIVE_USAGE_UNAVAILABLE_REASON_CGROUP_NOT_VISIBLE": 3,
-		"LIVE_USAGE_UNAVAILABLE_REASON_NO_CGROUP":          4,
-		"LIVE_USAGE_UNAVAILABLE_REASON_DISABLED":           5,
-		"LIVE_USAGE_UNAVAILABLE_REASON_NO_SAMPLE_YET":      6,
-		"LIVE_USAGE_UNAVAILABLE_REASON_ORKER_TOO_OLD":      7,
-		"LIVE_USAGE_UNAVAILABLE_REASON_UNDECODABLE":        8,
-		"LIVE_USAGE_UNAVAILABLE_REASON_READ_FAILED":        9,
-		"LIVE_USAGE_UNAVAILABLE_REASON_START_FAILED":       10,
-		"LIVE_USAGE_UNAVAILABLE_REASON_CGROUP_UNVERIFIED":  11,
+		"LIVE_USAGE_UNAVAILABLE_REASON_UNSPECIFIED":              0,
+		"LIVE_USAGE_UNAVAILABLE_REASON_NOT_STARTED":              1,
+		"LIVE_USAGE_UNAVAILABLE_REASON_PREPARING":                2,
+		"LIVE_USAGE_UNAVAILABLE_REASON_CGROUP_NOT_VISIBLE":       3,
+		"LIVE_USAGE_UNAVAILABLE_REASON_NO_CGROUP":                4,
+		"LIVE_USAGE_UNAVAILABLE_REASON_DISABLED":                 5,
+		"LIVE_USAGE_UNAVAILABLE_REASON_NO_SAMPLE_YET":            6,
+		"LIVE_USAGE_UNAVAILABLE_REASON_ORKER_TOO_OLD":            7,
+		"LIVE_USAGE_UNAVAILABLE_REASON_UNDECODABLE":              8,
+		"LIVE_USAGE_UNAVAILABLE_REASON_READ_FAILED":              9,
+		"LIVE_USAGE_UNAVAILABLE_REASON_START_FAILED":             10,
+		"LIVE_USAGE_UNAVAILABLE_REASON_CGROUP_UNVERIFIED":        11,
+		"LIVE_USAGE_UNAVAILABLE_REASON_ENGINE_STATS_UNAVAILABLE": 12,
 	}
 )
 
@@ -2338,8 +2343,8 @@ type SubmitRunRequest struct {
 	// A key belongs to one submission: the same key with another
 	// orkflow_name, orkflow_version as written, source_run_id or input is
 	// refused ALREADY_EXISTS. allow_empty_pool, no_cache and origin_reference
-	// are not part of that comparison. A key stays bound for
-	// engine.idempotency_ttl (24h by default).
+	// are not part of that comparison. A key's claim is held for
+	// engine.idempotency_ttl (24h by default); its claim head is permanent.
 	//
 	// Run again by key: a run again sent with no input after its source run no
 	// longer holds one (or is gone), naming no Orkflow name or version other
@@ -2353,15 +2358,28 @@ type SubmitRunRequest struct {
 	//
 	// A later submission under a claimed key whose run never started is
 	// prepared afresh; if its preparation refuses, the answer names the key and
-	// its reason. A claim so new that its start may still land answers
-	// UNAVAILABLE asking to submit again under the same key later; an older one
-	// whose run can no longer start answers FAILED_PRECONDITION with its code
-	// (SOURCE_RUN_GONE, SOURCE_INPUT_DROPPED, or the refusal's own code) and by
-	// when the key is free again (the claim's recorded timeout). Once the
-	// cluster's retention passes a lower value than the claim's own life, the
-	// answer is UNAVAILABLE asking for a new key. A claim reset by hand is
-	// refused INTERNAL CLAIM_RESET: the key is free again by the claim's own
-	// timeout at the latest, and terminating the claim frees it sooner.
+	// its reason (SOURCE_RUN_GONE, SOURCE_INPUT_DROPPED or the refusal's own
+	// code). An unresolved admitted start answers UNAVAILABLE
+	// IDEMPOTENCY_START_PENDING (submit again under the same key for the same
+	// run ID; no takeover; it may retire at the internal deadline). A claim that
+	// is unattached, sealing or releasing, a shared key blocked by an active
+	// owner slot, or a full 128-slot table answers UNAVAILABLE
+	// IDEMPOTENCY_KEY_HELD, with no timestamp or free-by instant; a poisoned
+	// owner slot blocks a shared key with IDEMPOTENCY_KEY_RETIRED. A retired key
+	// is permanent: a matching retry that finds the existing run is answered
+	// with it, otherwise FAILED_PRECONDITION IDEMPOTENCY_KEY_RETIRED (or
+	// INTERNAL CLAIM_RESET for a reset claim) tells the caller to use another
+	// key. Before any head read, the protocol activation record must be active
+	// with no routing reservation and every live engine must advertise
+	// idempotency-head-1, else UNAVAILABLE CLAIM_PROTOCOL_UNAVAILABLE. A start
+	// is admitted per attempt token by the key's exact claim execution; no
+	// StartRun is issued without that admission. A start the cluster definitely
+	// refused is recorded RUN_START_FAILED and calls RefuseStart with its token;
+	// an unknown outcome leaves the token pending. Terminating or resetting a
+	// claim never frees the key sooner: its slot is poisoned and a shared or raw
+	// key retired when observed, and no new claim is made under it. A batch
+	// reset of workflows resets open claim executions too; their keys are retired
+	// as observed, so use another key for any key in doubt.
 	IdempotencyKey string `protobuf:"bytes,4,opt,name=idempotency_key,json=idempotencyKey,proto3" json:"idempotency_key,omitempty"`
 	// namespace selects which namespace's orkflow_name is submitted. Empty is
 	// the default namespace. A name is unique WITHIN a namespace, so this is
@@ -7875,7 +7893,7 @@ const file_orkstack_v1_run_service_proto_rawDesc = "" +
 	"\x1fLIVE_IDENTITY_STATE_UNSPECIFIED\x10\x00\x12\x1d\n" +
 	"\x19LIVE_IDENTITY_STATE_FRESH\x10\x01\x12 \n" +
 	"\x1cLIVE_IDENTITY_STATE_RETRYING\x10\x02\x12\x1f\n" +
-	"\x1bLIVE_IDENTITY_STATE_EXPIRED\x10\x03*\xdb\x04\n" +
+	"\x1bLIVE_IDENTITY_STATE_EXPIRED\x10\x03*\x97\x05\n" +
 	"\x1aLiveUsageUnavailableReason\x12-\n" +
 	")LIVE_USAGE_UNAVAILABLE_REASON_UNSPECIFIED\x10\x00\x12-\n" +
 	")LIVE_USAGE_UNAVAILABLE_REASON_NOT_STARTED\x10\x01\x12+\n" +
@@ -7889,7 +7907,8 @@ const file_orkstack_v1_run_service_proto_rawDesc = "" +
 	")LIVE_USAGE_UNAVAILABLE_REASON_READ_FAILED\x10\t\x12.\n" +
 	"*LIVE_USAGE_UNAVAILABLE_REASON_START_FAILED\x10\n" +
 	"\x123\n" +
-	"/LIVE_USAGE_UNAVAILABLE_REASON_CGROUP_UNVERIFIED\x10\v2\xe7\r\n" +
+	"/LIVE_USAGE_UNAVAILABLE_REASON_CGROUP_UNVERIFIED\x10\v\x12:\n" +
+	"6LIVE_USAGE_UNAVAILABLE_REASON_ENGINE_STATS_UNAVAILABLE\x10\f2\xe7\r\n" +
 	"\n" +
 	"RunService\x12J\n" +
 	"\tSubmitRun\x12\x1d.orkstack.v1.SubmitRunRequest\x1a\x1e.orkstack.v1.SubmitRunResponse\x12A\n" +

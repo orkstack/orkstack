@@ -5,6 +5,7 @@ package orker_test
 import (
 	"context"
 	"encoding/json/v2"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -1123,4 +1124,234 @@ func TestIntegration_ContainerRemoval_ADaemonRestartFailsTheAttemptAndItsContain
 			}
 		})
 	}
+}
+
+// waitHoldingCLI writes a stand-in for the container CLI that passes
+// everything to the real CLI except `wait` for this test's own tasks, which it
+// records and holds: until the daemon's unix socket disappears (mode
+// "socket"), or until the test writes its release file (mode "file"). It is
+// how the gap between the event stream connecting and `wait` connecting is
+// made, with no test seam in production code.
+type waitHoldingCLI struct {
+	path, held, release, mode, waits, sock string
+}
+
+func newWaitHoldingCLI(t *testing.T, realCLI, sock string) *waitHoldingCLI {
+	t.Helper()
+	dir := t.TempDir()
+	w := &waitHoldingCLI{
+		path:    filepath.Join(dir, "docker"),
+		held:    filepath.Join(dir, "wait-held"),
+		release: filepath.Join(dir, "release-wait"),
+		mode:    filepath.Join(dir, "wait-mode"),
+		waits:   filepath.Join(dir, "waits"),
+		sock:    sock,
+	}
+	script := `#!/bin/sh
+if [ "$1" = wait ]; then
+  task=$('` + realCLI + `' inspect --format '{{index .Config.Labels "ork.task"}}' "$2" 2>/dev/null)
+  case "$task" in
+    wait_gap_*)
+      echo "$2" >> '` + w.waits + `'
+      : > '` + w.held + `'
+      if [ -e '` + w.mode + `' ] && [ "$(cat '` + w.mode + `')" = socket ]; then
+        while [ -S '` + w.sock + `' ]; do sleep 0.01; done
+      else
+        while [ ! -e '` + w.release + `' ]; do sleep 0.01; done
+      fi
+      ;;
+  esac
+fi
+exec '` + realCLI + `' "$@"
+`
+	must.OK(t, os.WriteFile(w.path, []byte(script), 0o755))
+	return w
+}
+
+// resetForRow clears the wrapper's markers and chooses what releases wait.
+func (w *waitHoldingCLI) resetForRow(t *testing.T, mode string) {
+	t.Helper()
+	for _, p := range []string{w.held, w.release, w.waits} {
+		if err := os.Remove(p); err != nil && !errors.Is(err, os.ErrNotExist) {
+			must.OK(t, err)
+		}
+	}
+	must.OK(t, os.WriteFile(w.mode, []byte(mode), 0o600))
+}
+
+func (w *waitHoldingCLI) releaseWait(t *testing.T) {
+	t.Helper()
+	must.OK(t, os.WriteFile(w.release, nil, 0o600))
+}
+
+func (w *waitHoldingCLI) waitCount(t *testing.T) int {
+	t.Helper()
+	body, err := os.ReadFile(w.waits)
+	if errors.Is(err, os.ErrNotExist) {
+		return 0
+	}
+	must.OK(t, err)
+	return len(strings.Fields(string(body)))
+}
+
+// eventsRunning reports whether this test's container's event stream is a
+// live process, named by the container id alone.
+func eventsRunning(ctx context.Context, t *testing.T, container string) bool {
+	t.Helper()
+	out, err := exec.CommandContext(ctx, "pgrep", "-af", "events .*container="+container).Output()
+	var exit *exec.ExitError
+	if err != nil && (!errors.As(err, &exit) || exit.ExitCode() != 1) {
+		if ctx.Err() != nil {
+			return false
+		}
+		t.Fatalf("look for the event stream: %v", err)
+	}
+	return strings.TrimSpace(string(out)) != ""
+}
+
+// TestIntegration_ContainerRemoval_ADaemonRestartBeforeWaitConnectsIsAnInterruption:
+// the event stream was already connected when the daemon restart stopped the
+// container and then went away, while `docker wait` connected only after it:
+//   - with the daemon still gone as the wait fails and its probe asks, the
+//     attempt is the existing interruption, typed so the engine runs it again;
+//   - with the daemon back first, it is a plain CONTAINER_STOPPED_BY_RUNTIME
+//     under the task's own policy;
+//   - when the daemon is SIGKILLed after its SIGTERM, before the end the
+//     stream needs, it stays RUNTIME_REFUSED: the one attempt fails, no
+//     hand-back is issued, and nothing re-dispatches it.
+func TestIntegration_ContainerRemoval_ADaemonRestartBeforeWaitConnectsIsAnInterruption(t *testing.T) {
+	requireDocker(t)
+	if onPodman(t) {
+		t.Log("Podman has no daemon to restart: its API service holds no containers, and each container has a monitor of its own")
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Minute)
+	defer cancel()
+	workRoot := removalWorkRoot(t, "removal-wait-gap")
+	host, signalDaemon, _ := nestedUnixDaemon(ctx, t, workRoot)
+	// The Orker and this test's own reads now reach the nested daemon.
+	t.Setenv("DOCKER_HOST", host)
+	sock := strings.TrimPrefix(host, "unix://")
+	wrapper := newWaitHoldingCLI(t, containerCLI(t), sock)
+	activities := removalLife(ctx, t, proof.OrkerID("removal-wait-gap"), workRoot,
+		&orker.DockerRuntime{Bin: wrapper.path})
+	orker.ListInterruptions(activities.Dispatcher(), orker.InterruptionType(orker.ReasonContainerStoppedByRuntime))
+	const ticking = `while :; do echo tick; sleep 1; done`
+
+	run := func(t *testing.T, name, mode, command string, grace int32, during func(container string)) error {
+		t.Helper()
+		wrapper.resetForRow(t, mode)
+		in := removalInput(t, name, "/bin/sh", "-c", command)
+		if grace > 0 {
+			in.CancellationGracePeriodSeconds = grace
+		}
+		done := make(chan error, 1)
+		go func() {
+			_, err := activities.Dispatcher().Execute(ctx, in)
+			done <- err
+		}()
+		awaitCondition(ctx, t, "the Orker's wait call was held", func() bool {
+			_, err := os.Stat(wrapper.held)
+			return err == nil
+		})
+		container := awaitLabelled(ctx, t, "ork.run="+in.GetRunId())
+		awaitTicks(ctx, t, container, 1)
+		awaitCondition(ctx, t, "the container's event stream is running", func() bool {
+			return eventsRunning(ctx, t, container)
+		})
+		during(container)
+		select {
+		case err := <-done:
+			if got := wrapper.waitCount(t); got != 1 {
+				t.Errorf("the attempt's runtime wait ran %d times, want 1: one attempt", got)
+			}
+			return err
+		case <-ctx.Done():
+			t.Fatalf("the attempt never ended: %v", ctx.Err())
+		}
+		return nil
+	}
+	settled := func(t *testing.T) {
+		t.Helper()
+		awaitNestedDaemon(ctx, t, host)
+		activities.RetryRemovals(ctx)
+	}
+
+	t.Run("the daemon is down at the probe", func(t *testing.T) {
+		err := run(t, "wait_gap_down", "socket", ticking, 0, func(string) {
+			signalDaemon("TERM")
+		})
+		app := asApplicationError(t, err)
+		if want := orker.InterruptionType(orker.ReasonContainerStoppedByRuntime); app.Type() != want || !app.NonRetryable() {
+			t.Errorf("the attempt ended type %q non-retryable=%v, want %q non-retryable: its runtime reported the stop and end, then went away",
+				app.Type(), app.NonRetryable(), want)
+		}
+		if !strings.Contains(err.Error(), orker.ReasonContainerStoppedByRuntime) ||
+			!strings.Contains(err.Error(), "could not reach its runtime") ||
+			!strings.Contains(err.Error(), "runtime itself went away") {
+			t.Errorf("the attempt ended %v, want %s from a wait that could not reach the runtime, which then went away",
+				err, orker.ReasonContainerStoppedByRuntime)
+		}
+		var detail *orkstackv1.ActivityFailureDetail
+		if err := app.Details(&detail); err != nil || detail.GetReasonCode() != orker.ReasonContainerStoppedByRuntime {
+			t.Errorf("the failure detail's reason = %q (%v), want %s", detail.GetReasonCode(), err, orker.ReasonContainerStoppedByRuntime)
+		}
+		settled(t)
+	})
+
+	t.Run("the daemon is back first", func(t *testing.T) {
+		err := run(t, "wait_gap_back", "file", ticking, 0, func(string) {
+			signalDaemon("TERM")
+			awaitNestedDaemon(ctx, t, host)
+			wrapper.releaseWait(t)
+		})
+		app := asApplicationError(t, err)
+		if app.Type() != orker.CategoryInfrastructureError || app.NonRetryable() {
+			t.Errorf("the attempt ended type %q non-retryable=%v, want a retryable %s under the task's own policy",
+				app.Type(), app.NonRetryable(), orker.CategoryInfrastructureError)
+		}
+		if !strings.Contains(err.Error(), orker.ReasonContainerStoppedByRuntime) {
+			t.Errorf("the attempt ended %v, want %s", err, orker.ReasonContainerStoppedByRuntime)
+		}
+		if strings.Contains(err.Error(), "runtime itself went away") {
+			t.Errorf("the attempt says its runtime went away though the daemon was back first: %v", err)
+		}
+		var detail *orkstackv1.ActivityFailureDetail
+		if err := app.Details(&detail); err != nil || detail.GetReasonCode() != orker.ReasonContainerStoppedByRuntime {
+			t.Errorf("the failure detail's reason = %q (%v), want %s", detail.GetReasonCode(), err, orker.ReasonContainerStoppedByRuntime)
+		}
+		settled(t)
+	})
+
+	t.Run("a daemon SIGKILLed after its SIGTERM before the end", func(t *testing.T) {
+		// 40 s is the container's recorded stop timeout, longer than the
+		// event stream's settle. The workload ignores TERM after saying it
+		// got it, so the stream hears the stop and never the end.
+		const ignoring = `trap 'echo got > /orkstack/output/term; trap "" TERM' TERM; ` + ticking
+		err := run(t, "wait_gap_kill", "socket", ignoring, 40, func(string) {
+			signalDaemon("TERM")
+			marker := filepath.Join(attemptDirectoryOf(t, workRoot, removalRunID("wait_gap_kill")), "output", "term")
+			awaitCondition(ctx, t, "the workload received the daemon's stop", func() bool {
+				_, err := os.Stat(marker)
+				return err == nil
+			})
+			signalDaemon("KILL")
+		})
+		app := asApplicationError(t, err)
+		if app.Type() != orker.CategoryInfrastructureError || app.NonRetryable() {
+			t.Errorf("the attempt ended type %q non-retryable=%v, want a retryable %s",
+				app.Type(), app.NonRetryable(), orker.CategoryInfrastructureError)
+		}
+		if want := orker.InterruptionType(orker.ReasonContainerStoppedByRuntime); app.Type() == want {
+			t.Errorf("the attempt was typed as the interruption %q, which would re-dispatch a task that has no retry:", app.Type())
+		}
+		if !strings.Contains(err.Error(), orker.ReasonRuntimeRefused) {
+			t.Errorf("the attempt ended %v, want %s", err, orker.ReasonRuntimeRefused)
+		}
+		var detail *orkstackv1.ActivityFailureDetail
+		if err := app.Details(&detail); err != nil || detail.GetReasonCode() != orker.ReasonRuntimeRefused {
+			t.Errorf("the failure detail's reason = %q (%v), want %s", detail.GetReasonCode(), err, orker.ReasonRuntimeRefused)
+		}
+		settled(t)
+	})
 }

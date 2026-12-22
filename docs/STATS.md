@@ -562,19 +562,28 @@ reserved, never what it cost; what the kernel measured is in the fields
 below, beside them and never folded into them.
 
 **Measured beside reserved.** Each attempt record also carries what its
-container's cgroup reported (`TaskAttempt.measured`, written by v0.4.0
-Orkers; `orker.usage_sample_interval`), and each row folds it apart from the
-reservation:
+container's cgroup, or its container engine, reported (`TaskAttempt.measured`,
+written by v0.4.0 Orkers and `ENGINE_STATS` by v0.5.0 Orkers;
+`orker.usage_sample_interval`, `orker.usage_source`), and each row folds it
+apart from the reservation:
 
 | Field | Definition |
 |---|---|
-| `attempts_measured` | records whose cgroup was read |
+| `attempts_measured` | records whose cgroup or engine stats were read |
 | `measured_cpu_seconds` | Σ the container's CPU time over those records: a lower bound, read at the last sample |
 | `reserved_cpu_seconds_measured` | Σ reserved cpu × held time over the measured records that carry a reservation |
 | `cpu_efficiency` | those same records' measured cpu-seconds ÷ `reserved_cpu_seconds_measured`: one population on both sides, so a measured attempt with no reservation is in neither |
 | `memory_peak_bytes_max` | the largest peak any measured record saw |
 | `memory_utilization_p50`, `_p95` | peak ÷ limit over records whose container had a limit and either whose peak is the kernel's own or that were stopped at the limit (which count as at it); a sampled peak would understate it and is left out. From a fixed histogram in 0.5 % steps: the upper edge of the quantile's step, computed in integers, so the same on every replica; at or above the limit reads 1 |
 | `attempts_unmeasured_by_reason` | records that measured nothing, by `UnmeasuredReason`; a record an Orker older than v0.4.0 wrote, or one naming a reason this engine does not know, counts under `UNMEASURED_REASON_UNSPECIFIED`. With `attempts_measured` it accounts for every record; attempts that left none are `unreported_attempts` |
+
+`ENGINE_STATS` is the Docker engine's own stats API, read through the CLI's
+`dial-stdio` when the Orker cannot see the container's cgroup (or when
+`orker.usage_source: engine` selects it). The engine has no stats after the
+container exits, so an `ENGINE_STATS` record's peak is never exact and its CPU
+is a lower bound read at its last sample; it counts in `attempts_measured`,
+`measured_cpu_seconds`, `cpu_efficiency` and `memory_peak_bytes_max`, but its
+peaks never enter the memory-utilisation percentiles.
 
 Measured usage is best-effort and never decides admission: a budget is held
 against the reservation alone.

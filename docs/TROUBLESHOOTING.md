@@ -353,7 +353,7 @@ Every failed task attempt has a category and a reason code. The category decides
 
 | Category | Retry by default | Examples |
 |---|---|---|
-| `ActivityFailed` | per the task's `retry:` | `CONTAINER_EXIT_NONZERO` |
+| `ActivityFailed` | per the task's `retry:` | `CONTAINER_EXIT_NONZERO`, `CONTAINER_OOM_KILLED` |
 | `InfrastructureError` | per policy; a few host misconfigurations are never retried | `IMAGE_PULL_FAILED`, `CONTAINER_STOPPED_BY_RUNTIME`, `WORKSPACE_NOT_BINDABLE` |
 | `ContractViolation` | never | `VALUES_MISSING`, `RENDER_FAILED`, `TEMPLATE_BUDGET_EXCEEDED` |
 | `TimedOut` | not retried by default | `CONTAINER_TIMEOUT`, `PIN_TIMEOUT` |
@@ -363,7 +363,7 @@ The categories are defined in ([OCI_ACTIVITY_CONTRACT.md](./OCI_ACTIVITY_CONTRAC
 
 ### A task failed with `CONTAINER_EXIT_NONZERO` ("the container exited N")
 
-**Cause.** The container exited with a non-zero status. Every non-zero status of a container that ended on its own is this reason, whatever the number. When the kernel killed the container for exceeding its memory limit, the message says so (`internal/orker/oci_dispatcher.go`, the exit-capture step). Category `ActivityFailed`, retried per the task's `retry:` ([OCI_ACTIVITY_CONTRACT.md](./OCI_ACTIVITY_CONTRACT.md), "8.2 Reason codes").
+**Cause.** The container exited with a non-zero status. Every non-zero status of a container that ended on its own is this reason, whatever the number, unless its runtime reported an OOM kill (`CONTAINER_OOM_KILLED`) or stopped the container from outside (`CONTAINER_STOPPED_BY_RUNTIME`). When the runtime could not say whether the kernel killed it for exceeding its memory limit, the message says so; when the runtime denied a kill its cgroup counted, the message names the count and the Orker logs a warning (`internal/orker/oci_dispatcher.go`, the exit-capture step). Category `ActivityFailed`, retried per the task's `retry:` ([OCI_ACTIVITY_CONTRACT.md](./OCI_ACTIVITY_CONTRACT.md), "8.2 Reason codes").
 
 **Confirm.**
 
@@ -373,7 +373,21 @@ orkctl run logs <run-id> -t <task> --attempt <n>       # what the task wrote on 
 orkctl run artifacts <run-id> -t <task>                # the recorded stdout and stderr artifacts
 ```
 
-**Fix.** Fix the workload. For a memory kill, raise `resources.memory` on the task, within the Orker's cap. A request above the cap fails `RESOURCE_REQUEST_REFUSED` ([DSL.md](./DSL.md), "Tasks"; [OCI_ACTIVITY_CONTRACT.md](./OCI_ACTIVITY_CONTRACT.md), "8.2 Reason codes").
+**Fix.** Fix the workload. If the message says the runtime could not tell whether the kernel killed it for exceeding its memory limit, treat it as a possible memory kill: lower the task's memory use or raise `resources.memory` within the Orker's cap. A request above the cap fails `RESOURCE_REQUEST_REFUSED` ([DSL.md](./DSL.md), "Tasks"; [OCI_ACTIVITY_CONTRACT.md](./OCI_ACTIVITY_CONTRACT.md), "8.2 Reason codes").
+
+### A task failed with `CONTAINER_OOM_KILLED` ("the kernel killed a process in it...")
+
+**Cause.** The container runtime reported that the kernel killed a process in the container for exceeding its memory limit. The message names the exit code, the effective limit and the remedy, raising `resources.memory`. Category `ActivityFailed`, retried per the task's `retry:`; a task without one fails on the first attempt. Failure breakdowns and flakes split this cause across `CONTAINER_EXIT_NONZERO` and `CONTAINER_OOM_KILLED` for runs on either side of the upgrade ([REASONS.md](./REASONS.md), "CONTAINER_OOM_KILLED"; [OCI_ACTIVITY_CONTRACT.md](./OCI_ACTIVITY_CONTRACT.md), "8.2 Reason codes").
+
+**Confirm.** The same commands show the exit code and message, the task's logs, and its recorded streams:
+
+```bash
+orkctl run attempts <run-id> -t <task>
+orkctl run logs <run-id> -t <task> --attempt <n>
+orkctl run artifacts <run-id> -t <task>
+```
+
+**Fix.** Raise `resources.memory` on the task, within the Orker's cap, or lower what the task holds in memory. A request above the cap fails `RESOURCE_REQUEST_REFUSED` ([DSL.md](./DSL.md), "Tasks"; [OCI_ACTIVITY_CONTRACT.md](./OCI_ACTIVITY_CONTRACT.md), "8.2 Reason codes").
 
 ### A task failed with `CONTAINER_STOPPED_BY_RUNTIME` ("the container runtime stopped the container")
 
@@ -381,7 +395,7 @@ orkctl run artifacts <run-id> -t <task>                # the recorded stdout and
 
 **Confirm.** On the Orker's host, read the daemon's log around the attempt's end, for example `journalctl -u docker`, and look for who ran `stop`, `kill` or `rm --force` against that container.
 
-**Fix.** Nothing in the workload. When the Orker saw the daemon itself go away (the message says the runtime itself went away), or the Orker was stopping, the task runs again without spending an attempt. Otherwise, an operator's stop, it retries under the task's `retry:`, so give a task that should survive one a `retry:`. Drain an Orker before restarting its daemon (`orkctl orker drain`).
+**Fix.** Nothing in the workload. When the Orker saw its Docker daemon itself go away (the message says the runtime itself went away), or the Orker was stopping, the task runs again without spending an attempt. Otherwise, an operator's stop, it retries under the task's `retry:`, so give a task that should survive one a `retry:`. A restart of Podman's API service stops no container, so it is never read as the runtime stopping one. Drain an Orker before restarting its daemon (`orkctl orker drain`).
 
 ### A task failed with `CONTAINER_TIMEOUT` ("exceeded its timeout of N seconds")
 

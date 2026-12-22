@@ -166,16 +166,22 @@ func TestSampler_CoresAreTheRateBetweenItsLastTwoReadings(t *testing.T) {
 type locatingRuntime struct {
 	*phaseCapturingRuntime
 	read cgroupReader
+	// method is the method the stand-in reports (usageCgroupV2 when zero).
+	method usageMethod
 	// located, when set, is what a locate waits for.
 	located chan struct{}
 }
 
-func (r *locatingRuntime) usageLocator(ContainerID, cgroupHost) func(context.Context) (cgroupReader, usageMethod, error) {
+func (r *locatingRuntime) usageLocator(ContainerID, cgroupHost, UsageSource) func(context.Context) (cgroupReader, usageMethod, error) {
 	return func(context.Context) (cgroupReader, usageMethod, error) {
 		if r.located != nil {
 			<-r.located
 		}
-		return r.read, usageCgroupV2, nil
+		method := r.method
+		if method == 0 {
+			method = usageCgroupV2
+		}
+		return r.read, method, nil
 	}
 }
 
@@ -243,6 +249,159 @@ func TestDispatcher_MeasuresTheContainerItStarted(t *testing.T) {
 	}
 }
 
+// TestUsageWiring_EngineStatsMethodFallbackAndSkip: an engine-stats reading
+// records ENGINE_STATS, moves the attempt only under auto (counted as a
+// fallback), counts samples skipped while a previous engine read ran, keeps
+// the last reading with peak_exact false when the engine has no final read,
+// and with no reading at all says ENGINE_STATS_UNAVAILABLE.
+func TestUsageWiring_EngineStatsMethodFallbackAndSkip(t *testing.T) {
+	at := func(s int64) time.Time { return time.Unix(s, 0).UTC() }
+
+	t.Run("method mapping", func(t *testing.T) {
+		record := &orkstackv1.TaskAttempt{}
+		recordMeasured(record, measuredUsage{
+			method: usageEngineStats, cpuSeconds: 2.5, memoryPeak: 1024, limit: 2048,
+			samples: 2, firstSample: at(101), lastSample: at(105), started: at(100), exited: at(106),
+		})
+		m := record.GetMeasured()
+		if m.GetMethod() != orkstackv1.MeasurementMethod_MEASUREMENT_METHOD_ENGINE_STATS ||
+			m.GetCpuSeconds() != 2.5 || m.GetMemoryPeakBytes() != 1024 || m.GetMemoryPeakExact() ||
+			m.GetMemoryLimitBytes() != 2048 || m.GetSamples() != 2 ||
+			m.GetUnmeasuredReason() != orkstackv1.UnmeasuredReason_UNMEASURED_REASON_UNSPECIFIED {
+			t.Fatalf("recorded engine stats = %v", m)
+		}
+	})
+
+	t.Run("auto counts fallback and skipped reads, keeps last with no explicit peak", func(t *testing.T) {
+		timers := newFakeTimers()
+		calls := 0
+		read := func(final bool) (cgroupReading, error) {
+			calls++
+			switch calls {
+			case 1:
+				return cgroupReading{}, errEngineStatsSkipped
+			case 2:
+				return cgroupReading{cpuSeconds: 2, memory: 50, memoryPeak: 100, peakRead: true, limit: 200}, nil
+			default:
+				return cgroupReading{}, errCgroupGone
+			}
+		}
+		deps := samplerDeps{
+			locate: func(context.Context) (cgroupReader, usageMethod, error) {
+				return read, usageEngineStats, nil
+			},
+			interval: 5 * time.Second,
+			source:   UsageSourceAuto,
+			after:    timers.after,
+			now:      func() time.Time { return time.Unix(100, 0) },
+		}
+		s := startUsageSampler(context.Background(), deps)
+		timers.await(t, 1)
+		timers.fire(0) // skipped: previous read still running
+		timers.await(t, 2)
+		timers.fire(1) // one good reading
+		timers.await(t, 3)
+		got := s.finish(false)
+		if got.method != usageEngineStats || !got.engineFallback || got.engineReadsSkipped != 1 ||
+			got.samples != 1 || got.cpuSeconds != 2 || got.memoryPeak != 100 || got.limit != 200 ||
+			got.peakExact || got.reason != reasonNone {
+			t.Fatalf("measured = %+v; want ENGINE_STATS, auto fallback, one skipped read, last sample kept, peak not exact", got)
+		}
+	})
+
+	t.Run("explicit engine is not a fallback", func(t *testing.T) {
+		timers := newFakeTimers()
+		calls := 0
+		read := func(final bool) (cgroupReading, error) {
+			calls++
+			if calls == 1 {
+				return cgroupReading{cpuSeconds: 1, memory: 10, memoryPeak: 10, limit: 20}, nil
+			}
+			return cgroupReading{}, errCgroupGone
+		}
+		deps := samplerDeps{
+			locate: func(context.Context) (cgroupReader, usageMethod, error) {
+				return read, usageEngineStats, nil
+			},
+			interval: 5 * time.Second,
+			source:   UsageSourceEngine,
+			after:    timers.after,
+			now:      func() time.Time { return time.Unix(100, 0) },
+		}
+		s := startUsageSampler(context.Background(), deps)
+		timers.await(t, 1)
+		timers.fire(0)
+		timers.await(t, 2)
+		got := s.finish(false)
+		if got.method != usageEngineStats || got.engineFallback || got.samples != 1 || got.peakExact {
+			t.Fatalf("measured = %+v; want ENGINE_STATS, not a fallback, last sample", got)
+		}
+	})
+
+	t.Run("no reading is ENGINE_STATS_UNAVAILABLE", func(t *testing.T) {
+		timers := newFakeTimers()
+		read := func(bool) (cgroupReading, error) {
+			return cgroupReading{}, fmt.Errorf("%w: the CLI exited 1", errCgroupRead)
+		}
+		deps := samplerDeps{
+			locate: func(context.Context) (cgroupReader, usageMethod, error) {
+				return read, usageEngineStats, nil
+			},
+			interval: 5 * time.Second,
+			source:   UsageSourceEngine,
+			after:    timers.after,
+			now:      func() time.Time { return time.Unix(100, 0) },
+		}
+		s := startUsageSampler(context.Background(), deps)
+		timers.await(t, 1)
+		got := s.finish(false)
+		if got.method != usageUnmeasured || got.reason != reasonEngineStatsUnavailable || got.engineFallback {
+			t.Fatalf("measured = %+v; want UNMEASURED ENGINE_STATS_UNAVAILABLE", got)
+		}
+		record := &orkstackv1.TaskAttempt{}
+		recordMeasured(record, got)
+		if m := record.GetMeasured(); m.GetMethod() != orkstackv1.MeasurementMethod_MEASUREMENT_METHOD_UNMEASURED ||
+			m.GetUnmeasuredReason() != orkstackv1.UnmeasuredReason_UNMEASURED_REASON_ENGINE_STATS_UNAVAILABLE {
+			t.Fatalf("recorded = %v; want UNMEASURED ENGINE_STATS_UNAVAILABLE", m)
+		}
+	})
+}
+
+// TestDispatcher_EngineStatsReachesTheObserver: an engine-stats attempt's
+// method and auto-fallback reach the observer's AttemptOutcome, as its record
+// carries them.
+func TestDispatcher_EngineStatsReachesTheObserver(t *testing.T) {
+	var suite testsuite.WorkflowTestSuite
+	env := suite.NewTestActivityEnvironment()
+	obs := &fakePhaseObserver{}
+	dispatcher := newPhaseDispatcher(t, &phaseCapturingRuntime{}, obs)
+	dispatcher.Runtime = &locatingRuntime{
+		phaseCapturingRuntime: &phaseCapturingRuntime{},
+		method:                usageEngineStats,
+		read: func(bool) (cgroupReading, error) {
+			return cgroupReading{cpuSeconds: 2, memoryPeak: 64, peakRead: true, limit: 128}, nil
+		},
+	}
+	dispatcher.UsageSource = UsageSourceAuto
+	dispatcher.UsageSampleInterval = DefaultUsageSampleInterval
+	dispatcher.heartbeaters = sdkRouteHeartbeater
+	in := baseExportInput("usage-engine-stats")
+	activityFn := func(ctx context.Context) error {
+		_, err := dispatcher.Execute(ctx, in)
+		return err
+	}
+	env.RegisterActivity(activityFn)
+	if _, err := env.ExecuteActivity(activityFn); err != nil {
+		t.Fatalf("ExecuteActivity: %v", err)
+	}
+	_, _, ends, outcome := obs.recorded()
+	if ends != 1 || outcome.Usage.GetMethod() != orkstackv1.MeasurementMethod_MEASUREMENT_METHOD_ENGINE_STATS ||
+		outcome.Usage.GetCpuSeconds() != 2 || !outcome.UsageEngineFallback {
+		t.Fatalf("End %d times with usage %v, fallback %v; want once, ENGINE_STATS, fallback true",
+			ends, outcome.Usage, outcome.UsageEngineFallback)
+	}
+}
+
 // TestRecordMeasured_PutsTheUsageOnTheAttemptRecord: the record carries the
 // sampler's final usage field for field, its instants included, and an
 // unmeasured attempt carries only its method and reason, never zeros that read
@@ -275,6 +434,7 @@ func TestRecordMeasured_PutsTheUsageOnTheAttemptRecord(t *testing.T) {
 		reasonDisabled:               orkstackv1.UnmeasuredReason_UNMEASURED_REASON_DISABLED,
 		reasonStartFailed:            orkstackv1.UnmeasuredReason_UNMEASURED_REASON_START_FAILED,
 		reasonCgroupUnverified:       orkstackv1.UnmeasuredReason_UNMEASURED_REASON_CGROUP_UNVERIFIED,
+		reasonEngineStatsUnavailable: orkstackv1.UnmeasuredReason_UNMEASURED_REASON_ENGINE_STATS_UNAVAILABLE,
 	}
 	for reason, wire := range reasons {
 		record := &orkstackv1.TaskAttempt{}
@@ -295,8 +455,8 @@ func TestRecordMeasured_PutsTheUsageOnTheAttemptRecord(t *testing.T) {
 		m.GetContainerStartedAt() != nil || m.GetContainerExitedAt() != nil {
 		t.Fatalf("not run: measured = %v, want NOT_RUN without instants", m)
 	}
-	if len(reasons) != int(reasonCgroupUnverified) {
-		t.Fatalf("the table names %d reasons; usageReason has %d", len(reasons), reasonCgroupUnverified)
+	if len(reasons) != int(reasonEngineStatsUnavailable) {
+		t.Fatalf("the table names %d reasons; usageReason has %d", len(reasons), reasonEngineStatsUnavailable)
 	}
 }
 

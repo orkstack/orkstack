@@ -20,7 +20,7 @@ import (
 // rather than derived from the map under test, so a code that lost its row
 // fails here instead of silently agreeing with itself.
 var allReasonCodes = []string{
-	ReasonContainerExitNonzero, ReasonContainerTimeout, ReasonRuntimeRefused, ReasonContainerStoppedByRuntime,
+	ReasonContainerExitNonzero, ReasonContainerOOMKilled, ReasonContainerTimeout, ReasonRuntimeRefused, ReasonContainerStoppedByRuntime,
 	ReasonWorkspaceNotBindable, ReasonWorkdirNotBindable, ReasonImagePullFailed,
 	ReasonImageDigestMismatch, ReasonImageNotPinned, ReasonValuesMissing,
 	ReasonValuesMalformed, ReasonValuesTooLarge, ReasonArtifactNotAFile,
@@ -82,6 +82,8 @@ func TestReasonCodes_RetryabilityFollowsTheTable(t *testing.T) {
 	}{
 		{ReasonContainerExitNonzero, CategoryActivityFailed, true,
 			"every non-zero status Wait returns is the workload's own, whatever the number"},
+		{ReasonContainerOOMKilled, CategoryActivityFailed, true,
+			"the kernel killed a process in the container for memory; the workload failed and memory use can be input- or timing-dependent"},
 		{ReasonContainerTimeout, CategoryTimedOut, false,
 			"a workload that timed out once would time out again on the same wall clock (§8.1)"},
 		{ReasonRuntimeRefused, CategoryInfrastructureError, true,

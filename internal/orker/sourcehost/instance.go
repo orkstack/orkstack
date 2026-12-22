@@ -51,6 +51,10 @@ type Ending struct {
 	Retried bool
 	// exited: its container is gone.
 	exited bool
+	// violationName and violationReason are the ViolationError's parts when
+	// this is a contract violation, kept for a bounded after-end log line.
+	violationName   string
+	violationReason string
 }
 
 // Instance runs one event-source container's lanes (06, 01 §5): the beat,
@@ -70,6 +74,9 @@ type Instance struct {
 	// Metrics is told what the instance measures (metrics.go); nil measures
 	// nothing.
 	Metrics Metrics
+	// Warn logs an after-end finding; the host sets it to its logger, which
+	// carries the namespace, source and instance. Nil drops the line.
+	Warn func(msg string, args ...any)
 
 	mu       sync.Mutex
 	waiter   *Waiter
@@ -161,10 +168,11 @@ func (in *Instance) Run(ctx context.Context) Ending {
 	in.mu.Unlock()
 	var wg sync.WaitGroup
 	for i, d := range in.Drivers {
-		d.Limit, d.Hold = in.DeliveryLimit, in.heldBack
+		d.Limit, d.Hold, d.stopping = in.DeliveryLimit, in.heldBack, in.isStopping
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
+			defer d.done.Store(true)
 			defer in.laneRecovered(d)
 			in.lane(work, i)
 		}()
@@ -178,7 +186,8 @@ func (in *Instance) Run(ctx context.Context) Ending {
 		in.windDown(stopPolls, cancel, done)
 	}
 	cancel()
-	in.lanesEnded(done)
+	timedOut := in.lanesEnded(done)
+	in.sweepLanes(timedOut)
 	in.measuresEnd()
 	if ending.stops() {
 		// What a lane found while it finished is not a clean stop.
@@ -197,16 +206,53 @@ func (in *Instance) Run(ctx context.Context) Ending {
 // has kept the contract: a stop that was asked for, or a pause.
 func (e Ending) stops() bool { return e.Reason == "" && !e.exited }
 
-// lanesEnded waits for the lanes, which were cancelled, to end.
-func (in *Instance) lanesEnded(done <-chan struct{}) {
+// lanesEnded waits for the lanes, which were cancelled, to end, and reports
+// whether the bound ran out before every one had.
+func (in *Instance) lanesEnded(done <-chan struct{}) (timedOut bool) {
 	bound := time.NewTimer(lanesEnd)
 	defer bound.Stop()
 	select {
 	case <-done:
+		return false
 	case <-bound.C:
-		if len(in.Drivers) > 0 {
-			in.Drivers[0].failed("stalled", errors.New("a lane of this Orker's own did not end"))
+		return len(in.Drivers) > 0
+	}
+}
+
+// sweepLanes looks once more for a second answer after the lanes ended. It
+// reads only a lane whose goroutine has ended (done), never a live driver; a
+// lane still running at the bound is skipped, and the timeout is told once as
+// today's stalled. Findings are logged and counted as after_end and never
+// change the ending.
+func (in *Instance) sweepLanes(timedOut bool) {
+	for _, d := range in.Drivers {
+		if !d.done.Load() {
+			continue
 		}
+		if err := d.secondAnswer(); err != nil {
+			in.afterEndError(err)
+		}
+	}
+	if timedOut && len(in.Drivers) > 0 {
+		in.Drivers[0].failed("stalled", errors.New("a lane of this Orker's own did not end"))
+	}
+}
+
+// afterEndError counts and logs one finding found after the lanes ended.
+func (in *Instance) afterEndError(err error) {
+	var v *servicehost.ViolationError
+	if errors.As(err, &v) {
+		in.noteAfterEnd(SafeWord(v.Name, 128) + ": " + SafeWord(v.Reason, 128))
+		return
+	}
+	in.noteAfterEnd(SafeWord(err.Error(), 128))
+}
+
+// noteAfterEnd counts one after-end finding and logs it, bounded.
+func (in *Instance) noteAfterEnd(detail string) {
+	in.metrics().Error(ErrAfterEnd)
+	if in.Warn != nil {
+		in.Warn("an event source's lane broke the contract after the attempt had ended", "detail", detail)
 	}
 }
 
@@ -295,12 +341,38 @@ func (in *Instance) DeliveryLimit() (int, time.Time) {
 }
 
 func (in *Instance) finish(e Ending) {
+	won := false
 	in.once.Do(func() {
+		won = true
 		in.mu.Lock()
 		end := in.endings()
 		in.mu.Unlock()
 		end <- e
 	})
+	if won || e == (Ending{}) {
+		return
+	}
+	if e.violationName != "" || e.violationReason != "" {
+		in.noteAfterEnd(SafeWord(e.violationName, 128) + ": " + SafeWord(e.violationReason, 128))
+		return
+	}
+	detail := e.Detail
+	if detail == "" {
+		detail = e.Reason
+	}
+	if detail == "" {
+		detail = e.Stop
+	}
+	if detail == "" {
+		detail = e.Paused
+	}
+	if detail == "" && e.exited {
+		detail = "exited"
+	}
+	if detail == "" {
+		detail = "the attempt ended"
+	}
+	in.noteAfterEnd(SafeWord(detail, 128))
 }
 
 // endings is where the instance's one ending goes, which may come before it
@@ -449,7 +521,8 @@ func (in *Instance) readStatus(now time.Time, last *servicehost.StepID) (Ending,
 func violationEnding(err error) Ending {
 	var v *servicehost.ViolationError
 	if errors.As(err, &v) {
-		return Ending{Reason: eventsources.ReasonServiceContractViolation, Detail: v.Error()}
+		return Ending{Reason: eventsources.ReasonServiceContractViolation, Detail: v.Error(),
+			violationName: v.Name, violationReason: v.Reason}
 	}
 	return Ending{Reason: eventsources.ReasonServiceHostStalled, Retried: true, Detail: err.Error()}
 }
@@ -818,6 +891,12 @@ func (in *Instance) hold(ctx context.Context, i int, d *LaneDriver, ex Exchange)
 				return in.settled(ctx, res)
 			}
 		case <-look.C:
+			if !in.isStopping() && ctx.Err() == nil {
+				if err := d.secondAnswerHeld(); err != nil {
+					in.finish(endingFor(err))
+					return false
+				}
+			}
 			expired, err := d.HoldExpired(ctx, h.msg)
 			if err != nil {
 				in.finish(endingFor(err))

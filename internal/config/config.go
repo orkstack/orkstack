@@ -400,6 +400,7 @@ var Schema = []Var{
 	{Path: "orker.registry_auth_file", Env: "ORK_ORKER_REGISTRY_AUTH_FILE", Binaries: usesOrker, Kind: KindString, File: true, Default: EmptyDefault},
 	{Path: "orker.task_log_export", Env: "ORK_ORKER_TASK_LOG_EXPORT", Binaries: usesOrker, Kind: KindBool, Default: "false"},
 	{Path: "orker.heartbeat_interval", Env: "ORK_ORKER_HEARTBEAT_INTERVAL", Binaries: usesOrker, Kind: KindDuration, Default: formatDuration(orker.DefaultHeartbeatInterval)},
+	{Path: "orker.usage_source", Env: orker.UsageSourceVar, Binaries: usesOrker, Kind: KindString, Default: string(orker.DefaultUsageSource)},
 	{Path: "orker.usage_sample_interval", Env: orker.UsageSampleIntervalVar, Binaries: usesOrker, Kind: KindDuration, Default: formatDuration(orker.DefaultUsageSampleInterval)},
 	{Path: "orker.usage_engine_cgroup", Env: orker.UsageEngineCgroupVar, Binaries: usesOrker, Kind: KindString, Default: EmptyDefault},
 	{Path: "orker.usage_log_interval", Env: orker.UsageLogIntervalVar, Binaries: usesOrker, Kind: KindDuration, Default: formatDuration(orker.DefaultUsageLogInterval)},

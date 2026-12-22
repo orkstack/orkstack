@@ -36,6 +36,12 @@ type SourceHosting struct {
 	// Observer is the Orker's telemetry for the instances it hosts
 	// (internal/telemetry); nil measures nothing.
 	Observer sourcehost.Observer
+	// InstanceLog returns the logger for one instance's namespace-bearing
+	// process warnings, chosen from the telemetry selection the engine
+	// confirmed (E179). Nil leaves them on the process logger; a selection
+	// whose sink is unknown or exports no logs yields a local-only logger, never
+	// the default sink. cmd/orker builds it from Sinks.ForNamespaced.
+	InstanceLog func(*orkstackv1.TelemetrySelection) *slog.Logger
 }
 
 // SetHosting is what this Orker hosts event sources with; it is set before its
@@ -209,9 +215,11 @@ type instanceHost struct {
 	// laneSaid is when a lane's failure of each kind was last said.
 	laneSaid map[string]time.Time
 	// metrics is what the attempt measures (sourcehost/metrics.go): bound when it
-	// is taken, routed by its first accepted confirmation. routed is run's alone.
-	metrics sourcehost.InstanceMetrics
-	routed  bool
+	// is taken, routed by its first accepted confirmation. routed and telemetry
+	// are run's alone; telemetry is the selection that routing pinned.
+	metrics   sourcehost.InstanceMetrics
+	routed    bool
+	telemetry *orkstackv1.TelemetrySelection
 	// heldEnds hears why what the instance holds (its tokens, its credentials)
 	// cannot be kept, which ends its conversation; run's alone, nil before.
 	heldEnds chan *instanceFailure
@@ -372,9 +380,26 @@ func (e instanceEnding) failed() bool {
 	return e.Reason != "" && (!ok || row.Retried == eventsources.RetryBackoff || row.Completes != orkstackv1.InstanceEnd_INSTANCE_END_STOPPED && row.Retried == eventsources.RetryNone)
 }
 
+func (h *instanceHost) loggerAttrs() []any {
+	return []any{"namespace", h.in.GetNamespace(), "event_source", h.in.GetName(), "event_source_id", h.in.GetEventSourceId(),
+		"instance", h.in.GetIndex(), "epoch", h.in.GetEpoch(), "attempt", h.attempt}
+}
+
 func (h *instanceHost) logger() *slog.Logger {
-	return h.a.dispatcher.logger().With("namespace", h.in.GetNamespace(), "event_source", h.in.GetName(), "event_source_id", h.in.GetEventSourceId(),
-		"instance", h.in.GetIndex(), "epoch", h.in.GetEpoch(), "attempt", h.attempt)
+	return h.a.dispatcher.logger().With(h.loggerAttrs()...)
+}
+
+// instanceLogger is the logger for process records that carry this
+// instance's namespace: the selection's own sink when cmd/orker routes one,
+// else the process logger (tests and embedders without a route).
+func (h *instanceHost) instanceLogger(sel *orkstackv1.TelemetrySelection) *slog.Logger {
+	base := h.a.dispatcher.logger()
+	if h.a.hosting != nil && h.a.hosting.InstanceLog != nil {
+		if l := h.a.hosting.InstanceLog(sel); l != nil {
+			base = l
+		}
+	}
+	return base.With(h.loggerAttrs()...)
 }
 
 // endedBy is how the end of its context ends the attempt.
@@ -427,8 +452,8 @@ func (h *instanceHost) run(ctx context.Context) instanceEnding {
 		if !h.routed {
 			// Where its namespaced records go is pinned by the first confirmation
 			// that accepted it, and not by a later one.
-			h.routed = true
-			h.metrics.Route(first.Telemetry, first.Source.GetUses())
+			h.routed, h.telemetry = true, first.Telemetry
+			h.metrics.Route(h.telemetry, first.Source.GetUses())
 		}
 		confirmed := time.Now()
 		if f := h.prepare(ctx, first); f != nil {
@@ -619,6 +644,12 @@ func (h *instanceHost) newInstance(c *serviceContainer, first sourcehost.Confirm
 	atMostOnce := spec.Delivery == eventsources.DeliveryWord(orkstackv1.DeliveryClass_DELIVERY_CLASS_AT_MOST_ONCE)
 	instance := &sourcehost.Instance{Metrics: h.metrics, Door: h.door, Steps: c.answer, Asks: c.ask, Now: time.Now, Started: c.started, Hold: h.held,
 		Config: sourcehost.InstanceConfig{Limits: spec.Limits, Park: time.Duration(eventsources.ParkSeconds(spec.Limits.HoldSeconds)) * time.Second, AtMostOnce: atMostOnce}}
+	sel := h.telemetry
+	if sel == nil {
+		sel = first.Telemetry
+	}
+	warn := h.instanceLogger(sel)
+	instance.Warn = func(msg string, args ...any) { warn.Warn(msg, args...) }
 	if h.attempt == 1 {
 		instance.Config.Trial = h.in.GetTrial()
 	}

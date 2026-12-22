@@ -1095,6 +1095,14 @@ func TestIntegration_ExamplesRunWithNoInputs(t *testing.T) {
 				t.Fatalf("config.json = %v, want %v", got, want)
 			}
 		},
+		"oom_killed": func(t *testing.T) {
+			run := x.runToEnd("oom_killed")
+			requireRunStatus(t, run, orkstackv1.Status_STATUS_FAILED)
+			requireStatuses(t, run, orkstackv1.Status_STATUS_FAILED, "allocate")
+			if code := taskRunOf(t, run, "allocate").GetError().GetCode(); code != "CONTAINER_OOM_KILLED" {
+				t.Fatalf("allocate failed with %s, want CONTAINER_OOM_KILLED (%s)", code, taskRunOf(t, run, "allocate").GetError().GetMessage())
+			}
+		},
 		"poll_until_ready": func(t *testing.T) {
 			// httpbin answers 503 or 200 at random; the stand-in answers 503
 			// twice, so the run's polling is observed rather than likely.

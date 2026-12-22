@@ -167,6 +167,9 @@ type sourceRuntime struct {
 	starting func()
 	// removing is called as its container is removed, before it is.
 	removing func()
+	// secondAnswerOnStop writes empty.json for the poll in hand once stop.json
+	// appears: a second answer found at a stop.
+	secondAnswerOnStop bool
 }
 
 func (r *sourceRuntime) Remove(ctx context.Context, id ContainerID) error {
@@ -223,6 +226,7 @@ func (r *sourceRuntime) place(name, body string) {
 func (r *sourceRuntime) converse(ask string) {
 	var poll, verdict int64
 	var last time.Time
+	secondWritten := false
 	for {
 		select {
 		case <-r.done:
@@ -230,6 +234,12 @@ func (r *sourceRuntime) converse(ask string) {
 		case <-time.After(100 * time.Millisecond):
 		}
 		r.mu2.Lock()
+		if r.secondAnswerOnStop && !secondWritten && poll > 0 {
+			if _, err := os.Stat(filepath.Join(ask, "stop.json")); err == nil {
+				secondWritten = true
+				r.place("lanes/0/empty.json", fmt.Sprintf(`{"schemaVersion":1,"seq":%d}`, poll))
+			}
+		}
 		if r.status != "" && time.Since(last) > 10*time.Second || r.status != "" && last.IsZero() {
 			last = time.Now()
 			r.place(servicehost.StatusName, r.status)

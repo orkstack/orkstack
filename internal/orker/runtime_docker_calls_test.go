@@ -20,8 +20,9 @@ import (
 // (F-orker-storage-perf-5, -9, -10) without a daemon.
 //
 // Flags (files under dir): present (the image is local), pullfail, oom,
-// exitcode (Wait's status), created (`inspect {{.State.Status}}` answers
-// "created" while it exists), createfail (`create` is refused), createhang
+// exitcode (Wait's status), waitfail (`wait` cannot reach the daemon),
+// imagelabels (the JSON labels `image inspect .Config.Labels` answers),
+// created (`inspect {{.State.Status}}` answers "created" while it exists), createfail (`create` is refused), createhang
 // (`create` hangs for 30 s), rmfail-<id>, psfail, versionfail, runfail,
 // slowruns (its content N: the first N `run` invocations hang for 30 s, as a
 // daemon that is slow to start a container does), timeoutruns (its content N:
@@ -94,6 +95,14 @@ if [ -p "$S/live" ]; then echo "$*" > "$S/live"; fi
 if [ -e "$S/noise" ]; then echo "Emulate Docker CLI using podman. Create /etc/containers/nodocker to quiet msg." >&2; fi
 case "$1" in
   image)
+    if [ "$2" = inspect ] && [ "$4" = '{{json .Config.Labels}}' ]; then
+      if [ -e "$S/inspecthang" ]; then hang; fi
+      if [ -e "$S/inspectunreachable" ]; then echo "Cannot connect to the Docker daemon" >&2; exit 1; fi
+      if [ -e "$S/imagesunreachable" ]; then echo "Cannot connect to the Docker daemon at unix:///var/run/docker.sock. Is the docker daemon running?" >&2; exit 1; fi
+      if [ -e "$S/imagelabels" ]; then cat "$S/imagelabels"; exit 0; fi
+      if [ -e "$S/present" ]; then echo '{}'; exit 0; fi
+      echo "Error: No such image" >&2; exit 1
+    fi
     if [ -e "$S/inspecthang" ]; then hang; fi
     if [ -e "$S/inspectunreachable" ]; then echo "Cannot connect to the Docker daemon" >&2; exit 1; fi
     if [ -e "$S/imagesunreachable" ]; then echo "Cannot connect to the Docker daemon at unix:///var/run/docker.sock. Is the docker daemon running?" >&2; exit 1; fi
@@ -187,13 +196,13 @@ case "$1" in
       esac
       if [ "$engine" -lt "$since" ]; then exec sleep 30; fi
     fi
-    if [ -e "$S/events" ]; then cat "$S/events"; else echo die; fi
+    if [ -e "$S/events" ]; then cat "$S/events"; else echo 'die||0'; fi
     if [ -e "$S/eventsend" ]; then exit 0; fi
     if [ -e "$S/eventsendafter" ]; then sleep "$(cat "$S/eventsendafter")"; exit 0; fi
     # A daemon that goes away: its stream ends, and it answers nothing after.
     if [ -e "$S/eventsendgone" ]; then sleep "$(cat "$S/eventsendgone")"; touch "$S/daemongone"; exit 0; fi
     exec sleep 30 ;;
-  wait) if [ -e "$S/exitcode" ]; then cat "$S/exitcode"; else echo 0; fi ;;
+  wait) if [ -e "$S/waitfail" ]; then echo "Cannot connect to the Docker daemon at unix:///var/run/docker.sock. Is the docker daemon running?" >&2; exit 1; fi; if [ -e "$S/exitcode" ]; then cat "$S/exitcode"; else echo 0; fi ;;
   ps)
     if [ -e "$S/psfail" ]; then echo "daemon unreachable" >&2; exit 1; fi
     case "$*" in
@@ -391,7 +400,9 @@ func TestDockerRuntime_PullOfAnAbsentImageReinspectsAfterThePull(t *testing.T) {
 }
 
 // F-orker-storage-perf-5 (b): the OOM inspect runs only for a non-zero exit,
-// the only status that reads it, and is still reported there.
+// so a successful container costs no extra inspect; an exit 0 is success under
+// the contract even if the runtime's state would say OOMKilled, and a
+// non-zero status still reads it.
 func TestDockerRuntime_WaitInspectsOOMOnlyForANonZeroExit(t *testing.T) {
 	fake := newCountingDocker(t)
 	fake.set("oom", "")

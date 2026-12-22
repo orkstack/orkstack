@@ -634,6 +634,7 @@ Examples: [decide_and_route](../examples/decide_and_route.ork.yaml),
 | [`examples/idempotent_submit.ork.yaml`](../examples/idempotent_submit.ork.yaml) | submit the same idempotency key twice and start one run; abnormal or reset claims retire the key permanently | "Side effects are at-least-once" |
 | [`examples/inputs_and_escaping.ork.yaml`](../examples/inputs_and_escaping.ork.yaml) | typed inputs and escaping | "Pass values as data, never as code" |
 | [`examples/notify_block.ork.yaml`](../examples/notify_block.ork.yaml) | a reusable notification block | "Reuse a block with declared outputs", "Pass values as data, never as code" |
+| [`examples/oom_killed.ork.yaml`](../examples/oom_killed.ork.yaml) | a task that exceeds its memory limit fails `CONTAINER_OOM_KILLED` | "The rule: the platform moves data, tasks compute" |
 | [`examples/order_saga.ork.yaml`](../examples/order_saga.ork.yaml) | a saga over an HTTP API | "Undo what was done: failure handlers and sagas", "Side effects are at-least-once", "A non-2xx answer is data", "Reuse a block with declared outputs" |
 | [`examples/orders_identity.ork.yaml`](../examples/orders_identity.ork.yaml) | one run per created order, started by [`examples/orders_identity.source.yaml`](../examples/orders_identity.source.yaml), whose instance holds an identity | "Start a run per message" |
 | [`examples/orders_nats.ork.yaml`](../examples/orders_nats.ork.yaml) | one run per created order on a NATS stream, started by [`examples/orders_nats.source.yaml`](../examples/orders_nats.source.yaml) | "Start a run per message" |

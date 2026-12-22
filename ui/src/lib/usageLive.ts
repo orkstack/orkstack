@@ -2,11 +2,12 @@ import { LiveUsageUnavailableReason, type LiveUsage } from './gen/orkstack/v1/ru
 import { MeasurementMethod, UnmeasuredReason, type MeasuredUsage } from './gen/orkstack/v1/run_pb';
 import { formatBytes } from './resources';
 
-// What a task's container used, as its cgroup reported it (E94): live on a
-// running task's card from its Orker's last heartbeat, measured on an ended
-// attempt's record. A figure that is unset or was not measured is the em dash,
-// never 0, and a missing reading says why. The words match `orkctl run
-// inspect` and `orkctl stats usage` (cmd/orkctl/usage_measured.go).
+// What a task's container used, as its cgroup, or the engine, reported it
+// (E94): live on a running task's card from its Orker's last heartbeat,
+// measured on an ended attempt's record. A figure that is unset or was not
+// measured is the em dash, never 0, and a missing reading says why. The words
+// match `orkctl run inspect` and `orkctl stats usage`
+// (cmd/orkctl/usage_measured.go).
 
 /** The em dash every unset figure renders as. */
 export const UNSET = '—';
@@ -56,6 +57,8 @@ export function liveUnavailableWords(reason: LiveUsageUnavailableReason): string
 			return "its container's start failed";
 		case LiveUsageUnavailableReason.CGROUP_UNVERIFIED:
 			return "its container's cgroup could not be verified";
+		case LiveUsageUnavailableReason.ENGINE_STATS_UNAVAILABLE:
+			return "its Orker could not read its container's usage from the engine";
 		case LiveUsageUnavailableReason.UNSPECIFIED:
 			return 'no reading yet';
 	}
@@ -103,7 +106,8 @@ export function measuredFacts(m: MeasuredUsage | undefined): MeasuredFacts {
 	const used = `${m.cpuSeconds.toFixed(1)} cpu-s · ${formatBytes(m.memoryPeakBytes)} peak`;
 	const exact = m.memoryPeakExact ? "the kernel's own peak" : "the most a reading saw, not the kernel's own peak";
 	const limit = m.memoryLimitBytes > 0n ? ` of a ${formatBytes(m.memoryLimitBytes)} limit` : '';
-	return withOOM(m, { used, tip: `CPU time at its last reading, and ${exact}${limit}, from its container's cgroup.` });
+	const source = m.method === MeasurementMethod.ENGINE_STATS ? 'as its container engine reported it' : "from its container's cgroup";
+	return withOOM(m, { used, tip: `CPU time at its last reading, and ${exact}${limit}, ${source}.` });
 }
 
 /** unmeasuredWords are why an ended attempt was not measured. */
@@ -125,6 +129,8 @@ export function unmeasuredWords(reason: UnmeasuredReason): string {
 			return "its container's start failed";
 		case UnmeasuredReason.CGROUP_UNVERIFIED:
 			return "its container's cgroup could not be verified (not on a cgroup filesystem)";
+		case UnmeasuredReason.ENGINE_STATS_UNAVAILABLE:
+			return "its Orker could not read its container's usage from the engine";
 		case UnmeasuredReason.UNSPECIFIED:
 			return 'no reason was given';
 	}

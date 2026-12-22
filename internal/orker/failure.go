@@ -45,8 +45,13 @@ const (
 // Start returning an error means the container never ran.
 const (
 	ReasonContainerExitNonzero = "CONTAINER_EXIT_NONZERO"
-	ReasonContainerTimeout     = "CONTAINER_TIMEOUT"
-	ReasonRuntimeRefused       = "RUNTIME_REFUSED"
+	// ReasonContainerOOMKilled is a container the runtime reports was killed
+	// by the kernel for exceeding its memory limit (State.OOMKilled, which
+	// covers any process in the container). It is ActivityFailed and retried
+	// under the task's policy, as an OOM-killed exit was today.
+	ReasonContainerOOMKilled = "CONTAINER_OOM_KILLED"
+	ReasonContainerTimeout   = "CONTAINER_TIMEOUT"
+	ReasonRuntimeRefused     = "RUNTIME_REFUSED"
 	// ReasonContainerStoppedByRuntime is a container that ran and did not end on
 	// its own: the runtime reports it was stopped from outside, by its daemon
 	// shutting down or by someone asking the runtime to. Whatever code it exited
@@ -254,6 +259,7 @@ const ReasonRuntimePostureRefused = "RUNTIME_POSTURE_REFUSED"
 // classified.
 var reasonCategory = map[string]string{
 	ReasonContainerExitNonzero:           CategoryActivityFailed,
+	ReasonContainerOOMKilled:             CategoryActivityFailed,
 	ReasonContainerTimeout:               CategoryTimedOut,
 	ReasonRuntimeRefused:                 CategoryInfrastructureError,
 	ReasonContainerStoppedByRuntime:      CategoryInfrastructureError,

@@ -18,6 +18,7 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -107,7 +108,7 @@ type DockerRuntime struct {
 	// waited for, each in a process group of its own (procgroup.go).
 	children cliChildren
 
-	// mu guards attaches, described and spoken.
+	// mu guards attaches, watches, containers, described and spoken.
 	mu sync.Mutex
 	// attaches tracks, per container, the `docker start --attach` process
 	// Start span. Wait consumes and removes its entry so it can block on the
@@ -117,6 +118,11 @@ type DockerRuntime struct {
 	// watches tracks, per container, the event stream Start opened, until Wait
 	// or Remove ends it.
 	watches map[ContainerID]*stopWatch
+	// containers holds what Create learned of each container that Wait needs,
+	// kept until Remove forgets it so a re-asked Wait reads the same facts: the
+	// stop timeout its create asked for, and whether its container labels can
+	// override the event attributes signal/exitCode.
+	containers map[ContainerID]containerFacts
 	// stopSettle overrides stopWatchSettle, for a test.
 	stopSettle time.Duration
 	// goneWindow overrides runtimeGoneWindow, for a test.
@@ -135,6 +141,23 @@ type DockerRuntime struct {
 	// The engine does not change under a running Orker; a failure to ask is
 	// never kept.
 	spoken *dialect
+
+	// usageMu guards the engine stats route's proof and the one outstanding
+	// engine stats read per container (usageLocator, engineStats).
+	usageMu     sync.Mutex
+	engineProof engineStatsProof
+	engineReads map[ContainerID]struct{}
+	// statsReadTimeout, when set, replaces usageStatsReadTimeout for a test.
+	statsReadTimeout time.Duration
+}
+
+// engineStatsProof is what the boot proof learned of the engine stats route:
+// proven true with the engine's MemTotal, or permanently unavailable because
+// this CLI or engine is Podman.
+type engineStatsProof struct {
+	ok        bool
+	memTotal  int64
+	permanent bool
 }
 
 var _ ContainerRuntime = (*DockerRuntime)(nil)
@@ -560,7 +583,79 @@ func (d *DockerRuntime) Create(ctx context.Context, spec ContainerSpec) (Contain
 	if id == "" {
 		return ContainerID(name), errors.New("create container: docker returned no container id")
 	}
-	return ContainerID(id), nil
+	cid := ContainerID(id)
+	signalOverridden, codeOverridden := d.labelOverridesEvents(ctx, spec)
+	facts := containerFacts{
+		stopTimeout:      time.Duration(spec.StopTimeoutSeconds) * time.Second,
+		signalOverridden: signalOverridden,
+		codeOverridden:   codeOverridden,
+	}
+	d.mu.Lock()
+	if d.containers == nil {
+		d.containers = make(map[ContainerID]containerFacts)
+	}
+	d.containers[cid] = facts
+	d.mu.Unlock()
+	return cid, nil
+}
+
+// containerFacts is what a container's create recorded for its Wait: the
+// stop timeout it gave the engine, whether a signal label may forge a kill's
+// signal attribute (ordinary Wait), and whether labels may forge the die's
+// exit code (wait-failed path; either label makes it untrusted).
+type containerFacts struct {
+	stopTimeout      time.Duration
+	signalOverridden bool
+	codeOverridden   bool
+}
+
+// containerFactsFor returns what Create recorded for id. The facts stay until
+// Remove forgets them, so a re-asked Wait sees the same stop timeout and
+// label-override answer as the first.
+func (d *DockerRuntime) containerFactsFor(id ContainerID) containerFacts {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.containers[id]
+}
+
+// forgetContainer forgets what Create recorded for id, once the container is
+// removed.
+func (d *DockerRuntime) forgetContainer(id ContainerID) {
+	d.mu.Lock()
+	delete(d.containers, id)
+	d.mu.Unlock()
+}
+
+// labelOverridesEvents reports whether a container built from spec may carry
+// a label named signal (which Docker copies over a kill's signal attribute)
+// and whether it may carry exitCode or signal (either makes the die's exit
+// code untrusted, as the wait-failed path requires). The image's labels are
+// inspected once; a value that cannot be read is treated as one that may
+// carry both.
+func (d *DockerRuntime) labelOverridesEvents(ctx context.Context, spec ContainerSpec) (signal, code bool) {
+	for _, key := range []string{"signal", "exitCode"} {
+		if _, ok := spec.Labels[key]; ok {
+			code = true
+			if key == "signal" {
+				signal = true
+			}
+		}
+	}
+	answer, overran, err := d.runWithin(ctx, controlTimeout, "image", "inspect", "--format", "{{json .Config.Labels}}", spec.Image)
+	if err != nil || overran || answer.code != 0 {
+		return true, true
+	}
+	var labels map[string]string
+	if err := json.Unmarshal([]byte(strings.TrimSpace(answer.stdout)), &labels); err != nil {
+		return true, true
+	}
+	if _, ok := labels["signal"]; ok {
+		signal, code = true, true
+	}
+	if _, ok := labels["exitCode"]; ok {
+		code = true
+	}
+	return signal, code
 }
 
 // ErrCreateUnanswered is a create whose CLI ended without the daemon's answer:
@@ -819,7 +914,7 @@ func (d *DockerRuntime) Start(ctx context.Context, id ContainerID, stdout, stder
 
 	// The event stream's CLI may connect after the container has run: looking back
 	// to the container's creation covers that (eventArgs, stopWatch).
-	d.trackWatch(id, d.watchStops(ctx, bin, id))
+	d.trackWatch(id, d.watchStops(ctx, bin, id, d.containerFactsFor(id)))
 
 	// NOT exec.CommandContext, and that is the point. Binding the attach to
 	// the activity context kills `docker start --attach` the instant the
@@ -920,11 +1015,19 @@ type stopWatch struct {
 	// answered closes when the stream has settled the question: it said the
 	// container was stopped, it said the container ended, or it ended itself.
 	answered chan struct{}
-	done     sync.Once
-	stopOnce sync.Once
+	// endedCh closes when the stream said the container ended (die/died),
+	// separately from answered, which closes at a stop request. The wait-failed
+	// path waits on this, never on answered.
+	endedCh   chan struct{}
+	endedOnce sync.Once
+	done      sync.Once
+	stopOnce  sync.Once
 
 	mu   sync.Mutex
 	seen stopSeen
+	// facts is what Create recorded for the container when the stream opened;
+	// stoppedOutside uses it to distrust a kill signal a label can override.
+	facts containerFacts
 
 	// stopping is set once the Orker ends the stream itself, and cliErr is
 	// how its CLI ended when it ended first, with an error (exited).
@@ -965,6 +1068,16 @@ func (d *DockerRuntime) runtimeGone(ctx context.Context) bool {
 	return err != nil || answer.code != 0
 }
 
+// runtimeGoneStopsContainers reports whether the engine behind this runtime
+// stops containers when it goes away: only the Docker engine does, and only
+// its daemon going away is evidence of a stop. Podman's API service stopping
+// stops no container, behind its CLI or its Docker-compatible socket, so
+// RuntimeWentAway is never attributed there. The engine was asked once at
+// boot and at Create and is kept (grammar); no probe is made here.
+func (d *DockerRuntime) runtimeGoneStopsContainers() bool {
+	return d.grammar().engine == CLIDocker
+}
+
 // runtimeGoneProbe bounds that control call.
 const runtimeGoneProbe = 2 * time.Second
 
@@ -990,8 +1103,8 @@ func (d *DockerRuntime) stopWatchSettle() time.Duration {
 
 // watchStops opens the container's event stream. A stream that cannot be opened,
 // or anchored, is an answer of its own: nothing observed.
-func (d *DockerRuntime) watchStops(ctx context.Context, bin string, id ContainerID) *stopWatch {
-	watch := &stopWatch{answered: make(chan struct{})}
+func (d *DockerRuntime) watchStops(ctx context.Context, bin string, id ContainerID, facts containerFacts) *stopWatch {
+	watch := &stopWatch{answered: make(chan struct{}), endedCh: make(chan struct{}), facts: facts}
 	since, err := d.createdAnchor(ctx, id)
 	if err != nil {
 		return watch.failed(StopWatchAnchor, err)
@@ -1070,8 +1183,14 @@ func (w *stopWatch) read(from io.Reader) (closed bool) {
 	lines := bufio.NewScanner(from)
 	for lines.Scan() {
 		w.mu.Lock()
-		settled := w.seen.see(lines.Text())
+		wasEnded := w.seen.ended
+		w.seen.see(lines.Text())
+		ended := w.seen.ended && !wasEnded
+		settled := w.seen.ended || w.seen.stoppedOutside(w.facts)
 		w.mu.Unlock()
+		if ended {
+			w.markEnded()
+		}
 		if settled {
 			w.finish()
 		}
@@ -1080,6 +1199,14 @@ func (w *stopWatch) read(from io.Reader) (closed bool) {
 }
 
 func (w *stopWatch) finish() { w.done.Do(func() { close(w.answered) }) }
+
+// markEnded closes endedCh the first time the stream says the container ended.
+func (w *stopWatch) markEnded() {
+	if w.endedCh == nil {
+		return
+	}
+	w.endedOnce.Do(func() { close(w.endedCh) })
+}
 
 // exited records how the stream's CLI ended, then ends the stream. A CLI
 // that ended with an error before the Orker stopped it (a flag it refused,
@@ -1107,7 +1234,7 @@ func (w *stopWatch) exited(err error, stderr *boundedBuffer) {
 // an operator's stop through a runtime that stayed up. A stream that heard no
 // stop, or was never opened, says nothing about its runtime.
 func (w *stopWatch) wentAway(ctx context.Context, seen stopSeen, within time.Duration, gone func(context.Context) bool) bool {
-	if !seen.stopped || w.cliDone == nil {
+	if !seen.stoppedOutside(w.facts) || w.cliDone == nil {
 		return false
 	}
 	timer := time.NewTimer(within)
@@ -1399,13 +1526,14 @@ func (d *DockerRuntime) Wait(ctx context.Context, id ContainerID) (ExitStatus, e
 	if err != nil {
 		return ExitStatus{}, err
 	}
+	facts := d.containerFactsFor(id)
 	var out bytes.Buffer
 	said := &boundedBuffer{limit: 4096}
 	cmd := exec.CommandContext(ctx, bin, "wait", string(id))
 	cmd.Stdout = &out
 	cmd.Stderr = said
 	if err := d.children.run(cmd); err != nil {
-		return ExitStatus{}, fmt.Errorf("wait for container %s: %w: %s", id, err, strings.TrimSpace(said.String()))
+		return d.waitFailed(ctx, id, facts, fmt.Errorf("wait for container %s: %w: %s", id, err, strings.TrimSpace(said.String())))
 	}
 	code, err := strconv.Atoi(strings.TrimSpace(out.String()))
 	if err != nil {
@@ -1413,37 +1541,33 @@ func (d *DockerRuntime) Wait(ctx context.Context, id ContainerID) (ExitStatus, e
 			id, strings.TrimSpace(out.String()), err)
 	}
 	status := ExitStatus{Code: int32(code)}
-	// Only a non-zero status reads OOMKilled (the dispatcher names an OOM kill
-	// in a CONTAINER_EXIT_NONZERO message), so a successful container costs no
-	// extra inspect.
+	// Only a non-zero status reads OOMKilled: an exit 0 is the workload's
+	// success under the contract even if the runtime's state would say
+	// OOMKilled, and the dispatcher names an OOM kill only for a failed exit.
+	// A successful container therefore costs no extra inspect.
 	if status.Code != 0 {
 		status.OOMKilled, status.OOMUnknown = d.oomKilled(ctx, id)
 	}
 
-	if attach := d.takeAttach(id); attach != nil {
-		select {
-		case <-attach.done:
-			// `docker start --attach` exits with the container's own exit
-			// code when attached, so an *exec.ExitError here is simply the
-			// workload's non-zero exit reported a second time — already
-			// captured in status above — not a failure to drain the copy.
-			var exitErr *exec.ExitError
-			if attach.err != nil && !errors.As(attach.err, &exitErr) {
-				return status, fmt.Errorf("wait for container %s: drain its attached output: %w", id, attach.err)
-			}
-		case <-ctx.Done():
-			return status, ctx.Err()
-		}
+	if err := d.joinAttach(ctx, id, &status); err != nil {
+		return status, err
 	}
 
 	// Once the container is known to have ended, what was said about why. An
 	// attempt that took any other way out of this function ends the stream in
 	// Remove.
 	if watch := d.takeWatch(id); watch != nil {
-		seen, went := watch.settleWatching(ctx, d.stopWatchSettle(), d.runtimeGoneWindow(), d.runtimeGone)
-		status.StoppedFromOutside = seen.stopped
-		status.RuntimeWentAway = seen.stopped && went
-		status.StopCauseUnknown = !seen.stopped && !seen.ended
+		// A runtime that goes away while stopping a container is evidence of a
+		// stop only on the Docker engine; Podman's API service stopping stops
+		// no container, so it never attributes RuntimeWentAway.
+		var gone func(context.Context) bool
+		if d.runtimeGoneStopsContainers() {
+			gone = d.runtimeGone
+		}
+		seen, went := watch.settleWatching(ctx, d.stopWatchSettle(), d.runtimeGoneWindow(), gone)
+		status.StoppedFromOutside = seen.stoppedOutside(facts)
+		status.RuntimeWentAway = status.StoppedFromOutside && went
+		status.StopCauseUnknown = !status.StoppedFromOutside && !seen.ended
 		status.StopWatchFailure = watch.failure
 		if status.StopWatchFailure == nil && status.StopCauseUnknown {
 			status.StopWatchFailure = watch.exitFailure()
@@ -1471,6 +1595,113 @@ func (d *DockerRuntime) Wait(ctx context.Context, id ContainerID) (ExitStatus, e
 	return status, nil
 }
 
+// joinAttach joins the attach registered for id, under stopWatchSettle. An
+// attach that has not drained by then is abandoned (it ends with its CLI), and
+// one that ended with an error other than the workload's own exit marks the
+// attempt's logs incomplete rather than failing the wait. The caller's context
+// still ends the join.
+func (d *DockerRuntime) joinAttach(ctx context.Context, id ContainerID, status *ExitStatus) error {
+	attach := d.takeAttach(id)
+	if attach == nil {
+		return nil
+	}
+	within := d.stopWatchSettle()
+	timer := time.NewTimer(within)
+	defer timer.Stop()
+	select {
+	case <-attach.done:
+		// `docker start --attach` exits with the container's own exit
+		// code when attached, so an *exec.ExitError here is simply the
+		// workload's non-zero exit reported a second time — already
+		// captured in status above — not a failure to drain the copy.
+		var exitErr *exec.ExitError
+		if attach.err != nil && !errors.As(attach.err, &exitErr) {
+			status.LogsIncomplete = fmt.Sprintf("draining its attached output failed: %v", attach.err)
+		}
+	case <-timer.C:
+		status.LogsIncomplete = fmt.Sprintf("its attached output did not drain within %s", within)
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+	return nil
+}
+
+// waitFailed handles a `docker wait` CLI that failed (before it reached the
+// runtime, or after its connection broke). It returns a status only when the
+// event stream heard the runtime stop the container AND the container's die
+// with a known exit code; every other case returns waitErr, which stays
+// RUNTIME_REFUSED. The container's labels are part of the evidence's trust:
+// Docker copies them over event attributes, so when they carry exitCode or
+// signal the die's code is unknown, and a kill's signal counts only without a
+// signal label. RuntimeWentAway is attributed only on the Docker engine.
+func (d *DockerRuntime) waitFailed(ctx context.Context, id ContainerID, facts containerFacts, waitErr error) (ExitStatus, error) {
+	watch := d.takeWatch(id)
+	if watch == nil {
+		if err := ctx.Err(); err != nil {
+			return ExitStatus{}, err
+		}
+		return ExitStatus{}, waitErr
+	}
+	defer watch.stop()
+	fail := func() (ExitStatus, error) {
+		if err := ctx.Err(); err != nil {
+			return ExitStatus{}, err
+		}
+		return ExitStatus{}, waitErr
+	}
+	// Settle as today: up to stopWatchSettle, ending on the stream's answer,
+	// its end, or the caller's context.
+	settle := d.stopWatchSettle()
+	timer := time.NewTimer(settle)
+	select {
+	case <-watch.answered:
+	case <-timer.C:
+	case <-ctx.Done():
+	}
+	timer.Stop()
+	watch.mu.Lock()
+	seen := watch.seen
+	watch.mu.Unlock()
+	stopped := seen.stoppedOutside(facts)
+	if !stopped {
+		return fail()
+	}
+	// The stop was heard; wait for the end and its code, up to the stop timeout
+	// the create gave the engine plus the settle, or until the stream or the
+	// caller's context ends.
+	if !seen.ended {
+		bound := facts.stopTimeout + settle
+		ended := time.NewTimer(bound)
+		select {
+		case <-watch.endedCh:
+		case <-watch.cliDone:
+		case <-ctx.Done():
+		case <-ended.C:
+		}
+		ended.Stop()
+		watch.mu.Lock()
+		seen = watch.seen
+		watch.mu.Unlock()
+	}
+	if !seen.ended || !seen.codeKnown || facts.codeOverridden {
+		return fail()
+	}
+	went := false
+	if d.runtimeGoneStopsContainers() {
+		went = watch.wentAway(ctx, seen, d.runtimeGoneWindow(), d.runtimeGone)
+	}
+	status := ExitStatus{
+		Code:               seen.code,
+		StoppedFromOutside: true,
+		RuntimeWentAway:    went,
+		WaitFailed:         true,
+	}
+	if err := d.joinAttach(ctx, id, &status); err != nil {
+		return ExitStatus{}, err
+	}
+	return status, nil
+}
+
 // stoppedByUser reads the engine's record of a stop or kill asked of it, and
 // whether the engine gave one.
 func (d *DockerRuntime) stoppedByUser(ctx context.Context, id ContainerID, query string) (stopped, known bool) {
@@ -1492,14 +1723,50 @@ func (d *DockerRuntime) stoppedByUser(ctx context.Context, id ContainerID, query
 // sampler: the engine's answer for its pid and the cgroup lookup.
 const usageLocateTimeout = 2 * time.Second
 
-// usageLocator is the usage sampler's locate for container id: its pid from
-// the engine (`inspect {{.State.Pid}}`, bounded by usageLocateTimeout), then
-// its cgroup on host by the engine's own leaf (usage_host.go). A container
-// that is not running reads pid 0, which is gone; an engine that does not
-// answer, or answers nonsense, is errCgroupRead, which the sampler asks
-// again, never a cgroup this host cannot see.
-func (d *DockerRuntime) usageLocator(id ContainerID, host cgroupHost) func(context.Context) (cgroupReader, usageMethod, error) {
+// usageStatsReadTimeout bounds one read of the container engine's stats,
+// from dial-stdio through the response body: a hung engine or a wrapped CLI
+// is killed and reaped when it ends.
+const usageStatsReadTimeout = 2 * time.Second
+
+const (
+	// engineStatsMaxBody bounds one container's one-shot stats answer.
+	engineStatsMaxBody = 64 << 10
+	// engineInfoMaxBody bounds the boot proof's /info answer.
+	engineInfoMaxBody = 1 << 20
+	// engineStatsMaxHeaderBytes bounds any answer's response headers.
+	engineStatsMaxHeaderBytes = 8 << 10
+	// engineStatsPingMaxBody bounds the proof's /_ping answer.
+	engineStatsPingMaxBody = 1 << 10
+)
+
+// engineStatsIDPattern is a container's full id, the only shape joined into
+// the engine stats path.
+var engineStatsIDPattern = regexp.MustCompile(`^[0-9a-f]{64}$`)
+
+// errEngineStatsRedirect: the new parser refuses redirects, never following
+// them to another path.
+var errEngineStatsRedirect = errors.New("engine stats: redirects are refused")
+
+// usageLocator is the usage sampler's locate for container id, for orker.usage_source.
+//
+// Under cgroup it finds the pid from the engine (`inspect {{.State.Pid}}`,
+// bounded by usageLocateTimeout) and then the cgroup on host by the engine's
+// own leaf (usage_host.go). Under engine it skips the cgroup entirely and
+// returns the engine stats reader. Under auto it tries the cgroup first and,
+// when no cgroup of a container the engine still reports running is visible,
+// moves that attempt to engine stats if the boot proof passed; otherwise the
+// fault stays CGROUP_NOT_VISIBLE. A container that is not running reads pid 0,
+// which is gone; an engine that does not answer, or answers nonsense, is
+// errCgroupRead, which the sampler asks again, never a cgroup this host cannot
+// see. One attempt never mixes methods.
+func (d *DockerRuntime) usageLocator(id ContainerID, host cgroupHost, source UsageSource) func(context.Context) (cgroupReader, usageMethod, error) {
 	return func(ctx context.Context) (cgroupReader, usageMethod, error) {
+		if source == UsageSourceEngine {
+			if ok, _ := d.engineStatsProofState(); !ok {
+				return nil, usageUnmeasured, fmt.Errorf("%w: engine stats was not proven available", errEngineStatsUnavailable)
+			}
+			return d.engineStatsReader(id), usageEngineStats, nil
+		}
 		// The dialect is asked once per runtime, on its own bound: a loaded
 		// engine can take longer than the locate's to answer `info`, and the
 		// locate's deadline once killed the CLI mid-answer.
@@ -1530,9 +1797,402 @@ func (d *DockerRuntime) usageLocator(id ContainerID, host cgroupHost) func(conte
 			return nil, usageUnmeasured, fmt.Errorf("pid %d of %s ended before its cgroup was read (the engine now gives %d): %w: %v",
 				pid, id, again, errCgroupGone, err)
 		}
+		if !source.auto() {
+			return nil, usageUnmeasured, err
+		}
+		// auto: the container still runs, so the cgroup is not visible here.
+		// If the engine stats route is proven for this Docker dialect, this
+		// attempt moves to it; without the proof it keeps CGROUP_NOT_VISIBLE,
+		// the fault that made it look.
+		if ok, _ := d.engineStatsProofState(); ok && spoken.engineStatsSupported() {
+			return d.engineStatsReader(id), usageEngineStats, nil
+		}
 		return nil, usageUnmeasured, err
 	}
 }
+
+// engineStatsProofState is the proof learned at boot (and retried since).
+func (d *DockerRuntime) engineStatsProofState() (ok bool, memTotal int64) {
+	d.usageMu.Lock()
+	defer d.usageMu.Unlock()
+	return d.engineProof.ok, d.engineProof.memTotal
+}
+
+func (d *DockerRuntime) setEngineStatsProof(ok bool, memTotal int64, permanent bool) {
+	d.usageMu.Lock()
+	d.engineProof = engineStatsProof{ok: ok, memTotal: memTotal, permanent: permanent}
+	d.usageMu.Unlock()
+}
+
+func (d *DockerRuntime) usageStatsTimeout() time.Duration {
+	if d.statsReadTimeout > 0 {
+		return d.statsReadTimeout
+	}
+	return usageStatsReadTimeout
+}
+
+// proveUsageEngine proves the engine stats route: the dialect is the Docker
+// CLI driving the Docker engine, and dial-stdio answers /_ping and /info. It
+// returns permanent true when this dialect can never serve engine stats
+// (Podman CLI or engine); any other failure may be retried. Success records
+// the engine's MemTotal, against which an unlimited memory cap is recognized.
+func (d *DockerRuntime) proveUsageEngine(ctx context.Context) (permanent bool, err error) {
+	if ok, _ := d.engineStatsProofState(); ok {
+		return false, nil
+	}
+	spoken, err := d.dialect(ctx)
+	if err != nil {
+		return false, fmt.Errorf("identify the container engine: %w", err)
+	}
+	if !spoken.engineStatsSupported() {
+		d.setEngineStatsProof(false, 0, true)
+		return true, fmt.Errorf("engine stats is available only with the Docker CLI and the Docker engine; this is the %s CLI driving the %s engine",
+			spoken.cli, spoken.engine)
+	}
+	pingCtx, cancelPing := context.WithTimeout(ctx, d.usageStatsTimeout())
+	err = d.engineStatsPing(pingCtx)
+	cancelPing()
+	if err != nil {
+		return false, err
+	}
+	infoCtx, cancelInfo := context.WithTimeout(ctx, d.usageStatsTimeout())
+	memTotal, err := d.engineStatsInfoMemTotal(infoCtx)
+	cancelInfo()
+	if err != nil {
+		return false, err
+	}
+	d.setEngineStatsProof(true, memTotal, false)
+	return false, nil
+}
+
+// engineStatsPing asks the engine's health endpoint over dial-stdio.
+func (d *DockerRuntime) engineStatsPing(ctx context.Context) error {
+	body, status, err := d.engineStatsRequest(ctx, "/_ping", engineStatsPingMaxBody)
+	if err != nil {
+		return fmt.Errorf("GET /_ping over dial-stdio: %w", err)
+	}
+	if status != http.StatusOK {
+		return fmt.Errorf("GET /_ping over dial-stdio answered %d: %s", status, truncateString(strings.TrimSpace(string(body)), 200))
+	}
+	return nil
+}
+
+// engineStatsInfoMemTotal reads the engine's MemTotal from /info over
+// dial-stdio; a missing or non-positive value is an error, never zero.
+func (d *DockerRuntime) engineStatsInfoMemTotal(ctx context.Context) (int64, error) {
+	body, status, err := d.engineStatsRequest(ctx, "/info", engineInfoMaxBody)
+	if err != nil {
+		return 0, fmt.Errorf("GET /info over dial-stdio: %w", err)
+	}
+	if status != http.StatusOK {
+		return 0, fmt.Errorf("GET /info over dial-stdio answered %d: %s", status, truncateString(strings.TrimSpace(string(body)), 200))
+	}
+	var info struct {
+		MemTotal *int64 `json:"MemTotal"`
+	}
+	// The engine may add fields to /info; only MemTotal is read, and its
+	// absence is an error rather than zero.
+	if err := json.Unmarshal(body, &info, json.RejectUnknownMembers(false)); err != nil {
+		return 0, fmt.Errorf("GET /info over dial-stdio: decode: %w", err)
+	}
+	if info.MemTotal == nil || *info.MemTotal <= 0 {
+		return 0, fmt.Errorf("GET /info over dial-stdio gave no positive MemTotal")
+	}
+	return *info.MemTotal, nil
+}
+
+// engineStatsReader is the sampler's reader for one attempt measured through
+// the engine. Each read has its own bound (usageStatsReadTimeout); the engine
+// has no stats after the container exits, so the last sample stands and the
+// peak is never exact at the attempt's end.
+func (d *DockerRuntime) engineStatsReader(id ContainerID) cgroupReader {
+	return func(final bool) (cgroupReading, error) {
+		ctx, cancel := context.WithTimeout(context.Background(), d.usageStatsTimeout())
+		defer cancel()
+		return d.engineStats(ctx, id)
+	}
+}
+
+// engineStats reads one container's one-shot stats from the engine over the
+// CLI's dial-stdio. One read is outstanding per container: a sample that
+// arrives while the previous read is still running is skipped
+// (errEngineStatsSkipped) and counted by the sampler. All figures are strict:
+// a missing or negative value is a read error, never zero; a zero read time or
+// a missing container is gone. oomKills is unknown for this method (left 0 and
+// never counted as a cgroup kill), so oom_killed rests on the runtime's word
+// alone.
+func (d *DockerRuntime) engineStats(ctx context.Context, id ContainerID) (cgroupReading, error) {
+	if !engineStatsIDPattern.MatchString(string(id)) {
+		return cgroupReading{}, fmt.Errorf("%w: %q is not a container's full id", errCgroupRead, id)
+	}
+	ok, memTotal := d.engineStatsProofState()
+	if !ok {
+		return cgroupReading{}, fmt.Errorf("%w: engine stats was not proven available", errEngineStatsUnavailable)
+	}
+	if !d.beginEngineRead(id) {
+		return cgroupReading{}, errEngineStatsSkipped
+	}
+	defer d.endEngineRead(id)
+
+	body, status, err := d.engineStatsRequest(ctx,
+		"/containers/"+string(id)+"/stats?stream=false&one-shot=true", engineStatsMaxBody)
+	switch {
+	case err != nil:
+		return cgroupReading{}, fmt.Errorf("%w: engine stats for %s: %v", errCgroupRead, id, err)
+	case status == http.StatusNotFound:
+		return cgroupReading{}, fmt.Errorf("%w: the engine has no container %s", errCgroupGone, id)
+	case status != http.StatusOK:
+		return cgroupReading{}, fmt.Errorf("%w: engine stats for %s answered %d", errCgroupRead, id, status)
+	}
+	return decodeEngineStats(body, string(id), memTotal)
+}
+
+func (d *DockerRuntime) beginEngineRead(id ContainerID) bool {
+	d.usageMu.Lock()
+	defer d.usageMu.Unlock()
+	if _, busy := d.engineReads[id]; busy {
+		return false
+	}
+	if d.engineReads == nil {
+		d.engineReads = map[ContainerID]struct{}{}
+	}
+	d.engineReads[id] = struct{}{}
+	return true
+}
+
+func (d *DockerRuntime) endEngineRead(id ContainerID) {
+	d.usageMu.Lock()
+	delete(d.engineReads, id)
+	d.usageMu.Unlock()
+}
+
+// decodeEngineStats strictly decodes a one-shot stats answer for the container
+// id: the response's id must equal it, read must parse and be non-zero, and
+// CPU, memory usage and memory limit must be present and non-negative.
+// memory_stats.max_usage, when present, is the peak read (peakRead); without
+// it the peak is the current usage, which the sampler raises to the most it
+// saw. A memory limit at or above the engine's MemTotal is recorded as 0 (no
+// limit).
+func decodeEngineStats(body []byte, id string, memTotal int64) (cgroupReading, error) {
+	bad := func(format string, args ...any) (cgroupReading, error) {
+		return cgroupReading{}, fmt.Errorf("%w: engine stats: %s", errCgroupRead, fmt.Sprintf(format, args...))
+	}
+	if !engineStatsIDPattern.MatchString(id) {
+		return bad("container id %q is not one full id", truncateString(id, 80))
+	}
+	var raw struct {
+		ID   *string `json:"id"`
+		Read *string `json:"read"`
+		CPU  *struct {
+			CPUUsage *struct {
+				TotalUsage *int64 `json:"total_usage"`
+			} `json:"cpu_usage"`
+		} `json:"cpu_stats"`
+		Memory *struct {
+			Usage    *int64 `json:"usage"`
+			Limit    *int64 `json:"limit"`
+			MaxUsage *int64 `json:"max_usage"`
+		} `json:"memory_stats"`
+	}
+	// The engine's stats answer carries more than these fields (name,
+	// os_type, pids_stats, blkio_stats, precpu_stats, …); unknown members are
+	// ignored, while every field read here is type-checked and required.
+	if err := json.Unmarshal(body, &raw, json.RejectUnknownMembers(false)); err != nil {
+		return bad("decode: %v", err)
+	}
+	if raw.ID == nil || *raw.ID != id {
+		got := ""
+		if raw.ID != nil {
+			got = truncateString(*raw.ID, 80)
+		}
+		return bad("id %q does not match the container %s", got, id)
+	}
+	if raw.Read == nil || strings.TrimSpace(*raw.Read) == "" {
+		return bad("missing read time")
+	}
+	read, err := time.Parse(time.RFC3339Nano, strings.TrimSpace(*raw.Read))
+	if err != nil {
+		return bad("read time %q: %v", truncateString(*raw.Read, 80), err)
+	}
+	if read.IsZero() {
+		return cgroupReading{}, fmt.Errorf("%w: the engine reports zero read time for %s", errCgroupGone, id)
+	}
+	if raw.CPU == nil || raw.CPU.CPUUsage == nil || raw.CPU.CPUUsage.TotalUsage == nil {
+		return bad("missing cpu_stats.cpu_usage.total_usage")
+	}
+	if *raw.CPU.CPUUsage.TotalUsage < 0 {
+		return bad("cpu_stats.cpu_usage.total_usage is negative (%d)", *raw.CPU.CPUUsage.TotalUsage)
+	}
+	if raw.Memory == nil || raw.Memory.Usage == nil {
+		return bad("missing memory_stats.usage")
+	}
+	if *raw.Memory.Usage < 0 {
+		return bad("memory_stats.usage is negative (%d)", *raw.Memory.Usage)
+	}
+	if raw.Memory.Limit == nil {
+		return bad("missing memory_stats.limit")
+	}
+	if *raw.Memory.Limit < 0 {
+		return bad("memory_stats.limit is negative (%d)", *raw.Memory.Limit)
+	}
+	r := cgroupReading{
+		cpuSeconds: float64(*raw.CPU.CPUUsage.TotalUsage) / 1e9,
+		memory:     *raw.Memory.Usage,
+		memoryPeak: *raw.Memory.Usage,
+		limit:      *raw.Memory.Limit,
+		// oomKills is unknown for this method: it stays 0 and is never
+		// reported as a cgroup's count, so oom_killed rests on the runtime's
+		// word alone.
+	}
+	if raw.Memory.MaxUsage != nil {
+		if *raw.Memory.MaxUsage < 0 {
+			return bad("memory_stats.max_usage is negative (%d)", *raw.Memory.MaxUsage)
+		}
+		r.memoryPeak, r.peakRead = *raw.Memory.MaxUsage, true
+	}
+	if memTotal > 0 && r.limit >= memTotal {
+		r.limit = 0
+	}
+	return r, nil
+}
+
+// engineStatsRequest makes one GET of path over the CLI's own
+// `docker system dial-stdio`: one CLI process per request, through d.bin()
+// with the Orker's environment, so the CLI resolves DOCKER_HOST (unix, tcp
+// with TLS, ssh), contexts and DOCKER_CONFIG exactly as every other call does.
+// The client is hard-bounded: no proxy, no redirects, no keep-alive, 8 KiB of
+// response headers, maxBody of body. The CLI process is killed and reaped
+// when the request ends or ctx does.
+func (d *DockerRuntime) engineStatsRequest(ctx context.Context, path string, maxBody int64) (body []byte, status int, err error) {
+	bin, err := d.bin()
+	if err != nil {
+		return nil, 0, err
+	}
+	var mu sync.Mutex
+	var conns []*stdioConn
+	closeConns := func() {
+		mu.Lock()
+		cs := append([]*stdioConn(nil), conns...)
+		mu.Unlock()
+		for _, c := range cs {
+			_ = c.Close()
+		}
+	}
+	stop := context.AfterFunc(ctx, closeConns)
+	defer func() {
+		stop()
+		closeConns()
+	}()
+	tr := &http.Transport{
+		Proxy:                  nil,
+		DisableKeepAlives:      true,
+		MaxResponseHeaderBytes: engineStatsMaxHeaderBytes,
+		DialContext: func(context.Context, string, string) (net.Conn, error) {
+			c, err := d.dialStdioConn(bin)
+			if err != nil {
+				return nil, err
+			}
+			mu.Lock()
+			conns = append(conns, c)
+			mu.Unlock()
+			return c, nil
+		},
+	}
+	client := &http.Client{
+		Transport: tr,
+		CheckRedirect: func(*http.Request, []*http.Request) error {
+			return errEngineStatsRedirect
+		},
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://docker"+path, nil)
+	if err != nil {
+		return nil, 0, err
+	}
+	// Docker's API content negotiation answers null for some endpoints
+	// without an Accept header.
+	req.Header.Set("Accept", "application/json")
+	resp, err := client.Do(req)
+	if err != nil {
+		return nil, 0, err
+	}
+	defer resp.Body.Close()
+	body, err = io.ReadAll(io.LimitReader(resp.Body, maxBody+1))
+	if err != nil {
+		return nil, resp.StatusCode, err
+	}
+	if int64(len(body)) > maxBody {
+		return nil, resp.StatusCode, fmt.Errorf("answer is larger than %d bytes", maxBody)
+	}
+	return body, resp.StatusCode, nil
+}
+
+// dialStdioConn starts one CLI process proxying its stdio to the engine, and
+// returns it as a net.Conn. Closing it closes its pipes, kills its process
+// group and waits for the process, so no hung CLI outlives its read.
+func (d *DockerRuntime) dialStdioConn(bin string) (*stdioConn, error) {
+	cmd := exec.Command(bin, "system", "dial-stdio")
+	stdin, err := cmd.StdinPipe()
+	if err != nil {
+		return nil, err
+	}
+	stdout, err := cmd.StdoutPipe()
+	if err != nil {
+		_ = stdin.Close()
+		return nil, err
+	}
+	stderr := &boundedBuffer{limit: 4096}
+	cmd.Stderr = stderr
+	wait, err := d.children.start(cmd)
+	if err != nil {
+		_ = stdin.Close()
+		_ = stdout.Close()
+		return nil, err
+	}
+	return &stdioConn{cmd: cmd, stdin: stdin, stdout: stdout, wait: wait, stderr: stderr}, nil
+}
+
+// stdioConn is one dial-stdio CLI process as a net.Conn: reads from its
+// stdout, writes to its stdin.
+type stdioConn struct {
+	cmd    *exec.Cmd
+	stdin  io.WriteCloser
+	stdout io.ReadCloser
+	wait   func() error
+	stderr *boundedBuffer
+	once   sync.Once
+	err    error
+}
+
+func (c *stdioConn) Read(p []byte) (int, error)  { return c.stdout.Read(p) }
+func (c *stdioConn) Write(p []byte) (int, error) { return c.stdin.Write(p) }
+
+// Close closes stdin, kills the CLI's process group and waits for it (reaping
+// it), so a hung engine or wrapped CLI leaves no process behind. It is safe to
+// call more than once and from several goroutines.
+func (c *stdioConn) Close() error {
+	c.once.Do(func() {
+		_ = c.stdin.Close()
+		if c.cmd != nil && c.cmd.Process != nil {
+			_ = killProcessGroup(c.cmd.Process.Pid)
+		}
+		if c.wait != nil {
+			c.err = c.wait()
+		}
+		_ = c.stdout.Close()
+	})
+	return c.err
+}
+
+type stdioAddr string
+
+func (stdioAddr) Network() string { return "stdio" }
+func (stdioAddr) String() string  { return "docker" }
+
+func (c *stdioConn) LocalAddr() net.Addr              { return stdioAddr("local") }
+func (c *stdioConn) RemoteAddr() net.Addr             { return stdioAddr("engine") }
+func (c *stdioConn) SetDeadline(time.Time) error      { return nil }
+func (c *stdioConn) SetReadDeadline(time.Time) error  { return nil }
+func (c *stdioConn) SetWriteDeadline(time.Time) error { return nil }
 
 // containerPid is the engine's pid for container id, 0 when it is not
 // running; an engine that does not answer, or answers nonsense, is
@@ -1588,6 +2248,7 @@ func (d *DockerRuntime) oomKilled(ctx context.Context, id ContainerID) (killed b
 // a removal cut off at its deadline leaves the daemon removing a container its
 // caller has already given up on.
 func (d *DockerRuntime) Remove(ctx context.Context, id ContainerID) error {
+	d.forgetContainer(id)
 	if watch := d.takeWatch(id); watch != nil {
 		watch.stop()
 	}

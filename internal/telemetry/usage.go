@@ -18,8 +18,8 @@ import (
 )
 
 // Measured usage's instruments (E94, prod-kit design §3.5): what each
-// attempt's container used, as its cgroup reported it, and what was
-// reserved for it, recorded once per attempt when it ends. Every series
+// attempt's container used, as its cgroup, or the engine, reported it, and what
+// was reserved for it, recorded once per attempt when it ends. Every series
 // carries the attempt's pool and namespace (Cardinality.TaskAttrs). Nothing
 // here decides anything: per-attempt truth is the attempt record.
 
@@ -85,16 +85,18 @@ func (t *usageTwins) record(ctx context.Context, pool string, m *orkstackv1.Meas
 
 // UsageInstruments are the measured-usage instruments of one sink.
 type UsageInstruments struct {
-	cpuTime         metric.Float64Histogram
-	memoryPeak      metric.Int64Histogram
-	cpuUtilization  metric.Float64Histogram
-	memUtilization  metric.Float64Histogram
-	reservedCPUTime metric.Float64Counter
-	reservedMemTime metric.Float64Counter
-	oomKills        metric.Int64Counter
-	oomUnknown      metric.Int64Counter
-	unmeasured      metric.Int64Counter
-	samplerFailures metric.Int64Counter
+	cpuTime            metric.Float64Histogram
+	memoryPeak         metric.Int64Histogram
+	cpuUtilization     metric.Float64Histogram
+	memUtilization     metric.Float64Histogram
+	reservedCPUTime    metric.Float64Counter
+	reservedMemTime    metric.Float64Counter
+	oomKills           metric.Int64Counter
+	oomUnknown         metric.Int64Counter
+	unmeasured         metric.Int64Counter
+	samplerFailures    metric.Int64Counter
+	engineFallback     metric.Int64Counter
+	engineReadsSkipped metric.Int64Counter
 }
 
 // NewUsageInstruments builds the instruments from p's meter provider; on nil
@@ -104,7 +106,7 @@ func NewUsageInstruments(p *Providers) (*UsageInstruments, error) {
 	var u UsageInstruments
 	var err error
 	if u.cpuTime, err = meter.Float64Histogram("ork.orker.task.cpu.time",
-		metric.WithDescription("CPU time one attempt's container used, as its cgroup reported it at the last reading."),
+		metric.WithDescription("CPU time one attempt's container used, as its cgroup or the engine reported it at the last reading."),
 		metric.WithUnit("s")); err != nil {
 		return nil, err
 	}
@@ -153,6 +155,16 @@ func NewUsageInstruments(p *Providers) (*UsageInstruments, error) {
 		metric.WithUnit("{sampler}")); err != nil {
 		return nil, err
 	}
+	if u.engineFallback, err = meter.Int64Counter("ork.orker.task.usage.engine_fallback",
+		metric.WithDescription("Attempts an Orker moved from cgroups to the engine's stats under orker.usage_source auto, by pool."),
+		metric.WithUnit("{attempt}")); err != nil {
+		return nil, err
+	}
+	if u.engineReadsSkipped, err = meter.Int64Counter("ork.orker.task.usage.engine_reads_skipped",
+		metric.WithDescription("Engine stats samples skipped because the previous read for the container was still running, by pool."),
+		metric.WithUnit("{sample}")); err != nil {
+		return nil, err
+	}
 	return &u, nil
 }
 
@@ -168,10 +180,20 @@ func (u *UsageInstruments) SamplerFailed() {
 
 // record records one ended attempt's usage. held is how long it held its
 // reservation.
-func (u *UsageInstruments) record(ctx context.Context, attrs []attribute.KeyValue,
+func (u *UsageInstruments) record(ctx context.Context, attrs []attribute.KeyValue, pool string,
 	m *orkstackv1.MeasuredUsage, reserved *orkstackv1.ReservedResources, held time.Duration,
+	engineFallback bool, engineReadsSkipped int64,
 ) {
 	with := metric.WithAttributes(attrs...)
+	// These two per-attempt counters stay pool-only: an attempt's fallback or
+	// skipped reads are operator diagnostics, not per-task series.
+	poolOnly := metric.WithAttributes(attribute.String(AttrPool, pool))
+	if engineFallback {
+		u.engineFallback.Add(ctx, 1, poolOnly)
+	}
+	if engineReadsSkipped > 0 {
+		u.engineReadsSkipped.Add(ctx, engineReadsSkipped, poolOnly)
+	}
 	if reserved != nil && held > 0 {
 		seconds := held.Seconds()
 		if reserved.GetCpu() > 0 {
@@ -190,7 +212,8 @@ func (u *UsageInstruments) record(ctx context.Context, attrs []attribute.KeyValu
 		u.oomUnknown.Add(ctx, 1, with)
 	}
 	switch m.GetMethod() {
-	case orkstackv1.MeasurementMethod_MEASUREMENT_METHOD_CGROUP_V2, orkstackv1.MeasurementMethod_MEASUREMENT_METHOD_CGROUP_V1:
+	case orkstackv1.MeasurementMethod_MEASUREMENT_METHOD_CGROUP_V2, orkstackv1.MeasurementMethod_MEASUREMENT_METHOD_CGROUP_V1,
+		orkstackv1.MeasurementMethod_MEASUREMENT_METHOD_ENGINE_STATS:
 	default:
 		labelled := append(attrs[:len(attrs):len(attrs)], attribute.String(AttrUnmeasuredReason, unmeasuredLabel(m.GetUnmeasuredReason())))
 		u.unmeasured.Add(ctx, 1, metric.WithAttributes(labelled...))
@@ -353,7 +376,8 @@ func (a *usageAttempt) End(outcome orker.AttemptOutcome) {
 		a.contain("operator twins", func() { a.twins.record(a.ctx, a.pool, outcome.Usage) })
 		if a.inst != nil {
 			a.contain("instruments", func() {
-				a.inst.record(a.ctx, a.attrs, outcome.Usage, outcome.Reserved, time.Since(a.started))
+				a.inst.record(a.ctx, a.attrs, a.pool, outcome.Usage, outcome.Reserved, time.Since(a.started),
+					outcome.UsageEngineFallback, outcome.UsageEngineReadsSkipped)
 			})
 		}
 		a.contain("summary record", func() { a.log.summary(outcome.Usage, outcome.Reserved) })

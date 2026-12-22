@@ -91,6 +91,7 @@ asks for status 2xx or 404 as its tasks say.
 | [idempotent_submit](idempotent_submit.ork.yaml) | submit the same idempotency key twice and start one run; abnormal or reset claims retire the key permanently | `shell` | nothing |
 | [inputs_and_escaping](inputs_and_escaping.ork.yaml) | typed inputs; argv, positional arguments, `sh` and jq `vars` against a hostile default | `shell`, `json`, `file` | nothing |
 | [notify_block](notify_block.ork.yaml) | a reusable block: one JSON notification, its status as the declared output | `json`, `http` | internet access to `httpbin.org` |
+| [oom_killed](oom_killed.ork.yaml) | a task that exceeds its memory limit is killed by the kernel and fails `CONTAINER_OOM_KILLED` | `shell` | an engine that enforces memory limits |
 | [order_saga](order_saga.ork.yaml) | a saga over an HTTP API: compensate, report either way | `json`, `http`, `notify_block` | `notify_block` created first; internet access to `httpbin.org` |
 | [orders_identity](orders_identity.ork.yaml) | one run per created order, started by [an event source whose instance holds an identity](orders_identity.source.yaml) | `shell`, an event source, task identity | nothing |
 | [orders_nats](orders_nats.ork.yaml) | one run per created order on the local stack's NATS stream, started by [its event source](orders_nats.source.yaml) | `shell`, an event source | nothing |

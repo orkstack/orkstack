@@ -703,8 +703,9 @@ message TaskAttempt {
   // profiles are the profiles the attempt ran under.
   repeated EffectiveProfile profiles = 22;
 
-  // measured is what the attempt's container used, as its cgroup reported
-  // it. Unset on a record an Orker older than v0.4.0 wrote.
+  // measured is what the attempt's container used, as its cgroup or the
+  // container engine reported it. Unset on a record an Orker older than
+  // v0.4.0 wrote.
   MeasuredUsage measured = 23;
 
   // identities are the tokens this attempt was issued, by name, as its Orker
@@ -1364,6 +1365,8 @@ enum MeasurementMethod {
   MEASUREMENT_METHOD_CGROUP_V1 = 2;
   // UNMEASURED: nothing was measured; unmeasured_reason says why.
   MEASUREMENT_METHOD_UNMEASURED = 3;
+  // ENGINE_STATS: read from the container engine's own stats API.
+  MEASUREMENT_METHOD_ENGINE_STATS = 4;
 }
 
 // UnmeasuredReason is why an attempt's CPU and memory were not measured.
@@ -1391,11 +1394,14 @@ enum UnmeasuredReason {
   // CGROUP_UNVERIFIED: the container's cgroup could not be verified as one:
   // it is not on a cgroup filesystem, so its identity is not trusted.
   UNMEASURED_REASON_CGROUP_UNVERIFIED = 8;
+  // ENGINE_STATS_UNAVAILABLE: the Orker tried the container engine's stats
+  // API and got no reading.
+  UNMEASURED_REASON_ENGINE_STATS_UNAVAILABLE = 9;
 }
 
-// MeasuredUsage is what an attempt's container used, as its cgroup reported
-// it: best-effort, read on a schedule, and unset on a record an older Orker
-// wrote. It never decides an attempt's outcome.
+// MeasuredUsage is what an attempt's container used, as its cgroup, or the
+// engine, reported it: best-effort, read on a schedule, and unset on a record
+// an older Orker wrote. It never decides an attempt's outcome.
 message MeasuredUsage {
   MeasurementMethod method = 1;
   // cpu_seconds is the container's CPU time at the last reading: a lower

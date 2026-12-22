@@ -250,6 +250,41 @@ func measuredRecord(attempt int32, cpu float64, peak, limit int64, exact bool) *
 	return r
 }
 
+// TestAddMeasured_EngineStatsCounts: an ENGINE_STATS record counts as
+// measured for CPU, efficiency, peak max and the measured count, and never
+// enters the memory-utilisation buckets: its peak is not the kernel's own
+// (and even an OOM it reports is the runtime's word, not an exact peak).
+func TestAddMeasured_EngineStatsCounts(t *testing.T) {
+	fold := func(records ...*orkstackv1.TaskAttempt) *orkstackv1.UsageRow {
+		s := engine.TaskSample{RunID: "r", Orkflow: "o", TaskID: "t", Pool: "main", Observed: true, Attempts: int32(len(records)), Records: records}
+		total, _, _ := engine.FoldUsage([]engine.UsageRun{{RunID: "r", Orkflow: "o", Tasks: []engine.UsageTask{engine.UsageOfTask(s)}}}, nil)
+		return total
+	}
+	engineRecord := heldRecord(1, 10*time.Second, reserve(2, 1))
+	engineRecord.Measured = &orkstackv1.MeasuredUsage{
+		Method:           orkstackv1.MeasurementMethod_MEASUREMENT_METHOD_ENGINE_STATS,
+		CpuSeconds:       4,
+		MemoryPeakBytes:  512 << 20,
+		MemoryPeakExact:  false,
+		MemoryLimitBytes: 1 << 30,
+		OomKilled:        true,
+	}
+	row := fold(engineRecord)
+	if row.GetAttemptsMeasured() != 1 || row.GetMeasuredCpuSeconds() != 4 ||
+		row.GetReservedCpuSecondsMeasured() != 20 || row.GetCpuEfficiency() != 0.2 ||
+		row.GetMemoryPeakBytesMax() != 512<<20 || row.GetMemoryUtilizationAttempts() != 0 ||
+		row.GetMemoryUtilizationP50() != 0 || row.GetMemoryUtilizationP95() != 0 ||
+		row.GetAttemptsUnmeasured() != 0 || len(row.GetAttemptsUnmeasuredByReason()) != 0 {
+		t.Fatalf("engine stats row = %v; want 1 measured, 4 cpu-s of 20 reserved, peak max counted, no memory percentiles", row)
+	}
+	// A cgroup record with an exact peak still enters the buckets beside it.
+	byMethod := fold(engineRecord, measuredRecord(2, 5, 50, 100, true))
+	if byMethod.GetAttemptsMeasured() != 2 || byMethod.GetMeasuredCpuSeconds() != 9 ||
+		byMethod.GetMemoryUtilizationAttempts() != 1 || math.Abs(byMethod.GetMemoryUtilizationP50()-0.505) > 1e-12 {
+		t.Fatalf("mixed row = %v; want both measured and only the cgroup exact peak in the buckets", byMethod)
+	}
+}
+
 // TestFoldUsage_MeasuredUsageBesideTheReservation: measured cpu-seconds are
 // compared with the reservation of the SAME measured attempts (an unmeasured
 // attempt's reservation is not in the denominator); the memory percentiles

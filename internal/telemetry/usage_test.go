@@ -150,6 +150,108 @@ func TestUsageObserver_RecordsWhatTheContainerUsed(t *testing.T) {
 	}
 }
 
+// TestUsageTelemetry_EngineStatsIsMeasured: an ENGINE_STATS reading counts
+// as measured for CPU and efficiency, stays out of the memory-utilization
+// and exact-peak instruments, and the engine fallback and skipped-read
+// counters are pool-only series; the summary log names ENGINE_STATS, and an
+// unmeasured ENGINE_STATS_UNAVAILABLE carries its reason label.
+func TestUsageTelemetry_EngineStatsIsMeasured(t *testing.T) {
+	reader := sdkmetric.NewManualReader()
+	mp := sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader))
+	t.Cleanup(func() { _ = mp.Shutdown(context.Background()) })
+	p := &Providers{Meter: mp, Logs: nil}
+	obs := NewUsageObserver(nil, sinksOf(p), nil)
+	start := time.Unix(1000, 0)
+	engine := func(cpu float64, fallback bool, skipped int64) orker.AttemptOutcome {
+		return orker.AttemptOutcome{
+			Reserved: &orkstackv1.ReservedResources{Cpu: 2, MemoryBytes: 1 << 30},
+			Usage: &orkstackv1.MeasuredUsage{
+				Method:     orkstackv1.MeasurementMethod_MEASUREMENT_METHOD_ENGINE_STATS,
+				CpuSeconds: cpu, MemoryPeakBytes: 100 << 20, MemoryPeakExact: false, MemoryLimitBytes: 1 << 30,
+				ContainerStartedAt: timestamppb.New(start), ContainerExitedAt: timestamppb.New(start.Add(10 * time.Second)),
+			},
+			UsageEngineFallback: fallback, UsageEngineReadsSkipped: skipped,
+		}
+	}
+	for _, tc := range []struct {
+		ns, pool string
+		outcome  orker.AttemptOutcome
+	}{
+		{"payments", "gpu", engine(3, true, 2)},
+		{"billing", "gpu", engine(1, true, 1)},
+		{"payments", "cpu-pool", orker.AttemptOutcome{Usage: &orkstackv1.MeasuredUsage{
+			Method:           orkstackv1.MeasurementMethod_MEASUREMENT_METHOD_UNMEASURED,
+			UnmeasuredReason: orkstackv1.UnmeasuredReason_UNMEASURED_REASON_ENGINE_STATS_UNAVAILABLE,
+		}}},
+	} {
+		_, a := obs.Begin(context.Background(), &orkstackv1.ExecuteTaskInput{Namespace: tc.ns, Pool: tc.pool}, 1)
+		a.End(tc.outcome)
+	}
+	points := usagePoints(t, reader)
+	sum := func(name string) (float64, int, []usagePoint) {
+		ps := points[name]
+		var total float64
+		for _, p := range ps {
+			total += p.sum
+		}
+		return total, len(ps), ps
+	}
+	if total, _, _ := sum("ork.orker.task.cpu.time"); total != 4 {
+		t.Errorf("cpu.time total = %v, want 4 (ENGINE_STATS counts as measured)", total)
+	}
+	if total, n, _ := sum("ork.orker.task.memory.peak"); n != 0 || total != 0 {
+		t.Errorf("memory.peak = %v (%d series), want none (engine peak is not exact)", total, n)
+	}
+	if total, n, _ := sum("ork.orker.task.memory.utilization"); n != 0 || total != 0 {
+		t.Errorf("memory.utilization = %v (%d series), want none", total, n)
+	}
+	if total, n, _ := sum("ork.orker.task.reserved.cpu_time"); n == 0 || total <= 0 {
+		t.Errorf("reserved.cpu_time = %v (%d series), want the reservation × held time", total, n)
+	}
+	fallback, n, fallbackPts := sum("ork.orker.task.usage.engine_fallback")
+	if n != 1 || fallback != 2 {
+		t.Errorf("engine_fallback = %v in %d series, want 2 in the one pool-only series: %+v", fallback, n, fallbackPts)
+	} else {
+		for _, kv := range fallbackPts[0].attrs.ToSlice() {
+			if kv.Key != AttrPool || kv.Value.AsString() != "gpu" {
+				t.Errorf("engine_fallback carries %s=%q, want only ork.pool=gpu", kv.Key, kv.Value.AsString())
+			}
+		}
+	}
+	skipped, n, skippedPts := sum("ork.orker.task.usage.engine_reads_skipped")
+	if n != 1 || skipped != 3 {
+		t.Errorf("engine_reads_skipped = %v in %d series, want 3 in the one pool-only series: %+v", skipped, n, skippedPts)
+	} else {
+		for _, kv := range skippedPts[0].attrs.ToSlice() {
+			if kv.Key != AttrPool || kv.Value.AsString() != "gpu" {
+				t.Errorf("engine_reads_skipped carries %s=%q, want only ork.pool=gpu", kv.Key, kv.Value.AsString())
+			}
+		}
+	}
+	unmeasured := points["ork.orker.task.usage.unmeasured"]
+	if len(unmeasured) != 1 || unmeasured[0].sum != 1 {
+		t.Fatalf("usage.unmeasured = %+v, want the engine's unavailable attempt once", unmeasured)
+	}
+	if v, _ := unmeasured[0].attrs.Value(AttrUnmeasuredReason); v.AsString() != "ENGINE_STATS_UNAVAILABLE" {
+		t.Errorf("unmeasured reason label = %q, want ENGINE_STATS_UNAVAILABLE", v.AsString())
+	}
+}
+
+// TestUnmeasuredLabel_EveryEnumValue: each UnmeasuredReason value has its own
+// bounded label (the enum name without its prefix), and an unknown number is
+// UNSPECIFIED.
+func TestUnmeasuredLabel_EveryEnumValue(t *testing.T) {
+	for value, name := range orkstackv1.UnmeasuredReason_name {
+		want := strings.TrimPrefix(name, "UNMEASURED_REASON_")
+		if got := unmeasuredLabel(orkstackv1.UnmeasuredReason(value)); got != want {
+			t.Errorf("unmeasuredLabel(%s) = %q, want %q", name, got, want)
+		}
+	}
+	if got := unmeasuredLabel(99); got != "UNSPECIFIED" {
+		t.Errorf("unmeasuredLabel(99) = %q, want UNSPECIFIED", got)
+	}
+}
+
 // TestUsageObserver_NoUsageRecordsNoFigure: an attempt whose outcome carries
 // no usage records no figure; a nil inner observer and nil sinks are fine.
 func TestUsageObserver_NoUsageRecordsNoFigure(t *testing.T) {

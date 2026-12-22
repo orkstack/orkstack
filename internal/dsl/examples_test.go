@@ -577,6 +577,7 @@ func exampleURLs(t *testing.T, value *structpb.Value, into map[string]bool) {
 // needsTheStack names each example that needs what the local stack (`make
 // up`, the quickstart) sets up beyond an Orker, and what that is.
 var needsTheStack = map[string]string{
+	"oom_killed":         "an engine that enforces memory limits",
 	"secret_on_memory":   "the local stack's `EXAMPLE_SECRET`",
 	"http_authenticated": "the local stack's `EXAMPLE_SECRET`",
 	"encrypted_run":      "`make up` with `IDENTITY=1` (the default) or the quickstart, and the `encrypted` namespace",

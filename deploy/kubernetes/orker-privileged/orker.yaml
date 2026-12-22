@@ -203,7 +203,10 @@ spec:
               value: 127.0.0.1:9464
             # Each task's CPU and memory, read from its cgroup where the
             # engine binds its docker/ parent, read-only (the engine-cgroup
-            # volume below).
+            # volume below). Pin the cgroup source so a broken bind keeps
+            # saying CGROUP_NOT_VISIBLE instead of falling back.
+            - name: ORK_ORKER_USAGE_SOURCE
+              value: cgroup
             - name: ORK_ORKER_USAGE_ENGINE_CGROUP
               value: /var/lib/orkstack/engine-cgroup/docker
             # The secret floor: a task's secrets may name only a file of the

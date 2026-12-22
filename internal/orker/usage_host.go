@@ -1,6 +1,7 @@
 package orker
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -172,5 +173,92 @@ func sayUsageAtBoot(logger *slog.Logger, interval time.Duration, engine string, 
 		logger.Warn("this host cannot verify a container's cgroup: every attempt's usage will be CGROUP_UNVERIFIED "+
 			"or CGROUP_NOT_VISIBLE "+
 			"(set "+UsageSampleIntervalVar+"=0s to turn measuring off)", "error", err)
+	}
+}
+
+// usageEngineProver is a runtime that can prove and read the container
+// engine's own stats (DockerRuntime). The check lives in the runtime files.
+type usageEngineProver interface {
+	proveUsageEngine(ctx context.Context) (permanent bool, err error)
+}
+
+// The engine stats boot proof's retry schedule: the first failure is retried
+// after 30 s, then at doubling intervals up to 10 min, per process.
+const (
+	engineProofRetryInitial = 30 * time.Second
+	engineProofRetryMax     = 10 * time.Minute
+)
+
+// nextEngineProofBackoff is the wait after a failed proof: d doubled, capped
+// at engineProofRetryMax; the first wait is engineProofRetryInitial.
+func nextEngineProofBackoff(d time.Duration) time.Duration {
+	if d <= 0 {
+		return engineProofRetryInitial
+	}
+	if d >= engineProofRetryMax {
+		return engineProofRetryMax
+	}
+	return min(d*2, engineProofRetryMax)
+}
+
+// bootUsageEngine proves the engine stats route at boot when the source
+// allows it. Under an explicit engine a failed proof refuses the boot; under
+// auto a failure is said and retried in the background on the bounded
+// backoff, and the attempt keeps CGROUP_NOT_VISIBLE until the route is
+// proven. Measuring off reads neither.
+func bootUsageEngine(ctx context.Context, logger *slog.Logger, interval time.Duration, source UsageSource, runtime ContainerRuntime) error {
+	if source == UsageSourceCgroup {
+		return nil
+	}
+	if interval <= 0 {
+		if source == UsageSourceEngine {
+			logger.Warn("measuring is off (" + UsageSampleIntervalVar + "=0s), so " + UsageSourceVar + " is not read")
+		}
+		return nil
+	}
+	prover, ok := runtime.(usageEngineProver)
+	if !ok {
+		if source == UsageSourceEngine {
+			return fmt.Errorf("%s=engine: this container runtime cannot read the engine's stats", UsageSourceVar)
+		}
+		return nil
+	}
+	permanent, err := prover.proveUsageEngine(ctx)
+	if err == nil {
+		logger.Info("engine stats available", "setting", UsageSourceVar)
+		return nil
+	}
+	if source == UsageSourceEngine {
+		return fmt.Errorf("%s=engine: engine stats is unavailable: %w", UsageSourceVar, err)
+	}
+	if permanent {
+		logger.Info("engine stats unavailable; measuring reads cgroups only", "reason", err, "setting", UsageSourceVar)
+		return nil
+	}
+	logger.Warn("engine stats unavailable; measuring reads cgroups only and will retry", "error", err, "setting", UsageSourceVar)
+	go retryUsageEngineProof(ctx, prover, logger, time.After)
+	return nil
+}
+
+// retryUsageEngineProof retries a transient boot proof failure until it
+// succeeds, the failure is permanent, or ctx ends.
+func retryUsageEngineProof(ctx context.Context, prover usageEngineProver, logger *slog.Logger, after func(time.Duration) <-chan time.Time) {
+	backoff := engineProofRetryInitial
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-after(backoff):
+		}
+		permanent, err := prover.proveUsageEngine(ctx)
+		if err == nil {
+			logger.Info("engine stats available after retrying", "setting", UsageSourceVar)
+			return
+		}
+		if permanent || ctx.Err() != nil {
+			logger.Info("engine stats unavailable; measuring reads cgroups only", "reason", err, "setting", UsageSourceVar)
+			return
+		}
+		backoff = nextEngineProofBackoff(backoff)
 	}
 }

@@ -15,6 +15,7 @@
 #   late-settle    settles a message after the verdict exists, naming none
 #   early-close    closes a message at a hold bound that has not come
 #   stop-settle    settles the message it gives back at a stop or a lost beat
+#   second-answer  answers a poll a second time while its message is held
 #
 # fill and nest end themselves (exit 1) when the bound does NOT hold, so an
 # image that passes every check in those modes proves the bound held and
@@ -100,6 +101,13 @@ while :; do
     continue
   fi
   say "$lane/message.json" "{\"schemaVersion\":1,\"seq\":$seq,\"id\":\"dir:$id\",\"bodyBytes\":$(stat -L -c %s "$ans/$lane/body"),\"deliveryCount\":$n}"
+  if [ "$mode" = second-answer ]; then
+    # While the message is held, answer the same poll once more in the other
+    # answer file; hold the settle long enough for the Orker to look at it.
+    sleep 0.4
+    say "$lane/empty.json" "{\"schemaVersion\":1,\"seq\":$seq}"
+    sleep 1.2
+  fi
   if [ "$mode" = early-close ]; then
     # Acknowledged on its own, and reported as its own close at a hold bound
     # that has not come: a settle that needs no verdict's id.

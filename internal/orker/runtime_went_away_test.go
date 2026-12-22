@@ -32,14 +32,14 @@ func TestDockerRuntime_Wait_TellsARuntimeThatWentAwayFromAnOperatorsStop(t *test
 		wantStopped bool
 		wantGone    bool
 	}{
-		{name: "a daemon's clean shutdown", events: "start \nkill 15\nstop \ndie \n", gone: "0", wantStopped: true, wantGone: true},
-		{name: "the daemon goes a moment after its last word", events: "start \nkill 15\nstop \ndie \n", gone: "0.1", wantStopped: true, wantGone: true},
-		{name: "the daemon goes as soon as it said so", events: "start \nkill 15\n", gone: "0", wantStopped: true, wantGone: true},
-		{name: "an operator's stop through a daemon that stays up", events: "start \nkill 15\nstop \ndie \ndestroy \n", wantStopped: true},
-		{name: "an operator's stop, the stream's CLI crashing while the daemon answers", events: "start \nkill 15\nstop \ndie \n", ends: true, wantStopped: true},
-		{name: "an operator's stop, the stream ending only after the window", events: "start \nkill 15\nstop \ndie \n", endsAfter: "20", wantStopped: true},
-		{name: "exits by itself, then the stream ends", events: "start \ndie \n", ends: true},
-		{name: "the stream ends before it says", events: "start \n", ends: true, settle: 200 * time.Millisecond},
+		{name: "a daemon's clean shutdown", events: "start||\nkill|15|\nstop||\ndie||137\n", gone: "0", wantStopped: true, wantGone: true},
+		{name: "the daemon goes a moment after its last word", events: "start||\nkill|15|\nstop||\ndie||137\n", gone: "0.1", wantStopped: true, wantGone: true},
+		{name: "the daemon goes as soon as it said so", events: "start||\nkill|15|\n", gone: "0", wantStopped: true, wantGone: true},
+		{name: "an operator's stop through a daemon that stays up", events: "start||\nkill|15|\nstop||\ndie||137\ndestroy||\n", wantStopped: true},
+		{name: "an operator's stop, the stream's CLI crashing while the daemon answers", events: "start||\nkill|15|\nstop||\ndie||137\n", ends: true, wantStopped: true},
+		{name: "an operator's stop, the stream ending only after the window", events: "start||\nkill|15|\nstop||\ndie||137\n", endsAfter: "20", wantStopped: true},
+		{name: "exits by itself, then the stream ends", events: "start||\ndie||0\n", ends: true},
+		{name: "the stream ends before it says", events: "start||\n", ends: true, settle: 200 * time.Millisecond},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			fake := newCountingDocker(t)

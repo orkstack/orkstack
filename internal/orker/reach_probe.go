@@ -508,6 +508,11 @@ func (r *reachRun) dial(ctx context.Context, name, mode, network string, targets
 		}
 		return nil, err
 	}
+	if status.StoppedFromOutside {
+		// A probe its runtime stopped did not run; its output, 0 exit
+		// included, is not an answer.
+		return nil, errors.New("the probe did not run: its container was stopped from outside")
+	}
 	if status.Code != 0 {
 		return nil, fmt.Errorf("the probe exited %d", status.Code)
 	}

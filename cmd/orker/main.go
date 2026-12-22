@@ -152,6 +152,9 @@ type config struct {
 	// empty declare none.
 	capacityCPU    string
 	capacityMemory string
+	// usageSource is orker.usage_source: auto, cgroup or engine.
+	usageSource    orker.UsageSource
+	usageSourceErr error
 	// usageSampleInterval is orker.usage_sample_interval: how often an
 	// attempt's container's cgroup is read; 0 measures nothing.
 	usageSampleInterval time.Duration
@@ -246,6 +249,7 @@ func loadConfig() config {
 	identity, identityErr := orker.IdentityConfigFromEnv(os.Getenv)
 	secretsDir, secretsDirErr := orker.SecretsDirFromEnv(os.Getenv)
 	stopGrace, stopGraceErr := orker.ParseStopGrace(env(orker.StopGraceVar, ""))
+	usageSource, usageSourceErr := orker.ParseUsageSource(env(orker.UsageSourceVar, ""))
 	usageSampleInterval, usageSampleErr := orker.ParseUsageSampleInterval(env(orker.UsageSampleIntervalVar, ""))
 	usageEngineCgroup, usageEngineCgroupErr := orker.ParseUsageEngineCgroup(env(orker.UsageEngineCgroupVar, ""))
 	usageLogInterval, usageLogErr := orker.ParseUsageLogInterval(env(orker.UsageLogIntervalVar, ""))
@@ -288,6 +292,8 @@ func loadConfig() config {
 		storeScope:               storeScope,
 		storeScopeErr:            storeScopeErr,
 		stopGrace:                stopGrace,
+		usageSource:              usageSource,
+		usageSourceErr:           usageSourceErr,
 		usageSampleInterval:      usageSampleInterval,
 		usageSampleErr:           usageSampleErr,
 		usageEngineCgroup:        usageEngineCgroup,
@@ -871,6 +877,9 @@ func run(logger *slog.Logger, tcfg telemetry.Config, sinks *telemetry.Sinks, cfg
 	if cfg.stopGraceErr != nil {
 		return cfg.stopGraceErr
 	}
+	if cfg.usageSourceErr != nil {
+		return cfg.usageSourceErr
+	}
 	if cfg.usageSampleErr != nil {
 		return cfg.usageSampleErr
 	}
@@ -1118,6 +1127,9 @@ func run(logger *slog.Logger, tcfg telemetry.Config, sinks *telemetry.Sinks, cfg
 			if sinks.AnyMetrics() {
 				hosting.Observer = telemetry.NewSourceObserver(sinks, logger)
 			}
+			hosting.InstanceLog = func(sel *orkstackv1.TelemetrySelection) *slog.Logger {
+				return namespaceInstanceLogger(tcfg, sinks, sel, os.Stderr)
+			}
 			activities.SetHosting(hosting)
 			go activities.RunHostPermissionCheck(ctx, engine)
 		}
@@ -1260,6 +1272,7 @@ func run(logger *slog.Logger, tcfg telemetry.Config, sinks *telemetry.Sinks, cfg
 		"store_check_recoveries", cfg.storeWatch.RecoveryThreshold,
 		// How long a stopping Orker lets its running tasks finish.
 		"stop_grace", cfg.stopGrace,
+		"usage_source", string(cfg.usageSource),
 		"usage_sample_interval", cfg.usageSampleInterval,
 		"usage_log_interval", cfg.usageLogInterval,
 		// The cancellation latency an operator is running with, said out loud:
@@ -1640,6 +1653,18 @@ func sourceQueue(cfg config) (string, error) {
 	return queue, nil
 }
 
+// namespaceInstanceLogger builds the logger for a source instance's
+// namespace-bearing process records: the named sink its telemetry selection
+// chose when that sink exports logs, else local output only on w. It never
+// falls back to the process logger's default-sink OTLP bridge.
+func namespaceInstanceLogger(tcfg telemetry.Config, sinks *telemetry.Sinks, sel *orkstackv1.TelemetrySelection, w io.Writer) *slog.Logger {
+	p, ok := sinks.ForNamespaced(sel.GetSink())
+	if !ok || p == nil {
+		return telemetry.NewLogger(tcfg, nil, w)
+	}
+	return telemetry.NewLogger(p.Config(), p, w)
+}
+
 // sourceHosting is what an Orker that hosts event sources hosts them with, and
 // what closes it.
 func sourceHosting(ctx context.Context, cfg config, engine *orker.EngineClient, logs artifacts.LogStore, attempts artifacts.AttemptStore) (orker.SourceHosting, func(), error) {
@@ -1754,6 +1779,7 @@ func orkerOptions(
 		},
 		HeartbeatInterval: cfg.tick(),
 		// Measured usage (E94); 0 measures nothing.
+		UsageSource:         cfg.usageSource,
 		UsageSampleInterval: cfg.usageSampleInterval,
 		UsageEngineCgroup:   cfg.usageEngineCgroup,
 		Logger:              logger,

@@ -511,15 +511,17 @@ func TestKubernetesOrker_TheShapesDifferInPrivilegeAndNothingElse(t *testing.T) 
 	}
 }
 
-// TestKubernetesOrker_OnlyThePrivilegedShapeMeasuresUsage: the privileged
+// TestKubernetesOrker_EachShapeSelectsItsUsageSource: the privileged
 // engine binds its tasks' cgroup parent, read-only, into a volume it shares
 // with the Orker by propagation, which only a privileged container may
 // make, and unmounts it when it stops, since a pod's deletion waits for
-// it; the Orker reads it read-only (orker.usage_engine_cgroup). The
-// user-namespaced shape propagates nothing and measures nothing
-// (orker.usage_sample_interval 0s), and neither shares its PID namespace,
-// which would show the Orker's credentials to the engine.
-func TestKubernetesOrker_OnlyThePrivilegedShapeMeasuresUsage(t *testing.T) {
+// it; the Orker reads it read-only (orker.usage_engine_cgroup) and pins
+// orker.usage_source to cgroup, so a broken bind shows CGROUP_NOT_VISIBLE.
+// The user-namespaced shape propagates nothing and pins orker.usage_source
+// to engine, measuring through the engine's stats API at the default
+// interval; neither shares its PID namespace, which would show the Orker's
+// credentials to the engine.
+func TestKubernetesOrker_EachShapeSelectsItsUsageSource(t *testing.T) {
 	t.Parallel()
 	const volume, dir = "engine-cgroup", "/var/lib/orkstack/engine-cgroup"
 	for _, shape := range kubernetesShapes {
@@ -559,6 +561,11 @@ func TestKubernetesOrker_OnlyThePrivilegedShapeMeasuresUsage(t *testing.T) {
 		t.Errorf("orker-privileged: %s is %q, want %s/docker", orkerpkg.UsageEngineCgroupVar, e.Value, dir)
 	} else if _, err := orkerpkg.ParseUsageEngineCgroup(e.Value); err != nil {
 		t.Error(err)
+	}
+	if src, ok := envOf(orker, orkerpkg.UsageSourceVar); !ok || src.Value != string(orkerpkg.UsageSourceCgroup) {
+		t.Errorf("orker-privileged: %s is %q, want %s", orkerpkg.UsageSourceVar, src.Value, orkerpkg.UsageSourceCgroup)
+	} else if got, err := orkerpkg.ParseUsageSource(src.Value); err != nil || got != orkerpkg.UsageSourceCgroup {
+		t.Errorf("orker-privileged: %s=%q: %v, want %s", orkerpkg.UsageSourceVar, src.Value, err, orkerpkg.UsageSourceCgroup)
 	}
 	if s, ok := envOf(orker, orkerpkg.UsageSampleIntervalVar); ok {
 		t.Errorf("orker-privileged: %s is %q; the privileged shape measures at the default interval", orkerpkg.UsageSampleIntervalVar, s.Value)
@@ -603,8 +610,15 @@ func TestKubernetesOrker_OnlyThePrivilegedShapeMeasuresUsage(t *testing.T) {
 			}
 		}
 	}
-	if s, _ := envOf(orker, orkerpkg.UsageSampleIntervalVar); s.Value != "0s" {
-		t.Errorf("orker-userns: %s is %q, want 0s (it measures nothing)", orkerpkg.UsageSampleIntervalVar, s.Value)
+	if src, ok := envOf(orker, orkerpkg.UsageSourceVar); !ok || src.Value != string(orkerpkg.UsageSourceEngine) {
+		t.Errorf("orker-userns: %s is %q, want %s", orkerpkg.UsageSourceVar, src.Value, orkerpkg.UsageSourceEngine)
+	} else if got, err := orkerpkg.ParseUsageSource(src.Value); err != nil || got != orkerpkg.UsageSourceEngine {
+		t.Errorf("orker-userns: %s=%q: %v, want %s", orkerpkg.UsageSourceVar, src.Value, err, orkerpkg.UsageSourceEngine)
+	}
+	if s, ok := envOf(orker, orkerpkg.UsageSampleIntervalVar); ok {
+		if d, err := orkerpkg.ParseUsageSampleInterval(s.Value); err != nil || d == 0 {
+			t.Errorf("orker-userns: %s is %q, want the default interval so it measures through the engine", orkerpkg.UsageSampleIntervalVar, s.Value)
+		}
 	}
 	if e, ok := envOf(orker, orkerpkg.UsageEngineCgroupVar); ok {
 		t.Errorf("orker-userns: %s is %q, with nothing to read", orkerpkg.UsageEngineCgroupVar, e.Value)

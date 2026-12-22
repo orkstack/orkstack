@@ -843,7 +843,8 @@ then the variable it becomes.
 | `orker.log.flush_interval` | `ORK_ORKER_LOG_FLUSH_INTERVAL` | `500ms` | `orker` | live task logs: the longest a line waits before it is stored. This is the floor on how late a follower can see a slow task's output |
 | `orker.log.max_bytes` | `ORK_ORKER_LOG_MAX_BYTES` | `16 MiB` | `orker` | live task logs: the cap on ONE task attempt. Past it the Orker stores a truncation notice and nothing more |
 | `orker.heartbeat_interval` | `ORK_ORKER_HEARTBEAT_INTERVAL` | `5s` | `orker` | how often a running task's heartbeat goes to Temporal, and so the longest a **cancellation** waits before the Orker acts on it: Temporal delivers cancellation only in a heartbeat's response, so a failing run's still-running siblings keep burning resources for up to this long. It does not bound how long a **Temporal frontend outage** a container survives: that is the 30 s heartbeat timeout, whatever the tick, after which the Orker stops the container and the attempt fails `ORKER_HEARTBEAT_LOST`; an open pin rides out 24 s. Must be between `1s` and `10s` (a third of the 30 s heartbeat timeout); anything else is refused at boot rather than clamped. Lower it towards `2s` for faster cancels |
-| `orker.usage_sample_interval` | `ORK_ORKER_USAGE_SAMPLE_INTERVAL` | `5s` | `orker` | how often the Orker reads a running task's CPU and memory from its container's cgroup, after a first 100 ms, 500 ms and 1 s; the run page's live figures and each attempt record's measured usage come from it. `0s` measures nothing (every attempt says `DISABLED`). Otherwise from `1s` to `1h`; anything else is refused at boot. Measuring never changes a task's outcome or duration; where the Orker cannot see a container's cgroup (a remote engine, an Orker in a container without the host's `/proc` or, on cgroup v2, without the host's cgroup namespace, rootless on cgroup v1) the attempt says why |
+| `orker.usage_source` | `ORK_ORKER_USAGE_SOURCE` | `auto` | `orker` | where the Orker reads a running task's CPU and memory: `auto` reads the container's cgroup and, where this Orker cannot see it and the container is still running, the container engine's own stats API; `cgroup` reads only cgroups; `engine` reads only the engine's stats API and refuses to boot when that route is unavailable. Engine stats supports only the Docker CLI driving the Docker engine (not Podman), reached over the CLI's own `docker system dial-stdio`. Each attempt records the method it used and never mixes methods; under `auto`, each attempt moved to engine stats increments `ork.orker.task.usage.engine_fallback`. Anything else is refused at boot |
+| `orker.usage_sample_interval` | `ORK_ORKER_USAGE_SAMPLE_INTERVAL` | `5s` | `orker` | how often the Orker reads a running task's CPU and memory from its container's cgroup (or, where `orker.usage_source` selects engine stats, from the engine), after a first 100 ms, 500 ms and 1 s; the run page's live figures and each attempt record's measured usage come from it. `0s` measures nothing (every attempt says `DISABLED`). Otherwise from `1s` to `1h`; anything else is refused at boot. Measuring never changes a task's outcome or duration; where the Orker cannot see a container's cgroup (a remote engine, an Orker in a container without the host's `/proc` or, on cgroup v2, without the host's cgroup namespace, rootless on cgroup v1) the attempt says why, or under `auto` falls back to the engine's stats where the route is proven |
 | `orker.usage_engine_cgroup` | `ORK_ORKER_USAGE_ENGINE_CGROUP` | *(empty)* | `orker` | where the Orker reads its tasks' cgroups when its engine runs in PID and cgroup namespaces of its own, as a Kubernetes sidecar does: the engine's container cgroup parent (Docker's `docker/`), mounted read-only at this path. The Orker then finds a container's cgroup there by its id, not through `/proc`, and reads it only on a cgroup v2 mount. Empty reads the host's own `/proc` and `/sys/fs/cgroup`. A clean absolute path; anything else is refused at boot. `deploy/kubernetes/orker-privileged` sets it (see "Orkers on Kubernetes") |
 | `orker.usage_log_interval` | `ORK_ORKER_USAGE_LOG_INTERVAL` | `30s` | `orker` | how often a running task's CPU and memory are logged as an `ork.record=usage` record, beside one summary when the attempt ends, at most 240 per attempt. The records go to the run's own telemetry sink whenever it exports logs, whether or not the run exports its task logs, and carry numbers and ids only. A reading is logged only when one is taken, so an interval below `orker.usage_sample_interval` logs at the sample interval. `0s` logs only each attempt's summary. Otherwise from `1s` to `1h`; anything else is refused at boot |
 | `orker.stop.grace` | `ORK_ORKER_STOP_GRACE` | `24h` | `orker` | how long a stopping Orker lets its running tasks and the pins it opened before its first stop signal finish before it hands back what remains; it takes no new task or pin meanwhile, and an Orker with nothing in flight exits at once. From `0s` to `744h` (31 days, written in hours); anything else is refused at boot. The platform's stop timeout must be at least this plus about 12 minutes ("Stop timeouts") |
@@ -1097,8 +1098,10 @@ file is the reference, not something to copy and edit by hand.
 pinned members aside (they run in their pin's own slots).
 Past it the Orker stops polling: further tasks wait in its pool for this Orker
 or another to free a slot, which is the right place for them to wait — a
-container the host cannot afford to run is a task that fails `OOMKilled` or
-crawls, not one that runs sooner.
+container the host cannot afford to run is a task that fails `CONTAINER_OOM_KILLED`
+when its runtime reports the kill (otherwise `CONTAINER_EXIT_NONZERO`, saying
+whether it was killed for memory is unknown) or crawls, not one that runs
+sooner.
 
 The default is `16`. Size it from the host and the task defaults: a task that
 requests nothing is given `orker.resources.default_cpu` (`1`) and
@@ -5410,15 +5413,16 @@ daemon starts. Without them, the daemon warns about swap limits on every
 `docker create --memory`, and today's Orker reads that warning as part of the
 container's id and fails the task (`InfrastructureError`).
 
-**Measured usage: the privileged base only.** The Orker reads each task's CPU
-and memory from its container's cgroup (`orker.usage_sample_interval`, §1). In
-a pod, the engine's processes and cgroups are not the Orker's to see. The
-privileged base therefore has its engine bind its tasks' cgroup parent,
-`docker/`, into the `engine-cgroup` volume it shares with the Orker. The
-engine mounts that volume with `mountPropagation: Bidirectional`, and the
-Orker mounts it read-only with `HostToContainer`. The Orker reads each task's
-cgroup there by its id (`orker.usage_engine_cgroup`, §1), and each attempt
-records `CGROUP_V2`.
+**Measured usage.** The Orker reads each task's CPU and memory from its
+container's cgroup (`orker.usage_sample_interval`, §1). In a pod, the engine's
+processes and cgroups are not the Orker's to see. The privileged base therefore
+has its engine bind its tasks' cgroup parent, `docker/`, into the
+`engine-cgroup` volume it shares with the Orker. The engine mounts that volume
+with `mountPropagation: Bidirectional`, and the Orker mounts it read-only with
+`HostToContainer`. The Orker reads each task's cgroup there by its id
+(`orker.usage_engine_cgroup`, §1), each attempt records `CGROUP_V2`, and the
+base pins `ORK_ORKER_USAGE_SOURCE=cgroup`, so a broken bind still shows
+`CGROUP_NOT_VISIBLE` instead of silently falling back.
 
 The engine makes the bind read-only before attaching it, because a later
 remount would not reach the Orker's copy. Kubernetes does not finish deleting
@@ -5453,12 +5457,18 @@ already do more through the engine's socket, so the bind is hygiene, not a
 boundary against a compromised Orker. Node root also sees the bind, under the
 pod's volume.
 
-The user-namespaced base measures nothing: it sets
-`ORK_ORKER_USAGE_SAMPLE_INTERVAL=0s`, and every attempt says `DISABLED`. Only
-a privileged container may propagate a mount, and the other route, a PID
-namespace shared with the engine, would let the engine read the Orker's
-credentials from `/proc`. Through the engine, so could anything that escapes
-a task. Neither base shares its PID namespace.
+The user-namespaced base uses neither a mount propagation nor a shared PID
+namespace. It sets `ORK_ORKER_USAGE_SOURCE=engine`, and each attempt reads the
+engine's own stats API through the CLI's `docker system dial-stdio`, the one
+socket the Orker already drives; the attempt records `ENGINE_STATS`. No shared
+PID namespace is needed, so the engine cannot read the Orker's credentials from
+`/proc`, and nothing escapes a task into a second container. Engine stats has
+no final reading after the container exits, so its peak is not exact and its
+CPU is a lower bound; it still counts as measured, while its peaks stay out of
+the memory-utilisation buckets. The route is proven at boot; the boot line says
+whether engine stats is available, and a failed proof is retried on a bounded
+back-off (30 s doubling to 10 min). Over `ssh://`, each read is one SSH
+handshake, so set a longer `orker.usage_sample_interval` or `cgroup` there.
 
 **Size the engine to the Orker's capacity.** Every task's container is inside
 the engine container, so its limits cover them all. The bases declare the
@@ -5477,7 +5487,7 @@ that, the Orker enforces each task's own limit as it does on a host. A submit
 whose task asks for more than the cap of every Orker of its pool is refused
 with `RESOURCES_UNSATISFIABLE`, before a run exists. A task that uses more
 memory than it asked for is killed by the kernel in its own cgroup and fails
-`CONTAINER_EXIT_NONZERO`, naming its limit; the rest of the pod carries on.
+`CONTAINER_OOM_KILLED`, naming its limit; the rest of the pod carries on.
 The `emptyDir` volumes have `sizeLimit`s and the engine an `ephemeral-storage`
 limit. A pod that exceeds either is evicted, and its running tasks end as any
 stopped Orker's do.
@@ -5584,10 +5594,11 @@ checks:
 - that a task's CPU and memory are measured from its cgroup (`CGROUP_V2`,
   above zero) under the privileged shape, again after the engine's daemon is
   killed and its container restarted, and that the user-namespaced shape
-  records `DISABLED`;
+  measures through the engine (`ENGINE_STATS`, above zero);
 - a cancel; a task above the per-task cap, refused at submit by the cap the
   Orker reported, with no run left behind; a task at the cap, with the cap as
-  its limit; an out-of-memory task; and a pod deletion;
+  its limit; an out-of-memory task (`CONTAINER_OOM_KILLED`); and a pod
+  deletion;
 - drain-first: with a 3-minute stop grace, a pod deleted while a task runs
   lets the task finish and the run succeed on its one attempt, and the pod is
   gone once its Orker is idle; a pod deleted at once (`--grace-period=0`)
@@ -5632,6 +5643,44 @@ cluster's state when a step fails. CI runs it as `kind-orker.yml` on a change
 to what the bases run, every day, and by dispatch
 ([PROOFS.md](PROOFS.md) §5). It is not a required check and is part of no
 proof tier.
+
+### Orkers on ECS (EC2): not proven on ECS
+
+OrkStack ships no ECS deployment shape and no AWS lane; this shape is not
+proven on ECS. It follows the same rules as the Kubernetes bases and is proven
+only locally by the nested-daemon test
+(`TestIntegration_Usage_EngineStatsWhenTheEngineIsNested`) and the
+user-namespaced Kubernetes check (`scripts/k8s-orker-check.sh`).
+
+The shape is one ECS task on **EC2** (Fargate refuses privileged containers)
+with an Orker container and a Docker-in-Docker sidecar. They share only the
+Docker socket volume and the work-root volume, and the Orker measures each
+task through the engine's own stats API:
+
+- The sidecar must be `privileged`, because it runs the Docker daemon and every
+  task's containers. A task that escapes to that engine is root on the EC2
+  instance: it can reach the instance's other tasks, the ECS agent's
+  credentials and the instance role. This is no boundary over the instance.
+- Set `ORK_ORKER_METADATA_PROBE=refuse` on the Orker so its boot probe refuses
+  to start tasks that can reach an instance-metadata endpoint, and require
+  IMDSv2 with a hop limit of 1 on the instance
+  (`aws ec2 modify-instance-metadata-options --instance-id <id> --http-tokens required --http-put-response-hop-limit 1`).
+- Drop `169.254.0.0/16` (the instance metadata service and the ECS endpoints
+  `169.254.170.2` and `169.254.170.23`) in the **sidecar daemon's own**
+  `DOCKER-USER` chain, for example from its entrypoint. Under `awsvpc` the
+  task's bridge lives in the sidecar's network namespace on the task ENI, so
+  the instance's `DOCKER-USER` chain never sees that traffic. The metadata probe
+  on `refuse` is what proves the rule took effect.
+- Point `DOCKER_HOST` at the shared socket, put `ORK_ORKER_WORKDIR` on the
+  volume the sidecar mounts at the same path, and set
+  `ORK_ORKER_USAGE_SOURCE=engine` so a failed boot proof refuses the boot
+  rather than reading nothing. Do not share the task's PID namespace; the
+  sidecar is privileged, the Orker is not.
+
+Mounting the EC2 instance's own Docker socket instead is root-equivalent to the
+instance and is not recommended; that shape gives no exact cgroup readings.
+See [Keeping tasks away from the host's identity](#keeping-tasks-away-from-the-hosts-identity)
+for why the metadata probe and the drop rule are required.
 
 ### The admin surface: what a deployment is made of, and who is serving it
 
@@ -8606,14 +8655,16 @@ policy names one — they can land on a different sink than the process default
 | `ork.orker.stop_watch.failures` | `ork.orker_id`, `reason` | Orker, each attempt whose container ended while the Orker waited on it and whose event stream it could not open (`reason`: `anchor`, the engine did not say when it created the container; `pipe`; `start`, the CLI did not start; `exit`, the CLI started, then ended with an error before the stream said how the container ended), so the stream cannot tell whether the runtime stopped the container; each is also logged as a warning, on a clean exit too |
 | `ork.orker.task.duration` | `outcome` | Orker, same event |
 | `ork.orker.task_phase.duration` | `ork.phase` | Orker, once per phase of an attempt |
-| `ork.orker.task.cpu.time` | — | Orker, once per measured attempt: the CPU seconds its container used, as its cgroup reported them at the last reading (`orker.usage_sample_interval`) |
+| `ork.orker.task.cpu.time` | — | Orker, once per measured attempt: the CPU seconds its container used, as its cgroup or the engine reported it at the last reading (`orker.usage_sample_interval`) |
 | `ork.orker.task.memory.peak` | — | Orker, once per attempt whose container's peak is the kernel's own: its peak memory in bytes |
 | `ork.orker.task.cpu.utilization` | — | Orker, once per measured attempt with a cpu reservation: the CPU it used over the cpu reserved for it while it ran |
 | `ork.orker.task.memory.utilization` | — | Orker, once per attempt whose peak is the kernel's own and whose container had a limit: peak over limit |
 | `ork.orker.task.reserved.cpu_time`, `.memory_time` | — | Orker, once per attempt with a reservation: reserved cpu-seconds and GiB-seconds, reserved × held, not used |
 | `ork.orker.task.oom_kills` | — | Orker, once per attempt whose container was stopped at its memory limit |
 | `ork.orker.task.oom_unknown` | — | Orker, once per attempt whose runtime could not say whether its container was stopped at its memory limit, counted in place of `oom_kills`; its usage log record carries `ork.usage.oom_unknown` in place of `ork.usage.oom_killed` |
-| `ork.orker.task.usage.unmeasured` | `ork.unmeasured_reason` | Orker, once per attempt whose usage was not measured, by why (`CGROUP_NOT_VISIBLE`, `NO_CGROUP`, `ENDED_BEFORE_FIRST_SAMPLE`, `READ_FAILED`, `NOT_RUN`, `DISABLED`, `START_FAILED`, `CGROUP_UNVERIFIED`: the container's cgroup directory was not on a cgroup filesystem, so its identity was not trusted and nothing was read; an Orker whose `/sys/fs/cgroup` is not cgroupfs says so once at boot) |
+| `ork.orker.task.usage.unmeasured` | `ork.unmeasured_reason` | Orker, once per attempt whose usage was not measured, by why (`CGROUP_NOT_VISIBLE`, `NO_CGROUP`, `ENDED_BEFORE_FIRST_SAMPLE`, `READ_FAILED`, `NOT_RUN`, `DISABLED`, `START_FAILED`, `CGROUP_UNVERIFIED`: the container's cgroup directory was not on a cgroup filesystem, so its identity was not trusted and nothing was read; an Orker whose `/sys/fs/cgroup` is not cgroupfs says so once at boot; `ENGINE_STATS_UNAVAILABLE`: the Orker tried the container engine's stats API and got no reading at all) |
+| `ork.orker.task.usage.engine_fallback` | `ork.pool` | Orker, once per attempt that `orker.usage_source: auto` moved from cgroups to the engine's stats because its cgroup was not visible and it was still running; pool only |
+| `ork.orker.task.usage.engine_reads_skipped` | `ork.pool` | Orker, engine stats samples skipped because the previous read for the container was still running; pool only |
 | `ork.orker.usage.sampler_failures` | — | Orker, process-level, once per usage sampler that panicked and was recovered: that attempt's usage is `READ_FAILED`, its outcome untouched |
 | `ork.orker.containers.memory`, `.cpu`, `.measured` | — | Orker, process-level gauges read when collected: the memory and CPU cores every running attempt's container uses now, summed over their latest readings, and how many containers the sums cover |
 | `ork.orker.commit_adopted` | — | Orker, once per adopted commit |
@@ -8810,7 +8861,7 @@ of OrkStack's own `MESSAGE_*` reasons or `other`, and `cause` a closed set.
 | `ork.event_source.probes` | counter, `{probe}` | the source's three, `ork.event_source.probe.result` (`admitted`, `refused`) | rounds of probes made while waiting, and retries of a parked message |
 | `ork.event_source.throttled` | counter, `{poll}` | the source's three | polls that had to wait for the source's rate first |
 | `ork.event_source.leases.lost` | counter, `{message}` | the source's three, `ork.event_source.lease.lost` (`lease_lost`, `hold_expired`) | messages given back with no acknowledgement taking effect, each to be delivered again; `hold_expired` is the Orker giving no verdict in time, a fault of the Orker's |
-| `ork.event_source.errors` | counter, `{error}` | the source's three, `ork.event_source.error.kind` | every failure that is not an outcome: `poll`, `settle`, `check` (a container's check that begins to fail), `confirm`, `offer`, `start`, `upload`, `receipt`, `log`, `record`, `late` (a step past its deadline, counted when the deadline passes), `local` (the container could not hand a message over: the image's fault), `internal`, `panic` (a panic in the Orker's own code for an instance, which ends that attempt as `SERVICE_HOST_STALLED`: it is never swallowed). A delivery whose settle did not take effect is no `messages` or `message.age` count: it is counted when it is settled |
+| `ork.event_source.errors` | counter, `{error}` | the source's three, `ork.event_source.error.kind` | every failure that is not an outcome: `poll`, `settle`, `check` (a container's check that begins to fail), `confirm`, `offer`, `start`, `upload`, `receipt`, `log`, `record`, `late` (a step past its deadline, counted when the deadline passes), `local` (the container could not hand a message over: the image's fault), `internal`, `panic` (a panic in the Orker's own code for an instance, which ends that attempt as `SERVICE_HOST_STALLED`: it is never swallowed), `after_end` (a second answer to a poll found once the lanes ended, or a later non-empty ending after the attempt's ending was recorded: logged and counted, never changing the ending). A delivery whose settle did not take effect is no `messages` or `message.age` count: it is counted when it is settled |
 | `ork.event_source.lanes.wedged` | gauge, `{lane}` | the source's three | lanes of this process's instances waiting on a step past its deadline |
 | `ork.event_source.confirm.age` | gauge, `s` | the source's three | seconds since the engine last confirmed this process's instances of the source; the largest among them; absent before the first |
 | `ork.event_source.logs.dropped` | counter, `By` | the source's three | bytes of an instance's output its log budget dropped |
@@ -8933,12 +8984,15 @@ and rejecting every export is a harder outage to diagnose than a process that
 never started.
 
 **Named sinks never open a listener.** `/metrics`, and the process's own logs
-and the Temporal SDK's own metrics, always stay on the default sink — a named
-sink only ever receives what a namespace's runs and tasks route to it (task
-spans, task-scoped metrics, and, with task-log export on, that namespace's
-task log lines). Set `ORK_TELEMETRY_SINKS` identically on `ork` and `orker`:
-a namespace's policy names a sink by the same string on both binaries, and a
-name only `orker` (or only `ork`) knows resolves nothing on the other.
+and the Temporal SDK's own metrics, stay on the default sink — a named sink
+only ever receives what a namespace's runs and tasks route to it (task spans,
+task-scoped metrics, and, with task-log export on, that namespace's task log
+lines), plus an event-source instance's after-end contract warning, which goes
+to the sink its confirmation selected (and local stderr; an undeclared or
+logless sink leaves it local only). Set `ORK_TELEMETRY_SINKS` identically on
+`ork` and `orker`: a namespace's policy names a sink by the same string on both
+binaries, and a name only `orker` (or only `ork`) knows resolves nothing on the
+other.
 
 A few more behaviors worth stating precisely:
 

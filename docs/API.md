@@ -3791,9 +3791,9 @@ exactly one test.
 
 ### MeasuredUsage
 
-MeasuredUsage is what an attempt's container used, as its cgroup reported
-it: best-effort, read on a schedule, and unset on a record an older Orker
-wrote. It never decides an attempt's outcome.
+MeasuredUsage is what an attempt's container used, as its cgroup, or the
+engine, reported it: best-effort, read on a schedule, and unset on a record
+an older Orker wrote. It never decides an attempt's outcome.
 
 | Field | Type | Description |
 |---|---|---|
@@ -6204,7 +6204,7 @@ change what the attempt itself reported.
 | `cache` | [`CacheResult`](#cacheresult) | cache is this attempt's memo decision, key_components included. Set only for an attempt of a cached task that reached the memo step; a HIT records outcome SUCCEEDED, phase "memo", exit_code 0, no system_artifacts (it uploaded none) and image equal to the input's pinned ImageRef with no platform (it pulled nothing). |
 | `timing` | [`AttemptTiming`](#attempttiming) | timing is derived on read by ListTaskAttempts (AttemptTiming); an Orker never writes it. |
 | `profiles` | repeated [`EffectiveProfile`](#effectiveprofile) | profiles are the profiles the attempt ran under. |
-| `measured` | [`MeasuredUsage`](#measuredusage) | measured is what the attempt's container used, as its cgroup reported it. Unset on a record an Orker older than v0.4.0 wrote. |
+| `measured` | [`MeasuredUsage`](#measuredusage) | measured is what the attempt's container used, as its cgroup or the container engine reported it. Unset on a record an Orker older than v0.4.0 wrote. |
 | `identities` | repeated [`AttemptIdentity`](#attemptidentity) | identities are the tokens this attempt was issued, by name, as its Orker recorded them; never a token. |
 | `credentials` | repeated [`AttemptCredential`](#attemptcredential) | credentials lists the provider credentials this attempt was issued, as its Orker reported them at the attempt's end, never a value. Empty when it issued none or its Orker wrote no record. |
 | `masked_occurrences` | `int64` | masked_occurrences is how many runs of bytes the attempt's masker replaced with `***` in its two streams: a count, never which secret or where. 0 when nothing was masked. |
@@ -7369,6 +7369,7 @@ memory.
 | `LIVE_USAGE_UNAVAILABLE_REASON_READ_FAILED` | 9 | READ_FAILED: the container's cgroup could not be read. |
 | `LIVE_USAGE_UNAVAILABLE_REASON_START_FAILED` | 10 | START_FAILED: the container's start failed or was cut off. |
 | `LIVE_USAGE_UNAVAILABLE_REASON_CGROUP_UNVERIFIED` | 11 | CGROUP_UNVERIFIED is UnmeasuredReason's. |
+| `LIVE_USAGE_UNAVAILABLE_REASON_ENGINE_STATS_UNAVAILABLE` | 12 | ENGINE_STATS_UNAVAILABLE is UnmeasuredReason's: the Orker tried the container engine's stats API and got no reading. |
 
 ### MeasurementMethod
 
@@ -7380,6 +7381,7 @@ MeasurementMethod is how an attempt's CPU and memory were measured.
 | `MEASUREMENT_METHOD_CGROUP_V2` | 1 | CGROUP_V2: read from the container's cgroup on the unified hierarchy. |
 | `MEASUREMENT_METHOD_CGROUP_V1` | 2 | CGROUP_V1: read from the container's cpuacct and memory cgroups. |
 | `MEASUREMENT_METHOD_UNMEASURED` | 3 | UNMEASURED: nothing was measured; unmeasured_reason says why. |
+| `MEASUREMENT_METHOD_ENGINE_STATS` | 4 | ENGINE_STATS: read from the container engine's own stats API. |
 
 ### MessageField
 
@@ -7988,6 +7990,7 @@ UnmeasuredReason is why an attempt's CPU and memory were not measured.
 | `UNMEASURED_REASON_DISABLED` | 6 | DISABLED: the Orker's orker.usage_sample_interval is 0. |
 | `UNMEASURED_REASON_START_FAILED` | 7 | START_FAILED: the container's start failed or was cut off; it may have run, unmeasured. |
 | `UNMEASURED_REASON_CGROUP_UNVERIFIED` | 8 | CGROUP_UNVERIFIED: the container's cgroup could not be verified as one: it is not on a cgroup filesystem, so its identity is not trusted. |
+| `UNMEASURED_REASON_ENGINE_STATS_UNAVAILABLE` | 9 | ENGINE_STATS_UNAVAILABLE: the Orker tried the container engine's stats API and got no reading. |
 
 ### ValidationSeverity
 

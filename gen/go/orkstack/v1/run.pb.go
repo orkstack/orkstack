@@ -660,6 +660,8 @@ const (
 	MeasurementMethod_MEASUREMENT_METHOD_CGROUP_V1 MeasurementMethod = 2
 	// UNMEASURED: nothing was measured; unmeasured_reason says why.
 	MeasurementMethod_MEASUREMENT_METHOD_UNMEASURED MeasurementMethod = 3
+	// ENGINE_STATS: read from the container engine's own stats API.
+	MeasurementMethod_MEASUREMENT_METHOD_ENGINE_STATS MeasurementMethod = 4
 )
 
 // Enum value maps for MeasurementMethod.
@@ -669,12 +671,14 @@ var (
 		1: "MEASUREMENT_METHOD_CGROUP_V2",
 		2: "MEASUREMENT_METHOD_CGROUP_V1",
 		3: "MEASUREMENT_METHOD_UNMEASURED",
+		4: "MEASUREMENT_METHOD_ENGINE_STATS",
 	}
 	MeasurementMethod_value = map[string]int32{
-		"MEASUREMENT_METHOD_UNSPECIFIED": 0,
-		"MEASUREMENT_METHOD_CGROUP_V2":   1,
-		"MEASUREMENT_METHOD_CGROUP_V1":   2,
-		"MEASUREMENT_METHOD_UNMEASURED":  3,
+		"MEASUREMENT_METHOD_UNSPECIFIED":  0,
+		"MEASUREMENT_METHOD_CGROUP_V2":    1,
+		"MEASUREMENT_METHOD_CGROUP_V1":    2,
+		"MEASUREMENT_METHOD_UNMEASURED":   3,
+		"MEASUREMENT_METHOD_ENGINE_STATS": 4,
 	}
 )
 
@@ -732,6 +736,9 @@ const (
 	// CGROUP_UNVERIFIED: the container's cgroup could not be verified as one:
 	// it is not on a cgroup filesystem, so its identity is not trusted.
 	UnmeasuredReason_UNMEASURED_REASON_CGROUP_UNVERIFIED UnmeasuredReason = 8
+	// ENGINE_STATS_UNAVAILABLE: the Orker tried the container engine's stats
+	// API and got no reading.
+	UnmeasuredReason_UNMEASURED_REASON_ENGINE_STATS_UNAVAILABLE UnmeasuredReason = 9
 )
 
 // Enum value maps for UnmeasuredReason.
@@ -746,6 +753,7 @@ var (
 		6: "UNMEASURED_REASON_DISABLED",
 		7: "UNMEASURED_REASON_START_FAILED",
 		8: "UNMEASURED_REASON_CGROUP_UNVERIFIED",
+		9: "UNMEASURED_REASON_ENGINE_STATS_UNAVAILABLE",
 	}
 	UnmeasuredReason_value = map[string]int32{
 		"UNMEASURED_REASON_UNSPECIFIED":               0,
@@ -757,6 +765,7 @@ var (
 		"UNMEASURED_REASON_DISABLED":                  6,
 		"UNMEASURED_REASON_START_FAILED":              7,
 		"UNMEASURED_REASON_CGROUP_UNVERIFIED":         8,
+		"UNMEASURED_REASON_ENGINE_STATS_UNAVAILABLE":  9,
 	}
 )
 
@@ -3213,8 +3222,9 @@ type TaskAttempt struct {
 	Timing *AttemptTiming `protobuf:"bytes,21,opt,name=timing,proto3" json:"timing,omitempty"`
 	// profiles are the profiles the attempt ran under.
 	Profiles []*EffectiveProfile `protobuf:"bytes,22,rep,name=profiles,proto3" json:"profiles,omitempty"`
-	// measured is what the attempt's container used, as its cgroup reported
-	// it. Unset on a record an Orker older than v0.4.0 wrote.
+	// measured is what the attempt's container used, as its cgroup or the
+	// container engine reported it. Unset on a record an Orker older than
+	// v0.4.0 wrote.
 	Measured *MeasuredUsage `protobuf:"bytes,23,opt,name=measured,proto3" json:"measured,omitempty"`
 	// identities are the tokens this attempt was issued, by name, as its Orker
 	// recorded them; never a token.
@@ -5045,9 +5055,9 @@ func (x *InheritedPause) GetBackstopAt() *timestamppb.Timestamp {
 	return nil
 }
 
-// MeasuredUsage is what an attempt's container used, as its cgroup reported
-// it: best-effort, read on a schedule, and unset on a record an older Orker
-// wrote. It never decides an attempt's outcome.
+// MeasuredUsage is what an attempt's container used, as its cgroup, or the
+// engine, reported it: best-effort, read on a schedule, and unset on a record
+// an older Orker wrote. It never decides an attempt's outcome.
 type MeasuredUsage struct {
 	state  protoimpl.MessageState `protogen:"open.v1"`
 	Method MeasurementMethod      `protobuf:"varint,1,opt,name=method,proto3,enum=orkstack.v1.MeasurementMethod" json:"method,omitempty"`
@@ -7289,12 +7299,13 @@ const file_orkstack_v1_run_proto_rawDesc = "" +
 	"\x1fCONCURRENCY_QUEUE_CAUSE_ARRIVAL\x10\x01\x12\"\n" +
 	"\x1eCONCURRENCY_QUEUE_CAUSE_RESUME\x10\x02\x12#\n" +
 	"\x1fCONCURRENCY_QUEUE_CAUSE_UNPAUSE\x10\x03\x12#\n" +
-	"\x1fCONCURRENCY_QUEUE_CAUSE_FAILING\x10\x04*\x9e\x01\n" +
+	"\x1fCONCURRENCY_QUEUE_CAUSE_FAILING\x10\x04*\xc3\x01\n" +
 	"\x11MeasurementMethod\x12\"\n" +
 	"\x1eMEASUREMENT_METHOD_UNSPECIFIED\x10\x00\x12 \n" +
 	"\x1cMEASUREMENT_METHOD_CGROUP_V2\x10\x01\x12 \n" +
 	"\x1cMEASUREMENT_METHOD_CGROUP_V1\x10\x02\x12!\n" +
-	"\x1dMEASUREMENT_METHOD_UNMEASURED\x10\x03*\xe0\x02\n" +
+	"\x1dMEASUREMENT_METHOD_UNMEASURED\x10\x03\x12#\n" +
+	"\x1fMEASUREMENT_METHOD_ENGINE_STATS\x10\x04*\x90\x03\n" +
 	"\x10UnmeasuredReason\x12!\n" +
 	"\x1dUNMEASURED_REASON_UNSPECIFIED\x10\x00\x12(\n" +
 	"$UNMEASURED_REASON_CGROUP_NOT_VISIBLE\x10\x01\x12\x1f\n" +
@@ -7304,7 +7315,8 @@ const file_orkstack_v1_run_proto_rawDesc = "" +
 	"\x19UNMEASURED_REASON_NOT_RUN\x10\x05\x12\x1e\n" +
 	"\x1aUNMEASURED_REASON_DISABLED\x10\x06\x12\"\n" +
 	"\x1eUNMEASURED_REASON_START_FAILED\x10\a\x12'\n" +
-	"#UNMEASURED_REASON_CGROUP_UNVERIFIED\x10\b*\xa1\x02\n" +
+	"#UNMEASURED_REASON_CGROUP_UNVERIFIED\x10\b\x12.\n" +
+	"*UNMEASURED_REASON_ENGINE_STATS_UNAVAILABLE\x10\t*\xa1\x02\n" +
 	"\x0fPauseTransition\x12 \n" +
 	"\x1cPAUSE_TRANSITION_UNSPECIFIED\x10\x00\x12\x1b\n" +
 	"\x17PAUSE_TRANSITION_PAUSED\x10\x01\x12\x1d\n" +
