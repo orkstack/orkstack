@@ -51,6 +51,9 @@ func TestProofWorkflow_MergeJobHasTheBaseCommit(t *testing.T) {
 			if step.With["fetch-depth"] != "0" {
 				t.Fatalf("the proof job's checkout has fetch-depth %q; want 0, the whole history", step.With["fetch-depth"])
 			}
+			if step.With["fetch-tags"] != "true" {
+				t.Fatalf("the proof job's checkout has fetch-tags %q; want true, every release tag", step.With["fetch-tags"])
+			}
 			return
 		}
 	}

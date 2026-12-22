@@ -110,8 +110,8 @@ func TestWorkflows_DockerHubPullsGoThroughTheMirror(t *testing.T) {
 		}
 		return makefiles[dir]
 	}
-	if !targets("")["proto-breaking"] {
-		t.Fatal("make proto-breaking, which runs buf's image, is not seen as driving Docker: the target scan is broken")
+	if !targets("")["alerts-check"] {
+		t.Fatal("make alerts-check, which runs promtool in a pinned image, is not seen as driving Docker: the target scan is broken")
 	}
 	checked, seen := 0, map[string]bool{}
 	for _, file := range files {

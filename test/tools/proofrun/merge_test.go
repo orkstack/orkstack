@@ -14,16 +14,19 @@ import (
 const mPkg = "example.com/m"
 
 type mergeFixture struct {
-	t          *testing.T
-	dir        string
-	parts      string
-	jobsDir    string
-	out        string
-	planPath   string
-	uiPlanPath string
-	plan       *integrationPlan
-	planSHA    string
-	uiPlan     uiPlan
+	t                   *testing.T
+	dir                 string
+	parts               string
+	jobsDir             string
+	out                 string
+	planPath            string
+	uiPlanPath          string
+	plan                *integrationPlan
+	planSHA             string
+	uiPlan              uiPlan
+	protoBases          *protoBasesFile
+	protoBasesPath      string
+	omitFreshProtoBases bool
 	// tree and base are what every part records it measured: the plan's
 	// own unless a test proves a real tree.
 	tree, base string
@@ -38,7 +41,11 @@ var mListing = sha256String("TestA\nTestB")
 func fullGateRecords() []gateRecord {
 	var g []gateRecord
 	for _, name := range fullGates {
-		g = append(g, gateRecord{Gate: name, Result: "pass"})
+		rec := gateRecord{Gate: name, Result: "pass"}
+		if name == "proto" {
+			rec.ProtoBasesSHA256 = testProtoHash(testProtoBases())
+		}
+		g = append(g, rec)
 	}
 	return g
 }
@@ -89,7 +96,7 @@ func newMergeFixture(t *testing.T, tier string, ci bool) *mergeFixture {
 	dir := t.TempDir()
 	f := &mergeFixture{t: t, dir: dir, parts: filepath.Join(dir, "parts"), out: filepath.Join(dir, "out"), tree: "tree1", base: "base1"}
 	f.plan = &integrationPlan{
-		Format: planFormat, Tree: "tree1", Commit: "commit1", Tier: tier, ProofID: "pr-ci-1",
+		Format: planFormat, Tree: "tree1", Commit: "c1", Tier: tier, ProofID: "pr-ci-1",
 		BaseRef: integrationBranch, BaseCommit: "base1",
 		Expected: []testRef{{mPkg, "TestA"}, {mPkg, "TestB"}},
 		Jobs: []job{
@@ -113,6 +120,11 @@ func newMergeFixture(t *testing.T, tier string, ci bool) *mergeFixture {
 		uiShards = 0
 	}
 	f.plan.PartsExpected = partsExpected(tier, !ci, 2, uiShards)
+	f.protoBases = testProtoBases()
+	if tier == tierFull || tier == tierRelease {
+		f.plan.ProtoBases = f.protoBases
+	}
+	f.protoBasesPath = filepath.Join(dir, "proto-bases-fresh.json")
 	f.planPath = filepath.Join(dir, "integration-plan.json")
 	f.uiPlanPath = filepath.Join(dir, "ui-plan.json")
 	f.uiPlan = uiPlanFixture()
@@ -127,6 +139,9 @@ func (f *mergeFixture) save() {
 	must.OK(f.t, writeJSON(f.planPath, f.plan))
 	f.planSHA, _ = fieldSHA256(f.planPath)
 	must.OK(f.t, writeJSON(f.uiPlanPath, f.uiPlan))
+	if (f.plan.Tier == tierFull || f.plan.Tier == tierRelease) && f.plan.ProtoBases != nil && f.protoBasesPath != "" {
+		must.OK(f.t, writeJSON(f.protoBasesPath, f.plan.ProtoBases))
+	}
 }
 
 // writeFile writes a file beside the plan (the plan artifact's directory).
@@ -201,7 +216,7 @@ func (f *mergeFixture) writeLocal(integration ledger) {
 		integration.Binaries = mBinaries()
 	}
 	rec := f.basePart("local")
-	rec.Gates = fullGateRecords()
+	rec.Gates = f.withProtoHash(fullGateRecords())
 	rec.Images = map[string]string{"activity-shell": "sha256:aaa"}
 	f.writePart(rec, map[string]any{
 		"integration-tests.json": integration,
@@ -215,8 +230,12 @@ func (f *mergeFixture) writeLocal(integration ledger) {
 // fast gate of the full proof, passing.
 func fastGateRecords() []gateRecord {
 	var g []gateRecord
-	for _, name := range []string{"lint", "build", "unit", "vet-integration", "ui-check", "ui-unit", "alerts"} {
-		g = append(g, gateRecord{Gate: name, Result: "pass"})
+	for _, name := range []string{"lint", "proto", "build", "unit", "vet-integration", "ui-check", "ui-unit", "alerts"} {
+		rec := gateRecord{Gate: name, Result: "pass"}
+		if name == "proto" {
+			rec.ProtoBasesSHA256 = testProtoHash(testProtoBases())
+		}
+		g = append(g, rec)
 	}
 	return g
 }
@@ -232,11 +251,27 @@ func (f *mergeFixture) writeRace(gates []gateRecord, l ledger) {
 	f.writePart(race, map[string]any{"race-tests.json": l})
 }
 
+// withProtoHash rewrites the proto gate's checked-set hash from the fixture's
+// recorded proto base set, so a test's custom bases match its gates.
+func (f *mergeFixture) withProtoHash(gates []gateRecord) []gateRecord {
+	out := append([]gateRecord{}, gates...)
+	if f.protoBases == nil {
+		return out
+	}
+	h := testProtoHash(f.protoBases)
+	for i := range out {
+		if out[i].Gate == "proto" {
+			out[i].ProtoBasesSHA256 = h
+		}
+	}
+	return out
+}
+
 // writeFast writes the CI fast part with the gates it recorded.
 func (f *mergeFixture) writeFast(gates []gateRecord) {
 	f.t.Helper()
 	fast := f.basePart("fast")
-	fast.Gates = gates
+	fast.Gates = f.withProtoHash(gates)
 	f.writePart(fast, map[string]any{"unit-tests.json": unitLedger()})
 }
 
@@ -300,6 +335,9 @@ func (f *mergeFixture) merge(extra ...string) (proofRecord, int) {
 	}
 	if f.jobsDir != "" {
 		args = append(args, "-jobs", f.jobsDir)
+	}
+	if (f.plan.Tier == tierFull || f.plan.Tier == tierRelease) && !f.omitFreshProtoBases && f.protoBasesPath != "" {
+		args = append(args, "-proto-bases", f.protoBasesPath)
 	}
 	args = append(args, extra...)
 	code := cmdMerge(args)
@@ -681,7 +719,7 @@ func (f *mergeFixture) writeLocalWith(mutate func(*partRecord), integration ledg
 		integration.Binaries = mBinaries()
 	}
 	rec := f.basePart("local")
-	rec.Gates = fullGateRecords()
+	rec.Gates = f.withProtoHash(fullGateRecords())
 	rec.Images = map[string]string{"activity-shell": "sha256:aaa"}
 	if mutate != nil {
 		mutate(&rec)

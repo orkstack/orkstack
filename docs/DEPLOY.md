@@ -305,7 +305,9 @@ page whose first load meets the miss does not start until it is loaded again,
 and until every replica runs one release a reload can meet the same miss.
 Session affinity at the load balancer while two releases are behind one
 address avoids it, and nothing is lost either way: the UI keeps no run state
-of its own, so a reload only redraws what the API already holds.
+of its own, so a reload only redraws what the API already holds. A request
+field that the other release removed is refused, naming it; a field it never
+knew is ignored.
 
 ### The API listener's bounds
 

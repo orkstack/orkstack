@@ -143,6 +143,7 @@ type integrationPlan struct {
 	SlotsPerShard   int             `json:"slots_per_shard"`
 	Problems        []string        `json:"problems"`
 	ListsChanged    []listChange    `json:"lists_changed"`
+	ProtoBases      *protoBasesFile `json:"proto_bases,omitempty"`
 }
 
 // readPlan reads a format-2 plan. A format-1 plan (a bare array of jobs,

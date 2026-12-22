@@ -21,6 +21,7 @@ func TestRPCMetrics_RecordCallsAndStreams(t *testing.T) {
 	ctx := context.Background()
 	m.ObserveCall(ctx, "/orkstack.v1.RunService/GetRun", "not_found", 3*time.Millisecond)
 	m.ObserveCall(ctx, "not-a-procedure", "ok", time.Millisecond)
+	m.CountRequestRefusedReserved(ctx, "orkstack.v1.ListRunsRequest")
 	closeA := m.StreamOpened(ctx, StreamWebSocketEvents)
 	closeB := m.StreamOpened(ctx, StreamWebSocketEvents)
 	closeA()
@@ -30,6 +31,7 @@ func TestRPCMetrics_RecordCallsAndStreams(t *testing.T) {
 	must.OK(t, reader.Collect(ctx, &rm))
 	calls := map[string]uint64{}
 	var open int64
+	var refused uint64
 	for _, sm := range rm.ScopeMetrics {
 		for _, mm := range sm.Metrics {
 			switch mm.Name {
@@ -44,6 +46,16 @@ func TestRPCMetrics_RecordCallsAndStreams(t *testing.T) {
 				for _, dp := range mm.Data.(metricdata.Sum[int64]).DataPoints {
 					open += dp.Value
 				}
+			case RequestRefusedReservedMetric:
+				for _, dp := range mm.Data.(metricdata.Sum[int64]).DataPoints {
+					refused += uint64(dp.Value)
+					if v, ok := dp.Attributes.Value(AttrMessage); !ok || v.AsString() != "orkstack.v1.ListRunsRequest" {
+						t.Errorf("refused_reserved message attribute = %v, %v", v, ok)
+					}
+					if _, ok := dp.Attributes.Value(AttrRPCService); ok {
+						t.Error("refused_reserved carries a procedure attribute")
+					}
+				}
 			}
 		}
 	}
@@ -53,8 +65,12 @@ func TestRPCMetrics_RecordCallsAndStreams(t *testing.T) {
 	if open != 1 {
 		t.Fatalf("open streams = %d; want 1", open)
 	}
+	if refused != 1 {
+		t.Fatalf("refused_reserved = %d; want 1", refused)
+	}
 	closeB()
 	var nilMetrics *RPCMetrics
 	nilMetrics.ObserveCall(ctx, "/a.B/C", "ok", 0)
+	nilMetrics.CountRequestRefusedReserved(ctx, "orkstack.v1.Run")
 	nilMetrics.StreamOpened(ctx, StreamConnect)()
 }

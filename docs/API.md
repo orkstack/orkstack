@@ -17,6 +17,22 @@ the API and is not listed here. OrkStack does not authenticate callers; the
 deployment's gateway does, and may assert a principal in `Ork-Principal`
 ([ARCHITECTURE.md](../ARCHITECTURE.md)).
 
+A request field or enum value this release removed and reserved is refused
+(`INVALID_ARGUMENT`), naming the field or value and the message it was removed
+from, in either spelling the JSON dialect accepts; a field the server never
+knew is still ignored. Each refusal is counted once, by the request message's
+full name, in `ork.api.request.refused_reserved`. A server-streaming call's
+request is decoded before authorization, so the refusal is the call's own
+`INVALID_ARGUMENT` outcome and ends the stream before authorization. The ListRuns
+route on `make up` refuses a request carrying the removed `status` selector
+(use `filters` instead):
+
+```bash
+curl -sS -H 'Content-Type: application/json' \
+  -d '{"status":"RUNNING"}' \
+  http://127.0.0.1:8080/orkstack.v1.RunService/ListRuns
+```
+
 ## Services
 
 ### AccessService

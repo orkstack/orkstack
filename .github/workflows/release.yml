@@ -160,13 +160,18 @@ jobs:
           ref: ${{ github.sha }}
           persist-credentials: false
           # Every branch and tag: release-check reads origin/develop,
-          # origin/main and every v* tag.
+          # origin/main and every v* tag, and proto-check resolves each
+          # recorded base tag locally.
           fetch-depth: 0
+          fetch-tags: true
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         timeout-minutes: 5
         with:
           go-version: "1.27.5"
           cache: false
+      - name: proto-breaking
+        timeout-minutes: 15
+        run: make proto-breaking
       - name: the release App's login is set
         if: steps.ref.outputs.kind != 'dry'
         timeout-minutes: 1
@@ -480,6 +485,11 @@ jobs:
         timeout-minutes: 3
         with:
           ref: ${{ github.sha }}
+          # The whole history and every tag: proofrun verify -release binds
+          # the proof's recorded proto base set to this commit and resolves
+          # each recorded release tag locally.
+          fetch-depth: 0
+          fetch-tags: true
           persist-credentials: false
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         timeout-minutes: 5

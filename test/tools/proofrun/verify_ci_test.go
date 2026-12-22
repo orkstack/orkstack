@@ -48,15 +48,48 @@ func ciCandidateRepo(t *testing.T) (dir, developTip, developTree, headTree strin
 	return dir, developTip, developTree, git("rev-parse", "HEAD^{tree}")
 }
 
+// gitInRepo runs git in a fixture repository.
+func gitInRepo(t *testing.T, dir string, args ...string) string {
+	t.Helper()
+	cmd := exec.Command("git", append([]string{"-C", dir}, args...)...)
+	cmd.Env = testGitEnv(os.Environ())
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("git %v: %v: %s", args, err, out)
+	}
+	return strings.TrimSpace(string(out))
+}
+
 // ciMerged merges a CI-shaped proof — the parts proof.yml or nightly.yml
 // uploads, with the run identity their merge job passes — of tree over base,
 // and returns the directory a `gh run download` of its proof-<run>-a<n>
-// artifact holds.
-func ciMerged(t *testing.T, tier, tree, base string) string {
+// artifact holds. repo is the repository the proved commit lives in (empty for
+// the nightly tier, which has no proto gate); a full proof records the actual
+// HEAD commit and a v0.4.0 root tag so verify's local proto binding holds.
+func ciMerged(t *testing.T, repo, tier, tree, base string) string {
 	t.Helper()
 	f := newMergeFixture(t, tier, true)
 	f.tree, f.base = tree, base
-	f.plan.Tree, f.plan.BaseCommit, f.plan.Commit = tree, base, "c-"+tier
+	commit := "c-" + tier
+	var bases *protoBasesFile
+	if tier == tierFull || tier == tierRelease {
+		commit = gitInRepo(t, repo, "rev-parse", "HEAD^{commit}")
+		tagCommit := ""
+		if out, err := exec.Command("git", "-C", repo, "rev-parse", "--verify", "--quiet", "refs/tags/v0.4.0^{commit}").Output(); err == nil {
+			tagCommit = strings.TrimSpace(string(out))
+		}
+		if tagCommit == "" {
+			root := strings.Fields(gitInRepo(t, repo, "rev-list", "--max-parents=0", "HEAD"))[0]
+			gitInRepo(t, repo, "tag", "-a", "v0.4.0", "-m", "v0.4.0", root)
+			tagCommit = root
+		}
+		bases = &protoBasesFile{At: commit, Bases: []protoBase{{Tag: "v0.4.0", Commit: tagCommit}}}
+	}
+	f.plan.Tree, f.plan.BaseCommit, f.plan.Commit = tree, base, commit
+	if bases != nil {
+		f.protoBases = bases
+		f.plan.ProtoBases = bases
+	}
 	// The plan job's start date, which the merged quarantine record carries.
 	f.plan.CheckedOn = todayUTC().Format("2006-01-02")
 	f.save()
@@ -92,8 +125,8 @@ func ciMerged(t *testing.T, tier, tree, base string) string {
 // `verify -nightly`, and both stop passing once develop moves.
 func TestVerify_ADownloadedCIProofIsMergeEvidence(t *testing.T) {
 	dir, developTip, developTree, headTree := ciCandidateRepo(t)
-	full := ciMerged(t, tierFull, headTree, developTip)
-	nightly := ciMerged(t, tierNightly, developTree, developTip)
+	full := ciMerged(t, dir, tierFull, headTree, developTip)
+	nightly := ciMerged(t, "", tierNightly, developTree, developTip)
 	t.Chdir(dir)
 	quiet(t)
 	if code := cmdVerify([]string{"-proof", full, "-nightly", nightly}); code != 0 {
@@ -106,7 +139,7 @@ func TestVerify_ADownloadedCIProofIsMergeEvidence(t *testing.T) {
 		t.Errorf("verify without NIGHTLY= exited %d, want 0: develop's non-empty nightly list asks for no proof now", code)
 	}
 	// A CI full proof of another tree is no evidence for HEAD.
-	other := ciMerged(t, tierFull, developTree, developTip)
+	other := ciMerged(t, dir, tierFull, developTree, developTip)
 	if code := cmdVerify([]string{"-proof", other, "-nightly", nightly}); code != 1 {
 		t.Errorf("verify of another tree's CI proof exited %d, want 1", code)
 	}
@@ -130,7 +163,7 @@ func TestVerify_ADownloadedCIProofIsMergeEvidence(t *testing.T) {
 // variable must not make the check it asked for vanish.
 func TestVerify_AnEmptyNightlyValueIsNotAnAbsentFlag(t *testing.T) {
 	dir, developTip, _, headTree := ciCandidateRepo(t)
-	full := ciMerged(t, tierFull, headTree, developTip)
+	full := ciMerged(t, dir, tierFull, headTree, developTip)
 	t.Chdir(dir)
 	quiet(t)
 	if code := cmdVerify([]string{"-proof", full}); code != 0 {
@@ -162,7 +195,7 @@ func TestVerify_ACandidateOnMainIsNoEvidence(t *testing.T) {
 	git("add", ".")
 	git("commit", "-q", "-m", "feat: a candidate on main")
 	mainTip := git("rev-parse", "main")
-	full := ciMerged(t, tierFull, git("rev-parse", "HEAD^{tree}"), mainTip)
+	full := ciMerged(t, dir, tierFull, git("rev-parse", "HEAD^{tree}"), mainTip)
 	t.Chdir(dir)
 	quiet(t)
 	out := captureStdout(t, func() {

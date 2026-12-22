@@ -137,7 +137,9 @@ curl -H 'Content-Type: application/json' -d '{"filters":[{"field":"status","op":
 ```
 
 A name that is neither spelling is not invented into a value: Connect's codec
-contract discards unknown input, so the field stays unset — and a filter whose
+contract discards unknown input, so the field stays unset, except a field or
+enum value this release removed and reserved, which is refused naming it, in
+any spelling the dialect above accepts — and a filter whose
 operator is unset is refused (`filters[0]: status: no operator`), never read
 as no filter.
 

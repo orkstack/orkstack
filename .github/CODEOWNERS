@@ -19,6 +19,18 @@
 /Makefile @danlsgiga
 /ui/playwright.config.ts @danlsgiga
 
+# The proto gate's code-owned coordinated files (design E119-D3): the removal
+# list, the served-procedure lists, transport phrases, the buf tool module
+# pins and buf configuration change only with a code-owner review.
+/scripts/proto-removals.txt @danlsgiga
+/scripts/orker-rpcs.txt @danlsgiga
+/scripts/engine-served-rpcs.txt @danlsgiga
+/scripts/transport-errors.txt @danlsgiga
+/scripts/tools-buf.sh @danlsgiga
+/buf.yaml @danlsgiga
+/buf.gen.yaml @danlsgiga
+/tools/ @danlsgiga
+
 # The table of NVIDIA's CDI hook builds an Orker trusts behind an nvidia.com
 # hook, and the generator that derives it from NVIDIA's signed repository
 # (design E91 §4.10): a row, the floor or the pinned key changes only with a

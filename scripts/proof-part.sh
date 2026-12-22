@@ -211,7 +211,13 @@ part_run() { # <gate> <log> <command...>
 		"$@" >"$logfile" 2>&1 || code=$?
 	fi
 	[ "$code" -eq 0 ] || result=fail
-	printf '%s\t%s\t%s\t%s\t%s\n' "$gate" "$result" "$((SECONDS - started))" "$logname" "$*" >>"$DIR/gates.tsv"
+	local gate_hash=""
+	if [ "$gate" = proto ] && [ -s "$DIR/proto-gate.sha256" ]; then gate_hash="$(head -n1 "$DIR/proto-gate.sha256")"; fi
+	if [ -n "$gate_hash" ]; then
+		printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$gate" "$result" "$((SECONDS - started))" "$logname" "$*" "$gate_hash" >>"$DIR/gates.tsv"
+	else
+		printf '%s\t%s\t%s\t%s\t%s\n' "$gate" "$result" "$((SECONDS - started))" "$logname" "$*" >>"$DIR/gates.tsv"
+	fi
 	if [ "$result" = pass ]; then
 		part_say "   $gate: pass ($((SECONDS - started))s) -> $logfile"
 	else
@@ -399,6 +405,7 @@ part_main() { # <part>
 			-quarantine scripts/proof-quarantine.txt -quarantine-base "$DIR/quarantine-base.txt"
 		)
 		[ -n "${PROOF_PR_NUMBER:-}" ] && plan_args+=(-pr-number "$PROOF_PR_NUMBER" -pr-head-sha "${PROOF_PR_HEAD:-}" -pr-base-sha "${PROOF_PR_BASE:-}" -pr-contains-base "${PROOF_PR_CONTAINS_BASE:-false}")
+		if [ -n "${PROTO_BASES_FILE:-}" ] && [ -f "$PROTO_BASES_FILE" ]; then plan_args+=(-proto-bases "$PROTO_BASES_FILE"); fi
 		part_run plan plan.log "$PR" integration "${plan_args[@]}" || true
 		if [ -f "$DIR/integration-plan.json" ]; then
 			PLAN="$DIR/integration-plan.json"
@@ -427,6 +434,7 @@ part_main() { # <part>
 		;;
 	fast)
 		part_run lint lint.log make lint || true
+		part_run proto proto.log env PROOF_PROTO_SHA256_OUT="$DIR/proto-gate.sha256" "$PR" proto-check -bases "${PROTO_BASES_FILE:-$DIR/proto-bases.json}" || true
 		part_run build build.log go build ./... || true
 		git show "$BASE_COMMIT:scripts/proof-quarantine.txt" >"$DIR/quarantine-base.txt" 2>/dev/null || : >"$DIR/quarantine-base.txt"
 		part_run unit unit.log env ORK_PROOF_DIR="$DIR/artifacts" "$PR" unit -out "$DIR" \

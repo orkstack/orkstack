@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 
 	"google.golang.org/protobuf/reflect/protoreflect"
 )
@@ -45,6 +46,17 @@ func Of(value protoreflect.Enum) string {
 	return Short(enum, string(declared.Name()))
 }
 
+// Candidates returns every spelling Proto tries for name, in order: the name
+// as sent, the enum's prefix plus it, its ASCII upper case, the prefix plus
+// that, its upper case with "-" read as "_", and the prefix plus that. A
+// declared name is the first candidate, so Proto keeps it untouched.
+func Candidates(enum protoreflect.EnumDescriptor, name string) []string {
+	prefix := Prefix(enum)
+	upper := UpperASCII(name)
+	snake := strings.ReplaceAll(upper, "-", "_")
+	return []string{name, prefix + name, upper, prefix + upper, snake, prefix + snake}
+}
+
 // Proto restores the enum's type prefix: SUCCEEDED -> STATUS_SUCCEEDED.
 // Input is case-insensitive (ASCII letters only: every declared name is
 // ASCII, and a letter such as U+017F that Unicode upper-cases to an ASCII one
@@ -57,15 +69,111 @@ func Proto(enum protoreflect.EnumDescriptor, name string) string {
 	if values.ByName(protoreflect.Name(name)) != nil {
 		return name
 	}
-	prefix := Prefix(enum)
-	upper := UpperASCII(name)
-	snake := strings.ReplaceAll(upper, "-", "_")
-	for _, candidate := range []string{prefix + name, upper, prefix + upper, snake, prefix + snake} {
+	for _, candidate := range Candidates(enum, name) {
 		if values.ByName(protoreflect.Name(candidate)) != nil {
 			return candidate
 		}
 	}
 	return name // unknown: the caller reports it
+}
+
+// IsReserved reports whether name matches one of the enum's reserved value
+// names under any spelling Candidates gives that name. It is the check the
+// API's JSON walk makes for an enum string Proto could not resolve, over the
+// same spellings, without building candidate strings or normalising the
+// input into new strings: the comparison folds ASCII case and '-' as each
+// candidate spelling does.
+func IsReserved(enum protoreflect.EnumDescriptor, name string) bool {
+	reserved := enum.ReservedNames()
+	if reserved.Len() == 0 {
+		return false
+	}
+	for i := 0; i < reserved.Len(); i++ {
+		r := string(reserved.Get(i))
+		if matchesEnumSpelling(name, r) {
+			return true
+		}
+		if trimmed, ok := trimPrefix(r, enum); ok && matchesEnumSpelling(name, trimmed) {
+			return true
+		}
+	}
+	return false
+}
+
+// matchesEnumSpelling reports whether name as sent, its ASCII upper case, or
+// its ASCII upper case with "-" read as "_" equals reserved.
+func matchesEnumSpelling(name, reserved string) bool {
+	if name == reserved {
+		return true
+	}
+	if len(name) != len(reserved) {
+		return false
+	}
+	upperMatches := true
+	snakeMatches := true
+	for i := 0; i < len(name); i++ {
+		c := name[i]
+		if c >= 'a' && c <= 'z' {
+			c -= 'a' - 'A'
+		}
+		if c != reserved[i] {
+			upperMatches = false
+		}
+		if c == '-' {
+			c = '_'
+		}
+		if c != reserved[i] {
+			snakeMatches = false
+		}
+		if !upperMatches && !snakeMatches {
+			return false
+		}
+	}
+	return upperMatches || snakeMatches
+}
+
+// trimPrefix returns reserved with enum's Prefix removed, without building
+// the prefix string. It mirrors Prefix: UPPER_SNAKE of the enum's name plus
+// "_", with a word break at each capital that follows a non-capital and at
+// the last capital of an acronym.
+func trimPrefix(reserved string, enum protoreflect.EnumDescriptor) (string, bool) {
+	raw := string(enum.Name())
+	pos := 0
+	consume := func(want rune) bool {
+		if pos >= len(reserved) {
+			return false
+		}
+		got, size := utf8.DecodeRuneInString(reserved[pos:])
+		if got != want {
+			return false
+		}
+		pos += size
+		return true
+	}
+	var prev rune
+	for i := 0; i < len(raw); {
+		r, size := utf8.DecodeRuneInString(raw[i:])
+		var next rune
+		if i+size < len(raw) {
+			next, _ = utf8.DecodeRuneInString(raw[i+size:])
+		}
+		if i > 0 && unicode.IsUpper(r) {
+			startsWord := !unicode.IsUpper(prev)
+			endsAcronym := next != 0 && unicode.IsLower(next)
+			if (startsWord || endsAcronym) && !consume('_') {
+				return "", false
+			}
+		}
+		if !consume(unicode.ToUpper(r)) {
+			return "", false
+		}
+		prev = r
+		i += size
+	}
+	if !consume('_') {
+		return "", false
+	}
+	return reserved[pos:], true
 }
 
 // UpperASCII upper-cases the ASCII letters of s and leaves every other byte

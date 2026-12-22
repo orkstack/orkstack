@@ -1,0 +1,62 @@
+# refusals
+Authentication failed
+Permission denied (publickey
+Repository not found
+terminal prompts disabled
+could not read Username
+returned error: 401
+returned error: 403
+returned error: 404
+No space left on device
+index-pack failed
+fatal: pack has bad object
+unable to write
+# git transport
+Could not resolve host
+Could not resolve hostname
+Could not connect to server
+Failed to connect to
+Connection timed out
+Connection refused
+Connection reset by peer
+Operation timed out
+Resolving timed out
+SSL connection timeout
+Network is unreachable
+No route to host
+early EOF
+the remote end hung up unexpectedly
+RPC failed; curl
+was not closed cleanly
+SSL_ERROR
+gnutls_handshake
+kex_exchange_identification
+Connection closed by remote host
+Broken pipe
+Connection reset
+returned error: 500
+returned error: 501
+returned error: 502
+returned error: 503
+returned error: 504
+returned error: 429
+Received HTTP code 502 from proxy
+Received HTTP code 503 from proxy
+Received HTTP code 504 from proxy
+# go transport
+dial tcp
+i/o timeout
+no such host
+connection reset
+TLS handshake timeout
+context deadline exceeded
+unexpected EOF
+broken pipe
+Client.Timeout
+http2:
+429 Too Many Requests
+500 Internal Server Error
+501 Not Implemented
+502 Bad Gateway
+503 Service Unavailable
+504 Gateway Timeout

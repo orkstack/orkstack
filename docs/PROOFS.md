@@ -85,7 +85,7 @@ way with `ORK_ORKER_STOP_GRACE=0s` exported.
 A local proof runs its gates in this order: the **fast gates**, alone and one
 after another — lint (`make lint`: `go vet`, gofmt, and staticcheck as built
 and with `-tags=integration`; the vulnerability scan is not part of it, §5),
-build, unit, `go vet -tags=integration`, then the UI
+then the proto gate, build, unit, `go vet -tags=integration`, then the UI
 type-check and unit suites (after one `svelte-kit sync`, which both read; the
 type-check, `ui-check`, is `bun run check`: svelte-check over `ui/src` and
 `ui/test`, then `tsc` over the Playwright specs and their helpers under
@@ -103,7 +103,7 @@ fixture beside it — the only two gates that overlap, and the fixture starts
 only once the integration runner has finished its heavy jobs
 (`integration-heavy-done`), so a heavy test's quiet host never carries the
 fixture's containers; then Playwright, spec files `PROOF_UI_WORKERS` at a
-time; then the observability gate. A full proof runs: lint; build; unit; `go vet -tags=integration`; the activity
+time; then the observability gate. A full proof runs: lint; the proto gate; build; unit; `go vet -tags=integration`; the activity
 images, built once from this tree; every integration test whose package's
 integration build differs from its unit build, against real Temporal and the
 S3-compatible store; the activity contract fixture; the UI type-check, unit
@@ -242,6 +242,65 @@ heavy by what it asserts, not by how long it takes: the reduced-ceiling copies
 of a moved soak run the same E4/E7 thresholds and are heavy, while a test that
 merely waits on a deadline for progress is not. A new test that asserts such a
 bound is added to `heavyTests` in `test/tools/proofrun/plan.go`.
+
+The proto gate (`proofrun proto-check -bases <file>`, written `proto-check`
+here; the base set is computed by `proofrun proto-bases -at <commit> -o <file>`,
+the `proto-bases` command, whose `-at` and `-o` flags name the commit and the
+output file and whose `-tags <file>` input reads a pre-fetched local tag listing
+in `git ls-remote --tags` format without making a network call, and is read by
+`proto-check` through its own `-bases` flag) reads
+origin's release tags in the tree's history (B, the newest release tag the tree
+descends from, and for each series not newer than B the newest patch whose
+commit is not in its history), with `buf breaking` at the buf `tools/buf` pins
+under `buf.yaml`'s `WIRE_JSON` rules, and every element absent from a base
+listed in `scripts/proto-removals.txt`, with its BREAKING `CHANGELOG.md` entry
+naming the element's full proto name in backticks and its reserved name and
+number. A base that does not extract or build, an unreadable list or CHANGELOG
+exits 3; a finding exits 1. In CI the base job's checkout fetches the whole
+history and every tag (`fetch-depth: 0`, `fetch-tags: true`), and its workflow
+shell derives the tag listing from those local tags with `git show-ref --tags
+-d`, sanitizing it into the `git ls-remote --tags` format, then hands it to
+`proto-bases` with `-tags`. Neither proto step carries a GitHub token, and the
+candidate-built `proofrun` they run makes no network call. The workflow file itself is
+trusted and maintainer-reviewed: a pull request that changes `.github/workflows/`
+is outside this boundary, as the repository's workflow-file trust rules require.
+The integration plan records the set as `proto_bases` (the integration
+plan is given it with `-proto-bases`); the gate records the sha256 of the
+canonical bytes it checked, and verify requires it to equal the recorded set.
+`scripts/proto-removals.txt` and the proto gate's coordinated files
+(`scripts/orker-rpcs.txt`, `scripts/engine-served-rpcs.txt`,
+`scripts/transport-errors.txt`, `scripts/tools-buf.sh`, `buf.yaml`,
+`buf.gen.yaml` and `tools/`) are named in `.github/CODEOWNERS`: a pull request
+touching one asks for a code-owner review, and the `gate-files-owner-review`
+ruleset (`scripts/github/ruleset-owners.json`) requires that approval on
+`develop` once a maintainer applies it with `make github-merge-gate APPLY=1`.
+The apply has not been run in this tree (see §12); until it is, CODEOWNERS
+records the review requirement but does not by itself block a merge.
+The Orker-called procedures (`scripts/orker-rpcs.txt`) and the engine's
+served procedures (`scripts/engine-served-rpcs.txt`) are checked against every
+base: the tree's Orkers may call only procedures a base serves, and a procedure
+a base's Orkers call is not removed or unserved in the tree; a field or enum
+value removed from a message reachable from a base's Orkers was deprecated in
+that base. Every v0.4.x base predates both lists, so for them the gate states
+the bootstrap gap and checks no removal or deprecation; the protection starts
+with bases from v0.5.0 on. A proof's prerequisites include origin's release
+tags and the `tools/buf` tool module, fetched before any gate by the tiers that
+run the proto gate (full and release; not nightly or GPU-host). `verify`
+binds the recorded `proto_bases.at` to the proved commit, resolves every
+recorded release tag locally to its recorded peeled commit, recomputes the
+required base set from local release tags and ancestry for the proved commit,
+and refuses a mismatch, a missing or moved local tag, a wrong `at`, or a stale
+or changed set; it sees no release tag that has not been fetched locally.
+`proof.yml`'s `proof` job checks out the whole history and every tag, computes
+the required base set for the proved commit from those local tags before
+merging, and passes it to `proofrun merge` as `-proto-bases <file>`; the merger
+compares the proof's recorded set with it and fails a stale proof, and a CI
+full or release merge with no fresh set or an unreadable one fails closed. Its
+final verdict accepts only a passing result. The merger's merge-time comparison
+is the same current-tag comparison `make merge-check PROOF=` makes against
+origin (it also passes its recomputed set to `verify` as `-proto-bases <file>`):
+a same-series release tag published while a proof ran refuses it, and the proof
+is made again. A nightly proof records no `proto_bases` and verifies normally.
 
 ### 2.2 Fail fast
 
@@ -713,10 +772,14 @@ with no running test named in its job log, or a test running when it
 stopped), never a lost runner or a setup failure, and the run concludes
 `cancelled`. Both callers grant `actions: write`, because a called
 workflow's job never gets more than its caller grants; the nightly tier has
-no `fast`. On a pull request from a fork or from Dependabot the token is
-read-only whatever the workflow asks, so `cancel` fails and the shards run to
-their end, as before; a proof a label started runs as whoever added the label,
-so there it can. A green run's wall clock is unchanged; what a cancel
+no `fast`. A pull request from a fork skips `cancel`: its head repository is
+not this repository and the token is read-only whatever the workflow asks, so
+it could never cancel; the shards run to their end, as before. On a Dependabot
+pull request in this repository the guard skips `cancel` unless the `ci:proof`
+label is present; with the label the Dependabot run's token is read-only too,
+so `cancel` runs and fails to cancel, and the shards run to their end. A proof a
+label started runs as whoever added the label, so there it can cancel. A green
+run's wall clock is unchanged; what a cancel
 saves is the runner time the shards had left when `fast` ended (§11.5).
 
 | Job | Runs | Uploads |
@@ -794,7 +857,7 @@ a pull request's title becomes the subject of the squash commit that lands it
 |---|---|
 | `ci.yml` › `check` | `make check` on every push, except to a Dependabot branch, and every pull request: no Docker, no Temporal |
 | `ci.yml` › `vuln` | `make vuln` (the pinned `govulncheck`) on every push, except to a Dependabot branch, and every pull request. It reads the vulnerability database over the network, so it is a job of its own and in no proof gate: a network failure cannot fail a proof |
-| `ci.yml` › `proto` | `make proto-breaking` on every push, except to a Dependabot branch, and every pull request: `buf breaking` of the proto contract against the first release, v0.1.0, under `buf.yaml`'s rules, by the buf `deploy/buf-image.txt` pins. It checks out every tag, and is in no proof gate |
+| `ci.yml` › `proto` | `make proto-breaking` on every push, except to a Dependabot branch, and every pull request: `buf breaking` of the proto contract against origin's release tags in the tree's history, under `buf.yaml`'s `WIRE_JSON` rules, by the buf `tools/buf` pins. It checks out every tag. The same check is the full proof's `proto` gate and part of `make merge-check` |
 
 `podman.yml` is not part of the proof and holds no required check; it runs the
 runtime-facing suites on Podman, OrkStack's second engine
@@ -1105,7 +1168,8 @@ build by the artifact id `artifacts`' upload step reported, never by a name;
 `publish` checks out nothing and runs no repository code; it holds the only
 `packages: write` and the only `contents: write`, and its environment alone
 holds the signing key and the tag App's private key. `verify`'s checkout keeps
-no credential, and no step that runs repository code holds a token; in `publish`
+no credential and fetches the whole history and every tag, so the proto binding
+resolves the proof's recorded release tags locally; no step that runs repository code holds a token; in `publish`
 only the steps that push images, sign them, move `X.Y` and release are given
 the job's token, only the two signing steps the signing key, which cosign reads
 from the environment (`env://COSIGN_PRIVATE_KEY`), never from a file, and only
@@ -1160,6 +1224,34 @@ github-actions entry reads `.github/workflows` and the composite actions
 (`.github/actions/proof-host/action.yml`,
 `.github/actions/proof-fetch/action.yml`,
 `.github/actions/registry-mirror/action.yml`).
+
+**Workflow files and token trust boundary.** Workflow YAML and the composite
+actions under `.github/` are trusted, maintainer-reviewed code; `.github/` is
+in `.github/CODEOWNERS`, and the `gate-files-owner-review` ruleset requires a
+code-owner approval for a change to them on `develop` once applied (§12). A
+pull request that changes `.github/workflows/` or `.github/actions/` is outside
+the threat model for the tokens a run receives. The callers of `proof.yml`
+pass no secrets. A pull request from a fork receives a read-only,
+permission-downgraded `GITHUB_TOKEN` whatever a job asks; `proof.yml` ›
+`cancel` is skipped when `github.event.pull_request.head.repo.full_name` is
+not this repository (it could never cancel with a read-only token), and on a
+same-repository pull request (or a trusted push, merge group, dispatch or call)
+it holds only `actions: write`, checks out nothing and runs no repository
+code, so a forged output could only cancel the run that forged it. A
+Dependabot pull request in this repository gets a read-only token too: its
+`cancel` job is skipped unless the `ci:proof` label is present, and with the
+label it runs and fails to cancel. The composite `proof-fetch` action is repository code
+from the checked-out tree and receives the job's `github.token` with
+`actions: read` for artifact fetches (`gh run download`); image and URL
+fetches pass no token. On a same-repository pull request its author already
+has write access, and on a fork the token is read-only. Replacing the token
+path in `proof-fetch` would mean moving artifact downloads to a pinned
+external action or out of repository code, losing its bounded two-attempt
+retry and setup log; the residual boundary is therefore the trusted,
+reviewed workflow and local composite actions, not shell- or
+candidate-code-free token handling in `proof-fetch` or `cancel`. The proto
+gate's two steps in `base` and the merge-time base-set step are token-free
+and run no network command.
 
 The composite action `.github/actions/registry-mirror` makes a hosted
 runner's Docker daemon pull Docker Hub images through `mirror.gcr.io`,
@@ -1605,7 +1697,10 @@ log (`setup`: every fetch attempt made before it). It carries no verdict.
   at, and a job whose proof step ran is a result whatever else failed.
   `proof.json` lists the attempt in `setup_failures` and the README under
   "Setup failures"; a part whose last attempt is setup-failed has no result,
-  and the proof fails naming it.
+  and the proof fails naming it. A setup-failed `fast` part whose
+  `buf tool module` step exited 1 is a tree fault (a broken `tools/buf` pin
+  or sum), fixed in the tree and never run again as it stands; exit 77 means
+  the prerequisite is absent, and the part may run again.
 - **Carried-forward jobs.** "Re-run failed jobs" lists every job of the run
   again in the new attempt, each under a new id and that attempt's number,
   and a job it did not run keeps the earlier attempt's start, end,
@@ -2415,8 +2510,8 @@ listing with no bucket at all.
 | Target | Does |
 |---|---|
 | `make check` | `make lint` (`go vet ./...`, gofmt, and `go tool staticcheck` with its default checks as built and with `-tags=integration`), `go vet -tags=integration ./...`, and `go test -short ./...` with the test cache kept, except for `GIT_STATE_PACKAGES` (the packages whose unit tests run git, whose reads the cache cannot see), run with `-count=1`; then `bun install --frozen-lockfile`, `bun run check` and `bun test test/` in `ui/`, the `ui-check` and `ui-unit` gates; no Docker |
-| `make vuln` | `go tool govulncheck ./...`: the known vulnerabilities whose vulnerable code the module reaches. It needs the network, so it is in no proof gate; `ci.yml` and `nightly.yml` run it (§5) |
-| `make proto-breaking` | `buf breaking` of `proto/` against the tree of the tag `PROTO_BASE` (default `v0.1.0`, which the clone must hold), under `buf.yaml`'s rules, by the buf image `deploy/buf-image.txt` pins, run with no network; `ci.yml` › `proto` runs it (§5) |
+| `make vuln` | `go tool govulncheck ./...` over the Go module, then `vuln-tools-buf` over the tool packages of `tools/buf`: the known vulnerabilities whose vulnerable code the module reaches. It needs the network, so it is in no proof gate; `ci.yml` and `nightly.yml` run it (§5) |
+| `make proto-breaking` | `proofrun proto-bases` then `proofrun proto-check`: `buf breaking` of `proto/` against origin's release tags in the tree's history, under `buf.yaml`'s `WIRE_JSON` rules, by the buf `tools/buf` pins (built on the host; no Docker, no network once the tool module is fetched), and every removed element listed in `scripts/proto-removals.txt` with its BREAKING entry; `ci.yml` › `proto`, the full proof's `proto` gate and `make merge-check` run it (§5) |
 | `make vuln-js` | `bun audit` over `ui/`: every advisory listed, a high or critical one fails unless `deploy/bun-audit.yaml` waives it. It needs the network, so it is in no proof gate; `nightly.yml` runs it (§5) |
 | `make vuln-images` | build the release images for linux/amd64 (`make dist`, `make release-images`; `LAYOUTS=<dir>` scans layouts already built) and scan each with the Grype `deploy/grype-image.txt` pins, by `deploy/grype.yaml`: a fixed high or critical vulnerability fails. It needs the network, so it is in no proof gate; `nightly.yml` runs it (§5) |
 | `make release-notes-check` | every published `vX.Y.Z` release's body, above its image footer, against `dist notes` of its `CHANGELOG.md` section: a release that differs fails, naming the version and its first differing line. It reads the releases with `gh` over the network, so it is in no proof gate; `nightly.yml` runs it (§5) |
@@ -2461,6 +2556,8 @@ listing with no bucket at all.
 |---|---|
 | `unit` | `-out DIR`, `-allow FILE`, `-quarantine FILE`, `-quarantine-base FILE`, `-race`, `-short`, `-count N` |
 | `fuzz` | `-out DIR`, `-budget DURATION` or `-fuzztime DURATION`, one of the two |
+| `proto-bases` | `-at COMMIT`, `-o FILE`; optional `-tags FILE` reads a pre-fetched local tag listing in `git ls-remote --tags` format instead of contacting the remote |
+| `proto-check` | `-bases FILE` |
 | `integration` | `-out DIR`, `-bin DIR`, `-jobs N`, `-namespace-prefix S`, `-costs FILE`, `-allow FILE`, `-quarantine FILE`, `-quarantine-base FILE`, `-run REGEX`, `-plan-only`, `-plan FILE`, `-shard K`, `-shards N`, `-matrix-out FILE`, `-nightly FILE`, `-nightly-mode MODE`, `-nightly-base FILE`, `-tier TIER`, `-proof-id S`, `-base-commit SHA`, `-merge-base SHA`, `-print-progress`, `-fail-fast`, `-ci`, `-lists-changed FILE`, `-pr-number N`, `-pr-head-sha SHA`, `-pr-base-sha SHA`, `-pr-contains-base BOOL`, `-ui-shards N`, `-nightly-specs FILE` |
 | `compile` | `-out DIR` |
 | `gpu` | `-out DIR`, `-list FILE`, `-base FILE`, `-host`, `-tier TIER`, `-bin DIR`, `-print-progress` (§2.4) |
@@ -2468,8 +2565,8 @@ listing with no bucket at all.
 | `ui-plan` | `-list FILE`, `-costs FILE`, `-shards N`, `-out FILE`, `-matrix-out FILE`, `-nightly-mode MODE`, `-nightly-specs FILE`, `-nightly-specs-base FILE`, `-gpu-specs FILE`, `-gpu-specs-base FILE`, `-gpu-host`, `-run-files-out FILE` |
 | `gpu-specs` | `-out DIR`, `-specs FILE`, `-list FILE`, `-report FILE` (repeatable), `-log FILE`, `-config FILE`, `-tier TIER` (§2.4) |
 | `record` | `-dir DIR`, `-tier TIER`, `-name S`, `-commit SHA`, `-branch S`, `-tree-start SHA`, `-tree-end SHA`, `-clean-start BOOL`, `-clean-end BOOL`, `-base-ref REF`, `-base-commit SHA`, `-merge-base SHA`, `-jobs N`, `-ui-workers N`, `-temporal MODE`, `-temporal-image IMAGE`, `-temporal-address ADDR`, `-image-tag TAG`, `-images FILE`, `-image-tag-own`, `-gates-override S`, `-part NAME`, `-attempt N`, `-out-dir DIR`, `-plan FILE`, `-ui-plan FILE`, `-setup-log FILE`, `-status N` |
-| `merge` | `-plan FILE`, `-ui-plan FILE`, `-parts DIR`, `-jobs DIR`, `-nightly-specs FILE`, `-out DIR`, `-name S`, `-ci-run-id S`, `-ci-attempt N`, `-ci-event S`, `-ci-url URL`, `-stopped`, `-gpu-tier` |
-| `verify` | `-proof DIR`, `-nightly DIR`, `-gpu DIR`, `-release`, `-tag S`; or, for `release.yml`'s nightly check, `-commit SHA` with `-nightly DIR` and `-nightly-jobs FILE` |
+| `merge` | `-plan FILE`, `-ui-plan FILE`, `-parts DIR`, `-jobs DIR`, `-nightly-specs FILE`, `-out DIR`, `-name S`, `-ci-run-id S`, `-ci-attempt N`, `-ci-event S`, `-ci-url URL`, `-proto-bases FILE`, `-stopped`, `-gpu-tier` |
+| `verify` | `-proof DIR`, `-nightly DIR`, `-gpu DIR`, `-proto-bases FILE`, `-release`, `-tag S`; or, for `release.yml`'s nightly check, `-commit SHA` with `-nightly DIR` and `-nightly-jobs FILE` |
 | `temporal-args` | `-compose FILE` |
 | `temporal-log` | `-container NAME`, `-out FILE`, `-max-bytes N`, `-timeout D` |
 | `costs` | `-from DIR`, `-costs-out FILE`, `-ui-costs-out FILE`, `-run-id N`, `-repo OWNER/NAME`, `-allow-unlanded` |
@@ -2560,10 +2657,19 @@ proof. `scripts/proof-clean.sh` lists and removes what test processes that are g
 
 ## 12. Known gaps
 
+- **The proto gate's Orker expand-then-use checks start at v0.5.0.** Every
+  v0.4.x base predates `scripts/orker-rpcs.txt` and
+  `scripts/engine-served-rpcs.txt`; against such a base the gate falls back to
+  the base's buf image for served procedures and checks no removal or
+  deprecation, and says so by name. The protection starts with bases from
+  v0.5.0 on; for the v0.5 cycle the reviewer judges the expand-then-use rule.
 - **The gate is not enforced yet.** The repository is public, so rulesets are
   available, but `scripts/github-merge-gate.sh`'s apply has not been run: no
-  `develop-proof-gate` ruleset requires the `proof` check. Until it is, `develop`
-  moves only by `AGENTS.md` §11.3's local path.
+  `develop-proof-gate` ruleset requires the `proof` check, and the companion
+  `gate-files-owner-review` ruleset does not yet require the code-owner
+  approval that `.github/CODEOWNERS` asks for on the proto removal list and
+  other code-owned files. Until a maintainer runs `make github-merge-gate
+  APPLY=1`, `develop` moves only by `AGENTS.md` §11.3's local path.
 - **`main` is under a ruleset the script did not apply.** A ruleset named
   `main`, active since 2026-10-27 and made by hand, covers `main` (the default
   branch until `develop` replaced it): it refuses deletion, force pushes,

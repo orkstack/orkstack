@@ -1,6 +1,8 @@
 package main
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"os"
 	"path/filepath"
 	"strings"
@@ -24,12 +26,31 @@ func TestComposeTemporal(t *testing.T) {
 	}
 }
 
+// testProtoBaseCommit is a 40-hex commit id for the fixture base set, since
+// a fresh base-set file is validated like proto-bases writes one.
+var testProtoBaseCommit = strings.Repeat("b", 40)
+
+func testProtoBases() *protoBasesFile {
+	return &protoBasesFile{At: "c1", Bases: []protoBase{{Tag: "v0.4.0", Commit: testProtoBaseCommit}}}
+}
+
+func testProtoHash(f *protoBasesFile) string {
+	b, _ := canonicalProtoBasesJSON(*f)
+	sum := sha256.Sum256(b)
+	return hex.EncodeToString(sum[:])
+}
+
 func passingFull() proofRecord {
-	r := proofRecord{Tier: "full", Tree: "t1", TreeEnd: "t1", CleanStart: true, CleanEnd: true, ImageTag: "pr-abc", ImageTagOwn: true, BaseRef: integrationBranch, BaseCommit: "m1",
-		Quarantine: &quarantineRecord{CheckedOn: todayUTC().Format("2006-01-02")}}
+	r := proofRecord{Tier: "full", Commit: "c1", Tree: "t1", TreeEnd: "t1", CleanStart: true, CleanEnd: true, ImageTag: "pr-abc", ImageTagOwn: true, BaseRef: integrationBranch, BaseCommit: "m1",
+		Quarantine: &quarantineRecord{CheckedOn: todayUTC().Format("2006-01-02")}, ProtoBases: testProtoBases()}
 	r.Temporal.Mode = "own"
+	hash := testProtoHash(r.ProtoBases)
 	for _, g := range fullGates {
-		r.Gates = append(r.Gates, gateRecord{Gate: g, Result: "pass"})
+		rec := gateRecord{Gate: g, Result: "pass"}
+		if g == "proto" {
+			rec.ProtoBasesSHA256 = hash
+		}
+		r.Gates = append(r.Gates, rec)
 	}
 	return r
 }

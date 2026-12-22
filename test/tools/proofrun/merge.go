@@ -292,6 +292,7 @@ func cmdMerge(args []string) int {
 	ciAttempt := fs.Int("ci-attempt", 0, "the CI run attempt")
 	ciEvent := fs.String("ci-event", "", "the CI event")
 	ciURL := fs.String("ci-url", "", "the CI run URL")
+	protoBasesPath := fs.String("proto-bases", "", "a fresh proto base set recomputed from current release tags (proofrun proto-bases -o); refuse a full or release proof whose recorded proto_bases differs, and required for a CI merge")
 	gpuTier := fs.Bool("gpu-tier", false, "a local proof of the GPU-host tier (scripts/proof.sh --tier gpu): judge its gpu gate from its local part, with no integration plan")
 	stopped := fs.Bool("stopped", false, "a local proof stopped at a failing gate before it wrote -plan: judge it a failure from its local part alone")
 	parseErr := fs.Parse(args)
@@ -299,7 +300,7 @@ func cmdMerge(args []string) int {
 		return mergeGPUTierProof(*partsDir, *out, *name)
 	}
 	if err := parseErr; err != nil || *gpuTier || *planFile == "" || *partsDir == "" || *out == "" || fs.NArg() > 0 {
-		fmt.Fprintln(os.Stderr, "proofrun merge -plan FILE -parts DIR -out DIR [-ui-plan FILE] [-jobs DIR] -name NAME")
+		fmt.Fprintln(os.Stderr, "proofrun merge -plan FILE -parts DIR -out DIR [-ui-plan FILE] [-jobs DIR] [-proto-bases FILE] -name NAME")
 		fmt.Fprintln(os.Stderr, "proofrun merge -gpu-tier -parts DIR -out DIR -name NAME")
 		return 2
 	}
@@ -353,11 +354,23 @@ func cmdMerge(args []string) int {
 		return 1
 	}
 	attempts, unreadable := readGithubAttempts(*jobsDir)
+	var freshProto *protoBasesFile
+	var freshProtoErr error
+	if *protoBasesPath != "" {
+		b, err := readProtoBasesFile(*protoBasesPath)
+		if err != nil {
+			freshProtoErr = err
+		} else {
+			freshProto = &b
+		}
+	}
 	m := &merger{
 		plan: plan, planPath: *planFile, ciEvent: *ciEvent, uiPlan: uiP, uiPlanPath: *uiPlanFile, planSHA: planSHA, uiPlanSHA: uiPlanSHA,
 		nightlySpecsFile: *nightlySpecs,
 		parts:            parts, absent: absent,
 		attempts: attempts,
+		ci:       *ciRunID != "", protoBases: freshProto, protoBasesErr: freshProtoErr,
+		protoBasesGiven: *protoBasesPath != "",
 	}
 	for _, f := range unreadable {
 		m.notes = append(m.notes, "GitHub's job record "+f+" is unreadable: every attempt it would have described is classified as a result (it fails closed)")
@@ -470,6 +483,10 @@ type merger struct {
 	plan             *integrationPlan
 	planPath         string
 	ciEvent          string // the CI event, "" for a local proof
+	ci               bool   // a CI merge: its full/release proof must be bound to fresh tags
+	protoBases       *protoBasesFile
+	protoBasesErr    error
+	protoBasesGiven  bool
 	uiPlan           *uiPlan
 	uiPlanPath       string
 	nightlySpecsFile string
@@ -919,6 +936,11 @@ func (m *merger) merge(name string) {
 	proof.BinaryDigestNotes = m.digestNotes
 	proof.PR = p.PR
 	proof.Quarantine = &quarantineRecord{BaseSHA256: p.Quarantine.BaseSHA256, CheckedOn: p.CheckedOn}
+	proof.ProtoBases = p.ProtoBases
+	for _, msg := range protoProofHeaderProblems(*proof, "merge") {
+		m.problems = append(m.problems, "proto: "+msg)
+	}
+	m.checkProtoMergeBases()
 	if entries := m.checkQuarantine(); len(entries) > 0 {
 		outcomes := map[testKey]string{}
 		for _, l := range []*ledger{m.unit, m.integration} {
@@ -981,6 +1003,36 @@ func (m *merger) merge(name string) {
 	}
 	proof.Ineligible = append(proof.Ineligible, m.ineligible...)
 	verdict(proof, status, ledgersOK)
+}
+
+// checkProtoMergeBases rechecks the proof's recorded proto base set against
+// a fresh required set recomputed from current release tags at merge time:
+// a same-series release tag published while the proof ran can add a base the
+// proof never checked, and a CI merge must refuse that stale proof. The CI
+// merge job gives the merger the set computed from its full-history, all-tags
+// checkout; make merge-check uses the same comparison against origin. A CI
+// full or release merge with no fresh set or an unreadable one fails closed.
+func (m *merger) checkProtoMergeBases() {
+	if m.plan.Tier != tierFull && m.plan.Tier != tierRelease {
+		return
+	}
+	if !m.protoBasesGiven {
+		if m.ci {
+			m.problems = append(m.problems, "proto: no fresh proto base set was supplied to the merger, so the proof's recorded proto_bases cannot be checked against current release tags: prove the candidate again")
+		}
+		return
+	}
+	if m.protoBasesErr != nil {
+		m.problems = append(m.problems, "proto: the fresh proto base set cannot be read: "+m.protoBasesErr.Error())
+		return
+	}
+	if m.protoBases == nil {
+		m.problems = append(m.problems, "proto: the fresh proto base set is empty or missing")
+		return
+	}
+	for _, msg := range protoBasesOriginProblems(*m.proof, *m.protoBases) {
+		m.problems = append(m.problems, "proto: "+msg)
+	}
 }
 
 // tierNightlyMode is the nightly mode each tier's plan must carry.
@@ -2167,6 +2219,7 @@ func (m *merger) mergeGates(expected []string) {
 	seconds := map[string]float64{}
 	logs := map[string]string{}
 	why := map[string]string{}
+	protoHashes := map[string]string{}
 	for _, part := range sortedPartKeys(m.parts) {
 		for _, reading := range m.resultReadings(part) {
 			if reading.Record == nil {
@@ -2191,6 +2244,9 @@ func (m *merger) mergeGates(expected []string) {
 				if logs[g.Gate] == "" {
 					logs[g.Gate] = part + "/" + g.Log
 				}
+				if g.ProtoBasesSHA256 != "" {
+					protoHashes[g.Gate] = g.ProtoBasesSHA256
+				}
 			}
 		}
 	}
@@ -2211,7 +2267,7 @@ func (m *merger) mergeGates(expected []string) {
 	}
 	sort.Strings(names)
 	for _, g := range names {
-		rec := gateRecord{Gate: g, Result: got[g], Seconds: seconds[g], Log: logs[g]}
+		rec := gateRecord{Gate: g, Result: got[g], Seconds: seconds[g], Log: logs[g], ProtoBasesSHA256: protoHashes[g]}
 		if got[g] == gateStopped || got[g] == gateNotStarted {
 			rec.Command = why[g]
 		}

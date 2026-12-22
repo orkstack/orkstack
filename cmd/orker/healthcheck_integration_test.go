@@ -18,6 +18,9 @@ import (
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
+	enumspb "go.temporal.io/api/enums/v1"
+	"go.temporal.io/api/taskqueue/v1"
+	"go.temporal.io/api/workflowservice/v1"
 	"go.temporal.io/sdk/client"
 
 	"github.com/orkstack/orkstack/internal/task"
@@ -141,7 +144,7 @@ func runHealthcheck(ctx context.Context, t *testing.T, binary string, environ []
 
 // awaitActivityPoller waits, within a deadline, for the cluster to list an
 // activity poller on queue: the fact an Orker's readiness stands for.
-func awaitActivityPoller(ctx context.Context, t *testing.T, c client.Client, queue string, within time.Duration) {
+func awaitActivityPoller(ctx context.Context, t *testing.T, c client.Client, namespace, queue string, within time.Duration) {
 	t.Helper()
 	deadline := time.NewTimer(within)
 	defer deadline.Stop()
@@ -149,20 +152,14 @@ func awaitActivityPoller(ctx context.Context, t *testing.T, c client.Client, que
 	defer tick.Stop()
 	var lastErr error
 	for {
-		description, err := c.DescribeTaskQueueEnhanced(ctx, client.DescribeTaskQueueEnhancedOptions{
-			TaskQueue:      queue,
-			TaskQueueTypes: []client.TaskQueueType{client.TaskQueueTypeActivity},
-			ReportPollers:  true,
-			Versions:       &client.TaskQueueVersionSelection{AllActive: true, Unversioned: true},
+		resp, err := c.WorkflowService().DescribeTaskQueue(ctx, &workflowservice.DescribeTaskQueueRequest{
+			Namespace:     namespace,
+			TaskQueue:     &taskqueue.TaskQueue{Name: queue},
+			TaskQueueType: enumspb.TASK_QUEUE_TYPE_ACTIVITY,
 		})
 		lastErr = err
-		if err == nil {
-			//lint:ignore SA1019 the SDK's VersioningInfo is the routing state and holds no pollers; VersionsInfo is the only field the SDK has for a channel's poller records
-			for _, version := range description.VersionsInfo {
-				if len(version.TypesInfo[client.TaskQueueTypeActivity].Pollers) > 0 {
-					return
-				}
-			}
+		if err == nil && len(resp.GetPollers()) > 0 {
+			return
 		}
 		select {
 		case <-deadline.C:
@@ -282,7 +279,7 @@ func TestIntegration_HealthcheckFollowsReadiness(t *testing.T) {
 	control, err := client.DialContext(ctx, client.Options{HostPort: temporal, Namespace: ns, Identity: "orker-hc-control"})
 	must.OKf(t, err, "dial %s", temporal)
 	defer control.Close()
-	awaitActivityPoller(ctx, t, control, queue, time.Minute)
+	awaitActivityPoller(ctx, t, control, ns, queue, time.Minute)
 	// And the check is the listener's own /readyz, asked of the same address.
 	response, err := http.Get("http://" + adminAddr + telemetry.ReadyzPath)
 	must.OKf(t, err, "GET /readyz")

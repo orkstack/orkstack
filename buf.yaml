@@ -11,4 +11,4 @@ lint:
   disallow_comment_ignores: false
 breaking:
   use:
-    - FILE
+    - WIRE_JSON

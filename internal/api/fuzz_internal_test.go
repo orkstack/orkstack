@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
@@ -432,7 +433,12 @@ func FuzzUnmarshalJSON_IsProtojsonPlusEnumSpellings(f *testing.F) {
 
 		enumFree := !hasEnumField(ours.ProtoReflect().Descriptor())
 		if plainErr == nil && oursErr != nil {
-			t.Fatalf("protojson reads %q as %v, the tolerant decoder refuses it: %v", data, plain, oursErr)
+			// A field or enum value the server's descriptor reserves is refused
+			// even where protojson accepts it (PROTO-BREAKING point 2).
+			var refused *reservedError
+			if !errors.As(oursErr, &refused) {
+				t.Fatalf("protojson reads %q as %v, the tolerant decoder refuses it: %v", data, plain, oursErr)
+			}
 		}
 		if plainErr == nil && enumFree && !proto.Equal(plain, ours) {
 			t.Fatalf("protojson reads %q as %v, the tolerant decoder as %v", data, plain, ours)

@@ -70,7 +70,7 @@ func (r *squashRepo) squashOne(name, subject string) {
 // outside the worktree (proof/ is gitignored in the real one).
 func (r *squashRepo) proof(tree string) string {
 	r.t.Helper()
-	return ciMerged(r.t, tierFull, tree, r.git("rev-parse", "develop"))
+	return ciMerged(r.t, r.dir, tierFull, tree, r.git("rev-parse", "develop"))
 }
 
 func TestVerify_ASquashCandidateIsMergeEvidence(t *testing.T) {

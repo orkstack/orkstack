@@ -22,6 +22,7 @@ the version's own, and its text is the release's notes on GitHub, word for word.
 
 ### Changed
 
+- **BREAKING** Connect requests that still send a removed field or enum value are refused, naming it; fields a server does not know are still ignored. ([API](https://github.com/orkstack/orkstack/blob/main/docs/API.md))
 - **BREAKING** Idempotency keys now use a durable CAS claim-head record; abnormal or terminated claims retire the key permanently and never start a second run. ([DEPLOY.md](https://github.com/orkstack/orkstack/blob/main/docs/DEPLOY.md#5-ops-notes))
 - **BREAKING** Claim workflows admit starts per attempt and own their lifecycle without an execution timeout; unresolved starts hold the key until the internal deadline. ([DEPLOY.md](https://github.com/orkstack/orkstack/blob/main/docs/DEPLOY.md#5-ops-notes))
 - **BREAKING** Idempotency claim heads are scoped by deployment, Temporal namespace and namespace incarnation; recreated namespaces get a fresh key space. ([STORAGE.md](https://github.com/orkstack/orkstack/blob/main/docs/STORAGE.md))

@@ -95,12 +95,18 @@ jobs:
       pr_head: ${{ steps.base.outputs.pr_head }}
       pr_base: ${{ steps.base.outputs.pr_base }}
       contains_base: ${{ steps.base.outputs.contains_base }}
+      proto_bases: ${{ steps.proto-bases.outputs.proto_bases }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         timeout-minutes: 3
         with:
           ref: ${{ github.sha }}
+          # The whole history and every tag: the proto base set is derived
+          # from the locally fetched release tags and their ancestry, and the
+          # proto gate checks each recorded tag locally. actions/checkout uses
+          # the job token inside the pinned action; no shell step receives it.
           fetch-depth: 0
+          fetch-tags: true
           persist-credentials: false
       # proofrun base-ref is the one mapping from a ref to its base
       # (docs/PROOFS.md §6): develop for develop, validate/full/** and anything
@@ -178,6 +184,50 @@ jobs:
           echo "contains_base=true" >>"$GITHUB_OUTPUT"
           echo "ref=$ref" >>"$GITHUB_OUTPUT"
           echo "base=$base" >>"$GITHUB_OUTPUT"
+      # The proto gate's base set: computed once for the commit being proved,
+      # only for the tiers that run the proto gate (full and release; not
+      # nightly or the GPU-host tier). The tag listing is derived from the
+      # locally fetched tags in this checkout with git, without network access
+      # and without any token in the base job's shell steps; proofrun applies the same
+      # parser and rules as ls-remote (peeled line required, duplicate-name
+      # conflict refused, release regex, order-independent set).
+      - name: proto-tags
+        id: proto-tags
+        if: ${{ (inputs.tier || 'full') == 'full' || (inputs.tier || 'full') == 'release' }}
+        timeout-minutes: 10
+        shell: bash
+        run: |
+          set -euo pipefail
+          tags="$RUNNER_TEMP/proto-tags.txt"
+          # The local checkout fetched every tag (fetch-depth 0, fetch-tags
+          # true): git show-ref --tags -d prints each tag and, for an annotated
+          # tag, its peeled ^{} line -- the same record shape proofrun's tag
+          # parser expects. No network call and no token env in this step or
+          # the next.
+          if ! git show-ref --tags -d | awk '
+            NF != 2 || $1 !~ /^[0-9a-f]{40}$/ || $2 !~ /^refs\/tags\// { exit 1 }
+            $2 ~ /^refs\/tags\/v[0-9]+\.[0-9]+\.[0-9]+(\^\{\})?$/ { print $1 "\t" $2 }
+          ' >"$tags"; then
+            echo "the local tag listing is empty or malformed; refusing it" >>"$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+      # The candidate-built proofrun consumes the pre-fetched listing with no
+      # token in its environment and makes no network call.
+      - name: proto-bases
+        id: proto-bases
+        if: ${{ (inputs.tier || 'full') == 'full' || (inputs.tier || 'full') == 'release' }}
+        timeout-minutes: 10
+        shell: bash
+        run: |
+          set -euo pipefail
+          go build -o "$RUNNER_TEMP/proofrun" ./test/tools/proofrun
+          rc=0
+          "$RUNNER_TEMP/proofrun" proto-bases -at "$(git rev-parse HEAD)" -tags "$RUNNER_TEMP/proto-tags.txt" -o "$RUNNER_TEMP/proto-bases.json" || rc=$?
+          if [ "$rc" -ne 0 ]; then
+            echo "proto-bases exited $rc: the proto gate's base set was not computed" >>"$GITHUB_STEP_SUMMARY"
+            exit "$rc"
+          fi
+          echo "proto_bases=$(cat "$RUNNER_TEMP/proto-bases.json")" >>"$GITHUB_OUTPUT"
 
   plan:
     needs: base
@@ -203,6 +253,9 @@ jobs:
         timeout-minutes: 5
         with:
           go-version: "1.27.5"
+          cache-dependency-path: |
+            go.sum
+            tools/buf/go.sum
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         timeout-minutes: 5
         with:
@@ -225,8 +278,12 @@ jobs:
           PROOF_PR_HEAD: ${{ needs.base.outputs.pr_head }}
           PROOF_PR_BASE: ${{ needs.base.outputs.pr_base }}
           PROOF_PR_CONTAINS_BASE: ${{ needs.base.outputs.contains_base }}
+          PROTO_BASES: ${{ needs.base.outputs.proto_bases }}
+          PROTO_BASES_FILE: ${{ runner.temp }}/ci/proto-bases.json
         run: |
           set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/ci"
+          if [ -n "${PROTO_BASES:-}" ]; then printf '%s\n' "$PROTO_BASES" >"$PROTO_BASES_FILE"; fi
           scripts/proof.sh --part plan --tier "$TIER" --proof-id "$PROOF_ID" \
             --attempt "$GITHUB_RUN_ATTEMPT" \
             --base-commit "$BASE" --base-ref "$BASE_REF" --shards "$INT_SHARDS" --ui-shards "$UI_SHARDS" "$PROOF_NAME"
@@ -326,6 +383,10 @@ jobs:
         timeout-minutes: 3
         with:
           ref: ${{ github.sha }}
+          # The proto gate resolves each recorded release tag locally, so the
+          # checkout needs every tag as well as the whole history.
+          fetch-depth: 0
+          fetch-tags: true
           persist-credentials: false
       # Docker Hub pulls go through its mirror, set before any container or
       # builder of this job starts (.github/actions/registry-mirror).
@@ -336,6 +397,9 @@ jobs:
         timeout-minutes: 5
         with:
           go-version: "1.27.5"
+          cache-dependency-path: |
+            go.sum
+            tools/buf/go.sum
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         timeout-minutes: 5
         with:
@@ -364,6 +428,20 @@ jobs:
         uses: ./.github/actions/proof-fetch
         with:
           image: ${{ steps.prometheus-image.outputs.image }}
+      # The tools/buf module is fetched before the proof step, as a workflow
+      # step of its own: a 77 or 1 here fails the job before any part result
+      # exists (setup-failed), and the summary carries the cause.
+      - name: buf tool module
+        timeout-minutes: 10
+        shell: bash
+        run: |
+          set -uo pipefail
+          rc=0
+          scripts/tools-buf.sh download || rc=$?
+          if [ "$rc" -ne 0 ]; then
+            echo "tools-buf download exited $rc: the proto gate's buf tool module is not available" >>"$GITHUB_STEP_SUMMARY"
+          fi
+          exit "$rc"
       - name: fast
         id: fast
         # 30: the unit gate alone took 689 s on a slower 4-vCPU runner (CI
@@ -374,7 +452,12 @@ jobs:
         shell: bash
         env:
           PROOF_JOBS: ${{ github.event.repository.private && 2 || 3 }}
+          PROTO_BASES: ${{ needs.base.outputs.proto_bases }}
+          PROTO_BASES_FILE: ${{ runner.temp }}/ci/proto-bases.json
         run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/ci"
+          if [ -n "${PROTO_BASES:-}" ]; then printf '%s\n' "$PROTO_BASES" >"$PROTO_BASES_FILE"; fi
           scripts/proof.sh --part fast --tier "$TIER" --proof-id "$PROOF_ID" \
             --attempt "$GITHUB_RUN_ATTEMPT" \
             --base-commit "${{ needs.base.outputs.sha }}" "$PROOF_NAME"
@@ -415,9 +498,11 @@ jobs:
     # job of its own because fast runs the candidate's code, which could
     # change what a later step of fast runs: this one checks out nothing,
     # runs nothing of the repository, and alone holds actions: write. The
-    # proof job still runs, on always(), and fails (docs/PROOFS.md §5).
+    # proof job still runs, on always(), and fails (docs/PROOFS.md §5). A
+    # pull request from a fork is skipped: its token is read-only, so the job
+    # could never cancel, and this job alone holds actions: write.
     needs: fast
-    if: ${{ !cancelled() && needs.fast.result == 'failure' && needs.fast.outputs.failed_gate == 'true' && (github.event_name != 'pull_request' || (!github.event.pull_request.draft && ((github.event.repository.private == false && github.event.pull_request.user.login != 'dependabot[bot]') || contains(github.event.pull_request.labels.*.name, 'ci:proof')))) }}
+    if: ${{ !cancelled() && needs.fast.result == 'failure' && needs.fast.outputs.failed_gate == 'true' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && (!github.event.pull_request.draft && ((github.event.repository.private == false && github.event.pull_request.user.login != 'dependabot[bot]') || contains(github.event.pull_request.labels.*.name, 'ci:proof'))))) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 6
     permissions:
@@ -649,6 +734,9 @@ jobs:
         timeout-minutes: 5
         with:
           go-version: "1.27.5"
+          cache-dependency-path: |
+            go.sum
+            tools/buf/go.sum
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         timeout-minutes: 5
         with:
@@ -960,15 +1048,38 @@ jobs:
         timeout-minutes: 3
         with:
           ref: ${{ github.sha }}
-          # The whole history: the merger checks the base's copy of the
-          # GPU-host list against the base commit itself (proofrun's
-          # gpuBaseCopyProblems), which a shallow checkout does not hold.
+          # The whole history and every tag: the merger checks the base's copy
+          # of the GPU-host list against the base commit itself (proofrun's
+          # gpuBaseCopyProblems), and verify -release resolves the proof's
+          # recorded proto base tags locally.
           fetch-depth: 0
+          fetch-tags: true
           persist-credentials: false
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         timeout-minutes: 5
         with:
           go-version: "1.27.5"
+      # The required proto base set at merge time: derived from the tags this
+      # full-history checkout holds (the same local-tag rules the base job
+      # uses), with no token and no network. The merger compares the proof's
+      # recorded set against it, so a same-series release tag published while
+      # the proof ran refuses the stale proof and a new proof is made.
+      - name: proto base set for merge
+        if: ${{ (inputs.tier || 'full') == 'full' || (inputs.tier || 'full') == 'release' }}
+        timeout-minutes: 10
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/ci"
+          tags="$RUNNER_TEMP/ci/proto-tags-merge.txt"
+          if ! git show-ref --tags -d | awk '
+            NF != 2 || $1 !~ /^[0-9a-f]{40}$/ || $2 !~ /^refs\/tags\// { exit 1 }
+            $2 ~ /^refs\/tags\/v[0-9]+\.[0-9]+\.[0-9]+(\^\{\})?$/ { print $1 "\t" $2 }
+          ' >"$tags"; then
+            echo "the local tag listing is empty or malformed; refusing it" >>"$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          go run ./test/tools/proofrun proto-bases -at "$(git rev-parse HEAD)" -tags "$tags" -o "$RUNNER_TEMP/ci/proto-bases-merge.json"
       - name: fetch plan
         uses: ./.github/actions/proof-fetch
         timeout-minutes: 10
@@ -1091,6 +1202,9 @@ jobs:
           if [ -f "$RUNNER_TEMP/ci/parts/${{ needs.plan.outputs.plan_artifact }}/ui-plan.json" ]; then
             args+=(-ui-plan "$RUNNER_TEMP/ci/parts/${{ needs.plan.outputs.plan_artifact }}/ui-plan.json")
           fi
+          case "$TIER" in
+          full | release) args+=(-proto-bases "$RUNNER_TEMP/ci/proto-bases-merge.json") ;;
+          esac
           status=0
           go run ./test/tools/proofrun merge "${args[@]}" || status=$?
           # The merged proof keeps every part's records, the events and logs

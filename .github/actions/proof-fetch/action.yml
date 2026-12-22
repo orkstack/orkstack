@@ -72,6 +72,11 @@ runs:
         SHA256: ${{ inputs.sha256 }}
         DEST: ${{ inputs.path }}
         LOG: ${{ inputs.log }}
+        # Artifact fetches receive the job's read-only token for `gh run
+        # download`; image and URL fetches pass no token. This composite action
+        # is repository code from the checked-out tree, inside the reviewed
+        # workflow trust boundary (docs/PROOFS.md §5, "Workflow files and token
+        # trust boundary").
         GH_TOKEN: ${{ inputs.token }}
       run: |
         set -uo pipefail

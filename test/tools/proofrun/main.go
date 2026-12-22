@@ -66,6 +66,8 @@ var subcommands = []subcommand{
 	{"job-log", "bound a GitHub job log to what the merger reads from it", cmdJobLog},
 	{"pr-title", "refuse a pull request title that is not a Conventional Commit", cmdPRTitle},
 	{"base-ref", "the base a run's proof diffs against: develop, or a picked release's base tag", cmdBaseRef},
+	{"proto-bases", "compute the release tags the proto contract is checked against, and write them", cmdProtoBases},
+	{"proto-check", "check the proto contract against the recorded bases, removals and changelog", cmdProtoCheck},
 	{"task-limits", "record the limits that can refuse a thread, never failing", cmdTaskLimits},
 	{"task-sample", "sample the host's, the user's and the cgroup's tasks, and their peaks", cmdTaskSample},
 	{"release-check", "release.yml's validate: refuse a release the release model does not allow, and write its outputs", cmdReleaseCheck},

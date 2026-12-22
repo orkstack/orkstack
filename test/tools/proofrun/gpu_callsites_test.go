@@ -50,14 +50,14 @@ func gpuCandidateRepo(t *testing.T, file, content string) (dir, developTip, head
 // changes no covered path needs none.
 func TestVerify_GPURuleIsEnforcedByMergeCheck(t *testing.T) {
 	dir, developTip, headTree := gpuCandidateRepo(t, "internal/orker/gpu_boot.go", "changed")
-	full := ciMerged(t, tierFull, headTree, developTip)
+	full := ciMerged(t, dir, tierFull, headTree, developTip)
 	gpu := writeGPUProof(t, passingGPUProof(tierGPU, headTree))
 	other := writeGPUProof(t, passingGPUProof(tierGPU, "another-tree"))
 	// The merges run before either Chdir: a merge reads the list in its
 	// working directory, and these proofs are of trees whose lists are not
 	// the candidates'.
 	untouched, tip2, tree2 := gpuCandidateRepo(t, "README.md", "changed")
-	full2 := ciMerged(t, tierFull, tree2, tip2)
+	full2 := ciMerged(t, untouched, tierFull, tree2, tip2)
 	t.Chdir(dir)
 	quiet(t)
 	if code := cmdVerify([]string{"-proof", full}); code != 1 {
@@ -81,7 +81,7 @@ func TestVerify_GPURuleIsEnforcedByMergeCheck(t *testing.T) {
 // GPU-host proof of another tree, and accepts both proofs of the one tree.
 func TestVerify_AnAddedGPUTestMergesOnACIProofAndAGPUProof(t *testing.T) {
 	dir, developTip, tree := gpuCandidateRepo(t, gpuListFile, gpuCandidateList+gpuRow("TestIntegrationGPU_New", "TestCover")+"\n")
-	full := ciMerged(t, tierFull, tree, developTip)
+	full := ciMerged(t, dir, tierFull, tree, developTip)
 	gpu := writeGPUProof(t, passingGPUProof(tierGPU, tree))
 	other := writeGPUProof(t, passingGPUProof(tierGPU, "another-tree"))
 	t.Chdir(dir)

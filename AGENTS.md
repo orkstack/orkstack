@@ -2467,7 +2467,7 @@ images a release of the commit publishes. A vulnerability whose vulnerable
 code the module reaches, a high or critical JavaScript advisory, or a fixed
 high or critical vulnerability in an image fails that run like any other
 nightly failure; the fix is to bump the module, package or base image to the
-version the report names. `make vuln` also scans `test/tools/temporal-authz`, a
+version the report names. It also scans the tool packages of each tool module under `tools/`, by import path, and fails like the module on a finding whose vulnerable code they reach. `make vuln` also scans `test/tools/temporal-authz`, a
 test tool no release publishes and no binary links, report-only: its findings
 are printed and fail nothing while GO-2026-6974 cannot be fixed there (every
 released Temporal server needs `otel/log` v0.20, which holds OpenTelemetry at
@@ -2601,7 +2601,7 @@ Every code change follows this order:
 3. Dependencies are pinned: an exact module version, or an image digest, never
    a floating tag at runtime; a toolchain version is an exact line in `go.mod`
    or the workflow; a tool the build runs (staticcheck, govulncheck) is a
-   `tool` directive there, pinned like a module; a third-party action is
+   `tool` directive there, and a lint, codegen or report-only tool kept outside that block is a `tool` directive of a module of its own under `tools/` (buf in `tools/buf`), each pinned like a module; a third-party action is
    pinned by its full commit SHA, with its release as a comment on the same
    line (`@<sha> # vX.Y.Z`). Update by pull request that proves the change —
    `.github/dependabot.yml` opens them, and an update never merges on a green
@@ -2918,14 +2918,14 @@ images, built and pushed from this tree under a tag of the proof's own
 differs from its unit build, except the deferred ones, against real Temporal
 and SeaweedFS with `ORK_REQUIRE_INFRA=1`; the activity contract fixture, run
 on those images; the UI type-check and unit suites; the alerts gate (promtool on the observability kit's rules, at the
-pinned Prometheus); the race gate (the unit suites under the race detector,
+pinned Prometheus); the proto gate (`buf breaking`, at the buf `tools/buf` pins, under `buf.yaml`'s `WIRE_JSON` rules, against each release tag the proof recorded, read from origin at its start, and every removed element listed in `scripts/proto-removals.txt`); the race gate (the unit suites under the race detector,
 `-short`);
 every Playwright spec; and the observability gate. Its base is not a choice:
 the gate lists are anchored to `develop` (an entry the change itself adds excuses
 nothing and defers nothing), a full proof whose recorded base is not `develop` is
 not merge-eligible, and `merge-check PROOF=` requires that base to be `develop`'s
-current tip. Concurrency is how the full proof is fast, never a
-reason to run less: the fast gates (lint, build, unit, vet, the UI type-check
+current tip. `scripts/proto-removals.txt` is not a gate list: a change's own line excuses its own removal, and the file is code-owned, so that change is the user's to land. Concurrency is how the full proof is fast, never a
+reason to run less: the fast gates (lint, the proto gate, build, unit, vet, the UI type-check
 and unit suites, the alerts gate and the race
 gate) run first and
 alone, and a failure there or in any later gate stops a local proof
@@ -3018,8 +3018,7 @@ share one proof land as one commit: merge each onto that branch with `--no-ff`,
 then fold the merges with `git reset --soft develop` and one Conventional Commit,
 which keeps their tree, and a proof taken before the fold with it. When both
 sides changed a file, resolve the union of behaviors against the merge base; do
-not take one side wholesale. Run `make merge-check` (build, lint, unit and
-`go vet -tags=integration`), then prove that clean candidate. By default, push
+not take one side wholesale. Run `make merge-check` (build, lint, unit, `go vet -tags=integration` and `make proto-breaking`, which reads origin's release tags), then prove that clean candidate. By default, push
 it to `validate/full/<name>`, where CI runs the full proof sharded across
 runners in a fraction of one host's time, and download the
 `proof-<run>-a<n>` artifact of its passing run (docs/PROOFS.md §10); or run
@@ -3142,12 +3141,13 @@ examples/              Example Orkflows, automation documents, and custom images
 docs/                  Reference material (indexed in README.md; `CLI.md` is generated); the site's pages cite it
 test/                  Activity and service contract fixtures and test-only helper tools
 test/tools/temporal-authz/  A separate Go module (go.temporal.io/server v1.32.0): a Temporal server with an authorizer, for tests only, proving OrkStack against a Temporal that enforces authorization
+tools/buf/             A separate Go module pinning buf, which `make proto` and `make proto-breaking` run; no binary links it
 scripts/               Development helpers (`make up`, `make reset`) and the proof harness
                        (`proof.sh`, the gate lists)
 .github/               CI: fast check, sharded merge gate, title check, nightly, release
 ```
 
-Use Go 1.27, one module `github.com/orkstack/orkstack`, `gofmt`, `go vet`, and
+Use Go 1.27, one module `github.com/orkstack/orkstack` (and the tool-only modules the layout names), `gofmt`, `go vet`, and
 wrapped errors. Prefer `context.Context` first and no panics in library code.
 Connect serves h2c on `:8080` by default, the WebSocket bridge serves
 `/ws/runs/{id}`, and the UI is served at `/` on the same listener. The UI uses
@@ -3210,7 +3210,7 @@ Agent ownership is split as follows:
   this file where it applies;
 - artifact agents: `pkg/artifacts`;
 - coordinated changes: `proto/`, `go.mod`, `deploy/`, `Makefile`, `.github/`,
-  the gate lists (`scripts/proof-*`), `internal/telemetry`, `internal/config`, `internal/held`, `internal/jwt`,
+  the gate lists (`scripts/proof-*`), `scripts/proto-removals.txt`, `scripts/orker-rpcs.txt`, `scripts/transport-errors.txt`, `scripts/tools-buf.sh`, `buf.yaml`, `buf.gen.yaml`, the tool modules under `tools/`, `test/tools/proofrun`, `internal/telemetry`, `internal/config`, `internal/held`, `internal/jwt`,
   `internal/listfilter` and `internal/enumname` (engine and CLI agents share
   both), `pkg/eventsources` (the engine and the Orker both link it), `internal/hostpolicy` (the API and admin listeners share it), `internal/webui` (UI and engine agents share it), `internal/payloadcrypt` (engine and Orker agents share it), `pkg/names` (every boundary holds its rule), and this file;
   the landing page and docs site are the site repository's; this
