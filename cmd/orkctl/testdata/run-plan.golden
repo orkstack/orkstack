@@ -1,5 +1,5 @@
 PLAN  advanced_demo@1.0.1  namespace default
-definition  sha256:a740871f7ea84153778e90d0bd67f43473feaaa8c61b3bdf15132cc71b9b7dcf
+definition  sha256:c6809e7ee6e3ab78c6e6a304117aa6bc7eedb1f3a673d0ac02f84e32aadf3978
 input       {"enable_secret_check":false,"greeting":"hello from advanced_demo","log_lines":120}
 
 WAVE  TASK       OUTCOME  DETAIL
@@ -7,7 +7,7 @@ WAVE  TASK       OUTCOME  DETAIL
 2     flaky      runs
 2     logstream  runs
 2     guarded    skipped  condition "{{ .inputs.enable_secret_check }}" evaluated false
-3     summarize  skipped  condition "{{ eq .tasks.flaky.output.exitCode 0.0 }}" evaluated false
+3     summarize  skipped  condition "{{ eq .tasks.flaky.output.exit_code 0.0 }}" evaluated false
 4     archive    skipped  upstream task "summarize" was skipped
 
 3 run, 3 skipped, 2 waves. Nothing was started.

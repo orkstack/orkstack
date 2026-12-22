@@ -5,6 +5,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"crypto/tls"
 	"encoding/base64"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
@@ -18,6 +19,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -68,9 +70,15 @@ func newExamplesStack(ctx context.Context, t *testing.T, opts examplesOptions) *
 	requireContainerCanReach(ctx, t, services.base+"/healthz")
 	// EXAMPLE_SECRET and EXAMPLE_AWS_ACCESS_KEY_ID are the values
 	// examples/secret_on_memory.ork.yaml reads, with the floor make up and
-	// the quickstart give them.
+	// the quickstart give them. EXAMPLE_HTTP_KEY is the second header value
+	// the HTTP secret-header scenario checks.
 	floor := "env:EXAMPLE_*"
-	extra := []string{"ORK_ORKER_MAX_PINS=1", "EXAMPLE_SECRET=" + exampleSecretValue, "EXAMPLE_AWS_ACCESS_KEY_ID=test"}
+	extra := []string{
+		"ORK_ORKER_MAX_PINS=1",
+		"EXAMPLE_SECRET=" + exampleSecretValue,
+		"EXAMPLE_AWS_ACCESS_KEY_ID=test",
+		"EXAMPLE_HTTP_KEY=" + exampleHTTPKeyValue,
+	}
 	var git *tlsGitServer
 	if opts.git {
 		git = startTLSGitServer(t)
@@ -321,11 +329,50 @@ func taskRunValues(t *testing.T, stdout string) map[string]any {
 // ============================================================ the services
 
 // exampleServices is the HTTP API every HTTP example talks to: an order
-// service, a notification sink, an export with a readiness endpoint, and an
-// echo for http_post. Containers address it as host.docker.internal.
+// service, a notification sink, an export with a readiness endpoint, an echo
+// for http_post, and the HTTP-activity scenarios' routes. Each server —
+// main, a second origin and a TLS origin — shares one handler and records
+// every request with the origin it arrived on. Containers address them as
+// host.docker.internal.
+//
+// Routes:
+//
+//	/healthz                      200
+//	/post                         POST: {"json": <body as JSON or string>}
+//	/notify                       POST: 200
+//	/exports/status, /status/503,200
+//	                              GET: 503 for the first SetNotReady(n) polls, then 200
+//	/exports/latest.json          GET: fixed export JSON
+//	/status/<code>                any method: that status with no body (e.g. /status/404)
+//	/anything/...                 any method: 200 {}
+//	/base64/<b64>                 GET: decoded bytes
+//	/bearer                       200 when Authorization: Bearer <token> is non-empty, else 401
+//	/redirect-to?url=&status_code=
+//	                              Location redirect (default 307) to url
+//	/capability-redirect          307 to /echo-headers/<path-canary>?signature=<canary>
+//	/delay-redirect?ms=<n>&to=<path>
+//	                              sleeps ms, then 302 to path (same origin)
+//	/slow?ms=<n>                  sleeps ms, then 200 JSON {"slow":true}
+//	/signed-redirect              307 to /echo-headers?signature=<canary>
+//	/hop-header                   307 to /echo-headers with X-Hop-Only: hop-only
+//	/echo-headers                 200 JSON of the method and request headers
+//	/ok                           200 {}
+//	/early-hints                  103 with X-Interim: interim-only, then 200 with X-Final: final
+//	/token                        200 JSON {"access_token": "<canary>"} with X-Auth-Token
+//	/trailer                      200 chunked JSON with an X-Trailer trailer
+//	/no-space-header              200 raw response with `X-No-Space:value`
+//	/set-cookie                   200 JSON with Set-Cookie, Set-Cookie2 and X-Kept headers
+//	/set-cookie-upper             200 raw response with `SET-COOKIE:upper=1`
+//	/chain/<n>                    n 307 redirects to /chain/<n-1>, then 200 JSON
+//	/close                        closes the connection with no response
 type exampleServices struct {
-	server *httptest.Server
-	base   string
+	server    *httptest.Server
+	base      string
+	other     *httptest.Server
+	otherBase string
+	tls       *httptest.Server
+	tlsBase   string
+	caPEM     string
 
 	mu       sync.Mutex
 	requests []serviceRequest
@@ -335,7 +382,18 @@ type exampleServices struct {
 }
 
 type serviceRequest struct {
+	Origin       string // "main", "other" or "tls"
 	Method, Path string
+	// RequestURI is the request target as received (path and query).
+	RequestURI string
+	// RawQuery is the exact query string, without the `?`.
+	RawQuery string
+	// Host is the request's Host header.
+	Host string
+	// Headers is a copy of the request's headers.
+	Headers http.Header
+	// Proto is the request's protocol, such as HTTP/1.1 or HTTP/2.0.
+	Proto string
 	// ContentType is the request's Content-Type header, as sent.
 	ContentType string
 	// ContentTypes counts the Content-Type headers the request carried.
@@ -347,6 +405,26 @@ type serviceRequest struct {
 // with: make up's and the quickstart's value, which guards nothing.
 const exampleSecretValue = "example-value-guards-nothing"
 
+// exampleHTTPKeyValue is the second secret the HTTP secret-header scenario
+// mounts, from EXAMPLE_HTTP_KEY in the Orker's environment.
+const exampleHTTPKeyValue = "example-http-header-value-guards-nothing"
+
+// exampleResponseToken is the server-minted credential /token returns in its
+// body and X-Auth-Token header.
+const exampleResponseToken = "server-minted-access-token-canary-7d2f"
+
+// exampleSignedQueryCanary is the signature a signed redirect puts in its
+// target URL's query: it must appear in no log.
+const exampleSignedQueryCanary = "signed-query-canary-3b9e"
+
+// examplePathCapabilityCanary and examplePathQueryCanary are the path segment
+// and query a same-origin redirect mints in its Location: neither may appear
+// in a log, value or stored record of the run.
+const (
+	examplePathCapabilityCanary = "server-minted-path-canary-5c1f"
+	examplePathQueryCanary      = "server-minted-query-canary-9a44"
+)
+
 const exampleExport = `{"generated_at":"2026-01-02T03:04:05Z","rows":[{"amount":10},{"amount":2.5}]}`
 
 var orderPath = regexp.MustCompile(`^/orders/[^/]+/(reservation|payment|shipment)$`)
@@ -356,20 +434,50 @@ func newExampleServices(t *testing.T) *exampleServices {
 	s := &exampleServices{statuses: map[string]int{}}
 	listener, err := net.Listen("tcp", "0.0.0.0:0")
 	must.OKf(t, err, "listen")
-	s.server = httptest.NewUnstartedServer(http.HandlerFunc(s.serve))
+	s.server = httptest.NewUnstartedServer(s.handler("main"))
 	s.server.Listener = listener
 	s.server.Start()
 	t.Cleanup(s.server.Close)
 	s.base = fmt.Sprintf("http://host.docker.internal:%d", listener.Addr().(*net.TCPAddr).Port)
+
+	otherListener, err := net.Listen("tcp", "0.0.0.0:0")
+	must.OKf(t, err, "listen for the second origin")
+	s.other = httptest.NewUnstartedServer(s.handler("other"))
+	s.other.Listener = otherListener
+	s.other.Start()
+	t.Cleanup(s.other.Close)
+	s.otherBase = fmt.Sprintf("http://host.docker.internal:%d", otherListener.Addr().(*net.TCPAddr).Port)
+
+	caPEM, leaf := testCertificates(t)
+	s.caPEM = caPEM
+	tlsListener, err := net.Listen("tcp", "0.0.0.0:0")
+	must.OKf(t, err, "listen for the TLS origin")
+	s.tls = httptest.NewUnstartedServer(s.handler("tls"))
+	s.tls.Listener = tlsListener
+	s.tls.EnableHTTP2 = true
+	s.tls.TLS = &tls.Config{Certificates: []tls.Certificate{leaf}, MinVersion: tls.VersionTLS12}
+	s.tls.StartTLS()
+	t.Cleanup(s.tls.Close)
+	s.tlsBase = fmt.Sprintf("https://host.docker.internal:%d", tlsListener.Addr().(*net.TCPAddr).Port)
 	return s
 }
 
-func (s *exampleServices) serve(w http.ResponseWriter, r *http.Request) {
+func (s *exampleServices) handler(origin string) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		s.serve(origin, w, r)
+	})
+}
+
+func (s *exampleServices) serve(origin string, w http.ResponseWriter, r *http.Request) {
 	body, _ := io.ReadAll(r.Body)
 	s.mu.Lock()
 	if r.URL.Path != "/healthz" {
-		s.requests = append(s.requests, serviceRequest{Method: r.Method, Path: r.URL.Path, Body: body,
-			ContentType: r.Header.Get("Content-Type"), ContentTypes: len(r.Header.Values("Content-Type"))})
+		s.requests = append(s.requests, serviceRequest{
+			Origin: origin, Method: r.Method, Path: r.URL.Path,
+			RequestURI: r.RequestURI, RawQuery: r.URL.RawQuery, Host: r.Host,
+			Headers: r.Header.Clone(), Proto: r.Proto, Body: body,
+			ContentType: r.Header.Get("Content-Type"), ContentTypes: len(r.Header.Values("Content-Type")),
+		})
 	}
 	status, forced := s.statuses[r.URL.Path]
 	s.mu.Unlock()
@@ -411,8 +519,165 @@ func (s *exampleServices) serve(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		_, _ = w.Write(decoded)
+	case strings.HasPrefix(r.URL.Path, "/status/"):
+		code, err := strconv.Atoi(strings.TrimPrefix(r.URL.Path, "/status/"))
+		if err != nil || code < 100 || code > 599 {
+			http.NotFound(w, r)
+			return
+		}
+		w.WriteHeader(code)
+	case r.URL.Path == "/bearer":
+		auth := r.Header.Get("Authorization")
+		if !strings.HasPrefix(auth, "Bearer ") || strings.TrimPrefix(auth, "Bearer ") == "" {
+			w.Header().Set("WWW-Authenticate", "Bearer")
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, `{"authenticated":true}`)
+	case r.URL.Path == "/redirect-to":
+		target := r.URL.Query().Get("url")
+		if target == "" {
+			http.Error(w, "missing url", http.StatusBadRequest)
+			return
+		}
+		code := http.StatusTemporaryRedirect
+		if raw := r.URL.Query().Get("status_code"); raw != "" {
+			parsed, err := strconv.Atoi(raw)
+			if err != nil || parsed < 300 || parsed > 399 {
+				http.Error(w, "bad status_code", http.StatusBadRequest)
+				return
+			}
+			code = parsed
+		}
+		w.Header().Set("Location", target)
+		w.WriteHeader(code)
+	case r.URL.Path == "/delay-redirect":
+		ms, err := strconv.Atoi(r.URL.Query().Get("ms"))
+		target := r.URL.Query().Get("to")
+		if err != nil || ms < 0 || target == "" {
+			http.Error(w, "bad delay-redirect", http.StatusBadRequest)
+			return
+		}
+		if !sleepRequest(r, ms) {
+			return
+		}
+		w.Header().Set("Location", target)
+		w.WriteHeader(http.StatusFound)
+	case r.URL.Path == "/slow":
+		ms, err := strconv.Atoi(r.URL.Query().Get("ms"))
+		if err != nil || ms < 0 {
+			http.Error(w, "bad ms", http.StatusBadRequest)
+			return
+		}
+		if !sleepRequest(r, ms) {
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, `{"slow":true}`)
+	case r.URL.Path == "/signed-redirect":
+		w.Header().Set("Location", "/echo-headers?signature="+exampleSignedQueryCanary)
+		w.WriteHeader(http.StatusTemporaryRedirect)
+	case r.URL.Path == "/capability-redirect":
+		w.Header().Set("Location", "/echo-headers/"+examplePathCapabilityCanary+"?signature="+examplePathQueryCanary)
+		w.WriteHeader(http.StatusTemporaryRedirect)
+	case r.URL.Path == "/hop-header":
+		w.Header().Set("X-Hop-Only", "hop-only")
+		w.Header().Set("Location", "/echo-headers")
+		w.WriteHeader(http.StatusTemporaryRedirect)
+	case r.URL.Path == "/echo-headers" || strings.HasPrefix(r.URL.Path, "/echo-headers/"):
+		w.Header().Set("Content-Type", "application/json")
+		encoded, err := json.Marshal(map[string]any{"method": r.Method, "headers": r.Header})
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		_, _ = w.Write(encoded)
+	case r.URL.Path == "/ok":
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, `{}`)
+	case r.URL.Path == "/early-hints":
+		w.Header().Set("Link", "</style.css>; rel=preload; as=style")
+		w.Header().Set("X-Interim", "interim-only")
+		w.WriteHeader(http.StatusEarlyHints)
+		w.Header().Del("Link")
+		w.Header().Del("X-Interim")
+		w.Header().Set("X-Final", "final")
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, `{"final":true}`)
+	case r.URL.Path == "/token":
+		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set("X-Auth-Token", exampleResponseToken)
+		_, _ = fmt.Fprintf(w, `{"access_token":%q}`, exampleResponseToken)
+	case r.URL.Path == "/trailer":
+		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set("Trailer", "X-Trailer")
+		w.Header().Set("X-Response-Header", "response-header-value")
+		w.WriteHeader(http.StatusOK)
+		_, _ = io.WriteString(w, `{"chunked":true}`)
+		if flusher, ok := w.(http.Flusher); ok {
+			flusher.Flush()
+		}
+		w.Header().Set("X-Trailer", "trailer-value")
+	case r.URL.Path == "/no-space-header":
+		stream, _, err := w.(http.Hijacker).Hijack()
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		_ = stream.SetWriteDeadline(time.Now().Add(5 * time.Second))
+		_, _ = io.WriteString(stream, "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nX-No-Space:value\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}")
+		_ = stream.Close()
+	case r.URL.Path == "/set-cookie":
+		w.Header().Set("Content-Type", "application/json")
+		w.Header().Add("Set-Cookie", "session=cookie-canary; Path=/")
+		w.Header().Add("Set-Cookie2", "legacy=old")
+		w.Header().Set("X-Kept", "kept")
+		_, _ = io.WriteString(w, `{"ok":true}`)
+	case r.URL.Path == "/set-cookie-upper":
+		stream, _, err := w.(http.Hijacker).Hijack()
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		_ = stream.SetWriteDeadline(time.Now().Add(5 * time.Second))
+		_, _ = io.WriteString(stream, "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nSET-COOKIE: upper=1\r\nX-Kept: yes\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}")
+		_ = stream.Close()
+	case strings.HasPrefix(r.URL.Path, "/chain/"):
+		hops, err := strconv.Atoi(strings.TrimPrefix(r.URL.Path, "/chain/"))
+		if err != nil || hops < 0 || hops > 1000 {
+			http.NotFound(w, r)
+			return
+		}
+		if hops == 0 {
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = io.WriteString(w, `{"done":true}`)
+			return
+		}
+		w.Header().Set("Location", fmt.Sprintf("/chain/%d", hops-1))
+		w.WriteHeader(http.StatusTemporaryRedirect)
+	case r.URL.Path == "/close":
+		stream, _, err := w.(http.Hijacker).Hijack()
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		_ = stream.Close()
 	default:
 		http.NotFound(w, r)
+	}
+}
+
+// sleepRequest waits ms milliseconds for a deliberate slow route, returning
+// false as soon as the client goes away.
+func sleepRequest(r *http.Request, ms int) bool {
+	timer := time.NewTimer(time.Duration(ms) * time.Millisecond)
+	defer timer.Stop()
+	select {
+	case <-timer.C:
+		return true
+	case <-r.Context().Done():
+		return false
 	}
 }
 
@@ -445,6 +710,19 @@ func (s *exampleServices) Requests(prefix string) []serviceRequest {
 	var out []serviceRequest
 	for _, r := range s.requests {
 		if strings.HasPrefix(r.Path, prefix) {
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
+// RequestsOn returns every recorded request one origin received.
+func (s *exampleServices) RequestsOn(origin string) []serviceRequest {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var out []serviceRequest
+	for _, r := range s.requests {
+		if r.Origin == origin {
 			out = append(out, r)
 		}
 	}
@@ -493,7 +771,7 @@ const helloWorldRepo = "public/Hello-World.git"
 // The only documents this suite runs that are not byte-for-byte the shipped
 // file. Each comes with a check that it differs by exactly what it says.
 
-// withExampleGitCA adds, to every `uses: git` task, `caFile: secrets/git-ca`
+// withExampleGitCA adds, to every `uses: git` task, `ca_file: secrets/git-ca`
 // under with: and a secret git-ca from env:EXAMPLES_GIT_CA: the test git
 // server's certificate is signed by a CA generated for the test, which no
 // image trusts. Nothing else changes.
@@ -512,7 +790,7 @@ func withExampleGitCA(t *testing.T, src []byte) []byte {
 			continue
 		}
 		with := mappingValue(task, "with")
-		with.Content = append(with.Content, scalar("caFile"), scalar("secrets/git-ca"))
+		with.Content = append(with.Content, scalar("ca_file"), scalar("secrets/git-ca"))
 		secrets := mappingValue(task, "secrets")
 		if secrets == nil {
 			secrets = &yaml.Node{Kind: yaml.SequenceNode}
@@ -529,7 +807,7 @@ func withExampleGitCA(t *testing.T, src []byte) []byte {
 	return out
 }
 
-// withExampleGitToken adds, to every `uses: git` task, `tokenSecret: git-token`
+// withExampleGitToken adds, to every `uses: git` task, `token_secret: git-token`
 // under with: and a secret git-token from env:GIT_TOKEN, as the headers of the
 // shipped git examples tell the reader of a private repository to. Nothing else
 // changes.
@@ -548,7 +826,7 @@ func withExampleGitToken(t *testing.T, src []byte) []byte {
 			continue
 		}
 		with := mappingValue(task, "with")
-		with.Content = append(with.Content, scalar("tokenSecret"), scalar("git-token"))
+		with.Content = append(with.Content, scalar("token_secret"), scalar("git-token"))
 		secrets := mappingValue(task, "secrets")
 		if secrets == nil {
 			secrets = &yaml.Node{Kind: yaml.SequenceNode}
@@ -635,11 +913,11 @@ func requireOnlyGitAccessAdded(t *testing.T, shipped, variant []byte) {
 			continue
 		}
 		fields := task.GetWith().GetFields()
-		if fields["caFile"].GetStringValue() != "secrets/git-ca" {
-			t.Fatalf("variant task %s has no caFile", task.GetId())
+		if fields["ca_file"].GetStringValue() != "secrets/git-ca" {
+			t.Fatalf("variant task %s has no ca_file", task.GetId())
 		}
-		delete(fields, "caFile")
-		delete(fields, "tokenSecret")
+		delete(fields, "ca_file")
+		delete(fields, "token_secret")
 		var kept []*orkstackv1.SecretRef
 		for _, secret := range task.GetSecrets() {
 			switch secret.GetName() {

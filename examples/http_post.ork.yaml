@@ -34,7 +34,7 @@ inputs:
 
 tasks:
   # 1. The request. `body:` is data, not text: the image sends it as compact
-  #    JSON. `captureBodyAs` writes the exact response bytes as an output
+  #    JSON. `capture_body_as` writes the exact response bytes as an output
   #    artifact; `json` on the values carries the parsed body when it is valid
   #    JSON and at most 1 MiB.
   - id: publish
@@ -47,7 +47,7 @@ tasks:
       url: "{{ .inputs.url }}"
       body:
         message: "{{ .inputs.message }}"
-      captureBodyAs: response
+      capture_body_as: response
 
   # 2. `copy` re-exports the materialized response under a chosen name. A
   #    relative source resolves under /orkstack/input/, and a `..` component is

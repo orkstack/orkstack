@@ -291,7 +291,7 @@ tasks:
     uses: json
     needs: []
     network: none
-    with: {op: query, nullInput: true, filter: '{tier: {replicas: 1, size: "s"}}'}
+    with: {op: query, null_input: true, filter: '{tier: {replicas: 1, size: "s"}}'}
   - id: overrides
     uses: json
     needs: []
@@ -308,7 +308,7 @@ tasks:
     network: none
     with:
       op: query
-      nullInput: true
+      null_input: true
       vars: {env: '{{ .inputs.env }}'}
       filter: 'if $vars.env == "prod" then "canary" else "direct" end'
   - id: canary
@@ -316,18 +316,18 @@ tasks:
     needs: [decide]
     network: none
     condition: '{{ eq .tasks.decide.output.result "canary" }}'
-    with: {op: query, nullInput: true, filter: '"ran"'}
+    with: {op: query, null_input: true, filter: '"ran"'}
   - id: direct
     uses: json
     needs: [decide]
     network: none
     condition: '{{ eq .tasks.decide.output.result "direct" }}'
-    with: {op: query, nullInput: true, filter: '"ran"'}
+    with: {op: query, null_input: true, filter: '"ran"'}
   - id: big
     uses: json
     needs: []
     network: none
-    with: {op: query, nullInput: true, filter: '{id: 12345678901234567890, n: 1000000}'}
+    with: {op: query, null_input: true, filter: '{id: 12345678901234567890, n: 1000000}'}
   - id: exact
     uses: json
     needs: [big]
@@ -339,7 +339,7 @@ tasks:
     network: none
     with:
       op: query
-      nullInput: true
+      null_input: true
       vars: {id: '{{ .tasks.big.output.result.id }}', num: '{{ .tasks.big.output.result.n }}'}
       filter: '[$vars.id, $vars.num, ($vars.num | tonumber | floor)]'
       as: templated.json
@@ -414,11 +414,11 @@ inputs:
 tasks:
   - id: resolve
     uses: git
-%[3]s    with: {op: resolve, url: "%[2]s", ref: main, tokenSecret: git-token, caFile: secrets/git-ca}
+%[3]s    with: {op: resolve, url: "%[2]s", ref: main, token_secret: git-token, ca_file: secrets/git-ca}
   - id: clone
     uses: git
     needs: [resolve]
-%[3]s    with: {op: clone, url: "%[2]s", ref: '{{ .tasks.resolve.output.commit }}', tokenSecret: git-token, caFile: secrets/git-ca}
+%[3]s    with: {op: clone, url: "%[2]s", ref: '{{ .tasks.resolve.output.commit }}', token_secret: git-token, ca_file: secrets/git-ca}
   - id: tmpl
     uses: file
     needs: [clone]
@@ -583,7 +583,7 @@ tasks:
   - id: resolve
     uses: git
     timeout_seconds: 300
-%s%s    with: {op: resolve, url: "%s"%s, tokenSecret: git-token, caFile: secrets/git-ca}
+%s%s    with: {op: resolve, url: "%s"%s, token_secret: git-token, ca_file: secrets/git-ca}
 `, name, gitSecrets(), extra, url, refLine)
 }
 
@@ -650,12 +650,12 @@ tasks:
     uses: json
     network: none
     cache: {enabled: true, ttl_seconds: 86400}
-    with: {op: query, nullInput: true, vars: {pem: '{{ .inputs.ca }}'}, filter: '$vars.pem', as: ca.pem}
+    with: {op: query, null_input: true, vars: {pem: '{{ .inputs.ca }}'}, filter: '$vars.pem', as: ca.pem}
   - id: clone
     uses: git
     needs: [ca]
     cache: {enabled: true, ttl_seconds: 86400}
-    with: {op: clone, url: "%s", ref: '{{ .inputs.commit }}', caFile: '{{ artifact "ca/ca.pem" }}'}
+    with: {op: clone, url: "%s", ref: '{{ .inputs.commit }}', ca_file: '{{ artifact "ca/ca.pem" }}'}
 `, name, x.git.URL("public/lib.git")))
 	for _, field := range []string{".secrets", ".cache.ttl_seconds"} {
 		if strings.Contains(applied, field) {
@@ -764,8 +764,8 @@ tasks:
       url: "%s"
       ref: %s
       dest: /orkstack/shared/work/src
-      tokenSecret: git-token
-      caFile: secrets/git-ca
+      token_secret: git-token
+      ca_file: secrets/git-ca
   - id: read
     uses: shell
     pin: build
@@ -888,9 +888,9 @@ func TestIntegration_TransformImages_GitTokenStaysSecret(t *testing.T) {
 		t.Fatalf("(c) authenticated requests grew %d -> %d: the refusal must precede every remote contact", before, after)
 	}
 	x.requireNoToken(t, run)
-	x.note("(c) GIT_TRACE_REDACT=0 with tokenSecret: FAILED before any remote contact")
+	x.note("(c) GIT_TRACE_REDACT=0 with token_secret: FAILED before any remote contact")
 
-	// (d) no tokenSecret, the CA kept: git meets the 401 and cannot ask.
+	// (d) no token_secret, the CA kept: git meets the 401 and cannot ask.
 	name = transformName("x4d")
 	x.applyCLI(t, fmt.Sprintf(`apiVersion: orkstack/v1
 kind: Orkflow
@@ -903,7 +903,7 @@ tasks:
     secrets:
       - name: git-ca
         source: env:TRANSFORM_GIT_CA
-    with: {op: resolve, url: "%s", ref: main, caFile: secrets/git-ca}
+    with: {op: resolve, url: "%s", ref: main, ca_file: secrets/git-ca}
 `, name, url))
 	run = x.runToEnd(ctx, t, name, "")
 	requireRunStatus(t, run, orkstackv1.Status_STATUS_FAILED)
@@ -914,7 +914,7 @@ tasks:
 	if logs := x.taskLogs(run.GetId(), "resolve", 0); !strings.Contains(logs, "terminal prompts disabled") {
 		t.Fatalf("(d) the log lacks terminal prompts disabled:\n%s", logs)
 	}
-	x.note("(d) no tokenSecret: FAILED at once, terminal prompts disabled")
+	x.note("(d) no token_secret: FAILED at once, terminal prompts disabled")
 }
 
 // ============================================================== TLS
@@ -928,8 +928,14 @@ func TestIntegration_TransformImages_GitVerifiesTLSUnlessTheTaskSaysOtherwise(t 
 	mainSHA := x.git.Commit("public/lib.git", "refs/heads/main")
 	documents := []struct{ label, body string }{
 		{"default", "    with: {op: resolve, url: \"" + url + "\", ref: main}\n"},
-		{"caFile", "    secrets:\n      - name: git-ca\n        source: env:TRANSFORM_GIT_CA\n" +
-			"    with: {op: resolve, url: \"" + url + "\", ref: main, caFile: secrets/git-ca}\n"},
+		{"ca_file", "    secrets:\n      - name: git-ca\n        source: env:TRANSFORM_GIT_CA\n" +
+			"    with: {op: resolve, url: \"" + url + "\", ref: main, ca_file: secrets/git-ca}\n"},
+		// ca_file replaces git's trust store: it beats the task's own
+		// GIT_SSL_CAINFO and GIT_SSL_CAPATH, so libcurl's compiled CApath
+		// /etc/ssl/certs does not stay in force (see the verbose log).
+		{"ca_file_replaces_store", "    secrets:\n      - name: git-ca\n        source: env:TRANSFORM_GIT_CA\n" +
+			"    env: {GIT_CURL_VERBOSE: \"1\", GIT_SSL_CAINFO: \"/nonexistent\", GIT_SSL_CAPATH: \"/etc/ssl/certs\"}\n" +
+			"    with: {op: resolve, url: \"" + url + "\", ref: main, ca_file: secrets/git-ca}\n"},
 		{"GIT_SSL_NO_VERIFY", "    env: {GIT_SSL_NO_VERIFY: \"true\"}\n    with: {op: resolve, url: \"" + url + "\", ref: main}\n"},
 	}
 	outcomes := map[string]*orkstackv1.Run{}
@@ -938,20 +944,30 @@ func TestIntegration_TransformImages_GitVerifiesTLSUnlessTheTaskSaysOtherwise(t 
 		x.applyCLI(t, fmt.Sprintf("apiVersion: orkstack/v1\nkind: Orkflow\nname: %s\nversion: \"0.1.0\"\ntasks:\n  - id: resolve\n    uses: git\n%s", name, doc.body))
 		outcomes[doc.label] = x.runToEnd(ctx, t, name, "")
 	}
-	x.note("tls default=%s caFile=%s GIT_SSL_NO_VERIFY=%s",
+	x.note("tls default=%s ca_file=%s ca_file_replaces_store=%s GIT_SSL_NO_VERIFY=%s",
 		enumname.Of(outcomes["default"].GetStatus()),
-		enumname.Of(outcomes["caFile"].GetStatus()),
+		enumname.Of(outcomes["ca_file"].GetStatus()),
+		enumname.Of(outcomes["ca_file_replaces_store"].GetStatus()),
 		enumname.Of(outcomes["GIT_SSL_NO_VERIFY"].GetStatus()))
 
 	requireRunStatus(t, outcomes["default"], orkstackv1.Status_STATUS_FAILED)
 	if logs := x.taskLogs(outcomes["default"].GetId(), "resolve", 0); !strings.Contains(logs, "certificate") {
 		t.Fatalf("(a) TLS is verified by default; the failure must name the certificate:\n%s", logs)
 	}
-	for _, label := range []string{"caFile", "GIT_SSL_NO_VERIFY"} {
+	for _, label := range []string{"ca_file", "ca_file_replaces_store", "GIT_SSL_NO_VERIFY"} {
 		requireRunStatus(t, outcomes[label], orkstackv1.Status_STATUS_SUCCEEDED)
 		if got := taskOutput(t, outcomes[label], "resolve")["commit"]; got != mainSHA {
 			t.Fatalf("(%s) commit = %v, want %s", label, got, mainSHA)
 		}
+	}
+	logs := x.taskLogs(outcomes["ca_file_replaces_store"].GetId(), "resolve", 0)
+	for _, want := range []string{"CAfile: /orkstack/input/secrets/git-ca", "CApath: /var/empty"} {
+		if !strings.Contains(logs, want) {
+			t.Fatalf("ca_file_replaces_store: git's verbose TLS trace lacks %q:\n%s", want, logs)
+		}
+	}
+	if strings.Contains(logs, "CApath: /etc/ssl/certs") {
+		t.Fatalf("ca_file_replaces_store: git still searched /etc/ssl/certs despite ca_file:\n%s", logs)
 	}
 }
 
@@ -974,7 +990,7 @@ tasks:
     secrets:
       - name: git-ca
         source: env:TRANSFORM_GIT_CA
-    with: {op: clone, url: "%s", ref: %s, caFile: secrets/git-ca}
+    with: {op: clone, url: "%s", ref: %s, ca_file: secrets/git-ca}
 `, name, x.git.URL("stall.git"), x.git.Commit("stall.git", "refs/heads/main")))
 	runID := x.submit(name)
 	select {
@@ -1029,7 +1045,7 @@ func TestIntegration_TransformImages_FailuresAreExplicit(t *testing.T) {
 	}
 
 	// (a)
-	run := one("  - id: q\n    uses: json\n    network: none\n    with: {op: query, nullInput: true, filter: '1,2'}\n")
+	run := one("  - id: q\n    uses: json\n    network: none\n    with: {op: query, null_input: true, filter: '1,2'}\n")
 	requireRunStatus(t, run, orkstackv1.Status_STATUS_FAILED)
 	failure := taskRunOf(t, run, "q").GetError()
 	if failure.GetCode() != "CONTAINER_EXIT_NONZERO" || failure.GetCategory() != orkstackv1.FailureCategory_FAILURE_CATEGORY_ACTIVITY_FAILED {
@@ -1043,7 +1059,7 @@ func TestIntegration_TransformImages_FailuresAreExplicit(t *testing.T) {
 	run = one(`  - id: tmpl
     uses: json
     network: none
-    with: {op: query, nullInput: true, filter: '"x={{ "{{" }} .nope }}"', as: t.tmpl}
+    with: {op: query, null_input: true, filter: '"x={{ "{{" }} .nope }}"', as: t.tmpl}
   - id: render
     uses: template
     needs: [tmpl]
@@ -1066,7 +1082,7 @@ func TestIntegration_TransformImages_FailuresAreExplicit(t *testing.T) {
     uses: json
     network: none
     retry: {maximum_attempts: 3, initial_interval_seconds: 1}
-    with: {op: query, nullInput: true, filter: '[range(40000)] | map("item-\(.)")'}
+    with: {op: query, null_input: true, filter: '[range(40000)] | map("item-\(.)")'}
 `)
 	requireRunStatus(t, run, orkstackv1.Status_STATUS_FAILED)
 	big := taskRunOf(t, run, "big")
@@ -1084,7 +1100,7 @@ func TestIntegration_TransformImages_FailuresAreExplicit(t *testing.T) {
     secrets:
       - name: s
         source: env:TRANSFORM_JSON_SECRET
-    with: {op: query, nullInput: true, filter: '1'}
+    with: {op: query, null_input: true, filter: '1'}
 `)
 	requireRunStatus(t, run, orkstackv1.Status_STATUS_FAILED)
 	logs := x.taskLogs(run.GetId(), "q", 0)
@@ -1096,14 +1112,14 @@ func TestIntegration_TransformImages_FailuresAreExplicit(t *testing.T) {
 	run = one(`  - id: q
     uses: json
     network: none
-    with: {op: query, nullInput: true, filter: '"{{ "{{" }}name}}"'}
+    with: {op: query, null_input: true, filter: '"{{ "{{" }}name}}"'}
 `)
 	requireRunStatus(t, run, orkstackv1.Status_STATUS_SUCCEEDED)
 	if got := taskOutput(t, run, "q")["result"]; got != "{{name}}" {
 		t.Fatalf("(e) result = %#v, want \"{{name}}\"", got)
 	}
 	path := filepath.Join(t.TempDir(), "unescaped.ork.yaml")
-	unescaped := "apiVersion: orkstack/v1\nkind: Orkflow\nname: unescaped\nversion: \"0.1.0\"\ntasks:\n  - id: q\n    uses: json\n    network: none\n    with: {op: query, nullInput: true, filter: '\"{{name}}\"'}\n"
+	unescaped := "apiVersion: orkstack/v1\nkind: Orkflow\nname: unescaped\nversion: \"0.1.0\"\ntasks:\n  - id: q\n    uses: json\n    network: none\n    with: {op: query, null_input: true, filter: '\"{{name}}\"'}\n"
 	must.OK(t, os.WriteFile(path, []byte(unescaped), 0o644))
 	stdout, stderr, code := x.cli(0, "orkflow", "validate", path)
 	if code == 0 || !strings.Contains(stdout+stderr, "with.filter") {

@@ -83,6 +83,7 @@ const LIVE_FAILURE_ORKFLOW = `run_page_live_failure_${STAMP}`;
 // and is addressed through the daemon's host alias.
 let probeServer: Server | undefined;
 let probeUrl = '';
+let probeLogUrl = '';
 let probeRequests = 0;
 
 const PROOF_DIR = process.env.ORK_PROOF_DIR
@@ -459,6 +460,9 @@ test.beforeAll(async () => {
 	const probeAddr = probeServer.address();
 	if (!probeAddr || typeof probeAddr === 'string') throw new Error('stub server has no port');
 	probeUrl = `http://${containerHost}:${probeAddr.port}/attempt-probe`;
+	// activity-http logs only a URL's origin and a fixed `/…`: the request
+	// uses probeUrl in full, while the live pane shows the redacted form.
+	probeLogUrl = `http://${containerHost}:${probeAddr.port}/…`;
 
 	// The first-party images, built and PUSHED: `uses: shell` is a
 	// catalog name resolved by a real registry GET at apply time (§4.3), so an
@@ -718,7 +722,9 @@ test('a retried task offers its attempts, and attempt 1 still reads back', async
 				(await paneLines(page, 'flaky')).map((l) => l.text).filter((t) => t.startsWith('http ')),
 			{ timeout: 60_000 }
 		)
-		.toEqual([`http GET ${probeUrl}`, expect.stringContaining('-> 200')]);
+		.toEqual([`http GET ${probeLogUrl}`, expect.stringContaining('-> 200')]);
+	const latestTexts = (await paneLines(page, 'flaky')).map((l) => l.text);
+	expect(latestTexts.some((t) => t.includes('/attempt-probe'))).toBe(false);
 	// WHICH try this pane is showing is asserted from the page's own attempt
 	// label rather than sniffed out of the log text: the Orker narrates NOTHING
 	// into a task's live log — the stream carries the workload's own bytes and
@@ -737,9 +743,10 @@ test('a retried task offers its attempts, and attempt 1 still reads back', async
 				(await paneLines(page, 'flaky')).map((l) => l.text).filter((t) => t.startsWith('http ')),
 			{ timeout: 60_000 }
 		)
-		.toEqual([`http GET ${probeUrl}`]);
+		.toEqual([`http GET ${probeLogUrl}`]);
 	const firstTexts = (await paneLines(page, 'flaky')).map((l) => l.text);
 	expect(firstTexts.some((t) => t.includes('-> 200'))).toBe(false);
+	expect(firstTexts.some((t) => t.includes('/attempt-probe'))).toBe(false);
 	await expect(page.getByTestId('task-log-attempt-flaky')).toHaveText('attempt 1');
 	note(
 		'attempt selector on task flaky: latest shows the try that answered, "1" shows the ' +
@@ -853,7 +860,7 @@ test('a retried task shows its retry on the card, in the header, and as a timeli
 				(await paneLines(page, 'flaky')).map((l) => l.text).filter((t) => t.startsWith('http ')),
 			{ timeout: 60_000 }
 		)
-		.toEqual([`http GET ${probeUrl}`]);
+		.toEqual([`http GET ${probeLogUrl}`]);
 	note('"View logs" on attempt 1 pinned the pane to attempt 1 and put it in the address');
 	await shot(page, 'screenshot-attempt-timeline-pinned.png');
 

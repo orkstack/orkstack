@@ -63,7 +63,7 @@ anything else fails the activity, and Temporal's retry policy decides what
 happens next.
 
 ```json
-{"exitCode": 0}
+{"exit_code": 0}
 ```
 
 ### `op: script`
@@ -74,7 +74,7 @@ one, and `sh` otherwise. Any `command` elements are passed to the script as
 positional arguments. The exit status propagates, exactly as `exec`.
 
 ```json
-{"scriptPath": "/orkstack/tmp/script", "exitCode": 3}
+{"script_path": "/orkstack/tmp/script", "exit_code": 3}
 ```
 
 ### `op: eval`
@@ -82,13 +82,13 @@ positional arguments. The exit status propagates, exactly as `exec`.
 Runs `command` as argv and captures its stdout as **data**.
 
 **A non-zero child exit is not a failure here.** The evaluation ran, so the
-activity succeeded and the child's status is reported in `exitCode` for the
+activity succeeded and the child's status is reported in `exit_code` for the
 Orkflow to branch on. This is one image's documented contract, not a platform
 rule; it is how the platform avoids inventing a magic exit code. `exec` and
 `script` propagate the status instead.
 
 ```json
-{"value": "HELLO-ON-STDOUT", "exitCode": 0}
+{"value": "HELLO-ON-STDOUT", "exit_code": 0}
 ```
 
 The workload's stdout still reaches the container log stream and the durable

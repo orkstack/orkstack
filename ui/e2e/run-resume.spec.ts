@@ -92,7 +92,7 @@ tasks:
     with:
       op: get
       url: "${url}"
-      timeoutSeconds: 10
+      timeout_seconds: 10
   - id: after
     uses: shell
     needs: [flaky]

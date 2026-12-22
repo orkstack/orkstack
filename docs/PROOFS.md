@@ -794,7 +794,7 @@ saves is the runner time the shards had left when `fast` ended (§11.5).
 | `proof.yml` › `fuzz` | the nightly fuzz lane (§2.3), `FUZZ_BUDGET` shared by its targets; the nightly tier alone | one part, with the crashers it found |
 | `proof.yml` › `integration` | one matrix entry per shard: its own Temporal, store, registry and images | one part per shard |
 | `proof.yml` › `ui-e2e` | one matrix entry per UI shard: its own stack and file list; the pinned browser image pulled, the host's Chromium installed only where the shard's files drive it (§2.1) | one part per shard |
-| `proof.yml` › `activity-fixture` | one matrix entry per activity: `make -C images contract` | one part per activity |
+| `proof.yml` › `activity-fixture` | one matrix entry per activity (`shell`, `json`, `git`, `template`, `http`): `make -C images contract` | one part per activity |
 | `proof.yml` › `observability` | in every full and release proof (the plan records `observability_required`); its `observability stack` step starts the profile and waits up to 3 minutes until the Collector, Loki, Tempo and Prometheus answer ready, the readiness `proof.sh` requires | one part |
 | `proof.yml` › `proof` | `if: always()`; downloads every part and GitHub's job records; runs `proofrun merge`; writes the summary | the merged `proof.json` and ledgers |
 
@@ -2598,7 +2598,8 @@ proof. `scripts/proof-clean.sh` lists and removes what test processes that are g
 - The full proof's baseline on a 16-core host: about 90 minutes before
   sharding, with the integration suite at 3,693 s and Playwright at 1,598 s.
 - The sharded CI graph's reference: ten integration shards, five UI shards and
-  four activity-fixture shards, about 306–426 runner-minutes.
+  five activity-fixture shards (`shell`, `json`, `git`, `template`, `http`);
+  about 306–426 runner-minutes was measured while there were four.
 - Wall time of one full proof: 14.6 minutes sharded in CI (run 40438152385, a
   `validate/full/**` push, 2026-10-27, before the race gate joined the full
   tier), and 78.0 minutes as one local part on the 16-core host (2026-10-28,

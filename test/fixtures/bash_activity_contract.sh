@@ -561,7 +561,7 @@ check "a successful run writes values.json" "OK" "$(validate_values "$w")"
 check "values.json is a JSON object at the top level" "object" \
     "$(jq -r 'type' "$w/output/values.json" 2>/dev/null)"
 check "the exec op reports the child's exit code" "0" \
-    "$(jq -r '.exitCode' "$w/output/values.json" 2>/dev/null)"
+    "$(jq -r '.exit_code' "$w/output/values.json" 2>/dev/null)"
 contains "workload stdout reached the container log stream" "HELLO-ON-STDOUT" "$(cat "$w/container.log")"
 
 # The negative. An image that exits 0 writing nothing must be caught, not
@@ -651,8 +651,8 @@ done
 w=$(mkws "$(cfg eval sh -c 'echo MEASURED; exit 7')" "eval-nonzero")
 rc=$(run_sync "$w")
 check "op=eval: a non-zero child is data, so the activity exits 0" "0" "$rc"
-check "op=eval: the child's status is reported in values.exitCode" "7" \
-    "$(jq -r '.exitCode' "$w/output/values.json" 2>/dev/null)"
+check "op=eval: the child's status is reported in values.exit_code" "7" \
+    "$(jq -r '.exit_code' "$w/output/values.json" 2>/dev/null)"
 check "op=eval: the child's stdout is captured as values.value" "MEASURED" \
     "$(jq -r '.value' "$w/output/values.json" 2>/dev/null)"
 contains "op=eval: stdout ALSO reached the log stream, not just values.json" \

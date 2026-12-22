@@ -104,7 +104,7 @@ emit() {
     _size=$(wc -c < "$_path" | tr -d ' ')
     _sha=$(sha256sum "$_path" | cut -d' ' -f1)
     jq -n --arg p "$_path" --argjson s "$_size" --arg h "$_sha" \
-       '{path:$p, sizeBytes:$s, sha256:$h}' > "$VALUES"
+       '{path:$p, size_bytes:$s, sha256:$h}' > "$VALUES"
     echo "activity-template: $_path ($_size bytes, sha256:$_sha)"
 }
 
@@ -182,8 +182,8 @@ key_type src string "a string"
 key_type data string "a string"
 key_type values object "an object"
 key_type datasources object "an object"
-key_type leftDelim string "a string"
-key_type rightDelim string "a string"
+key_type left_delim string "a string"
+key_type right_delim string "a string"
 key_type as string "a string"
 
 has_key src || fail "render requires with.src naming the template file"
@@ -207,15 +207,15 @@ check_name "$as"
 # Alternate delimiters, for templates of files that contain `{{` themselves.
 # Both or neither, each 1–16 bytes with no whitespace, and different.
 delims=no
-if has_key leftDelim || has_key rightDelim; then
-    jq -e 'has("leftDelim") and has("rightDelim")' "$CONFIG" >/dev/null 2>&1 ||
-        fail "with.leftDelim and with.rightDelim are set together or not at all"
-    jq -e '[.leftDelim, .rightDelim] | all(utf8bytelength >= 1 and utf8bytelength <= 16 and (test("\\s") | not))' "$CONFIG" >/dev/null 2>&1 ||
-        fail "with.leftDelim and with.rightDelim must each be 1–16 bytes with no whitespace"
-    jq -e '.leftDelim != .rightDelim' "$CONFIG" >/dev/null 2>&1 ||
-        fail "with.leftDelim and with.rightDelim must differ"
-    ldelim=$(jq -r '.leftDelim' "$CONFIG")
-    rdelim=$(jq -r '.rightDelim' "$CONFIG")
+if has_key left_delim || has_key right_delim; then
+    jq -e 'has("left_delim") and has("right_delim")' "$CONFIG" >/dev/null 2>&1 ||
+        fail "with.left_delim and with.right_delim are set together or not at all"
+    jq -e '[.left_delim, .right_delim] | all(utf8bytelength >= 1 and utf8bytelength <= 16 and (test("\\s") | not))' "$CONFIG" >/dev/null 2>&1 ||
+        fail "with.left_delim and with.right_delim must each be 1–16 bytes with no whitespace"
+    jq -e '.left_delim != .right_delim' "$CONFIG" >/dev/null 2>&1 ||
+        fail "with.left_delim and with.right_delim must differ"
+    ldelim=$(jq -r '.left_delim' "$CONFIG")
+    rdelim=$(jq -r '.right_delim' "$CONFIG")
     delims=yes
 fi
 

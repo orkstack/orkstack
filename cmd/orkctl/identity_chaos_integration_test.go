@@ -556,7 +556,7 @@ func TestIntegration_IdentityRecordsChaos(t *testing.T) {
     network: none
     with:
       op: query
-      nullInput: true
+      null_input: true
       filter: '[range(60) | tostring]'
   - id: spread
     uses: json
@@ -569,7 +569,7 @@ func TestIntegration_IdentityRecordsChaos(t *testing.T) {
       max_items: 60
     with:
       op: query
-      nullInput: true
+      null_input: true
       filter: '1'
 `+holdsToken("apply", "    needs:\n      - approval\n      - spread\n",
 			`printf '%s' {{ sh .tasks.approval.output.approver }} > /orkstack/output/artifacts/approver.txt`))

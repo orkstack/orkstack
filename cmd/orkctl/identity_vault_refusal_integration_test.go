@@ -85,7 +85,7 @@ func TestIntegration_AVaultThatRefusesOrThrottles(t *testing.T) {
     network: none
     with:
       op: query
-      nullInput: true
+      null_input: true
       filter: '["a","b","c"]'
 `+holdsVaultSecret("each_of", "    needs:\n      - list\n    each:\n      over: '{{ .tasks.list.output.result }}'\n      as: part\n      max_items: 3\n"))
 		began := time.Now()

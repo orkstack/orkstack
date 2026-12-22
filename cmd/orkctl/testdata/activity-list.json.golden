@@ -100,7 +100,7 @@
           "sha256": {
             "type": "string"
           },
-          "sizeBytes": {
+          "size_bytes": {
             "type": "number"
           }
         }
@@ -118,16 +118,16 @@
       "interface": {
         "schemaVersion": 1,
         "fields": {
-          "caFile": {
+          "ca_file": {
             "type": "string"
           },
           "ref": {
             "type": "string"
           },
-          "tokenSecret": {
+          "token_secret": {
             "type": "string"
           },
-          "tokenUser": {
+          "token_user": {
             "type": "string",
             "default": "x-access-token"
           },
@@ -167,7 +167,7 @@
           "sha256": {
             "type": "string"
           },
-          "sizeBytes": {
+          "size_bytes": {
             "type": "number"
           }
         }
@@ -219,7 +219,7 @@
               "gather": {
                 "type": "string"
               },
-              "nullInput": {
+              "null_input": {
                 "type": "boolean",
                 "default": false
               },
@@ -246,7 +246,7 @@
           "sha256": {
             "type": "string"
           },
-          "sizeBytes": {
+          "size_bytes": {
             "type": "number"
           }
         }
@@ -289,10 +289,10 @@
               "datasources": {
                 "type": "object"
               },
-              "leftDelim": {
+              "left_delim": {
                 "type": "string"
               },
-              "rightDelim": {
+              "right_delim": {
                 "type": "string"
               },
               "src": {
@@ -312,7 +312,7 @@
           "sha256": {
             "type": "string"
           },
-          "sizeBytes": {
+          "size_bytes": {
             "type": "number"
           }
         }

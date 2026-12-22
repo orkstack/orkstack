@@ -14,7 +14,7 @@ ops:
   query:
     description: >-
       Runs `filter` over exactly one source: `src`, `srcs`, `gather` or
-      `nullInput`.
+      `null_input`.
     fields:
       filter:
         type: string
@@ -42,7 +42,7 @@ ops:
         description: >-
           A fan-out task's id: the filter reads its items' `values.json` objects
           as one array, in item order.
-      nullInput:
+      null_input:
         type: boolean
         default: false
         description: >-
@@ -77,7 +77,7 @@ values:
     type: string
     description: >-
       When `as` is set, the artifact the result was written to.
-  sizeBytes:
+  size_bytes:
     type: number
     description: >-
       When `as` is set, the artifact's size in bytes.

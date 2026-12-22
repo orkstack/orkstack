@@ -114,7 +114,7 @@ tasks:
     network: none
     with:
       op: query
-      nullInput: true
+      null_input: true
       filter: '"%s"'
 `, name, strings.Repeat("n", 200))
 }
@@ -141,7 +141,7 @@ tasks:
       max_items: 10
     with:
       op: query
-      nullInput: true
+      null_input: true
       filter: $vars.part
       vars:
         part: '{{ .each.part.name }}'

@@ -100,8 +100,8 @@ settings:
 	if got := vs.artifact("default", id, "echo", "seen.txt"); got != canary {
 		t.Fatalf("the task saw %q, want the canary", got)
 	}
-	if got, ok := taskOf(t, run, "echo").GetOutput().GetData().AsMap()["exitCode"]; !ok || got != float64(0) {
-		t.Fatalf("the task's values read exitCode %v (%v)", got, ok)
+	if got, ok := taskOf(t, run, "echo").GetOutput().GetData().AsMap()["exit_code"]; !ok || got != float64(0) {
+		t.Fatalf("the task's values read exit_code %v (%v)", got, ok)
 	}
 	if events, _, _ := vs.try("-n", "default", "run", "watch", id, "--json"); !strings.Contains(events, canary) || !strings.Contains(events, "RUN_SUCCEEDED") {
 		t.Fatalf("the run's events hold no canary or no ending:\n%s", events)

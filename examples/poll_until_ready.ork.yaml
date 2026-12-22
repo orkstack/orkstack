@@ -76,8 +76,8 @@ tasks:
     with:
       op: get
       url: '{{ .inputs.export_url }}'
-      captureBodyAs: export.json
-      timeoutSeconds: 60
+      capture_body_as: export.json
+      timeout_seconds: 60
 
   - id: summarize
     uses: json

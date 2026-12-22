@@ -94,7 +94,7 @@ tasks:
   - id: list
     uses: json
     network: none
-    with: {op: query, nullInput: true, filter: "[range(0; ${GATED_ITEMS})]"}
+    with: {op: query, null_input: true, filter: "[range(0; ${GATED_ITEMS})]"}
 
   - id: spread
     uses: shell

@@ -46,7 +46,7 @@ case "$op" in
     # The child's exit status IS the activity's exit status. No magic codes.
     run_supervised "$@"
     rc=$?
-    printf '{"exitCode":%d}\n' "$rc" > "$VALUES"
+    printf '{"exit_code":%d}\n' "$rc" > "$VALUES"
     exit "$rc"
     ;;
   script)
@@ -63,7 +63,7 @@ case "$op" in
     fi
     rc=$?
     jq -n --arg p "$TMP/script" --argjson rc "$rc" \
-       '{scriptPath:$p, exitCode:$rc}' > "$VALUES"
+       '{script_path:$p, exit_code:$rc}' > "$VALUES"
     exit "$rc"
     ;;
   eval)
@@ -79,7 +79,7 @@ case "$op" in
     rc=$?
     cat "$TMP/stdout"          # stdout still reaches the container log stream
     value=$(cat "$TMP/stdout") # safe: no supervised child is running now
-    jq -n --arg v "$value" --argjson rc "$rc" '{value:$v, exitCode:$rc}' > "$VALUES"
+    jq -n --arg v "$value" --argjson rc "$rc" '{value:$v, exit_code:$rc}' > "$VALUES"
     exit 0
     ;;
   *)

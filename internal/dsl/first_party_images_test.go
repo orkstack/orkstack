@@ -545,6 +545,7 @@ func TestTransformImages_PinTheirToolVersions(t *testing.T) {
 		"activity-json":     {"'jq~1.8'"},
 		"activity-template": {"'jq~1.8'"},
 		"activity-git":      {"'git~2.54'", "'jq~1.8'"},
+		"activity-http":     {"'jq~1.8'", "'curl~8.23'", "'trurl~0.16'"},
 	} {
 		dockerfile := readImageFile(t, image, "Dockerfile")
 		for _, c := range constraints {
@@ -857,5 +858,56 @@ func TestAlpineImages_TryAgainOnlyWhenAnIndexCouldNotBeFetched(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+// TestFirstPartyImages_GitCAFileReplacesTheTrustStore runs the ca_file branch
+// of activity-git's entry script with a task's own GIT_SSL_CAINFO and
+// GIT_SSL_CAPATH already set, and checks what the branch exports: a ca_file
+// bundle replaces git's trust store, so libcurl's compiled CApath
+// (/etc/ssl/certs) must not stay in force beside it.
+func TestFirstPartyImages_GitCAFileReplacesTheTrustStore(t *testing.T) {
+	if _, err := exec.LookPath("sh"); err != nil {
+		t.Skip("no sh: ", err)
+	}
+	script := readImageFile(t, "activity-git", "entry.sh")
+	const open = "\nif has_key ca_file; then\n"
+	start := strings.Index(script, open)
+	if start < 0 {
+		t.Fatal("activity-git entry.sh has no `if has_key ca_file; then` branch")
+	}
+	rest := script[start+1:]
+	end := strings.Index(rest, "\nfi\n")
+	if end < 0 {
+		t.Fatal("the ca_file branch of activity-git entry.sh is not closed")
+	}
+	branch := rest[:end+len("\nfi\n")]
+	ca := filepath.Join(t.TempDir(), "ca.pem")
+	if err := os.WriteFile(ca, []byte("-----BEGIN CERTIFICATE-----\n"), 0o444); err != nil {
+		t.Fatal(err)
+	}
+	harness := `set -u
+CONFIG=/dev/null
+RESOLVED=
+has_key() { [ "$1" = ca_file ]; }
+jq() { printf '%s\n' "$CA_FILE"; }
+resolve_read() { RESOLVED=$CA_FILE; }
+fail() { echo "activity-git: $1" >&2; exit 1; }
+GIT_SSL_CAINFO=/task/ca.pem
+GIT_SSL_CAPATH=/etc/ssl/certs
+export GIT_SSL_CAINFO GIT_SSL_CAPATH
+` + branch + `
+printf '%s\n' "$GIT_SSL_CAINFO" "$GIT_SSL_CAPATH"
+`
+	cmd := exec.Command("sh", "-c", harness)
+	cmd.Env = append(os.Environ(), "CA_FILE="+ca)
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("running the ca_file branch: %v\n%s", err, out)
+	}
+	got := strings.Split(strings.TrimSuffix(string(out), "\n"), "\n")
+	want := []string{ca, "/var/empty"}
+	if !slices.Equal(got, want) {
+		t.Fatalf("ca_file exports GIT_SSL_CAINFO and GIT_SSL_CAPATH = %q; want %q: ca_file replaces git's trust store", got, want)
 	}
 }

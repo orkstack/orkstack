@@ -58,7 +58,7 @@ func TestIntegration_AKeyedRunNoClockEnds(t *testing.T) {
     network: none
     with:
       op: query
-      nullInput: true
+      null_input: true
       filter: '[range(60) | tostring]'
   - id: spread
     uses: json
@@ -71,7 +71,7 @@ func TestIntegration_AKeyedRunNoClockEnds(t *testing.T) {
       max_items: 60
     with:
       op: query
-      nullInput: true
+      null_input: true
       filter: '1'
   - id: pause
     needs:

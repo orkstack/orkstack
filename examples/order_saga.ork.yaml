@@ -112,7 +112,7 @@ tasks:
       headers:
         content-type: application/json
       body: '{{ .tasks.prepare.output.result.reservation }}'
-      timeoutSeconds: 20
+      timeout_seconds: 20
 
   - id: reserved
     uses: json
@@ -137,7 +137,7 @@ tasks:
       headers:
         content-type: application/json
       body: '{{ .tasks.prepare.output.result.payment }}'
-      timeoutSeconds: 20
+      timeout_seconds: 20
 
   - id: charged
     uses: json
@@ -162,7 +162,7 @@ tasks:
       headers:
         content-type: application/json
       body: '{{ .tasks.prepare.output.result.shipment }}'
-      timeoutSeconds: 20
+      timeout_seconds: 20
 
   - id: shipped
     uses: json
@@ -192,7 +192,7 @@ tasks:
     with:
       op: delete
       url: '{{ .inputs.api }}/orders/{{ .tasks.prepare.output.result.id }}/reservation'
-      timeoutSeconds: 20
+      timeout_seconds: 20
 
   - id: refund
     uses: http
@@ -208,7 +208,7 @@ tasks:
     with:
       op: delete
       url: '{{ .inputs.api }}/orders/{{ .tasks.prepare.output.result.id }}/payment'
-      timeoutSeconds: 20
+      timeout_seconds: 20
 
   # 3. Report either way. all_done runs whatever its needs did, in a run that
   #    succeeds too. It reads statuses from task.json and the order from

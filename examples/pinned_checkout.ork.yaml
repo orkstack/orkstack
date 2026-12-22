@@ -31,7 +31,7 @@
 # have a pin host (an Orker with ORK_ORKER_MAX_PINS above zero) or submit is
 # refused.
 #
-# A private repository needs a token: to both git tasks add `tokenSecret:
+# A private repository needs a token: to both git tasks add `token_secret:
 # git-token` under `with:`, and a `secrets:` entry whose `name` is git-token and
 # whose `source` is env:GIT_TOKEN, with GIT_TOKEN exported where the Orker runs.
 #

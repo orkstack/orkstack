@@ -222,8 +222,9 @@ func partsExpected(tier string, local bool, shards, uiShards int) []string {
 }
 
 // fixtureActivities are the activities the contract fixture runs on, one CI
-// part each (images/Makefile's contract target).
-var fixtureActivities = []string{"shell", "json", "git", "template"}
+// part each (images/Makefile's contract target). file's scratch fixture has
+// no CI part; TestIntegration_TransformImages_FileScratchIsRemoved proves it.
+var fixtureActivities = []string{"shell", "json", "git", "template", "http"}
 
 // testKinds tells, for every test a package's _test.go files declare, whether
 // it is declared in a file the unit build compiles ("unit") or only in an

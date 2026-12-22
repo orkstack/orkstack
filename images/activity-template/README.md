@@ -49,7 +49,7 @@ render is an **artifact** the next task reads.
 | `data` | string | A JSON file holding an **object**: the root context's base, and the datasource `data`. |
 | `values` | object | An inline object, deep-merged over `data` for the root context, and the datasource `values`. |
 | `datasources` | object | Name → path. Names `^[A-Za-z0-9_-]{1,64}$`; `data` and `values` are reserved. `.yaml`/`.yml` parse as YAML, every other path as JSON. |
-| `leftDelim`, `rightDelim` | string | Both or neither; each 1–16 bytes, no whitespace, different from each other. For templates of files that contain `{{` themselves (Helm charts, CI workflows). |
+| `left_delim`, `right_delim` | string | Both or neither; each 1–16 bytes, no whitespace, different from each other. For templates of files that contain `{{` themselves (Helm charts, CI workflows). |
 | `as` | string | The output artifact's name. Default `basename(src)` minus a `.tmpl`, `.tpl` or `.gotmpl` suffix. |
 
 Every path — `src`, `data` and every `datasources` value — resolves inside the
@@ -284,7 +284,7 @@ variable that configures the same thing, as a flag beats an environment
 variable:
 
 - `GOMPLATE_LEFT_DELIM`/`GOMPLATE_RIGHT_DELIM` switch the delimiters;
-  `with.leftDelim`/`rightDelim` are passed as flags and beat them;
+  `with.left_delim`/`right_delim` are passed as flags and beat them;
 - `GOMPLATE_EXPERIMENTAL` enables the experimental functions (*Caching*);
 - `GOMPLATE_TYPE_PARAM` renames the URL parameter gomplate reads a type hint
   from. It is the one variable the image reads itself: its type hints follow
@@ -359,7 +359,7 @@ show.
 ```json
 {
   "path": "/orkstack/output/artifacts/service.conf",
-  "sizeBytes": 412,
+  "size_bytes": 412,
   "sha256": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"
 }
 ```

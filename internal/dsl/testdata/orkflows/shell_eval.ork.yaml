@@ -3,7 +3,7 @@
 # The shell activity's three ops side by side:
 #   exec    the command is the work — a non-zero exit fails the task.
 #   eval    the command is a question — any exit succeeds, stdout is captured
-#           as `value`, and the caller branches on `exitCode`.
+#           as `value`, and the caller branches on `exit_code`.
 #   script  a program is the work — the body is written to /orkstack/tmp and
 #           run there, so it can be multi-line and have its own $0.
 #
@@ -59,7 +59,7 @@ tasks:
           printf 'text=%s bytes=%s probe_exit=%s\n'
           "{{ .inputs.text }}"
           "{{ .tasks.measure.output.value }}"
-          "{{ .tasks.probe.output.exitCode }}"
+          "{{ .tasks.probe.output.exit_code }}"
           | tee /orkstack/output/artifacts/report.txt
 
   # 4. script as a program: multi-line, no `&&` chaining, its own $0. Anything
@@ -76,7 +76,7 @@ tasks:
         {
           echo "orkflow: shell_eval"
           echo "bytes: {{ .tasks.measure.output.value }}"
-          echo "probe_exit: {{ .tasks.probe.output.exitCode }}"
+          echo "probe_exit: {{ .tasks.probe.output.exit_code }}"
           echo "script: $0"
         } > /orkstack/output/artifacts/manifest.txt
         cat /orkstack/output/artifacts/manifest.txt

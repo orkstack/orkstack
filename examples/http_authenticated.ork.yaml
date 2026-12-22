@@ -1,0 +1,71 @@
+# OrkStack orkflow DSL
+#
+# Call an authenticated API with a bearer token kept in a secret file, follow
+# a same-origin redirect, and treat an expected 404 as data.
+#
+# Pattern: docs/ORKFLOW_PATTERNS.md, "Hand a task a secret"
+# Pattern: docs/ORKFLOW_PATTERNS.md, "A non-2xx answer is data"
+# Pattern: docs/ORKFLOW_PATTERNS.md, "Repeat without loops"
+#
+# It needs internet access to httpbin.org and the local stack's EXAMPLE_SECRET
+# (the value its Orker mounts as api_token), or edit its two URLs to endpoints
+# of your own. It takes no inputs. whoami asks httpbin's redirect-to endpoint
+# for a same-origin 307 to /bearer, follows it, and sends the token as
+# `Authorization: Bearer`; httpbin's /bearer accepts only that header, so a
+# redirect that dropped it would fail. `op: head` keeps httpbin's echoed
+# request out of values.json. gone requests /status/404 and accepts 404 with
+# expect_status.
+#
+# To retry a status an API reports while it starts, give the task retry: and
+# fail_on_error: true. A rejected status exits 1, so Temporal retries the task
+# with the policy's backoff; expect_status and fail_on_error cannot both be
+# set:
+#
+#   retry:
+#     maximum_attempts: 5
+#     initial_interval_seconds: 2
+#     backoff_coefficient: 2
+#     maximum_interval_seconds: 30
+#   with:
+#     fail_on_error: true
+#
+# To trust a private CA instead of the image's trust store, mount a PEM
+# bundle as a secret and name it in ca_file; it replaces the trust store for
+# this task:
+#
+#   secrets:
+#     - name: api_ca
+#       source: file:/path/to/ca.pem
+#   with:
+#     ca_file: secrets/api_ca
+apiVersion: orkstack/v1
+kind: Orkflow
+name: http_authenticated
+version: "0.1.0"
+description: "Call an authenticated API with a bearer token from a secret file, follow a same-origin redirect, and accept an expected 404."
+
+tasks:
+  - id: whoami
+    uses: http
+    network: default
+    secrets:
+      - name: api_token
+        source: env:EXAMPLE_SECRET
+    with:
+      op: head
+      url: "https://httpbin.org/redirect-to"
+      query:
+        url: /bearer
+        status_code: 307
+      follow_redirects: true
+      bearer_token_secret: api_token
+      fail_on_error: true
+
+  - id: gone
+    uses: http
+    network: default
+    with:
+      op: get
+      url: "https://httpbin.org/status/404"
+      expect_status:
+        - 404

@@ -1212,7 +1212,7 @@
       ],
       "description": "The `with:` keys the first-party `git` image declares. A deployment whose activity catalog maps `git` to another image is checked against that image's label by `orkctl orkflow validate`.",
       "properties": {
-        "caFile": {
+        "ca_file": {
           "description": "Declared by images/activity-git/interface.ork.yaml, the source of the image's interface label.",
           "type": "string"
         },
@@ -1233,11 +1233,11 @@
           "description": "Declared by images/activity-git/interface.ork.yaml, the source of the image's interface label.",
           "type": "string"
         },
-        "tokenSecret": {
+        "token_secret": {
           "description": "Declared by images/activity-git/interface.ork.yaml, the source of the image's interface label.",
           "type": "string"
         },
-        "tokenUser": {
+        "token_user": {
           "default": "x-access-token",
           "description": "Declared by images/activity-git/interface.ork.yaml, the source of the image's interface label.",
           "type": "string"
@@ -1361,6 +1361,10 @@
       ],
       "description": "The `with:` keys the first-party `http` image declares. A deployment whose activity catalog maps `http` to another image is checked against that image's label by `orkctl orkflow validate`.",
       "properties": {
+        "bearer_token_secret": {
+          "description": "Declared by images/activity-http/interface.ork.yaml, the source of the image's interface label.",
+          "type": "string"
+        },
         "body": {
           "description": "Declared by images/activity-http/interface.ork.yaml, the source of the image's interface label.",
           "type": [
@@ -1369,9 +1373,57 @@
             "array"
           ]
         },
-        "captureBodyAs": {
+        "ca_file": {
           "description": "Declared by images/activity-http/interface.ork.yaml, the source of the image's interface label.",
           "type": "string"
+        },
+        "capture_body_as": {
+          "description": "Declared by images/activity-http/interface.ork.yaml, the source of the image's interface label.",
+          "type": "string"
+        },
+        "credential_origins": {
+          "anyOf": [
+            {
+              "type": "array"
+            },
+            {
+              "$ref": "#/definitions/orkflow.template"
+            }
+          ],
+          "description": "Declared by images/activity-http/interface.ork.yaml, the source of the image's interface label."
+        },
+        "expect_status": {
+          "anyOf": [
+            {
+              "type": "array"
+            },
+            {
+              "$ref": "#/definitions/orkflow.template"
+            }
+          ],
+          "description": "Declared by images/activity-http/interface.ork.yaml, the source of the image's interface label."
+        },
+        "fail_on_error": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "$ref": "#/definitions/orkflow.template"
+            }
+          ],
+          "description": "Declared by images/activity-http/interface.ork.yaml, the source of the image's interface label."
+        },
+        "follow_redirects": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "$ref": "#/definitions/orkflow.template"
+            }
+          ],
+          "description": "Declared by images/activity-http/interface.ork.yaml, the source of the image's interface label."
         },
         "headers": {
           "anyOf": [
@@ -1402,7 +1454,29 @@
           ],
           "default": "get"
         },
-        "timeoutSeconds": {
+        "query": {
+          "anyOf": [
+            {
+              "type": "object"
+            },
+            {
+              "$ref": "#/definitions/orkflow.template"
+            }
+          ],
+          "description": "Declared by images/activity-http/interface.ork.yaml, the source of the image's interface label."
+        },
+        "secret_headers": {
+          "anyOf": [
+            {
+              "type": "object"
+            },
+            {
+              "$ref": "#/definitions/orkflow.template"
+            }
+          ],
+          "description": "Declared by images/activity-http/interface.ork.yaml, the source of the image's interface label."
+        },
+        "timeout_seconds": {
           "anyOf": [
             {
               "type": "number"
@@ -1485,7 +1559,7 @@
                 "description": "Declared by images/activity-json/interface.ork.yaml, the source of the image's interface label.",
                 "type": "string"
               },
-              "nullInput": {
+              "null_input": {
                 "anyOf": [
                   {
                     "type": "boolean"
@@ -1747,11 +1821,11 @@
                 ],
                 "description": "Declared by images/activity-template/interface.ork.yaml, the source of the image's interface label."
               },
-              "leftDelim": {
+              "left_delim": {
                 "description": "Declared by images/activity-template/interface.ork.yaml, the source of the image's interface label.",
                 "type": "string"
               },
-              "rightDelim": {
+              "right_delim": {
                 "description": "Declared by images/activity-template/interface.ork.yaml, the source of the image's interface label.",
                 "type": "string"
               },

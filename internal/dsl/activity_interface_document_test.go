@@ -26,10 +26,26 @@ fields:
     type: object
   body:
     type: string|object|array
-  timeoutSeconds:
+  timeout_seconds:
     type: number
-  captureBodyAs:
+  capture_body_as:
     type: string
+  bearer_token_secret:
+    type: string
+  secret_headers:
+    type: object
+  fail_on_error:
+    type: boolean
+  expect_status:
+    type: array
+  query:
+    type: object
+  follow_redirects:
+    type: boolean
+  ca_file:
+    type: string
+  credential_origins:
+    type: array
 ops:
   get: {}
   post: {}
@@ -43,9 +59,9 @@ values:
     type: number
   headers:
     type: object
-  durationMs:
+  duration_ms:
     type: number
-  sizeBytes:
+  size_bytes:
     type: number
   json:
     type: object
@@ -53,11 +69,14 @@ values:
 
 // httpLabelGolden is the label PackInterfaceLabel writes for it, byte for
 // byte: protojson's field order, map keys sorted, no whitespace.
-const httpLabelGolden = `{"schemaVersion":1,"fields":{"body":{"type":"string|object|array"},"captureBodyAs":{"type":"string"},` +
-	`"headers":{"type":"object"},"timeoutSeconds":{"type":"number"},"url":{"type":"string","required":true}},` +
+const httpLabelGolden = `{"schemaVersion":1,"fields":{"bearer_token_secret":{"type":"string"},` +
+	`"body":{"type":"string|object|array"},"ca_file":{"type":"string"},"capture_body_as":{"type":"string"},` +
+	`"credential_origins":{"type":"array"},"expect_status":{"type":"array"},"fail_on_error":{"type":"boolean"},` +
+	`"follow_redirects":{"type":"boolean"},"headers":{"type":"object"},"query":{"type":"object"},` +
+	`"secret_headers":{"type":"object"},"timeout_seconds":{"type":"number"},"url":{"type":"string","required":true}},` +
 	`"ops":{"delete":{},"get":{},"head":{},"patch":{},"post":{},"put":{}},"defaultOp":"get",` +
-	`"values":{"durationMs":{"type":"number"},"headers":{"type":"object"},"json":{"type":"object"},` +
-	`"sizeBytes":{"type":"number"},"status":{"type":"number"}}}`
+	`"values":{"duration_ms":{"type":"number"},"headers":{"type":"object"},"json":{"type":"object"},` +
+	`"size_bytes":{"type":"number"},"status":{"type":"number"}}}`
 
 func TestParseInterfaceDocument_IsTheLabelsInterface(t *testing.T) {
 	got, err := ParseInterfaceDocument([]byte(httpInterfaceDocument))

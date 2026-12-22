@@ -107,7 +107,7 @@ emit() {
     _size=$(wc -c < "$_path" | tr -d ' ')
     _sha=$(sha256sum "$_path" | cut -d' ' -f1)
     jq -n --arg p "$_path" --argjson s "$_size" --arg h "$_sha" \
-       '{path:$p, sizeBytes:$s, sha256:$h}' > "$VALUES"
+       '{path:$p, size_bytes:$s, sha256:$h}' > "$VALUES"
     echo "activity-file: $_path ($_size bytes, sha256:$_sha)"
 }
 

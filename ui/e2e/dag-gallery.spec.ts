@@ -85,7 +85,7 @@ function orkflowYaml(shape: string, spec: StressTask[]): string {
 		}
 		if (spec.some((o) => o.each?.over === t.id)) {
 			// The list a fan-out reads: a JSON array of three parts.
-			lines.push('    uses: json', '    network: none', '    with: {op: query, nullInput: true, vars: {parts: [a, b, c]}, filter: "$vars.parts"}');
+			lines.push('    uses: json', '    network: none', '    with: {op: query, null_input: true, vars: {parts: [a, b, c]}, filter: "$vars.parts"}');
 			continue;
 		}
 		lines.push('    uses: shell', '    network: none', '    timeout_seconds: 300', '    with: {op: exec, command: ["echo", "ok"]}');

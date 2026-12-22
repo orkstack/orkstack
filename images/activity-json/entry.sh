@@ -103,7 +103,7 @@ emit() {
     _size=$(wc -c < "$_path" | tr -d ' ')
     _sha=$(sha256sum "$_path" | cut -d' ' -f1)
     jq -n --arg p "$_path" --argjson s "$_size" --arg h "$_sha" \
-       '{path:$p, sizeBytes:$s, sha256:$h}' > "$VALUES"
+       '{path:$p, size_bytes:$s, sha256:$h}' > "$VALUES"
     echo "activity-json: $_path ($_size bytes, sha256:$_sha)"
 }
 
@@ -230,16 +230,16 @@ case "$op" in
     key_type slurp boolean "a boolean"
     key_type srcs array "an array"
     key_type gather string "a string"
-    key_type nullInput boolean "a boolean"
+    key_type null_input boolean "a boolean"
     key_type vars object "an object"
 
     # Exactly one source form. There is no implicit null input: a forgotten
     # src would otherwise run `.items | length` over null and report 0, a
     # silently wrong answer.
-    forms=$(jq -r '[(if has("src") then "src" else empty end), (if has("srcs") then "srcs" else empty end), (if has("gather") then "gather" else empty end), (if .nullInput == true then "nullInput" else empty end)] | join(", ")' "$CONFIG")
+    forms=$(jq -r '[(if has("src") then "src" else empty end), (if has("srcs") then "srcs" else empty end), (if has("gather") then "gather" else empty end), (if .null_input == true then "null_input" else empty end)] | join(", ")' "$CONFIG")
     case "$forms" in
-      "") fail "query needs exactly one source: with.src, with.srcs, with.gather or with.nullInput: true — none is set" ;;
-      *,*) fail "query needs exactly one source: with.src, with.srcs, with.gather or with.nullInput: true — several are set ($forms)" ;;
+      "") fail "query needs exactly one source: with.src, with.srcs, with.gather or with.null_input: true — none is set" ;;
+      *,*) fail "query needs exactly one source: with.src, with.srcs, with.gather or with.null_input: true — several are set ($forms)" ;;
     esac
     slurp=$(jq -r 'if has("slurp") then .slurp | tostring else "false" end' "$CONFIG")
     if [ "$slurp" = true ] && [ "$forms" != src ]; then
@@ -275,7 +275,7 @@ case "$op" in
 
       srcs)
         path_list srcs "$TMP/srcs"
-        [ -s "$TMP/srcs" ] || fail "with.srcs names no file; use nullInput: true to run the filter on null"
+        [ -s "$TMP/srcs" ] || fail "with.srcs names no file; use null_input: true to run the filter on null"
         set --
         while IFS= read -r raw; do
             resolve_read "$raw"
@@ -323,7 +323,7 @@ case "$op" in
         jq_rc=$?
         ;;
 
-      nullInput)
+      null_input)
         run_supervised jq -c --argjson vars "$vars" -n -f "$TMP/filter.jq" > "$TMP/out"
         jq_rc=$?
         ;;

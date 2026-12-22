@@ -6,25 +6,33 @@ Platforms   -
 Resolved    2026-01-02T03:04:05Z
 Icon        none — clients draw the default icon
 
-Interface   schema 1 · selected by op: (6 ops, default get) · 5 keys shared by every op
+Interface   schema 1 · selected by op: (6 ops, default get) · 13 keys shared by every op
 
-OP      KEY             TYPE                 REQUIRED  DEFAULT
-*       body            string|object|array  no        -
-*       captureBodyAs   string               no        -
-*       headers         object               no        -
-*       timeoutSeconds  number               no        -
-*       url             string               yes       -
-delete  -               -                    -         -
-get     -               -                    -         -
-head    -               -                    -         -
-patch   -               -                    -         -
-post    -               -                    -         -
-put     -               -                    -         -
+OP      KEY                  TYPE                 REQUIRED  DEFAULT
+*       bearer_token_secret  string               no        -
+*       body                 string|object|array  no        -
+*       ca_file              string               no        -
+*       capture_body_as      string               no        -
+*       credential_origins   array                no        -
+*       expect_status        array                no        -
+*       fail_on_error        boolean              no        -
+*       follow_redirects     boolean              no        -
+*       headers              object               no        -
+*       query                object               no        -
+*       secret_headers       object               no        -
+*       timeout_seconds      number               no        -
+*       url                  string               yes       -
+delete  -                    -                    -         -
+get     -                    -                    -         -
+head    -                    -                    -         -
+patch   -                    -                    -         -
+post    -                    -                    -         -
+put     -                    -                    -         -
 
 VALUES
-KEY         TYPE
-durationMs  number
-headers     object
-json        object
-sizeBytes   number
-status      number
+KEY          TYPE
+duration_ms  number
+headers      object
+json         object
+size_bytes   number
+status       number

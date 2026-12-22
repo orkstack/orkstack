@@ -2543,7 +2543,7 @@ run_supervised() {
 
 run_supervised "$@"
 rc=$?
-printf '{"exitCode":%d}\n' "$rc" > /orkstack/output/values.json
+printf '{"exit_code":%d}\n' "$rc" > /orkstack/output/values.json
 exit "$rc"
 ```
 
@@ -2554,19 +2554,28 @@ The first-party images:
 
 | Image | `op` values | `values.json` | Artifacts |
 |---|---|---|---|
-| `activity-shell` | `exec` (default), `eval`, `script` | `exitCode`; `eval` adds `value`; `script` adds `scriptPath` | files the workload writes to `output/artifacts/` |
-| `activity-http` | `get` (default), `post`, `put`, `patch`, `delete`, `head` | `status`, `headers`, `durationMs`, `sizeBytes`, and `json` when the body parses and is ≤ 1 MiB | the response body when `captureBodyAs` is set |
-| `activity-file` | `copy`, `checksum`, `gzip`, `gunzip`, `tar`, `untar`, `concat` | `path`, `sizeBytes`, `sha256` | exactly one per op, none for `checksum` |
-| `activity-json` | `query`, `merge` | `result`; with `as`, `path`, `sizeBytes`, `sha256` | the result, only when `as` is set |
-| `activity-git` | `clone`, `resolve` | `commit`, `ref`; `clone` adds `path`, and for a tarball `sizeBytes`, `sha256` | `clone` with `as`: one source tarball; with `dest`, none — a working tree in the pin's `/orkstack/shared` |
-| `activity-template` | `render` | `path`, `sizeBytes`, `sha256` | exactly one: the rendered file |
+| `activity-shell` | `exec` (default), `eval`, `script` | `exit_code`; `eval` adds `value`; `script` adds `script_path` | files the workload writes to `output/artifacts/` |
+| `activity-http` | `get` (default), `post`, `put`, `patch`, `delete`, `head` | `status`, `headers`, `duration_ms`, `size_bytes`, and `json` when the body is one JSON value of at most 1 MiB; with `capture_body_as`, only `status`, `duration_ms` and `size_bytes` | the response body as `capture_body_as` and its final header block as `<name>.headers` |
+| `activity-file` | `copy`, `checksum`, `gzip`, `gunzip`, `tar`, `untar`, `concat` | `path`, `size_bytes`, `sha256` | exactly one per op, none for `checksum` |
+| `activity-json` | `query`, `merge` | `result`; with `as`, `path`, `size_bytes`, `sha256` | the result, only when `as` is set |
+| `activity-git` | `clone`, `resolve` | `commit`, `ref`; `clone` adds `path`, and for a tarball `size_bytes`, `sha256` | `clone` with `as`: one source tarball; with `dest`, none — a working tree in the pin's `/orkstack/shared` |
+| `activity-template` | `render` | `path`, `size_bytes`, `sha256` | exactly one: the rendered file |
 
 The work of `json`, `git` and `template` is jq, git and gomplate respectively,
 behind the same `entry.sh` ABI: no OrkStack library on either side of the
-line. Image-level semantics — `activity-http` exits 0 on a non-2xx response
-(an HTTP status is data; a failure is failing to perform the request), and
-`activity-shell`'s `eval` treats a non-zero child exit as data — are each
-image's documented contract, not platform rules.
+line. `activity-http` prints only a request URL's origin (`scheme://host:port/…`)
+in its logs and failure lines, never its path, query, fragment or userinfo; an
+unparseable URL prints `<unparseable url>`. Its response body spool is capped
+during transfer at `task.json`'s `limits.artifactMaxBytes` (chunked responses
+included): one byte over fails exit 1 with no values or artifacts, stopping the
+transfer before more than the cap is stored. A spool open, read, write or
+marker failure also fails exit 1 with no values or artifacts, naming the failed
+spool step in a redacted line. Image-level semantics —
+`activity-http` exits 0 for any response it receives unless `fail_on_error` or
+`expect_status` rejects its final status (an HTTP status is data; a failure is
+failing to perform the request, and those two keys make a rejected status an
+`ActivityFailed`), and `activity-shell`'s `eval` treats a non-zero child exit
+as data — are each image's documented contract, not platform rules.
 
 **There is no `activity-container` image, and there cannot be one.** §9.1
 forbids every mechanism by which a container could reach a Docker daemon, and

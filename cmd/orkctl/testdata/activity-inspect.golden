@@ -25,7 +25,7 @@ untar     member  string  yes       -
 untar     src     string  yes       -
 
 VALUES
-KEY        TYPE
-path       string
-sha256     string
-sizeBytes  number
+KEY         TYPE
+path        string
+sha256      string
+size_bytes  number

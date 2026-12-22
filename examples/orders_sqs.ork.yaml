@@ -34,7 +34,7 @@ tasks:
     network: none
     with:
       op: query
-      nullInput: true
+      null_input: true
       vars:
         order: '{{ .inputs.order }}'
       filter: '{order: $vars.order}'

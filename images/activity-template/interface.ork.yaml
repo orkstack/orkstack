@@ -35,16 +35,16 @@ ops:
         description: >-
           Datasource name to file path. A file ending in `.yaml` or `.yml` is
           read as YAML, any other as JSON.
-      leftDelim:
+      left_delim:
         type: string
         description: >-
           The opening delimiter to use instead of `{{`, for a file that holds
-          `{{` itself. Set together with `rightDelim`.
-      rightDelim:
+          `{{` itself. Set together with `right_delim`.
+      right_delim:
         type: string
         description: >-
           The closing delimiter to use instead of `}}`. Set together with
-          `leftDelim`.
+          `left_delim`.
       as:
         type: string
         description: >-
@@ -55,7 +55,7 @@ values:
     type: string
     description: >-
       The artifact the render wrote.
-  sizeBytes:
+  size_bytes:
     type: number
     description: >-
       The artifact's size in bytes.

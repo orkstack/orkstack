@@ -349,7 +349,7 @@ func TestIntegration_APinnedRunFinishesOnItsOwnVersionAcrossAPromotion(t *testin
 	//
 	// Under the OCI Activity Contract that report is values.json, not a
 	// platform-captured stdout: §3.6 makes stdout a durable system ARTIFACT,
-	// and activity-shell's `exec` op writes only {"exitCode":n}. The `eval` op
+	// and activity-shell's `exec` op writes only {"exit_code":n}. The `eval` op
 	// is the one whose contract is "the workload's output is the value", so
 	// the marker arrives as values.value — the workload's own words, which is
 	// what this assertion always meant.

@@ -2,7 +2,7 @@
   "orkflowName": "advanced_demo",
   "orkflowVersion": "1.0.1",
   "namespace": "default",
-  "definitionDigest": "sha256:a740871f7ea84153778e90d0bd67f43473feaaa8c61b3bdf15132cc71b9b7dcf",
+  "definitionDigest": "sha256:c6809e7ee6e3ab78c6e6a304117aa6bc7eedb1f3a673d0ac02f84e32aadf3978",
   "input": {
     "data": {
       "enable_secret_check": false,
@@ -37,8 +37,8 @@
       "taskId": "summarize",
       "outcome": "SKIPPED",
       "wave": 3,
-      "skipReason": "condition \"{{ eq .tasks.flaky.output.exitCode 0.0 }}\" evaluated false",
-      "condition": "{{ eq .tasks.flaky.output.exitCode 0.0 }}",
+      "skipReason": "condition \"{{ eq .tasks.flaky.output.exit_code 0.0 }}\" evaluated false",
+      "condition": "{{ eq .tasks.flaky.output.exit_code 0.0 }}",
       "assumedAbsent": [
         "flaky"
       ]

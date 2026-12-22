@@ -115,7 +115,7 @@ values:
     type: string
     description: >-
       The file the op wrote, or for `checksum` the file it read.
-  sizeBytes:
+  size_bytes:
     type: number
     description: >-
       Size of that file, in bytes.

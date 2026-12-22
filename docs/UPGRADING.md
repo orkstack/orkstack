@@ -507,3 +507,54 @@ Every **BREAKING** entry of 0.4.0's [CHANGELOG.md](../CHANGELOG.md) section is l
 | Webhooks refuse loopback, link-local, private and other non-public addresses | List each receiver's network in `webhooks.allowed_networks` ([WEBHOOKS.md](./WEBHOOKS.md), "Where a delivery may go") |
 
 `uses: shell`, the other first-party names and the source images resolve to the images' `0.4` tag when an Orkflow or an event source is created. A version already created keeps the image it pinned, so an image's new tools reach a task when you next create its Orkflow. A host that mirrors the images needs the `0.4` images, the two source images among them, before that create. 0.4.0 leaves the `0.3` tag on the v0.3.1 images, so a deployment that stays on 0.3 is unaffected by it.
+
+## Upgrading from 0.4.1 to 0.5.0
+
+Every **BREAKING** entry of 0.5.0's [CHANGELOG.md](../CHANGELOG.md) section is listed here with what to do. Do these before the release's engines and Orkers start. A stored Orkflow version is immutable, so a step that changes a document means creating and promoting a new version ([Orkflow versions](#orkflow-versions)).
+
+| Change | What to do |
+|---|---|
+| First-party images' `with:` and `values` keys are snake_case, with no aliases | Rewrite each old key in your Orkflows as the table below says, and create a new version of each changed Orkflow |
+| The `git` image's `ca_file` replaces git's trust store | Add public roots to a `ca_file` bundle if the task must trust them too; `ca_file` also beats a task's own `GIT_SSL_CAINFO` and `GIT_SSL_CAPATH` ([activity-git README](../images/activity-git/README.md)) |
+| The `http` image refuses non-http(s) URLs, whitespace or control bytes in URLs, non-object or non-string `headers`, reserved or invalid header names and blank header values | Fix each task's `url` and `headers` as "The `http` image's URL and header rules" below says, and create a new version of each changed Orkflow |
+| The `http` image refuses `SSLKEYLOGFILE` when a task writes headers of its own | Remove `SSLKEYLOGFILE` from the task's `env:` (or the environment it inherits), or drop the task's `headers`, `secret_headers` and `bearer_token_secret` ([activity-http README](../images/activity-http/README.md)) |
+| The `http` image's `timeout_seconds` must be greater than 0 | Remove `timeout_seconds: 0` or a negative value, or set a positive limit; the task's own `timeout_seconds:` remains a separate bound |
+| The `http` image sends `[]` and `{}` in URLs literally | A URL that relied on curl globbing now requests its literal characters; list the targets yourself or percent-encode a literal pattern |
+| The `http` image's `values.json` `headers` omits `Set-Cookie` and `Set-Cookie2` in any case | Use `capture_body_as` and read `<name>.headers` if you need those headers; they no longer reach values, history or the archive |
+| The `http` image's `capture_body_as` leaves only `status`, `duration_ms` and `size_bytes` in `values.json` | Read the body artifact `<name>` and the final response headers artifact `<name>.headers` instead of `.output.json` or `.output.headers` |
+| The `http` image's `json` is present only for one valid JSON value | A JSON-lines or multi-document body has no `json`; read the body with `capture_body_as` and parse it in a task if needed |
+
+### First-party image keys
+
+A first-party image's `with:` inputs and `values.json` outputs are renamed together; no old spelling is accepted. The images and their renamed keys:
+
+| Image | Keys (old → new) |
+|---|---|
+| `http` | `timeoutSeconds` → `timeout_seconds`; `captureBodyAs` → `capture_body_as`; `durationMs` → `duration_ms`; `sizeBytes` → `size_bytes` |
+| `git` | `tokenSecret` → `token_secret`; `tokenUser` → `token_user`; `caFile` → `ca_file`; `sizeBytes` → `size_bytes` |
+| `shell` | `exitCode` → `exit_code`; `scriptPath` → `script_path` |
+| `file` | `sizeBytes` → `size_bytes` |
+| `json` | `nullInput` → `null_input`; `sizeBytes` → `size_bytes` |
+| `template` | `leftDelim` → `left_delim`; `rightDelim` → `right_delim`; `sizeBytes` → `size_bytes` |
+
+Expressions that read an image's `values.json` outputs, such as `{{ .tasks.pick.output.size_bytes }}` or a `json` filter over `upstream/<id>/values.json`, need the new names too.
+
+### The `git` image's `ca_file`
+
+`ca_file` sets both `GIT_SSL_CAINFO` to the bundle and `GIT_SSL_CAPATH=/var/empty`. Before 0.5.0 the image set only `GIT_SSL_CAINFO`, so libcurl still searched its compiled `/etc/ssl/certs` path: a bundle did not replace the trust store. Now it does, and `ca_file` beats a `GIT_SSL_CAINFO` or `GIT_SSL_CAPATH` in the task's `env:`. Include public roots in the bundle when the task must trust both private and public certificates ([activity-git README](../images/activity-git/README.md)).
+
+### The `http` image's URL and header rules
+
+An `http` task's `url` must start with `http://` or `https://`, be at most 8192 bytes, and contain no whitespace or control characters. Every curl call uses `--disable`, `--proto =http,https`, `--globoff` and `--url`: a `.curlrc` is ignored, other protocols are refused, a `url` beginning with `-` is always data and never an option, and `[]` and `{}` in a URL are sent literally rather than as curl globs. `headers` and `secret_headers` must be objects of non-blank strings; a null, list or string `headers`, a non-string value, or an empty or whitespace-only value is refused. Request header names must be RFC 9110 tokens; `Host`, `Content-Length`, `Transfer-Encoding` and `Connection` are refused in both maps, as are a name set by two header keys (case-insensitively) and values containing CR, LF or NUL. A task that writes headers of its own (plain `headers`, `secret_headers` or `bearer_token_secret`) is refused when `SSLKEYLOGFILE` is set in its environment; remove the variable or drop those headers. `timeout_seconds` must be a number greater than 0; 0 previously meant no timeout. These checks run before any request and fail the attempt with exit 1, which `retry:` treats as an ordinary `ActivityFailed`.
+
+`credential_origins`, `bearer_token_secret`, `secret_headers`, `query`, `follow_redirects` and `ca_file` are new optional keys; `fail_on_error` and `expect_status` select the statuses that count as success and cannot be combined. See the [activity-http README](../images/activity-http/README.md) for their rules and [ORKFLOW_PATTERNS.md](./ORKFLOW_PATTERNS.md), "Hand a task a secret", "A non-2xx answer is data" and "Repeat without loops" for the shapes to copy.
+
+The image's logs and failure lines print only a request URL's origin, `scheme://host:port/…`, never its path, query, fragment or userinfo; an unparseable URL prints `<unparseable url>`. Before 0.5.0 the raw URL was printed, so a script that parsed log or failure lines must match the origin form ([activity-http README](../images/activity-http/README.md)).
+
+### The `http` image's `json`, `Set-Cookie` and `capture_body_as`
+
+`json` is present in `values.json` only without `capture_body_as`, when the response body is at most 1 MiB and is exactly one valid JSON value; `false`, `null` and `0` are values, while a JSON-lines or other multi-document body has no `json`. The body artifact keeps the exact bytes.
+
+Without `capture_body_as`, `headers` omits `Set-Cookie` and `Set-Cookie2` however the server spells them, HTTP/2's lowercase included; a workflow that read `.output.headers["set-cookie"]` must use `capture_body_as` instead.
+
+With `capture_body_as` set, `values.json` holds only `status`, `duration_ms` and `size_bytes`: the body is the artifact `<name>` and the final response header block is the artifact `<name>.headers`, one `Name: value` line each including `Set-Cookie`, with the values as received. Neither artifact is copied into history or scanned for secrets, so a server-minted token in the body or a response header stays out of values, events and the archive; read the artifacts in a downstream task. `capture_body_as` is refused with `op: head` and must be a plain artifact name whose `.headers` suffix fits 128 bytes ([activity-http README](../images/activity-http/README.md)).

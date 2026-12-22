@@ -99,7 +99,7 @@
         "sha256": {
           "type": "string"
         },
-        "sizeBytes": {
+        "size_bytes": {
           "type": "number"
         }
       }

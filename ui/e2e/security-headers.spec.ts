@@ -171,7 +171,7 @@ test('the UI runs under a strict content security policy, and only the scripts i
 	await page.keyboard.press('End');
 	await page.keyboard.press('Enter');
 	await page.keyboard.type('captu');
-	await expect(page.locator('.cm-tooltip-autocomplete li', { hasText: 'captureBodyAs' })).toBeVisible();
+	await expect(page.locator('.cm-tooltip-autocomplete li', { hasText: 'capture_body_as' })).toBeVisible();
 	await shot(page, 'security-headers-completion.png');
 	await page.keyboard.press('Escape');
 	await fillYaml(page, 'apply-yaml', ORKFLOW_PLACEHOLDER);

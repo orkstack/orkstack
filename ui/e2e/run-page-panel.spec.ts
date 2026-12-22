@@ -75,7 +75,7 @@ const orkflow = (version: string) =>
 		'    network: none',
 		'    with:',
 		'      op: query',
-		'      nullInput: true',
+		'      null_input: true',
 		`      filter: '{parts: ["a", "b"], route: "hold"}'`,
 		...shell('notify_owner', ['prepare'], 'echo telling the owner', [`    condition: '${SKIP_CONDITION}'`]),
 		...Array.from({ length: STEPS }, (_, i) => shell(`step_${i}`, ['prepare'], `echo step ${i} says hello`)).flat(),
