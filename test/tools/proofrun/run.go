@@ -595,6 +595,7 @@ type integrationPlanOptions struct {
 	failFast                              bool
 	ci                                    bool
 	listsChanged                          string
+	protoBasesFile                        string
 	prNumber                              int
 	prHead, prBase, prContains            string
 	pr                                    *prRecord
@@ -635,6 +636,7 @@ func integrationFlags() (*flag.FlagSet, *integrationPlanOptions) {
 	fs.StringVar(&o.prBase, "pr-base-sha", "", "the pull request's base")
 	fs.StringVar(&o.prContains, "pr-contains-base", "", "the merge commit's second parent contains the first (true or false)")
 	fs.IntVar(&o.uiShards, "ui-shards", 0, "how many UI shards the plan part wrote (recorded in parts_expected)")
+	fs.StringVar(&o.protoBasesFile, "proto-bases", "", "the proto-bases file the proof's proto gate checks")
 	return fs, o
 }
 
@@ -857,8 +859,17 @@ func planAndMaybeRun(o *integrationPlanOptions, patterns []string) int {
 	}
 	jobs := plan(runTests, measured, kinds)
 	shards := splitShards(jobs, o.shards, o.jobs)
+	var protoBases *protoBasesFile
+	if o.protoBasesFile != "" {
+		pb, err := readProtoBasesFile(o.protoBasesFile)
+		if err != nil {
+			fmt.Fprintln(stdout, "proofrun integration: -proto-bases:", err)
+			return 2
+		}
+		protoBases = &pb
+	}
 	plan := &integrationPlan{
-		Format: planFormat, Tier: o.tier, ProofID: o.proofID,
+		Format: planFormat, Tier: o.tier, ProofID: o.proofID, ProtoBases: protoBases,
 		BaseRef: o.baseRef, BaseCommit: o.baseCommit, MergeBase: o.mergeBase,
 		ObservabilityRequired: o.observabilityRequired, PR: o.pr,
 		Packages: packages, Jobs: jobs, Shards: shards,

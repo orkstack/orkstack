@@ -65,13 +65,29 @@ func UnmarshalJSONOptions(options protojson.UnmarshalOptions, data []byte, messa
 	if err := dsl.CheckJSONText(data); err != nil {
 		return fmt.Errorf("invalid JSON: %w", err)
 	}
-	// A rewrite failure means the input is not well-formed JSON. Hand the
-	// original bytes to protojson so the caller sees protojson's diagnostics
-	// rather than ours.
-	if rewritten, err := rewriteEnums(data, message.ProtoReflect().Descriptor(), enumname.Proto); err == nil {
-		data = rewritten
+	rewritten, duplicate, err := walkJSON(data, message.ProtoReflect().Descriptor(), enumname.Proto, true)
+	if err != nil {
+		// A reserved field or enum value is refused as itself, never through
+		// protojson's diagnostics. Any other walk failure means the input is
+		// not well-formed JSON the walk can read: hand the original bytes to
+		// protojson for its diagnostics, but never accept a body the walk
+		// could not parse.
+		var refused *reservedError
+		if errors.As(err, &refused) {
+			return err
+		}
+		if protoErr := options.Unmarshal(data, message); protoErr != nil {
+			return protoErr
+		}
+		return errors.New("invalid JSON")
 	}
-	return options.Unmarshal(data, message)
+	if duplicate {
+		// Today's rule for an object that writes a key twice is kept: the
+		// enum rewrite is skipped and protojson reads the original bytes,
+		// after the reserve check has inspected every occurrence.
+		return options.Unmarshal(data, message)
+	}
+	return options.Unmarshal(rewritten, message)
 }
 
 // renameEnumValue maps one JSON enum value name to another.
@@ -79,6 +95,7 @@ type renameEnumValue func(enum protoreflect.EnumDescriptor, name string) string
 
 // rewriteEnums re-encodes a JSON document, renaming every value that lands in
 // an enum-typed field of md. Everything else, including key order, survives.
+// It is the marshal path, so it runs no reserved check.
 //
 // Survives means unchanged in meaning: a document a decoder could read more
 // than one way (a string with bytes that are not UTF-8, or with half of a
@@ -86,94 +103,167 @@ type renameEnumValue func(enum protoreflect.EnumDescriptor, name string) string
 // the caller hands its original bytes to protojson, which refuses them too. A
 // run's input or a caller's name is never silently altered by the dialect.
 func rewriteEnums(data []byte, md protoreflect.MessageDescriptor, rename renameEnumValue) ([]byte, error) {
+	rewritten, _, err := walkJSON(data, md, rename, false)
+	return rewritten, err
+}
+
+// walkJSON parses data into the order-preserving tree and walks it once by
+// descriptor. checkReserved is the decode path's reserved check: it makes the
+// decoder tolerate a key written twice so every occurrence is checked, and
+// reports whether one was seen so the caller can skip the enum rewrite. On
+// the marshal path checkReserved is false and the decoder keeps its own
+// duplicate refusal.
+func walkJSON(data []byte, md protoreflect.MessageDescriptor, rename renameEnumValue, checkReserved bool) (rewritten []byte, duplicate bool, err error) {
 	if err := dsl.CheckJSONText(data); err != nil {
-		return nil, err
+		return nil, false, err
 	}
-	decoder := jsontext.NewDecoder(bytes.NewReader(data))
-	node, err := decodeJSON(decoder)
+	var decoder *jsontext.Decoder
+	if checkReserved {
+		decoder = jsontext.NewDecoder(bytes.NewReader(data), jsontext.AllowDuplicateNames(true))
+	} else {
+		decoder = jsontext.NewDecoder(bytes.NewReader(data))
+	}
+	node, err := decodeJSON(decoder, checkReserved, &duplicate)
 	if err != nil {
-		return nil, fmt.Errorf("decode json: %w", stablejson.Explained(err))
+		return nil, false, fmt.Errorf("decode json: %w", stablejson.Explained(err))
 	}
 	// The decoder reads one value and would leave whatever follows it unread;
 	// the rewrite would then drop it and protojson, handed the rewrite, accept
 	// "{}0" as "{}". Anything after the value is for protojson to refuse.
 	if _, err := decoder.ReadToken(); !errors.Is(err, io.EOF) {
-		return nil, errors.New("decode json: data after the JSON value")
+		return nil, false, errors.New("decode json: data after the JSON value")
 	}
-	rewriteMessage(node, md, rename)
+	walker := jsonWalker{rename: rename, checkReserved: checkReserved}
+	if err := walker.message(node, md); err != nil {
+		return nil, false, err
+	}
+	if duplicate {
+		return nil, true, nil
+	}
 	var buf bytes.Buffer
+	buf.Grow(len(data))
 	if err := encodeJSON(&buf, node); err != nil {
-		return nil, err
+		return nil, false, err
 	}
-	return buf.Bytes(), nil
+	return buf.Bytes(), false, nil
 }
 
-// rewriteMessage renames enum values inside one JSON object, guided by md.
-func rewriteMessage(node any, md protoreflect.MessageDescriptor, rename renameEnumValue) {
+// jsonWalker walks one decoded JSON tree by the message descriptor, renaming
+// enum values and, on the decode path, refusing reserved keys and enum values.
+type jsonWalker struct {
+	rename        renameEnumValue
+	checkReserved bool
+}
+
+// message walks one JSON object as md. Reserved names are tested only on a
+// key that resolves to no field: a declared field and a reserved name cannot
+// share a spelling.
+func (w *jsonWalker) message(node any, md protoreflect.MessageDescriptor) error {
 	object, ok := node.(*jsonObject)
 	if !ok || md == nil {
-		return
+		return nil
 	}
 	// Well-known types (Struct, Value, Timestamp, Any, ...) have bespoke JSON
 	// forms that do not mirror their fields, so walking them by descriptor
 	// would misread user data.
 	if strings.HasPrefix(string(md.FullName()), "google.protobuf.") {
-		return
+		return nil
 	}
 	fields := md.Fields()
 	for i := range object.fields {
-		field := fields.ByJSONName(object.fields[i].name)
+		name := object.fields[i].name
+		field := fields.ByJSONName(name)
 		if field == nil {
-			field = fields.ByTextName(object.fields[i].name)
+			field = fields.ByTextName(name)
 		}
 		if field == nil {
+			if w.checkReserved && md.ReservedNames().Has(protoreflect.Name(name)) {
+				return newReservedFieldError(md, name)
+			}
 			continue
 		}
-		object.fields[i].value = rewriteField(object.fields[i].value, field, rename)
+		value, err := w.field(object.fields[i].value, field)
+		if err != nil {
+			return err
+		}
+		object.fields[i].value = value
 	}
+	return nil
 }
 
-// rewriteField dispatches on the field's cardinality.
-func rewriteField(node any, field protoreflect.FieldDescriptor, rename renameEnumValue) any {
+// field walks one field's value according to its cardinality. Map keys are
+// never checked; map values of message or enum type are.
+func (w *jsonWalker) field(node any, field protoreflect.FieldDescriptor) (any, error) {
 	switch {
 	case field.IsMap():
 		entries, ok := node.(*jsonObject)
 		if !ok {
-			return node
+			return node, nil
 		}
 		value := field.MapValue()
 		for i := range entries.fields {
-			entries.fields[i].value = rewriteSingular(entries.fields[i].value, value, rename)
+			rewritten, err := w.singular(entries.fields[i].value, value)
+			if err != nil {
+				return nil, err
+			}
+			entries.fields[i].value = rewritten
 		}
-		return node
+		return node, nil
 	case field.IsList():
 		items, ok := node.([]any)
 		if !ok {
-			return node
+			return node, nil
 		}
 		for i := range items {
-			items[i] = rewriteSingular(items[i], field, rename)
+			rewritten, err := w.singular(items[i], field)
+			if err != nil {
+				return nil, err
+			}
+			items[i] = rewritten
 		}
-		return node
+		return node, nil
 	default:
-		return rewriteSingular(node, field, rename)
+		return w.singular(node, field)
 	}
 }
 
-// rewriteSingular renames one enum value or descends into one nested message.
-func rewriteSingular(node any, field protoreflect.FieldDescriptor, rename renameEnumValue) any {
+// singular rewrites one enum value or descends into one nested message.
+func (w *jsonWalker) singular(node any, field protoreflect.FieldDescriptor) (any, error) {
 	switch field.Kind() {
 	case protoreflect.EnumKind:
-		name, ok := node.(string)
-		if !ok {
-			return node
-		}
-		return rename(field.Enum(), name)
+		return w.enumValue(node, field)
 	case protoreflect.MessageKind, protoreflect.GroupKind:
-		rewriteMessage(node, field.Message(), rename)
-		return node
+		if err := w.message(node, field.Message()); err != nil {
+			return nil, err
+		}
+		return node, nil
 	default:
-		return node
+		return node, nil
+	}
+}
+
+// enumValue rewrites one enum value name and, on the decode path, refuses a
+// reserved enum name under any spelling Proto tries and a reserved enum
+// number.
+func (w *jsonWalker) enumValue(node any, field protoreflect.FieldDescriptor) (any, error) {
+	enum := field.Enum()
+	switch value := node.(type) {
+	case string:
+		rewritten := w.rename(enum, value)
+		if w.checkReserved && rewritten == value && enum.Values().ByName(protoreflect.Name(value)) == nil &&
+			enumname.IsReserved(enum, value) {
+			return nil, newReservedEnumNameError(enum, value)
+		}
+		return rewritten, nil
+	case stablejson.Number:
+		if w.checkReserved {
+			if number, ok := jsonEnumNumber(string(value)); ok && enum.ReservedRanges().Has(number) {
+				return nil, newReservedEnumNumberError(enum, number)
+			}
+		}
+		return node, nil
+	default:
+		return node, nil
 	}
 }
 
@@ -193,9 +283,53 @@ type jsonField struct {
 	value any
 }
 
+// jsonChunks grows a decoded array or object's fields without the repeated
+// copying a plain slice's geometric growth does at the read limit. Chunks
+// double from one element to jsonChunkMax, then stay that size; the final
+// slice is copied once to its exact length.
+const jsonChunkMax = 16 << 10
+
+type jsonChunks[T any] struct {
+	chunks [][]T
+	total  int
+}
+
+func (c *jsonChunks[T]) add(value T) {
+	if len(c.chunks) == 0 || len(c.chunks[len(c.chunks)-1]) == cap(c.chunks[len(c.chunks)-1]) {
+		size := 1
+		if len(c.chunks) > 0 {
+			size = cap(c.chunks[len(c.chunks)-1]) * 2
+			if size > jsonChunkMax {
+				size = jsonChunkMax
+			}
+		}
+		c.chunks = append(c.chunks, make([]T, 0, size))
+	}
+	last := len(c.chunks) - 1
+	c.chunks[last] = append(c.chunks[last], value)
+	c.total++
+}
+
+func (c *jsonChunks[T]) slice() []T {
+	if c.total == 0 {
+		return []T{}
+	}
+	if len(c.chunks) == 1 {
+		return c.chunks[0]
+	}
+	out := make([]T, 0, c.total)
+	for _, chunk := range c.chunks {
+		out = append(out, chunk...)
+	}
+	return out
+}
+
 // decodeJSON reads one JSON value, preserving object key order and number text.
-// The decoder refuses an object that writes a key twice, naming it.
-func decodeJSON(decoder *jsontext.Decoder) (any, error) {
+// In strict mode the decoder refuses an object that writes a key twice. In
+// duplicate-tolerant mode (the decode path's reserved check) decodeJSON notes
+// a duplicate seen in *duplicate, with one hash set per object that has a
+// second key, and hands on every occurrence so the walk checks them all.
+func decodeJSON(decoder *jsontext.Decoder, detectDuplicates bool, duplicate *bool) (any, error) {
 	token, err := decoder.ReadToken()
 	if err != nil {
 		return nil, err
@@ -210,36 +344,55 @@ func decodeJSON(decoder *jsontext.Decoder) (any, error) {
 	case '0':
 		return stablejson.Number(token.String()), nil
 	case '{':
-		object := &jsonObject{}
+		var fields jsonChunks[jsonField]
+		var seen map[string]struct{}
+		keysRead := 0
+		firstKey := ""
 		for decoder.PeekKind() != '}' {
 			key, err := decoder.ReadToken()
 			if err != nil {
 				return nil, err
 			}
 			name := key.String() // an object's key is always a string token
-			value, err := decodeJSON(decoder)
+			if detectDuplicates {
+				if keysRead == 0 {
+					firstKey = name
+				} else {
+					if seen == nil {
+						seen = make(map[string]struct{}, 4)
+						seen[firstKey] = struct{}{}
+					}
+					if _, ok := seen[name]; ok {
+						*duplicate = true
+					} else {
+						seen[name] = struct{}{}
+					}
+				}
+				keysRead++
+			}
+			value, err := decodeJSON(decoder, detectDuplicates, duplicate)
 			if err != nil {
 				return nil, err
 			}
-			object.fields = append(object.fields, jsonField{name: name, value: value})
+			fields.add(jsonField{name: name, value: value})
 		}
 		if _, err := decoder.ReadToken(); err != nil {
 			return nil, err
 		}
-		return object, nil
+		return &jsonObject{fields: fields.slice()}, nil
 	case '[':
-		items := []any{}
+		var items jsonChunks[any]
 		for decoder.PeekKind() != ']' {
-			item, err := decodeJSON(decoder)
+			item, err := decodeJSON(decoder, detectDuplicates, duplicate)
 			if err != nil {
 				return nil, err
 			}
-			items = append(items, item)
+			items.add(item)
 		}
 		if _, err := decoder.ReadToken(); err != nil {
 			return nil, err
 		}
-		return items, nil
+		return items.slice(), nil
 	default:
 		return nil, fmt.Errorf("unexpected JSON token %v", token)
 	}

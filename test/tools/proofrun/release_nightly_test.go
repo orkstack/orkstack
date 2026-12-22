@@ -88,7 +88,7 @@ func TestVerify_AReleaseNeedsTheNightlyOfItsCommitToHavePassed(t *testing.T) {
 // release.yml runs, on a merged CI nightly proof of a real commit.
 func TestVerify_TheReleaseNightlyCheckReadsADownloadedNightly(t *testing.T) {
 	dir, mainTip, mainTree, _ := ciCandidateRepo(t)
-	nightly := ciMerged(t, tierNightly, mainTree, mainTip)
+	nightly := ciMerged(t, "", tierNightly, mainTree, mainTip)
 	jobs := filepath.Join(t.TempDir(), "jobs.tsv")
 	writeJobs := func(lines string) {
 		must.OK(t, os.WriteFile(jobs, []byte(lines), 0o644))

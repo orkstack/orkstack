@@ -3,6 +3,8 @@ package main
 import (
 	"bufio"
 	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json/v2"
 	"flag"
 	"fmt"
@@ -34,11 +36,12 @@ const (
 )
 
 type gateRecord struct {
-	Gate    string  `json:"gate"`
-	Result  string  `json:"result"`
-	Seconds float64 `json:"seconds"`
-	Log     string  `json:"log"`
-	Command string  `json:"command"`
+	Gate             string  `json:"gate"`
+	Result           string  `json:"result"`
+	Seconds          float64 `json:"seconds"`
+	Log              string  `json:"log"`
+	Command          string  `json:"command"`
+	ProtoBasesSHA256 string  `json:"proto_bases_sha256,omitempty"`
 }
 
 type proofRecord struct {
@@ -93,6 +96,9 @@ type proofRecord struct {
 	// it is recorded so a slow blob store or registry is seen, not guessed.
 	SetupRetries []string     `json:"setup_retries,omitempty"`
 	ListsChanged []listChange `json:"lists_changed,omitempty"`
+	// ProtoBases is the base set the proof's proto gate checked, the same
+	// object the plan recorded (design PROTO-BREAKING point 4).
+	ProtoBases *protoBasesFile `json:"proto_bases,omitempty"`
 	// SetupFailures is every part attempt whose job failed before its proof
 	// step started, whether or not the part ran again: such an attempt ran no
 	// test, and may run again.
@@ -126,7 +132,7 @@ const integrationBranch = "develop"
 // after the UI's fast gates (scripts/proof.sh), ui-e2e after the integration
 // gate, and observability last. The nightly tier is
 // held to the integration gate and the two lanes of nightlyGates (merge.go).
-var fullGates = []string{"lint", "build", "unit", suiteRace, "vet-integration", "images", "integration", "activity-fixture", "ui-check", "ui-unit", "alerts", "ui-e2e", "observability"}
+var fullGates = []string{"lint", "proto", "build", "unit", suiteRace, "vet-integration", "images", "integration", "activity-fixture", "ui-check", "ui-unit", "alerts", "ui-e2e", "observability"}
 
 // nightlyGates are the gates the nightly tier is held to besides the
 // integration gate (and ui-e2e, when the tree lists a spec file): the race
@@ -149,12 +155,16 @@ func readGates(file string) ([]gateRecord, error) {
 	var out []gateRecord
 	sc := bufio.NewScanner(f)
 	for sc.Scan() {
-		fields := strings.SplitN(sc.Text(), "\t", 5)
-		if len(fields) != 5 {
+		fields := strings.SplitN(sc.Text(), "\t", 6)
+		if len(fields) < 5 {
 			continue
 		}
 		s, _ := strconv.ParseFloat(fields[2], 64)
-		out = append(out, gateRecord{Gate: fields[0], Result: fields[1], Seconds: s, Log: fields[3], Command: fields[4]})
+		rec := gateRecord{Gate: fields[0], Result: fields[1], Seconds: s, Log: fields[3], Command: fields[4]}
+		if len(fields) == 6 {
+			rec.ProtoBasesSHA256 = strings.TrimSpace(fields[5])
+		}
+		out = append(out, rec)
 	}
 	return out, sc.Err()
 }
@@ -453,9 +463,10 @@ func cmdVerify(args []string) int {
 	commit := fs.String("commit", "", "instead of -proof: the commit a release names, whose nightly proof -nightly is")
 	jobsFile := fs.String("nightly-jobs", "", "with -commit: the nightly run's jobs, one name<TAB>conclusion per line")
 	gpuDir := fs.String("gpu", "", "a GPU-host-tier proof of the same tree: required for a merge whose diff touches a path scripts/proof-gpu-tests.txt's paths: header names, checked whenever given")
+	protoBasesFile := fs.String("proto-bases", "", "a proto base set recomputed from origin (proto-bases -o); refuse a proof whose recorded proto_bases differs")
 	if err := fs.Parse(args); err != nil || fs.NArg() > 0 || (*dir == "") == (*commit == "") ||
-		(*commit != "" && (*release || *tag != "" || *nightlyDir == "" || *jobsFile == "" || *gpuDir != "")) {
-		fmt.Fprintln(os.Stderr, "proofrun verify -proof proof/<name> [-release -tag vX.Y.Z] [-nightly DIR] [-gpu DIR]")
+		(*commit != "" && (*release || *tag != "" || *nightlyDir == "" || *jobsFile == "" || *gpuDir != "" || *protoBasesFile != "")) {
+		fmt.Fprintln(os.Stderr, "proofrun verify -proof proof/<name> [-release -tag vX.Y.Z] [-nightly DIR] [-gpu DIR] [-proto-bases FILE]")
 		fmt.Fprintln(os.Stderr, "proofrun verify -commit SHA -nightly DIR -nightly-jobs FILE")
 		return 2
 	}
@@ -492,6 +503,15 @@ func cmdVerify(args []string) int {
 	developTip := strings.TrimSpace(mustGit("rev-parse", "--verify", "--quiet", integrationBranch+"^{commit}"))
 	status := mustGit("status", "--porcelain", "--untracked-files=all")
 	problems := verifyProblems(r, head, parent, developTip, status, integrationBranch)
+	problems = append(problems, protoProofBindingProblems(r, "")...)
+	if *protoBasesFile != "" {
+		origin, err := readProtoBasesFile(*protoBasesFile)
+		if err != nil {
+			problems = append(problems, "the proto base set recomputed from origin cannot be read: "+err.Error())
+		} else {
+			problems = append(problems, protoBasesOriginProblems(r, origin)...)
+		}
+	}
 	problems = append(problems, candidateCommitProblems(
 		strings.Fields(mustGit("show", "-s", "--format=%P", "HEAD")),
 		strings.TrimSpace(mustGit("show", "-s", "--format=%s", "HEAD")),
@@ -537,6 +557,7 @@ func verifyRelease(dir, tag, gpuDir string) int {
 		tree = strings.TrimSpace(mustGit("rev-parse", target+"^{tree}"))
 	}
 	problems := releaseProofProblems(r, target, tree)
+	problems = append(problems, protoProofBindingProblems(r, "")...)
 	if gpuDir != "" {
 		problems = append(problems, gpuProofProblems(gpuDir, tree)...)
 	}
@@ -590,6 +611,7 @@ func releaseProofProblems(r proofRecord, target, tree string) []string {
 		}
 		problems = append(problems, "it is not eligible evidence: "+strings.Join(reasons, "; "))
 	}
+	problems = append(problems, protoProofProblems(r, "release-check")...)
 	return problems
 }
 
@@ -785,7 +807,197 @@ func verifyProblems(r proofRecord, headTree, parent, tip, status, branch string)
 	if parent == "" || parent != tip {
 		p = append(p, fmt.Sprintf("HEAD^1 (%s) is not %s's current tip (%s): rebuild the candidate on it and prove it again", orDash(short(parent)), branch, orDash(short(tip))))
 	}
+	p = append(p, protoProofProblems(r, "merge-check")...)
 	return p
+}
+
+// protoProofProblems holds a full or release proof to the proto gate's
+// recorded base set: both the proof's recorded proto_bases and the sha256 the
+// proto gate recorded of the canonical bytes it checked must be present and
+// equal, the set must be for the proved commit, and the recorded entries must
+// be well formed and unique. Local tag resolution and recomputation of the
+// required base set are protoProofBindingProblems. Nightly and GPU-host proofs
+// have no proto gate and are not held to it.
+func protoProofProblems(r proofRecord, who string) []string {
+	p := protoProofHeaderProblems(r, who)
+	if len(p) == 0 && hexIDRE.MatchString(r.Commit) && r.ProtoBases.At == r.Commit {
+		p = append(p, protoProofBindingProblems(r, "")...)
+	}
+	return p
+}
+
+// protoProofHeaderProblems is protoProofProblems without the local git tag and
+// ancestry binding: the recorded set, its proved commit, its canonical hash
+// tie to the proto gate, and its entries. The merger uses this and then
+// checkProtoMergeBases compares the recorded set with the fresh set computed
+// at merge time; verify adds the local binding and can compare with origin's
+// recomputed set.
+func protoProofHeaderProblems(r proofRecord, who string) []string {
+	if r.Tier != tierFull && r.Tier != tierRelease {
+		return nil
+	}
+	if r.ProtoBases == nil || len(r.ProtoBases.Bases) == 0 || strings.TrimSpace(r.ProtoBases.At) == "" {
+		return []string{"it records no proto_bases: the proto gate's base set is missing or empty"}
+	}
+	var p []string
+	if r.Commit == "" {
+		p = append(p, "it records no proved commit to bind proto_bases.at to")
+	} else if r.ProtoBases.At != r.Commit {
+		p = append(p, fmt.Sprintf("proto_bases.at is %s, not the proved commit %s", r.ProtoBases.At, r.Commit))
+	}
+	seen := map[string]bool{}
+	for _, pb := range r.ProtoBases.Bases {
+		if !releaseTagNameRE.MatchString(pb.Tag) {
+			p = append(p, fmt.Sprintf("proto_bases names tag %q, which is not vMAJOR.MINOR.PATCH", pb.Tag))
+		}
+		if seen[pb.Tag] {
+			p = append(p, fmt.Sprintf("proto_bases lists tag %s twice", pb.Tag))
+		}
+		seen[pb.Tag] = true
+	}
+	canonical, err := canonicalProtoBasesJSON(*r.ProtoBases)
+	if err != nil {
+		p = append(p, "the recorded proto_bases cannot be hashed: "+err.Error())
+		return p
+	}
+	sum := sha256.Sum256(canonical)
+	want := hex.EncodeToString(sum[:])
+	var got []string
+	for _, g := range r.Gates {
+		if g.Gate == "proto" {
+			got = append(got, g.ProtoBasesSHA256)
+		}
+	}
+	if len(got) == 0 {
+		p = append(p, "the proto gate did not record the base set it checked")
+	}
+	for _, h := range got {
+		if h == "" {
+			p = append(p, "the proto gate recorded no checked-set sha256")
+			continue
+		}
+		if h != want {
+			p = append(p, fmt.Sprintf("the proto gate checked a different base set (%s) than the proof's recorded proto_bases (%s)", short(h), short(want)))
+		}
+	}
+	return p
+}
+
+// protoProofBindingProblems binds the recorded proto base set to the proved
+// commit and to local git: proto_bases.at must name the proved commit, every
+// recorded release tag must resolve locally to the recorded peeled commit, and
+// the recorded base set must equal the set computed from local release tags and
+// ancestry for the proved commit. A release tag not fetched locally is outside
+// this local check; make merge-check's origin recomputation covers that.
+func protoProofBindingProblems(r proofRecord, dir string) []string {
+	if r.Tier != tierFull && r.Tier != tierRelease || r.ProtoBases == nil || len(r.ProtoBases.Bases) == 0 || r.Commit == "" {
+		return nil
+	}
+	var p []string
+	shallow, scode, sstderr, serr := localGit(dir, "rev-parse", "--is-shallow-repository")
+	if serr != nil || scode != 0 {
+		p = append(p, fmt.Sprintf("cannot tell whether the repository is shallow for proto_bases: %v %s", serr, strings.TrimSpace(sstderr)))
+	} else if strings.TrimSpace(shallow) == "true" {
+		p = append(p, "the repository is shallow: proto_bases ancestry cannot be checked; fetch the full history")
+	}
+	atOut, code, stderr, err := localGit(dir, "rev-parse", "--verify", "--quiet", r.ProtoBases.At+"^{commit}")
+	if err != nil || code != 0 {
+		msg := fmt.Sprintf("proto_bases.at %s does not resolve to a local commit", r.ProtoBases.At)
+		if s := strings.TrimSpace(stderr); s != "" {
+			msg += ": " + s
+		} else if err != nil {
+			msg += ": " + err.Error()
+		}
+		p = append(p, msg)
+	} else if resolved := strings.TrimSpace(atOut); resolved != r.Commit {
+		p = append(p, fmt.Sprintf("proto_bases.at %s resolves to %s, not the proved commit %s", r.ProtoBases.At, resolved, r.Commit))
+	}
+	for _, pb := range r.ProtoBases.Bases {
+		out, code, _, err := localGit(dir, "rev-parse", "--verify", "--quiet", "refs/tags/"+pb.Tag+"^{commit}")
+		if err != nil || code != 0 {
+			p = append(p, fmt.Sprintf("recorded proto base tag %s is not a local release tag", pb.Tag))
+			continue
+		}
+		if local := strings.TrimSpace(out); local != pb.Commit {
+			p = append(p, fmt.Sprintf("recorded proto base tag %s peels to %s, not its recorded commit %s", pb.Tag, local, pb.Commit))
+		}
+	}
+	tags, err := localProtoReleaseTags(dir)
+	if err != nil {
+		p = append(p, "local release tags cannot be read to check the proto base set: "+err.Error())
+		return p
+	}
+	expected, _, err := computeProtoBases(dir, r.Commit, tags)
+	if err != nil {
+		p = append(p, fmt.Sprintf("the required proto base set for %s cannot be computed from local release tags: %v", short(r.Commit), err))
+		return p
+	}
+	if !sameProtoBases(expected.Bases, r.ProtoBases.Bases) {
+		p = append(p, fmt.Sprintf("the required proto base set for %s is %s, and the proof records %s", short(r.Commit), formatProtoBases(expected.Bases), formatProtoBases(r.ProtoBases.Bases)))
+	}
+	return p
+}
+
+// localProtoReleaseTags lists the local vMAJOR.MINOR.PATCH tags, peeled to
+// their commits, in the shape computeProtoBases reads.
+func localProtoReleaseTags(dir string) ([]remoteReleaseTag, error) {
+	g := releaseGit{dir: dir}
+	tags, err := g.listReleaseTags()
+	if err != nil {
+		return nil, err
+	}
+	out := make([]remoteReleaseTag, 0, len(tags))
+	for _, t := range tags {
+		out = append(out, remoteReleaseTag{Tag: t.Name(), Commit: t.Commit, Ver: t.Version})
+	}
+	return out, nil
+}
+
+func sameProtoBases(a, b []protoBase) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	m := make(map[string]string, len(a))
+	for _, pb := range a {
+		m[pb.Tag] = pb.Commit
+	}
+	for _, pb := range b {
+		if m[pb.Tag] != pb.Commit {
+			return false
+		}
+	}
+	return true
+}
+
+func formatProtoBases(bases []protoBase) string {
+	if len(bases) == 0 {
+		return "none"
+	}
+	parts := make([]string, len(bases))
+	for i, pb := range bases {
+		parts[i] = pb.Tag + "=" + short(pb.Commit)
+	}
+	return strings.Join(parts, ", ")
+}
+
+// protoBasesOriginProblems compares a proof's recorded base set with the set
+// recomputed from origin by the caller (make merge-check's precheck). It binds
+// the tag/commit pairs, not proto_bases.at, so a proof whose commit message was
+// amended with the same tree stays valid while a changed required set does not.
+func protoBasesOriginProblems(r proofRecord, expected protoBasesFile) []string {
+	if r.Tier != tierFull && r.Tier != tierRelease {
+		return nil
+	}
+	if r.ProtoBases == nil || len(r.ProtoBases.Bases) == 0 {
+		return []string{"it records no proto_bases to compare with origin's required base set"}
+	}
+	if len(expected.Bases) == 0 {
+		return []string{"the origin proto base set is empty"}
+	}
+	if !sameProtoBases(expected.Bases, r.ProtoBases.Bases) {
+		return []string{fmt.Sprintf("the required proto base set from origin is %s, and the proof records %s", formatProtoBases(expected.Bases), formatProtoBases(r.ProtoBases.Bases))}
+	}
+	return nil
 }
 
 // candidateCommitProblems holds a candidate to what develop takes: one commit, a

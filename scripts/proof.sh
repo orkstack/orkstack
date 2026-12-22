@@ -302,7 +302,7 @@ if [ -n "$PART" ]; then
 	exit $?
 fi
 
-ALL_GATES="temporal binaries integration-compile lint build unit vet-integration images integration activity-fixture ui-check ui-unit alerts race race-repeat fuzz gpu ui-e2e observability"
+ALL_GATES="temporal binaries integration-compile lint proto build unit vet-integration images integration activity-fixture ui-check ui-unit alerts race race-repeat fuzz gpu ui-e2e observability"
 declare -A RUN=()
 SPEC_ARGS=()
 cleanup_tmp() {
@@ -310,7 +310,7 @@ cleanup_tmp() {
 }
 trap cleanup_tmp EXIT
 
-for g in lint build unit vet-integration images integration activity-fixture ui-check ui-unit alerts race ui-e2e observability; do RUN[$g]=1; done
+for g in lint proto build unit vet-integration images integration activity-fixture ui-check ui-unit alerts race ui-e2e observability; do RUN[$g]=1; done
 if [ "$TIER" = nightly ]; then
 	# The nightly tier runs the deferred tests and spec files and its two
 	# lanes, and nothing else: the integration tests
@@ -533,6 +533,47 @@ if runs integration && [ "$TIER" != nightly ]; then
 		;;
 	esac
 fi
+# The proto gate's base set and the tools/buf tool module: only a tier that
+# runs the proto gate (full and release) reads origin's tags here, before any
+# gate starts. The bases file stays under $PR_TMP until the proof directory
+# exists; the download writes only the module cache.
+PROTO_BASES=""
+if runs proto; then
+	if ! rev="$(git rev-parse HEAD)"; then
+		say "proof: git rev-parse HEAD failed, so the proof fails"
+		exit 1
+	fi
+	"$PR" proto-bases -at "$rev" -o "$PR_TMP/proto-bases.json" >"$PR_TMP/proto-bases.log" 2>&1
+	rc=$?
+	case $rc in
+	0) ;;
+	77)
+		say "proof: prerequisites absent, nothing measured, nothing written:
+  - origin's release tags for the proto gate: $(tail -n1 "$PR_TMP/proto-bases.log")"
+		exit 77
+		;;
+	*)
+		say "proof: origin's release tags could not be read for the proto gate, so the proof fails:"
+		sed 's/^/  /' "$PR_TMP/proto-bases.log"
+		exit 1
+		;;
+	esac
+	"$REPO/scripts/tools-buf.sh" download >"$PR_TMP/tools-buf.log" 2>&1
+	rc=$?
+	case $rc in
+	0) PROTO_BASES="$PR_TMP/proto-bases.json" ;;
+	77)
+		say "proof: prerequisites absent, nothing measured, nothing written:
+  - the tools/buf module: $(tail -n1 "$PR_TMP/tools-buf.log")"
+		exit 77
+		;;
+	*)
+		say "proof: tools/buf download failed, so the proof fails:"
+		sed 's/^/  /' "$PR_TMP/tools-buf.log"
+		exit 1
+		;;
+	esac
+fi
 
 # ---- what dead proofs left -----------------------------------------------------
 # A proof that was stopped or killed, and a failing test process, leave
@@ -550,6 +591,7 @@ mkdir "$DIR/artifacts" "$DIR/bin"
 mv "$PR_TMP/cleanup.log" "$DIR/cleanup.log"
 grep -m1 '^cleanup:' "$DIR/cleanup.log" >"$DIR/setup.log" || echo 'cleanup: did not finish (cleanup.log says why)' >"$DIR/setup.log"
 mv "$PR" "$DIR/bin/proofrun"
+if [ -n "$PROTO_BASES" ] && [ -f "$PROTO_BASES" ]; then cp "$PROTO_BASES" "$DIR/proto-bases.json"; fi
 rm -rf "$PR_TMP"
 PR_TMP=""
 PR="$DIR/bin/proofrun"
@@ -655,7 +697,13 @@ run() { # <gate> <log> <command...>
 		"$@" >"$logfile" 2>&1 || code=$?
 	fi
 	if [ "$code" -ne 0 ] && [ "$result" != stopped ]; then result=fail; fi
-	printf '%s\t%s\t%s\t%s\t%s\n' "$gate" "$result" "$((SECONDS - started))" "$logname" "$shown" >>"$GATES_TSV"
+	local gate_hash=""
+	if [ "$gate" = proto ] && [ -s "$DIR/proto-gate.sha256" ]; then gate_hash="$(head -n1 "$DIR/proto-gate.sha256")"; fi
+	if [ -n "$gate_hash" ]; then
+		printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$gate" "$result" "$((SECONDS - started))" "$logname" "$shown" "$gate_hash" >>"$GATES_TSV"
+	else
+		printf '%s\t%s\t%s\t%s\t%s\n' "$gate" "$result" "$((SECONDS - started))" "$logname" "$shown" >>"$GATES_TSV"
+	fi
 	case "$result" in
 	pass) say "   $gate: pass ($((SECONDS - started))s) -> $logfile" ;;
 	stopped) say "   $gate: $shown ($((SECONDS - started))s) -> $logfile" ;;
@@ -789,6 +837,7 @@ if ! "$PR" touches -base "$BASE_COMMIT" -gate-files >"$DIR/lists-changed.json" 2
 fi
 in_ui() { (cd "$REPO/ui" && "$@"); }
 step lint lint.log make lint
+step proto proto.log env PROOF_PROTO_SHA256_OUT="$DIR/proto-gate.sha256" "$PR" proto-check -bases "$DIR/proto-bases.json"
 step build build.log go build ./...
 step unit unit.log env ORK_PROOF_DIR="$DIR/artifacts" "$PR" unit -out "$DIR" \
 	-quarantine scripts/proof-quarantine.txt -quarantine-base "$DIR/quarantine-base.txt"
@@ -1033,6 +1082,7 @@ if [ -z "$FF_TRIGGER" ]; then
 	fi
 	if runs integration; then
 		integ_args=(-out "$DIR" -bin "$DIR/bin/test" -jobs "$PROOF_JOBS" -namespace-prefix "$PROOF_ID" -tier "$TIER" -proof-id "$PROOF_ID" -base-ref "$BASE" -base-commit "$BASE_COMMIT" -merge-base "$MERGE_BASE" -print-progress -quarantine scripts/proof-quarantine.txt -quarantine-base "$DIR/quarantine-base.txt" -lists-changed "$DIR/lists-changed.json")
+		if [ -f "$DIR/proto-bases.json" ]; then integ_args+=(-proto-bases "$DIR/proto-bases.json"); fi
 		case "$TIER" in
 		full) integ_args+=(-nightly-mode defer -nightly-base "$DIR/nightly-base.txt") ;;
 		release) integ_args+=(-nightly-mode include) ;;

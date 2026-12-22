@@ -2,6 +2,7 @@ package api
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"fmt"
 
@@ -18,10 +19,18 @@ const (
 	codecNameJSONCharsetUTF8 = codecNameJSON + "; charset=utf-8"
 )
 
+// RequestRefusedCounter counts Connect requests refused because they send a
+// field or enum value the server's descriptor reserves, once per request and
+// by the request message's full name. Nil is a no-op.
+type RequestRefusedCounter interface {
+	CountRequestRefusedReserved(ctx context.Context, message string)
+}
+
 // jsonCodec replaces Connect's built-in JSON codec with a decoder that accepts
 // enum values in either spelling — "SUCCEEDED" and "STATUS_SUCCEEDED" both
 // parse — so a hand-written client may send the short form the CLI and the
-// WebSocket bridge emit.
+// WebSocket bridge emit. It also refuses a field or enum value a descriptor
+// reserves, which Connect's DiscardUnknown would otherwise drop or accept.
 //
 // Responses keep protojson's canonical prefixed names. Generated browser
 // clients (protobuf-es `fromJson`) reject an enum value they do not declare,
@@ -29,7 +38,8 @@ const (
 // not been regenerated. The surfaces OrkStack renders itself — orkctl --json
 // and the WebSocket bridge — use MarshalJSON and emit the short form.
 type jsonCodec struct {
-	name string
+	name     string
+	refusals RequestRefusedCounter
 }
 
 var (
@@ -37,11 +47,30 @@ var (
 )
 
 // HandlerOptions are the Connect options every OrkStack handler is built with.
-func HandlerOptions() []connect.HandlerOption {
-	return []connect.HandlerOption{
-		connect.WithCodec(jsonCodec{name: codecNameJSON}),
-		connect.WithCodec(jsonCodec{name: codecNameJSONCharsetUTF8}),
+// An optional counter records each reserved-field refusal once, in the codecs.
+func HandlerOptions(counters ...RequestRefusedCounter) []connect.HandlerOption {
+	var refusals RequestRefusedCounter
+	for _, counter := range counters {
+		if counter != nil {
+			refusals = counter
+			break
+		}
 	}
+	return []connect.HandlerOption{
+		connect.WithCodec(jsonCodec{name: codecNameJSON, refusals: refusals}),
+		connect.WithCodec(jsonCodec{name: codecNameJSONCharsetUTF8, refusals: refusals}),
+		connect.WithCodec(protoCodec{refusals: refusals}),
+	}
+}
+
+// countRequestRefusedReserved records one reserved refusal by the request
+// message's full name. The codec is the one counting place: a stream's RPC
+// metric reports the call's code, not a second refusal count.
+func countRequestRefusedReserved(counter RequestRefusedCounter, message proto.Message) {
+	if counter == nil {
+		return
+	}
+	counter.CountRequestRefusedReserved(context.Background(), string(message.ProtoReflect().Descriptor().FullName()))
 }
 
 func (c jsonCodec) Name() string { return c.name }
@@ -66,6 +95,11 @@ func (c jsonCodec) Unmarshal(data []byte, message any) error {
 	// and server must not be fatal.
 	options := protojson.UnmarshalOptions{DiscardUnknown: true}
 	if err := UnmarshalJSONOptions(options, data, protoMessage); err != nil {
+		var refused *reservedError
+		if errors.As(err, &refused) {
+			countRequestRefusedReserved(c.refusals, protoMessage)
+			return err
+		}
 		return fmt.Errorf("unmarshal into %T: %w", message, err)
 	}
 	return nil

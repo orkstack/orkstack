@@ -94,10 +94,14 @@ Three rules follow and are enforced everywhere below:
 stale stored document can never be re-read as a pool selection or an image.
 The DSL compiler decodes strictly: a document carrying any key the schema does
 not define is refused. `make proto` runs `buf lint` and `buf generate`;
-`make proto-breaking`, which `ci.yml` › `proto` runs on every push (except to a Dependabot branch) and pull
-request, runs `buf breaking` against the first release, v0.1.0, under
-`buf.yaml`'s `FILE` rules, so a renumbered, retyped or removed field turns
-that job red. It is not part of the merge gate (`proof`).
+`make proto-breaking` runs `buf breaking` against origin's release tags in the
+tree's history (the newest release tag the tree descends from, B, and for each
+series not newer than B the newest patch whose commit is not in its history),
+under `buf.yaml`'s `WIRE_JSON` rules. It is a gate of the full proof and of
+`make merge-check`. A renumbered or retyped field fails, and so does a removed
+element that `scripts/proto-removals.txt` does not list with its BREAKING
+entry and its reason. A removed field reserves its number, its name and its
+JSON name, and the API refuses a request that still sends it.
 
 **Additive contexts are set only when used.** Every optional context added to
 `ExecuteTaskInput` after field 22 — `telemetry = 23`, `pin = 24`,

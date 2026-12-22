@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	orkstackv1 "github.com/orkstack/orkstack/gen/go/orkstack/v1"
 	"github.com/orkstack/orkstack/internal/apidocs"
 
 	"github.com/orkstack/orkstack/internal/testsupport/must"
@@ -144,5 +145,37 @@ func TestAPIDocs_RenderOnlyWhatAClientReaches(t *testing.T) {
 		if strings.Contains(doc, internal) {
 			t.Errorf("the reference renders the engine-internal %q", strings.TrimSpace(internal))
 		}
+	}
+}
+
+// TestAPIDocs_RemovedFieldRecipeNamesAReservedField: the refusal recipe on the
+// reference's opening page must be true at this tree. It sends ListRunsRequest's
+// removed status selector, which the descriptor reserves and no longer declares.
+func TestAPIDocs_RemovedFieldRecipeNamesAReservedField(t *testing.T) {
+	doc := render(t)
+	for _, want := range []string{
+		`-d '{"status":"RUNNING"}' \`,
+		`http://127.0.0.1:8080/orkstack.v1.RunService/ListRuns`,
+	} {
+		if !strings.Contains(doc, want) {
+			t.Errorf("the API reference lacks the refused-field recipe line %q", want)
+		}
+	}
+	if strings.Contains(doc, "StreamTaskLogs") && strings.Contains(doc, `-d '{"runId":"ork-1","taskId":"task-1","from_seq":1}'`) {
+		t.Error("the API reference still shows from_seq as a removed field; this tree still declares it")
+	}
+	md := (&orkstackv1.ListRunsRequest{}).ProtoReflect().Descriptor()
+	if md.Fields().ByName("status") != nil {
+		t.Fatal("ListRunsRequest still declares status; the API reference recipe must name a reserved field")
+	}
+	reserved := md.ReservedNames()
+	found := false
+	for i := 0; i < reserved.Len(); i++ {
+		if reserved.Get(i) == "status" {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatal("ListRunsRequest does not reserve status; the API reference recipe would not be refused")
 	}
 }

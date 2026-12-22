@@ -107,6 +107,68 @@ func TestProto_ReadsDashAsUnderscore(t *testing.T) {
 	}
 }
 
+// The reserved check and Proto share one set of accepted spellings: a
+// reserved value's name matches under every spelling Candidates produces, and
+// under no spelling it does not. Every enum with a reserved name is checked.
+func TestEnumname_ProtoAndTheReservedCheckShareCandidates(t *testing.T) {
+	checked := 0
+	for _, enum := range orkstackEnums(t) {
+		reserved := enum.ReservedNames()
+		if reserved.Len() == 0 {
+			continue
+		}
+		prefix := enumname.Prefix(enum)
+		for i := 0; i < reserved.Len(); i++ {
+			want := string(reserved.Get(i))
+			checked++
+			short := strings.TrimPrefix(want, prefix)
+			variants := []string{
+				want,
+				short,
+				strings.ToLower(want),
+				strings.ToLower(short),
+				strings.ReplaceAll(strings.ToLower(want), "_", "-"),
+				strings.ReplaceAll(strings.ToLower(short), "_", "-"),
+				strings.ReplaceAll(want, "_", "-"),
+			}
+			for _, variant := range variants {
+				if enumname.Proto(enum, variant) != variant {
+					t.Errorf("%s: Proto(%q) resolved to declared value %q; a reserved name must not",
+						enum.FullName(), variant, enumname.Proto(enum, variant))
+				}
+				candidates := enumname.Candidates(enum, variant)
+				found := false
+				for _, candidate := range candidates {
+					if candidate == want {
+						found = true
+					}
+				}
+				if got := enumname.IsReserved(enum, variant); got != found || !got {
+					t.Errorf("%s: IsReserved(%q) = %v, but Candidates(%q) = %q matches reserved %q: %v",
+						enum.FullName(), variant, got, variant, candidates, want, found)
+				}
+			}
+			// A name no candidate of which is reserved matches nothing.
+			for _, other := range []string{"", "NOT_A_RESERVED_VALUE", "x" + want + "x"} {
+				has := false
+				for _, candidate := range enumname.Candidates(enum, other) {
+					for j := 0; j < reserved.Len(); j++ {
+						if candidate == string(reserved.Get(j)) {
+							has = true
+						}
+					}
+				}
+				if got := enumname.IsReserved(enum, other); got != has {
+					t.Errorf("%s: IsReserved(%q) = %v; Candidates says %v", enum.FullName(), other, got, has)
+				}
+			}
+		}
+	}
+	if checked == 0 {
+		t.Fatal("no orkstack.v1 enum reserves a value name; the test checked nothing")
+	}
+}
+
 func TestPrefix(t *testing.T) {
 	for _, tc := range []struct {
 		enum protoreflect.EnumDescriptor

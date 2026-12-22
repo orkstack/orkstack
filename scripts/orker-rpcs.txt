@@ -1,0 +1,10 @@
+/orkstack.v1.AttemptService/CommitResult
+/orkstack.v1.AttemptService/GetPayloadKey
+/orkstack.v1.AuthService/GetSignin
+/orkstack.v1.EventSourceHostService/ConfirmInstance
+/orkstack.v1.EventSourceHostService/OfferMessage
+/orkstack.v1.EventSourceHostService/ProbeEventSource
+/orkstack.v1.EventSourceHostService/ReportInstance
+/orkstack.v1.EventSourceHostService/RequestEventSourcePause
+/orkstack.v1.EventSourceHostService/StartMessageRun
+/orkstack.v1.IdentityService/MintAttemptTokens

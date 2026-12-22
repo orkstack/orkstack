@@ -143,7 +143,7 @@ func newMux(svc *Service, opts MuxOptions) (*http.ServeMux, []string) {
 		// Outermost, so a call authorization refuses is counted with its code.
 		interceptors = append([]connect.Interceptor{rpcMetricsInterceptor{m: opts.RPCMetrics}}, interceptors...)
 	}
-	handlerOptions := append(HandlerOptions(),
+	handlerOptions := append(HandlerOptions(opts.RPCMetrics),
 		connect.WithInterceptors(interceptors...),
 		connect.WithReadMaxBytes(int(requestMaxBytes)),
 		connect.WithCompression("gzip",

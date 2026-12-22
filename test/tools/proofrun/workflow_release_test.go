@@ -273,8 +273,8 @@ func TestReleaseWorkflow_ValidateRunsReleaseCheck(t *testing.T) {
 	_, rel := v.step(t, "releases")
 	requireAll(t, "the releases step", rel.Run, "gh api --paginate", "/releases?per_page=100", "tag_name", "draft", "author", "assets")
 	_, co := v.step(t, "actions/checkout")
-	if co.With["fetch-depth"] != 0 {
-		t.Errorf("validate's checkout has fetch-depth %v, want 0: release-check reads origin/develop, origin/main and every tag", co.With["fetch-depth"])
+	if co.With["fetch-depth"] != 0 || co.With["fetch-tags"] != true {
+		t.Errorf("validate's checkout has fetch-depth %v, fetch-tags %v; want 0 and true: release-check and proto-check read every tag", co.With["fetch-depth"], co.With["fetch-tags"])
 	}
 	for _, out := range []string{"version", "kind", "latest", "published", "main_sha", "tags_digest", "abandon", "highest", "base_tag"} {
 		if v.Outputs[out] == "" {

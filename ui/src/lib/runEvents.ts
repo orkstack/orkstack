@@ -99,7 +99,11 @@ export function watchRunEvents(
 		socket.onmessage = (msg) => {
 			let event: Event;
 			try {
-				event = fromJson(EventSchema, withProtoEnumNames(JSON.parse(String(msg.data)), EventSchema));
+				event = fromJson(
+					EventSchema,
+					withProtoEnumNames(JSON.parse(String(msg.data)), EventSchema),
+					{ ignoreUnknownFields: true }
+				);
 			} catch (err) {
 				// A frame the client cannot read is skipped, never silently:
 				// the page would otherwise miss a transition with no trace.

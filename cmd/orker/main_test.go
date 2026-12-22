@@ -7,6 +7,7 @@ import (
 	"io"
 	"log/slog"
 	"os"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -372,8 +373,9 @@ func TestWorkerOptions_APinHostOnAVersionedDeploymentIsAcceptedByTheSDK(t *testi
 		t.Fatalf("this test asserts nothing: UseVersioning=%v EnableSessionWorker=%v",
 			options.DeploymentOptions.UseVersioning, options.EnableSessionWorker)
 	}
-	//lint:ignore SA1019 asserting the deprecated flag stays unset is the point
-	if options.UseBuildIDForVersioning {
+	// Read the deprecated field through reflection so asserting it stays
+	// unset selects no deprecated field (design PROTO-BREAKING point 5).
+	if f := reflect.ValueOf(options).FieldByName("UseBuildIDForVersioning"); f.IsValid() && f.Bool() {
 		t.Fatal("Deployment.Apply set the deprecated UseBuildIDForVersioning; the SDK panics on " +
 			"that flag together with EnableSessionWorker, so a pin host could not boot versioned")
 	}

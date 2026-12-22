@@ -1,19 +1,5 @@
 # OrkStack — developer entrypoints. Single Go module; UI is a Bun project.
 SHELL := /bin/bash
-# Where `make tools` installs buf, and therefore where `make proto` has to
-# find it on PATH. `go install` writes to GOBIN when it is set and to
-# GOPATH/bin otherwise — and those are different
-# directories the moment a toolchain manager is involved, because mise and
-# friends export GOBIN to a version-specific path while GOPATH still points at
-# $HOME/go. Assuming GOPATH/bin put the tools on PATH only by accident: it held
-# when the manager's GOBIN happened to be on PATH already, and left `buf: not
-# found` behind when it was not. GOPATH defaults to $HOME/go, so the fallback
-# is the same directory `go install` would have chosen.
-GOBIN_DIR := $(shell go env GOBIN)
-ifeq ($(GOBIN_DIR),)
-GOBIN_DIR := $(HOME)/go/bin
-endif
-export PATH := $(GOBIN_DIR):$(PATH)
 
 COMPOSE := docker compose -f deploy/docker-compose.yml
 
@@ -22,34 +8,27 @@ help: ## Show this help
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | sort | awk 'BEGIN{FS=":.*?## "}{printf "  \033[36m%-18s\033[0m %s\n",$$1,$$2}'
 
 ## ---- codegen ----
+# The buf `make proto` and `make proto-breaking` run is the one tools/buf pins,
+# built by scripts/tools-buf.sh: no Docker image, no Docker Hub pull.
+BUF_VERSION = $(shell sed -n 's/^[[:space:]]*github.com\/bufbuild\/buf v\([0-9][0-9.]*\)$$/\1/p' tools/buf/go.mod | head -n1)
+
 .PHONY: proto
-proto: ## Regenerate Go/TS and docs/API.md from proto
-	buf lint
-	buf generate
+proto: ## Regenerate Go/TS and docs/API.md from proto with the buf tools/buf pins
+	@set -euo pipefail; work="$$(mktemp -d)"; trap 'rm -rf "$$work"' EXIT; \
+	scripts/tools-buf.sh download; \
+	scripts/tools-buf.sh build "$$work/buf"; \
+	"$$work/buf" lint; \
+	"$$work/buf" generate; \
 	go run ./internal/apidocs/cmd/genapidocs
 
-# PROTO_BASE is the release the proto contract is checked against: the first,
-# so no change breaks a client of any release since. buf runs from the image
-# deploy/buf-image.txt pins, with no network, against the tag's own tree,
-# which git exports; buf.yaml's breaking rules decide.
-PROTO_BASE ?= v0.1.0
-# A literal #, which a recipe-free line would otherwise read as a comment.
-HASH := \#
-BUF_IMAGE = $(shell grep -v -e '^$(HASH)' -e '^$$' deploy/buf-image.txt | head -1)
-# BUF_VERSION is that image's release, which `make tools` installs too, so the
-# buf that lints and generates is the buf that checks.
-BUF_VERSION = $(patsubst bufbuild/buf:%,%,$(firstword $(subst @, ,$(BUF_IMAGE))))
-
 .PHONY: proto-breaking
-proto-breaking: ## Refuse a proto change that breaks the release PROTO_BASE's contract (default v0.1.0), with the pinned buf
-	@test -n "$(BUF_IMAGE)" || { echo "proto-breaking: deploy/buf-image.txt names no image" >&2; exit 2; }
-	@git rev-parse -q --verify "refs/tags/$(PROTO_BASE)^{commit}" >/dev/null || \
-		{ echo "proto-breaking: no tag $(PROTO_BASE) in this clone; fetch it: git fetch origin tag $(PROTO_BASE)" >&2; exit 2; }
-	@set -euo pipefail; base="$$(mktemp -d)"; trap 'rm -rf "$$base"' EXIT; \
-	git archive "refs/tags/$(PROTO_BASE)" buf.yaml proto | tar -x -C "$$base"; \
-	docker run --rm --network none --user "$$(id -u):$$(id -g)" -e HOME=/tmp \
-		-v "$(CURDIR):/work:ro" -v "$$base:/base:ro" -w /work "$(BUF_IMAGE)" breaking --against /base; \
-	echo "proto-breaking: the proto contract keeps $(PROTO_BASE)'s"
+proto-breaking: ## Refuse a proto change that breaks origin's release tags in the tree's history (buf.yaml WIRE_JSON, tools/buf's pinned buf)
+	@set -euo pipefail; work="$$(mktemp -d)"; trap 'rm -rf "$$work"' EXIT; \
+	scripts/tools-buf.sh download; \
+	go build -o "$$work/proofrun" ./test/tools/proofrun; \
+	rev="$$(git rev-parse HEAD)"; \
+	"$$work/proofrun" proto-bases -at "$$rev" -o "$$work/proto-bases.json"; \
+	"$$work/proofrun" proto-check -bases "$$work/proto-bases.json"
 
 .PHONY: config-defaults
 config-defaults: ## Regenerate deploy/orkstack.defaults.yaml from the code's defaults
@@ -69,19 +48,6 @@ tsgen: ## Install UI codegen deps and regenerate Go+TS clients from proto
 	ui/node_modules/.bin/buf lint
 	ui/node_modules/.bin/buf generate
 	go run ./internal/apidocs/cmd/genapidocs
-
-.PHONY: tools
-# buf is installed at the release deploy/buf-image.txt pins (BUF_VERSION), the
-# buf `make proto-breaking` checks with, and ui/package.json must pin that same
-# release for @bufbuild/buf, the buf `make tsgen` runs: the recipe refuses the
-# two apart. buf is not a go.mod tool directive because its module graph would
-# join this module's. The Go protoc plugins and the linters are tool
-# directives and need no install.
-tools: ## Install buf, the codegen driver `make proto` runs
-	@test -n "$(BUF_VERSION)" || { echo "tools: deploy/buf-image.txt names no buf release" >&2; exit 2; }
-	@v="$$(sed -n 's/^[[:space:]]*"@bufbuild\/buf": "\([0-9][0-9.]*\)",*$$/\1/p' ui/package.json)"; \
-	test "$$v" = "$(BUF_VERSION)" || { echo "tools: ui/package.json pins @bufbuild/buf '$$v', deploy/buf-image.txt pins buf $(BUF_VERSION)" >&2; exit 2; }
-	go install github.com/bufbuild/buf/cmd/buf@v$(BUF_VERSION)
 
 ## ---- build ----
 #
@@ -265,11 +231,14 @@ STATICCHECK_BIN = $(shell go tool -n staticcheck)
 # 1.47.0: every released Temporal server needs go.opentelemetry.io/otel/log
 # v0.20, which holds the family at 1.46. Make it fail again, like the main
 # module, once the Temporal server moves to otel/log v1 (decided 2026-12-03).
-.PHONY: vuln
-vuln: ## Scan for reachable known vulnerabilities with the pinned govulncheck (needs the network; in no lint or proof gate)
+.PHONY: vuln vuln-tools-buf
+vuln: vuln-tools-buf ## Scan for reachable known vulnerabilities with the pinned govulncheck (needs the network; in no lint or proof gate)
 	go tool govulncheck ./...
 	go tool govulncheck -C images/sources ./...
 	go tool govulncheck -C test/tools/temporal-authz ./... || [ $$? -eq 3 ]
+
+vuln-tools-buf: ## Scan the tool packages of tools/buf by import path (needs the network; in no lint or proof gate)
+	go tool govulncheck -C tools/buf github.com/bufbuild/buf/cmd/buf
 
 # vuln-js and vuln-images read advisory databases over the network too, so like
 # vuln they are in no lint or proof gate; nightly.yml runs both. vuln-js audits
@@ -358,11 +327,13 @@ check: ## The contributor's fast path, no Docker: gofmt, vet, vet the integratio
 	cd ui && bun install --frozen-lockfile && bun run check && bun test test/
 
 .PHONY: merge-check
-merge-check: build lint test ## Gate a merge: build, lint, unit, vet the integration suites; with PROOF=proof/<name>, also require that full proof of exactly this tree, with NIGHTLY=proof/<name> verify that nightly proof of develop's tip (AGENTS.md §11.3; none is required), and with GPU=proof/<name> that GPU-host-tier proof of this tree (required when the change touches a path scripts/proof-gpu-tests.txt names, or a spec scripts/proof-gpu-specs.txt lists)
+merge-check: build lint test proto-breaking ## Gate a merge: build, lint, unit, vet the integration suites and the proto check against origin's release tags; with PROOF=proof/<name>, also require that full proof of exactly this tree, with NIGHTLY=proof/<name> verify that nightly proof of develop's tip (AGENTS.md §11.3; none is required), and with GPU=proof/<name> that GPU-host-tier proof of this tree (required when the change touches a path scripts/proof-gpu-tests.txt names, or a spec scripts/proof-gpu-specs.txt lists)
 	go vet -tags=integration ./...
 	@echo "merge-check OK: the tree builds, passes lint and unit tests, and its integration suites compile"
 ifneq ($(strip $(PROOF)),)
-	go run ./test/tools/proofrun verify -proof $(PROOF) $(if $(NIGHTLY),-nightly $(NIGHTLY)) $(if $(GPU),-gpu $(GPU))
+	@set -euo pipefail; bases="$$(mktemp)"; trap 'rm -f "$$bases"' EXIT; \
+	go run ./test/tools/proofrun proto-bases -at "$$(git rev-parse HEAD)" -o "$$bases"; \
+	go run ./test/tools/proofrun verify -proof $(PROOF) -proto-bases "$$bases" $(if $(NIGHTLY),-nightly $(NIGHTLY)) $(if $(GPU),-gpu $(GPU))
 else
 	@echo "NOTE: COMPILE, not run. Without PROOF=proof/<name> this gate needs no"
 	@echo "      infrastructure, and an integration test can be red while it is green."

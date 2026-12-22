@@ -9,9 +9,9 @@ name: ci
 #            estimated at two (docs/PROOFS.md §11.5).
 #   vuln     govulncheck over the module: the one job that needs the network
 #            (vuln.go.dev), so it is a job of its own and in no proof.
-#   proto    buf breaking: the proto contract against the first release,
-#            v0.1.0 (make proto-breaking), with the buf deploy/buf-image.txt
-#            pins.
+#   proto    buf breaking: the proto contract against origin's release tags
+#            in the tree's history (make proto-breaking), with the buf the
+#            tools/buf module pins. No Docker.
 
 on:
   # `check` runs on every push and every pull request. A Dependabot branch
@@ -81,8 +81,9 @@ jobs:
         run: make vuln
 
   proto:
-    # Every tag is fetched, so the tree of the release compared with is
-    # there; buf itself runs with no network.
+    # Every tag is fetched, so the release tags the base set is computed from
+    # and their commits are there. buf runs from the tools/buf module on the
+    # host; no Docker.
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
@@ -91,14 +92,18 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         timeout-minutes: 3
         with:
+          # Every commit and every tag: proto-bases resolves origin's release
+          # tags and proto-check resolves each recorded tag locally.
           fetch-depth: 0
+          fetch-tags: true
           persist-credentials: false
-      # Docker Hub pulls go through its mirror, set before any container or
-      # builder of this job starts (.github/actions/registry-mirror): buf
-      # runs from its Docker Hub image.
-      - name: registry mirror
-        uses: ./.github/actions/registry-mirror
-        timeout-minutes: 3
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        timeout-minutes: 5
+        with:
+          go-version: "1.27.5"
+          cache-dependency-path: |
+            go.sum
+            tools/buf/go.sum
       - name: proto-breaking
         timeout-minutes: 10
         run: make proto-breaking

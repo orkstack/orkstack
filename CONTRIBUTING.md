@@ -221,8 +221,9 @@ observability profile's containers and volumes, the local artifact store,
 the Orker's work directory (a workspace an Orker left read-only included) and
 all build output. The repository itself is untouched.
 
-The individual steps are there when you want them: `make tools` (buf at
-the release `deploy/buf-image.txt` pins), `make proto`, `make infra-up`, `make build`, `make run-ork`, `make run-orker`.
+The individual steps are there when you want them: `make proto` (with the buf
+that `tools/buf` pins and `scripts/tools-buf.sh` builds), `make infra-up`,
+`make build`, `make run-ork`, `make run-orker`.
 `make infra-up-observability` adds a local Grafana stack
 ([deploy/observability](./deploy/observability/README.md)).
 To run the UI by hand, `cd ui && bun run dev`: Vite serves it with hot
@@ -536,9 +537,26 @@ procedures — is in [docs/PROOFS.md](./docs/PROOFS.md).
 ## The loop
 
 1. Cross-process type change? Edit `proto/`, run `make proto`, commit generated
-   code in the same change. `make proto-breaking` (Docker, and the `v0.1.0`
-   tag in your clone) checks the change keeps the first release's contract,
-   as CI's `proto` job does.
+   code in the same change. `make proto-breaking` (no Docker; it reads origin's
+   release tags and builds the buf `tools/buf` pins) checks the change against
+   the release tags in the tree's history, as CI's `proto` job does.
+   A removed proto element (service, rpc, message, enum, enum value or field)
+   goes one way: reserve what it leaves behind (a field's number, proto name
+   and JSON name; an enum value's number and name; a removed message or enum's
+   full name is not reused), list it in `scripts/proto-removals.txt` with its
+   user-facing name and a reason saying why no history, stored object or saved
+   file holds it, give it a **BREAKING** `CHANGELOG.md` entry naming its full
+   proto name in backticks for every base that still holds it, and the API
+   codec refuses a request that still sends a reserved field or enum value.
+   Reviewers judge replay and stored reads (`internal/engine/replay_test.go`
+   and the recorded histories, strict decoders of stored objects and saved
+   files); a reservation does not make a strict reader accept a removed key.
+   Added fields and enum values: a field that narrows or conditions an RPC, a
+   response field that narrows what the caller does, and a new value of an
+   existing request enum go in a new RPC unless the server already refuses
+   every value it does not declare; an RPC the Orker calls is expanded first
+   and used after a release, and a field or enum value the Orker sends or reads
+   is deprecated for one release before it is removed.
 2. New configuration setting? Add it to `internal/config`'s `Schema`, to
    `docs/DEPLOY.md`'s configuration table, and run `make config-defaults`
    (AGENTS.md §11.1). Changed a DSL or automation key, or a first-party

@@ -354,7 +354,7 @@ export function followTaskLogs(opts: FollowTaskLogsOptions): () => void {
 		socket.onmessage = (msg) => {
 			let chunk: TaskLogChunk;
 			try {
-				chunk = fromJson(TaskLogChunkSchema, JSON.parse(String(msg.data)));
+				chunk = fromJson(TaskLogChunkSchema, JSON.parse(String(msg.data)), { ignoreUnknownFields: true });
 			} catch {
 				return; // ignore a frame this build cannot read
 			}
