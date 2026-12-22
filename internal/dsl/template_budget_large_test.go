@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"runtime"
+	"runtime/debug"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -125,9 +126,15 @@ func TestRenderValues_ManyTemplatedStringsPass(t *testing.T) {
 
 // A body with many nested blocks around its call holds a lot of stack for each
 // step, so the call pays for its depth. Without that charge this template
-// needs 250 MiB of stack in use, which Go allocates as 512; with it, about
-// 50 MiB in use, allocated as 128.
+// needs more than 192 MiB of stack spans; with it, about 128 MiB.
+// A large stack span freed while a GC is active stays counted in StackInuse
+// until that GC ends, so the measurement disables automatic GC and clears
+// cached stack spans first; otherwise a concurrent GC during the render adds
+// the previous stack to the peak.
 func TestRenderValues_ADeepRecursiveTemplateStaysShallow(t *testing.T) {
+	prevGC := debug.SetGCPercent(-1)
+	defer debug.SetGCPercent(prevGC)
+	runtime.GC()
 	const k = 3000
 	tpl := `{{define "t"}}` + strings.Repeat("{{range 1}}", k) + `{{template "t" $}}` + strings.Repeat("{{end}}", k) + `{{end}}{{template "t" .}}`
 	var peak atomic.Uint64
