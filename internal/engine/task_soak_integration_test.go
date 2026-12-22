@@ -182,7 +182,7 @@ func soakFastTask(run time.Duration) chaosBehavior {
 		}
 		digest := func(s string) string { sum := sha256.Sum256([]byte(s)); return hex.EncodeToString(sum[:]) }
 		dir := strings.TrimSuffix(in.GetCommitUri(), "commit.json")
-		values := []byte(`{"exitCode":0}`)
+		values := []byte(`{"exit_code":0}`)
 		stdout := "ok\n"
 		now := timestamppb.Now()
 		attempt := int32(1)

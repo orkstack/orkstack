@@ -144,13 +144,13 @@ func TestRunPlan_AssertionsSetTheExitCode(t *testing.T) {
 }
 
 func TestRunPlan_OutputFlagsBuildAssumedOutputs(t *testing.T) {
-	file := writePlanFile(t, "outputs.json", `{"flaky": {"exitCode": 1}, "warmup": {"ok": true}}`)
-	got, err := buildAssumedOutputs([]string{`flaky={"exitCode": 0}`}, file)
+	file := writePlanFile(t, "outputs.json", `{"flaky": {"exit_code": 1}, "warmup": {"ok": true}}`)
+	got, err := buildAssumedOutputs([]string{`flaky={"exit_code": 0}`}, file)
 	if err != nil {
 		t.Fatalf("buildAssumedOutputs: %v", err)
 	}
-	if code := got["flaky"].GetData().GetFields()["exitCode"].GetNumberValue(); code != 0 {
-		t.Errorf("flaky exitCode = %v, want the --output pair's 0", code)
+	if code := got["flaky"].GetData().GetFields()["exit_code"].GetNumberValue(); code != 0 {
+		t.Errorf("flaky exit_code = %v, want the --output pair's 0", code)
 	}
 	if !got["warmup"].GetData().GetFields()["ok"].GetBoolValue() {
 		t.Errorf("warmup from the file lost: %v", got["warmup"])
@@ -199,7 +199,7 @@ func TestRunPlan_FileAndNameAreExclusive(t *testing.T) {
 func TestRunPlan_NeverSubmits(t *testing.T) {
 	f := newFixture(t)
 	applyAdvancedDemo(t, f)
-	outputs := writePlanFile(t, "outputs.json", `{"flaky": {"exitCode": 0}}`)
+	outputs := writePlanFile(t, "outputs.json", `{"flaky": {"exit_code": 0}}`)
 	f.run("run", "plan", "advanced_demo", "--version", "1.0.1",
 		"--input", "enable_secret_check=true", "--input-json", `{"log_lines": 3}`,
 		"--output", `warmup={"ok": true}`, "--outputs-file", outputs,

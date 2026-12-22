@@ -55,7 +55,7 @@ const rpc = <T>(method: string, body: unknown): Promise<T> => callEngine<T>(ENGI
 const shot = (page: Page, name: string) => page.screenshot({ path: out(name), fullPage: true });
 
 // The shell image writes values.json itself after every op (exec records
-// {"exitCode"}, eval records {"value": stdout, "exitCode"}), so a task that
+// {"exit_code"}, eval records {"value": stdout, "exit_code"}), so a task that
 // wants a value downstream uses op: eval and prints it — a values.json the
 // command writes is overwritten (images/activity-shell/README.md).
 function workflow(): string {

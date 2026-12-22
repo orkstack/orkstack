@@ -44,7 +44,7 @@ fan-out item's `each.item` as exact JSON) and `upstream/<task-id>/values.json`
 
 | `op` | Reads | Reports |
 |---|---|---|
-| `query` | exactly one of `src`, `srcs`, `gather`, `nullInput: true` | the filter's one result |
+| `query` | exactly one of `src`, `srcs`, `gather`, `null_input: true` | the filter's one result |
 | `merge` | `srcs`, at least two files, each one JSON object | the deep left-to-right merge |
 
 | Key | Op | Type | Meaning |
@@ -55,12 +55,12 @@ fan-out item's `each.item` as exact JSON) and `upstream/<task-id>/values.json`
 | `slurp` | `query` | boolean | Only with `src`. Default `false`. `slurp: true` with any other source form is refused; `slurp: false` changes nothing. |
 | `srcs` | `query`, `merge` | array of strings | `query`: at least one file; the filter sees **one array** — every JSON value of every file, in order. `merge`: at least two files, each holding exactly one JSON object. |
 | `gather` | `query` | string | A task id: the filter sees one array of that **fan-out**'s item `values.json` objects, in item order. |
-| `nullInput` | `query` | boolean | `true`: the filter runs once with `null` as its input. Default `false`. |
+| `null_input` | `query` | boolean | `true`: the filter runs once with `null` as its input. Default `false`. |
 | `vars` | `query` | object | Bound as the jq variable `$vars`, always (`{}` when absent). At most 65536 bytes as compact JSON. |
 | `as` | both | string | Write the result as this output artifact instead of `values.json`'s `result`. |
 
 `query` takes **exactly one** source form. None, or several, is refused naming
-the four; `srcs: []` is refused too (`with.srcs names no file; use nullInput:
+the four; `srcs: []` is refused too (`with.srcs names no file; use null_input:
 true to run the filter on null`). There is no implicit null input: a forgotten
 `src` would otherwise run `.items | length` over `null` and report `0`, a
 silently wrong answer.
@@ -134,7 +134,7 @@ activity-file's three keys:
 ```json
 {
   "path": "/orkstack/output/artifacts/config.json",
-  "sizeBytes": 142,
+  "size_bytes": 142,
   "sha256": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"
 }
 ```

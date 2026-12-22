@@ -377,7 +377,10 @@ document that uses `description:` or `icon:`.
 The configuration and output contract for each image lives beside its
 Dockerfile:
 
-- [`activity-http`](../images/activity-http/README.md) — HTTP requests;
+- [`activity-http`](../images/activity-http/README.md) — HTTP requests, with
+  secret headers and bearer tokens from files, query encoding, status checks,
+  same-origin redirect following, a replacing `ca_file` trust store and
+  origin-only URL redaction in its logs and failure lines;
 - [`activity-shell`](../images/activity-shell/README.md) — argv, scripts, and
   evaluations;
 - [`activity-file`](../images/activity-file/README.md) — small Unix-like file
@@ -455,7 +458,7 @@ false for each first-party image; each image's README has the detail.
 |---|---|---|---|
 | `json` (both ops) | no — write `network: none` | the filter does not call `now`, reads no runtime-set variable (`HOSTNAME`) through `$ENV`/`env`, and reads no run coordinate from `task.json` | it calls `now`, reads `$ENV.HOSTNAME`, or reads `run.id`, `idempotencyKey` or `task.attempt` |
 | `template` `render` | no — write `network: none` | the template calls none of the functions its README's *Caching* section lists | it reads the clock, randomness, a runtime-set variable such as `HOSTNAME`, the network or undeclared files |
-| `git` `clone` (`as`) | yes | `ref` is a **full commit id** (resolve first, then clone `{{ .tasks.<resolve>.output.commit }}`) **and the task mounts no secret** — a public repository; a `caFile` read from an upstream artifact is an input, not a secret | `ref` names a branch, tag or `HEAD` (a hit would keep returning the old tree until the TTL); **or** it mounts a secret — `tokenSecret`, or `caFile: secrets/…` (rule 2): cache the tasks after it instead (rule 3) |
+| `git` `clone` (`as`) | yes | `ref` is a **full commit id** (resolve first, then clone `{{ .tasks.<resolve>.output.commit }}`) **and the task mounts no secret** — a public repository; a `ca_file` read from an upstream artifact is an input, not a secret | `ref` names a branch, tag or `HEAD` (a hit would keep returning the old tree until the TTL); **or** it mounts a secret — `token_secret`, or `ca_file: secrets/…` (rule 2): cache the tasks after it instead (rule 3) |
 | `git` `resolve` | yes | never | always — its job is to observe a moving ref |
 | `git` `clone` with `dest` | yes | never (a pinned task is never cached) | — |
 | `file` (all ops) | no — write `network: none` | it mounts no secret | it mounts a secret (rule 2). Caching a `tar` task is safe, but `tar`'s output is not byte-reproducible — its members carry the time each file was staged — so tasks downstream of a `tar` never hit (rule 3); pass a directory's files on, or archive at the end of a pipeline |

@@ -144,7 +144,7 @@ tasks:
     needs:
       - flaky
       - logstream
-    condition: '{{ eq .tasks.flaky.output.exitCode 0.0 }}'
+    condition: '{{ eq .tasks.flaky.output.exit_code 0.0 }}'
     with:
       op: exec
       command:
@@ -152,7 +152,7 @@ tasks:
         - -c
         - >-
           printf 'flaky_exit=%s\n'
-          "{{ .tasks.flaky.output.exitCode }}"
+          "{{ .tasks.flaky.output.exit_code }}"
           | tee /orkstack/output/artifacts/summary.txt
 
   # 6. archive: tie the two artifacts together, same closing move as

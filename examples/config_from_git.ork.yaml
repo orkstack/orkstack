@@ -36,7 +36,7 @@
 #             so its digest is in the key.
 #   manifest  gathers the items' values into one list.
 #
-# A private repository needs a token: to both git tasks add `tokenSecret:
+# A private repository needs a token: to both git tasks add `token_secret:
 # git-token` under `with:`, and a `secrets:` entry whose `name` is git-token and
 # whose `source` is env:GIT_TOKEN, with GIT_TOKEN exported where the Orker runs.
 # A task that mounts a secret is never cached, and a revoked token must fail the
@@ -202,4 +202,4 @@ tasks:
     with:
       op: query
       gather: render
-      filter: 'map({file: (.path | split("/") | last), sha256, sizeBytes})'
+      filter: 'map({file: (.path | split("/") | last), sha256, size_bytes})'

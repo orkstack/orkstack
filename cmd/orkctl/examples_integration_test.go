@@ -792,7 +792,7 @@ func TestIntegration_ExamplesRunWithNoInputs(t *testing.T) {
 			requireRunStatus(t, run, orkstackv1.Status_STATUS_SUCCEEDED)
 			requireStatuses(t, run, orkstackv1.Status_STATUS_SUCCEEDED, "describe", "last_attempt")
 			requireTaskStatus(t, run, "only_scheduled", orkstackv1.Status_STATUS_SKIPPED)
-			if got, want := taskOutput(t, run, "describe"), mustJSON(t, `{"value":"run_context 0.1.0, started by SUBMIT","exitCode":0}`); !reflect.DeepEqual(got, want) {
+			if got, want := taskOutput(t, run, "describe"), mustJSON(t, `{"value":"run_context 0.1.0, started by SUBMIT","exit_code":0}`); !reflect.DeepEqual(got, want) {
 				t.Fatalf("describe = %v, want %v", got, want)
 			}
 			var resp orkstackv1.ListTaskAttemptsResponse
@@ -928,7 +928,7 @@ func TestIntegration_ExamplesRunWithNoInputs(t *testing.T) {
 			if run.GetPayloadEncrypted() {
 				t.Fatal("the run is encrypted in a namespace that selects no key")
 			}
-			if got, want := taskOutput(t, run, "card"), mustJSON(t, `{"value":"4242","exitCode":0}`); !reflect.DeepEqual(got, want) {
+			if got, want := taskOutput(t, run, "card"), mustJSON(t, `{"value":"4242","exit_code":0}`); !reflect.DeepEqual(got, want) {
 				t.Fatalf("card = %v, want %v", got, want)
 			}
 		},
@@ -961,7 +961,7 @@ func TestIntegration_ExamplesRunWithNoInputs(t *testing.T) {
 				t.Fatalf("verify was scheduled at %v, before the bake ended at %v",
 					verify.GetScheduledAt().AsTime(), bake.GetFinishedAt().AsTime())
 			}
-			if got, want := taskOutput(t, run, "change"), mustJSON(t, `{"value":"release 1.4.2 is live","exitCode":0}`); !reflect.DeepEqual(got, want) {
+			if got, want := taskOutput(t, run, "change"), mustJSON(t, `{"value":"release 1.4.2 is live","exit_code":0}`); !reflect.DeepEqual(got, want) {
 				t.Fatalf("change = %v, want %v", got, want)
 			}
 		},
@@ -996,6 +996,38 @@ func TestIntegration_ExamplesRunWithNoInputs(t *testing.T) {
 					}
 				}
 			}
+		},
+		"http_authenticated": func(t *testing.T) {
+			beforeRedirects := len(x.services.Requests("/redirect-to"))
+			beforeBearer := len(x.services.Requests("/bearer"))
+			before404 := len(x.services.Requests("/status/404"))
+			run := x.runToEnd("http_authenticated")
+			requireRunStatus(t, run, orkstackv1.Status_STATUS_SUCCEEDED)
+			requireStatuses(t, run, orkstackv1.Status_STATUS_SUCCEEDED, "whoami", "gone")
+			if got := asJSON(t, taskOutput(t, run, "whoami")["status"]); got != "200" {
+				t.Fatalf("whoami status = %s, want 200", got)
+			}
+			if got := asJSON(t, taskOutput(t, run, "gone")["status"]); got != "404" {
+				t.Fatalf("gone status = %s, want 404", got)
+			}
+			redirects := x.services.Requests("/redirect-to")
+			if len(redirects) != beforeRedirects+1 || redirects[len(redirects)-1].Method != http.MethodHead {
+				t.Fatalf("whoami's redirect requests = %v, want one HEAD", redirects[beforeRedirects:])
+			}
+			bearers := x.services.Requests("/bearer")
+			if len(bearers) != beforeBearer+1 {
+				t.Fatalf("/bearer requests = %d, want %d", len(bearers), beforeBearer+1)
+			}
+			last := bearers[len(bearers)-1]
+			if last.Method != http.MethodHead || last.Headers.Get("Authorization") != "Bearer "+exampleSecretValue {
+				t.Fatalf("whoami reached /bearer as %s with Authorization %q, want HEAD with Bearer EXAMPLE_SECRET",
+					last.Method, last.Headers.Get("Authorization"))
+			}
+			got404 := x.services.Requests("/status/404")
+			if len(got404) != before404+1 || got404[len(got404)-1].Method != http.MethodGet {
+				t.Fatalf("gone's /status/404 requests = %v, want one GET", got404[before404:])
+			}
+			x.note("whoami followed the same-origin 307 to /bearer with the bearer secret; gone accepted 404")
 		},
 		"http_post": func(t *testing.T) {
 			run := x.runToEnd("http_post")

@@ -15,7 +15,7 @@ Token authentication only, and nothing that writes to a remote.
     op: resolve
     url: https://github.com/acme/app.git
     ref: main
-    tokenSecret: git-token
+    token_secret: git-token
 - id: checkout
   uses: git
   needs:
@@ -30,7 +30,7 @@ Token authentication only, and nothing that writes to a remote.
     op: clone
     url: https://github.com/acme/app.git
     ref: '{{ .tasks.resolve.output.commit }}'
-    tokenSecret: git-token
+    token_secret: git-token
 ```
 
 The computing tool is git 2.54 (Alpine's `git~2.54`, patch releases only); the
@@ -49,7 +49,7 @@ Here the token is a **file** the Orker mounts read-only at
 `/orkstack/input/secrets/<name>`, and it reaches git only through an askpass
 helper baked into the image: git runs the helper when a remote asks for a
 credential, and the helper reads the file. The helper is told the token's
-*path*, never its value. So, for the token of `tokenSecret`:
+*path*, never its value. So, for the token of `token_secret`:
 
 - it is never an argument, never part of a URL, never an environment value of
   any process, and never printed by the image;
@@ -63,7 +63,7 @@ credential, and the helper reads the file. The helper is told the token's
   prompts disabled`, after the helper's own line `a credential was asked for
   another origin than with.url's; none is given`. A redirect to a server that
   asks for no credential is followed anonymously;
-- without `tokenSecret` (and no credential mechanism of your own), a
+- without `token_secret` (and no credential mechanism of your own), a
   repository that asks for credentials fails immediately with `terminal
   prompts disabled`, not at the activity timeout.
 
@@ -71,7 +71,7 @@ credential, and the helper reads the file. The helper is told the token's
 
 | `op` | Reads | Writes | `values.json` |
 |---|---|---|---|
-| `clone` | `url`, `ref`, `depth` | a tarball (`as`) **or** a working tree (`dest`) | `commit`, `ref`, `path`, and for a tarball `sizeBytes`, `sha256` |
+| `clone` | `url`, `ref`, `depth` | a tarball (`as`) **or** a working tree (`dest`) | `commit`, `ref`, `path`, and for a tarball `size_bytes`, `sha256` |
 | `resolve` | `url`, `ref` | nothing | `commit`, `ref` |
 
 | Key | Op | Type | Meaning |
@@ -79,9 +79,9 @@ credential, and the helper reads the file. The helper is told the token's
 | `op` | — | string | **Required.** `clone` or `resolve`. |
 | `url` | both | string | **Required.** An `https://` URL — printable ASCII, no credentials, no query string or fragment, a `host[:port]` authority (*Limits*). |
 | `ref` | both | string | A branch, a tag, a full ref name (`refs/…`), a full 40-hex commit id, or absent (`HEAD`). |
-| `tokenSecret` | both | string | A `secrets:` entry name (`^[A-Za-z0-9._-]{1,128}$`) whose file holds the token. |
-| `tokenUser` | both | string | The username sent with the token, `^[A-Za-z0-9._~-]{1,128}$`. Default `x-access-token` (GitHub); GitLab wants `oauth2`, Bitbucket `x-token-auth`. |
-| `caFile` | both | string | A PEM bundle (a workspace path, e.g. `secrets/<name>` or an upstream artifact) that **replaces** git's trust store for this task — include public roots if you need both. |
+| `token_secret` | both | string | A `secrets:` entry name (`^[A-Za-z0-9._-]{1,128}$`) whose file holds the token. |
+| `token_user` | both | string | The username sent with the token, `^[A-Za-z0-9._~-]{1,128}$`. Default `x-access-token` (GitHub); GitLab wants `oauth2`, Bitbucket `x-token-auth`. |
+| `ca_file` | both | string | A PEM bundle (a workspace path, e.g. `secrets/<name>` or an upstream artifact) that **replaces** git's trust store for this task — include public roots if you need both. |
 | `depth` | `clone` | number | A non-negative integer, default `1`; `0` is full history. |
 | `as` | `clone` | string | The tarball artifact's name, default `src.tar.gz`. |
 | `dest` | `clone` | string | `/orkstack/shared/<path>` of a **pinned** task, instead of a tarball. Exclusive with `as`. |
@@ -188,7 +188,7 @@ want `depth: 0`.
   "commit": "7fd1a60b01f91b314f59955a4e4d4e80d8edf11d",
   "ref": "refs/heads/main",
   "path": "/orkstack/output/artifacts/src.tar.gz",
-  "sizeBytes": 4096,
+  "size_bytes": 4096,
   "sha256": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"
 }
 ```
@@ -216,7 +216,7 @@ cached private clone would keep handing out the tree after its token was
 revoked or its repository's access removed, until the memo expired (up to
 `ORK_CACHE_MAX_TTL`) or someone purged it — and the key covers a secret's name
 and source, never its value, so rotating the token changes nothing. That
-includes `tokenSecret` and a `caFile: secrets/…`.
+includes `token_secret` and a `ca_file: secrets/…`.
 
 **Unsafe to cache when**
 
@@ -243,7 +243,7 @@ includes `tokenSecret` and a `caFile: secrets/…`.
    after a clone of an unchanged commit hit on every run, because two uncached
    clones of one commit produce one tarball digest;
 4. a **public** clone by commit id that mounts no secret may itself be cached —
-   a `caFile` read from an upstream artifact is an input, not a secret — and a
+   a `ca_file` read from an upstream artifact is an input, not a secret — and a
    hit then fetches nothing;
 5. give `git` tasks an explicit `retry:` for network faults: a failed fetch is
    an ordinary failure, and a network fault and an expired token look the same
@@ -266,25 +266,29 @@ below, overridden by your task's `env:`, plus what the container runtime adds
 
 **What the image sets from `with:`** — and these beat the same variables in
 your task's environment, because a `with:` key is the more specific statement:
-with `tokenSecret`, `GIT_ASKPASS` (the baked-in helper) and the helper's own
+with `token_secret`, `GIT_ASKPASS` (the baked-in helper) and the helper's own
 `ACTIVITY_GIT_TOKEN_FILE` (a path), `ACTIVITY_GIT_USER` and
-`ACTIVITY_GIT_AUTHORITY`; with `caFile`, `GIT_SSL_CAINFO`. Without
-`tokenSecret` the image sets none of the four, and a credential mechanism you
-configure yourself (`GIT_ASKPASS`, or a `credential.helper` through
-`GIT_CONFIG_*`) is git's to use. A credential helper you configure is asked
-before `GIT_ASKPASS` and, when the helper's token succeeds, receives it on
-git's `approve` call — that is git's credential protocol, which you chose by
-configuring one.
+`ACTIVITY_GIT_AUTHORITY`; with `ca_file`, `GIT_SSL_CAINFO` and
+`GIT_SSL_CAPATH=/var/empty`, so the bundle replaces git's trust store rather
+than adding to the compiled `/etc/ssl/certs` path. Without `token_secret` the
+image sets none of those four, and a credential mechanism you configure yourself
+(`GIT_ASKPASS`, or a `credential.helper` through `GIT_CONFIG_*`) is git's to
+use. A credential helper you configure is asked before `GIT_ASKPASS` and, when
+the helper's token succeeds, receives it on git's `approve` call — that is
+git's credential protocol, which you chose by configuring one.
 
 **TLS is verified unless you set `GIT_SSL_NO_VERIFY`** (or
 `http.sslVerify=false` through `GIT_CONFIG_*`). Verification is git's default
 and the image changes nothing about it; there is no `with:` key that turns it
 off, and there will not be one. Your task's `env:` can, as with any git — and
-on a task with `tokenSecret` the token is then sent to whichever server
-answers. For a private CA, use `caFile` instead. `caFile` does not re-enable
-verification your environment turned off.
+on a task with `token_secret` the token is then sent to whichever server
+answers. For a private CA, use `ca_file` instead: it sets `GIT_SSL_CAINFO` and
+`GIT_SSL_CAPATH=/var/empty`, replacing the trust store, so include public roots
+in the bundle if you need both, and it beats a `GIT_SSL_CAINFO` or
+`GIT_SSL_CAPATH` of your own. `ca_file` does not re-enable verification your
+environment turned off.
 
-**The one refusal.** On a task with `tokenSecret`, a set `GIT_TRACE_REDACT`
+**The one refusal.** On a task with `token_secret`, a set `GIT_TRACE_REDACT`
 must be a value **git itself reads as true**, because a false value is the one
 switch that makes git's traces print the token. The image asks git — with
 git's own boolean parser — rather than parsing the value itself: any non-zero
@@ -292,7 +296,7 @@ integer (`1`, `2`, `-1`, `1k`) and `true`/`yes`/`on` are accepted; `0`, `00`,
 `false`, `no`, `off` and the empty value are refused, and so is a value git
 cannot read at all (`maybe`, which would stop git from running). The refusal
 happens before any remote is contacted and names the variable and its value.
-On a task without `tokenSecret` there is no token to print, and the image
+On a task without `token_secret` there is no token to print, and the image
 neither reads nor refuses the variable.
 
 **Worth knowing:**
@@ -321,7 +325,7 @@ neither reads nor refuses the variable.
   4. an authority of `host[:port]` — a host name, an IPv4 address or a
      bracketed IPv6 address, with an optional numeric port. `user@host` and
      `user:pass@host` are refused (`must not carry credentials — give the
-     token with tokenSecret`); an `@` in the path (`https://h/a@b.git`) is
+     token with token_secret`); an `@` in the path (`https://h/a@b.git`) is
      allowed.
 - **SHA-256 repositories are not supported.** A 64-hex `ref` is refused
   explicitly: a fresh repository is SHA-1, so such an id could never be
@@ -339,9 +343,9 @@ neither reads nor refuses the variable.
 
 A missing or unknown `op` exits `2`. Everything else exits `1` with the reason
 on stderr: a present key of the wrong type (`null` and `false` included); each
-URL rule (naming the rule, never the URL); `tokenSecret` malformed or not
-mounted (naming the expected path); `tokenUser` outside its pattern; with
-`tokenSecret`, a `GIT_TRACE_REDACT` git does not read as true; `caFile`
+URL rule (naming the rule, never the URL); `token_secret` malformed or not
+mounted (naming the expected path); `token_user` outside its pattern; with
+`token_secret`, a `GIT_TRACE_REDACT` git does not read as true; `ca_file`
 unreadable; `depth` not a non-negative integer; `as` with `dest`; each `dest`
 rule, including a parent that is a symbolic link or not a directory; a 64-hex
 `ref`; no matching ref, or an ambiguous one; a credential prompt for another

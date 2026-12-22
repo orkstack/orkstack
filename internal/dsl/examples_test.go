@@ -577,8 +577,9 @@ func exampleURLs(t *testing.T, value *structpb.Value, into map[string]bool) {
 // needsTheStack names each example that needs what the local stack (`make
 // up`, the quickstart) sets up beyond an Orker, and what that is.
 var needsTheStack = map[string]string{
-	"secret_on_memory": "the local stack's `EXAMPLE_SECRET`",
-	"encrypted_run":    "`make up` with `IDENTITY=1` (the default) or the quickstart, and the `encrypted` namespace",
+	"secret_on_memory":   "the local stack's `EXAMPLE_SECRET`",
+	"http_authenticated": "the local stack's `EXAMPLE_SECRET`",
+	"encrypted_run":      "`make up` with `IDENTITY=1` (the default) or the quickstart, and the `encrypted` namespace",
 	// The provider examples read what the stack seeds at Moto and Vault,
 	// through the grants of the namespace providers.
 	"secrets_from_aws":   providersNeed,

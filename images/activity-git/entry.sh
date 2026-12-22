@@ -24,10 +24,11 @@
 # clears, filters or re-executes it, so git sees the image defaults
 # (HOME, GIT_CONFIG_NOSYSTEM, GIT_CONFIG_GLOBAL, GIT_TERMINAL_PROMPT,
 # GIT_ALLOW_PROTOCOL) overridden by the task's env:. A with: key beats the
-# variable that configures the same thing (tokenSecret over GIT_ASKPASS, caFile
-# over GIT_SSL_CAINFO). Exactly one variable is refused, explicitly: on a task
-# with tokenSecret, a GIT_TRACE_REDACT that git itself does not read as true,
-# because that is the one switch that makes git's traces print the token.
+# variable that configures the same thing (token_secret over GIT_ASKPASS,
+# ca_file over GIT_SSL_CAINFO and GIT_SSL_CAPATH). Exactly one variable is
+# refused, explicitly: on a task with token_secret, a GIT_TRACE_REDACT that
+# git itself does not read as true, because that is the one switch that makes
+# git's traces print the token.
 # Because busybox sh imports every variable as a shell variable, every
 # variable this script uses as its own state is assigned before it is read.
 #
@@ -149,7 +150,7 @@ emit() {
     _size=$(wc -c < "$_path" | tr -d ' ')
     _sha=$(sha256sum "$_path" | cut -d' ' -f1)
     jq -n --arg p "$_path" --argjson s "$_size" --arg h "$_sha" \
-       '{path:$p, sizeBytes:$s, sha256:$h}' > "$VALUES"
+       '{path:$p, size_bytes:$s, sha256:$h}' > "$VALUES"
     echo "activity-git: $_path ($_size bytes, sha256:$_sha)"
 }
 
@@ -194,7 +195,7 @@ check_url() {
     _rest=${url#https://}
     authority=${_rest%%/*}
     case "$authority" in
-      *@*) fail "with.url must not carry credentials — give the token with tokenSecret" ;;
+      *@*) fail "with.url must not carry credentials — give the token with token_secret" ;;
     esac
     printf '%s' "$authority" | grep -Eq '^([A-Za-z0-9._-]+|\[[0-9A-Fa-f:.]+\])(:[0-9]{1,5})?$' ||
         fail "with.url must have a host[:port] authority"
@@ -222,9 +223,9 @@ esac
 # -------------------------------------------------- with:, before any remote --
 
 key_type ref string "a string"
-key_type tokenSecret string "a string"
-key_type tokenUser string "a string"
-key_type caFile string "a string"
+key_type token_secret string "a string"
+key_type token_user string "a string"
+key_type ca_file string "a string"
 key_type depth number "a number"
 key_type as string "a string"
 key_type dest string "a string"
@@ -238,20 +239,20 @@ if has_key ref; then
 fi
 
 user=x-access-token
-if has_key tokenUser; then
-    user=$(jq -r '.tokenUser' "$CONFIG")
+if has_key token_user; then
+    user=$(jq -r '.token_user' "$CONFIG")
     # It is matched inside git's prompt by the askpass helper, so it is a
     # restricted name, validated and never sanitized.
-    jq -e '.tokenUser | test("^[A-Za-z0-9._~-]{1,128}$")' "$CONFIG" >/dev/null 2>&1 ||
-        fail "with.tokenUser must match ^[A-Za-z0-9._~-]{1,128}\$: $user"
+    jq -e '.token_user | test("^[A-Za-z0-9._~-]{1,128}$")' "$CONFIG" >/dev/null 2>&1 ||
+        fail "with.token_user must match ^[A-Za-z0-9._~-]{1,128}\$: $user"
 fi
 
-if has_key tokenSecret; then
-    secret=$(jq -r '.tokenSecret' "$CONFIG")
-    jq -e '.tokenSecret | test("^[A-Za-z0-9._-]{1,128}$")' "$CONFIG" >/dev/null 2>&1 ||
-        fail "with.tokenSecret must match ^[A-Za-z0-9._-]{1,128}\$ (it names $SECRETS/<name>): $secret"
+if has_key token_secret; then
+    secret=$(jq -r '.token_secret' "$CONFIG")
+    jq -e '.token_secret | test("^[A-Za-z0-9._-]{1,128}$")' "$CONFIG" >/dev/null 2>&1 ||
+        fail "with.token_secret must match ^[A-Za-z0-9._-]{1,128}\$ (it names $SECRETS/<name>): $secret"
     [ -f "$SECRETS/$secret" ] ||
-        fail "with.tokenSecret names no mounted secret: expected a regular file at $SECRETS/$secret — declare it in the task's secrets:"
+        fail "with.token_secret names no mounted secret: expected a regular file at $SECRETS/$secret — declare it in the task's secrets:"
 
     # The one refusal. git's traces redact the Authorization header unless
     # GIT_TRACE_REDACT is false, so a false value would print the token into
@@ -263,11 +264,11 @@ if has_key tokenSecret; then
         redact=$(git config --file /dev/null --type=bool --default "$GIT_TRACE_REDACT" --get activity-git.redact)
         redact_rc=$?
         if [ "$redact_rc" -ne 0 ] || ! printf '%s\n' "$redact" | grep -qx true; then
-            fail "with.tokenSecret is set, and git does not read GIT_TRACE_REDACT='$GIT_TRACE_REDACT' as true — a false value makes git's traces print the token into this task's logs; remove it from env: or set it to true"
+            fail "with.token_secret is set, and git does not read GIT_TRACE_REDACT='$GIT_TRACE_REDACT' as true — a false value makes git's traces print the token into this task's logs; remove it from env: or set it to true"
         fi
     fi
 
-    # tokenSecret beats a GIT_ASKPASS of the task's own: a with: key is the
+    # token_secret beats a GIT_ASKPASS of the task's own: a with: key is the
     # more specific statement. The helper is told the token's PATH, never its
     # value.
     GIT_ASKPASS=$ASKPASS
@@ -277,14 +278,17 @@ if has_key tokenSecret; then
     export GIT_ASKPASS ACTIVITY_GIT_TOKEN_FILE ACTIVITY_GIT_USER ACTIVITY_GIT_AUTHORITY
 fi
 
-if has_key caFile; then
-    # A PEM bundle that REPLACES git's trust store for this task. caFile beats
-    # a GIT_SSL_CAINFO of the task's own; it does not re-enable verification
-    # the task's environment turned off.
-    resolve_read "$(jq -r '.caFile' "$CONFIG")"
-    [ -r "$RESOLVED" ] || fail "with.caFile is not readable: $RESOLVED"
+if has_key ca_file; then
+    # A PEM bundle that REPLACES git's trust store for this task. ca_file beats
+    # a GIT_SSL_CAINFO and GIT_SSL_CAPATH of the task's own; it does not
+    # re-enable verification the task's environment turned off. Both flags
+    # replace the store: GIT_SSL_CAPATH=/var/empty (an empty 0555 directory
+    # from the base image) turns off libcurl's compiled CApath /etc/ssl/certs.
+    resolve_read "$(jq -r '.ca_file' "$CONFIG")"
+    [ -r "$RESOLVED" ] || fail "with.ca_file is not readable: $RESOLVED"
     GIT_SSL_CAINFO=$RESOLVED
-    export GIT_SSL_CAINFO
+    GIT_SSL_CAPATH=/var/empty
+    export GIT_SSL_CAINFO GIT_SSL_CAPATH
 fi
 
 depth=1

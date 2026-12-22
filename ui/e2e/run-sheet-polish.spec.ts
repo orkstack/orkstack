@@ -395,7 +395,7 @@ test('a failed run tells one story: retries, never started, no strike, one facts
 	// moved off the row); the task's commands are one popover in its Item card
 	// that lists the log and the timing, and the header's lists the run's.
 	await inspectTask(page, 'validate');
-	await expect(page.getByTestId('task-values-validate')).toHaveText('{"exitCode": 0}');
+	await expect(page.getByTestId('task-values-validate')).toHaveText('{"exit_code": 0}');
 	expect(await page.getByTestId('task-values-validate').evaluate((el) => el.tagName)).toBe('CODE');
 	await page.getByTestId('run-inspect-cli-trigger').click();
 	const taskCommands = page.locator('[data-testid^="run-inspect-cli-command-"]');

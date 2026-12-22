@@ -36,7 +36,7 @@ const info = (over: {
 
 test('interfaceSummary says what the CLI INTERFACE column says', () => {
 	expect(interfaceSummary(info({ interface: label('activity-file') }))).toBe('7 ops');
-	expect(interfaceSummary(info({ interface: label('activity-http') }))).toBe('5 keys, 6 ops');
+	expect(interfaceSummary(info({ interface: label('activity-http') }))).toBe('13 keys, 6 ops');
 	expect(interfaceSummary(info({ interface: label('activity-shell') }))).toBe('3 ops');
 	expect(interfaceSummary(info({}))).toBe('none');
 	expect(interfaceSummary(info({ interfaceError: 'schemaVersion 2 is not supported (this engine reads 1)' }))).toBe('malformed');
@@ -48,7 +48,7 @@ test('interfaceHeadline matches orkctl activity inspect', () => {
 		'schema 1 · selected by op: (7 ops, op required)'
 	);
 	expect(interfaceHeadline(info({ interface: label('activity-http') }))).toBe(
-		'schema 1 · selected by op: (6 ops, default get) · 5 keys shared by every op'
+		'schema 1 · selected by op: (6 ops, default get) · 13 keys shared by every op'
 	);
 	expect(interfaceHeadline(info({}))).toBe(
 		'none — the image declares no org.orkstack.activity.interface label; with: is checked by the image at run time'
@@ -67,18 +67,32 @@ test('interfaceHeadline matches orkctl activity inspect', () => {
 
 test('interfaceRows lists shared keys first, then ops by name, as the CLI table does', () => {
 	const rows = interfaceRows(label('activity-http'));
-	expect(rows.slice(0, 5).map((r) => r.key)).toEqual(['body', 'captureBodyAs', 'headers', 'timeoutSeconds', 'url']);
+	expect(rows.slice(0, 13).map((r) => r.key)).toEqual([
+		'bearer_token_secret',
+		'body',
+		'ca_file',
+		'capture_body_as',
+		'credential_origins',
+		'expect_status',
+		'fail_on_error',
+		'follow_redirects',
+		'headers',
+		'query',
+		'secret_headers',
+		'timeout_seconds',
+		'url'
+	]);
 	// A union type is rendered as written, as `orkctl activity inspect` does.
-	expect(rows[0]).toEqual({ op: '*', key: 'body', type: 'string|object|array', required: 'no', default: '-' });
-	expect(rows[4]).toEqual({ op: '*', key: 'url', type: 'string', required: 'yes', default: '-' });
-	expect(rows[5]).toEqual({ op: 'delete', key: '-', type: '-', required: '-', default: '-' });
+	expect(rows[1]).toEqual({ op: '*', key: 'body', type: 'string|object|array', required: 'no', default: '-' });
+	expect(rows[12]).toEqual({ op: '*', key: 'url', type: 'string', required: 'yes', default: '-' });
+	expect(rows[13]).toEqual({ op: 'delete', key: '-', type: '-', required: '-', default: '-' });
 	const file = interfaceRows(label('activity-file'));
 	expect(file[0]).toEqual({ op: 'checksum', key: 'src', type: 'string', required: 'yes', default: '-' });
 	expect(file.find((r) => r.op === 'copy' && r.key === 'src')?.required).toBe('yes');
 	expect(valueRows(label('activity-file'))).toEqual([
 		{ key: 'path', type: 'string' },
 		{ key: 'sha256', type: 'string' },
-		{ key: 'sizeBytes', type: 'number' }
+		{ key: 'size_bytes', type: 'number' }
 	]);
 });
 
@@ -112,12 +126,12 @@ test('the transform images: summary, headline and rows match the CLI', () => {
 	);
 	const git = interfaceRows(label('activity-git'));
 	expect(git.slice(0, 5).map((r) => [r.op, r.key])).toEqual([
-		['*', 'caFile'],
+		['*', 'ca_file'],
 		['*', 'ref'],
-		['*', 'tokenSecret'],
-		['*', 'tokenUser'],
+		['*', 'token_secret'],
+		['*', 'token_user'],
 		['*', 'url']
 	]);
 	expect(git[4]).toEqual({ op: '*', key: 'url', type: 'string', required: 'yes', default: '-' });
-	expect(git[3]).toEqual({ op: '*', key: 'tokenUser', type: 'string', required: 'no', default: '"x-access-token"' });
+	expect(git[3]).toEqual({ op: '*', key: 'token_user', type: 'string', required: 'no', default: '"x-access-token"' });
 });

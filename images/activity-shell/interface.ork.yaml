@@ -43,7 +43,7 @@ ops:
   eval:
     description: >-
       Runs `command` as argv and reports its stdout as `value`. A non-zero exit
-      is reported in `exitCode`, not as a failure.
+      is reported in `exit_code`, not as a failure.
     fields:
       command:
         type: array
@@ -53,11 +53,11 @@ ops:
           becomes `value`.
 defaultOp: exec
 values:
-  exitCode:
+  exit_code:
     type: number
     description: >-
       The exit status of the command or script.
-  scriptPath:
+  script_path:
     type: string
     description: >-
       Where `op: script` wrote the script.

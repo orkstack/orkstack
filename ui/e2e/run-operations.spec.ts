@@ -188,7 +188,7 @@ test('completed values, bounded pane replay, JSON export and recorded artifacts 
 	// measured exit and script path.
 	// (The values are read in the selected task's Inspect, in its Item card.)
 	await inspectTask(page, 'completed');
-	await expect(page.getByTestId('task-values-completed')).toContainText('"exitCode": 0');
+	await expect(page.getByTestId('task-values-completed')).toContainText('"exit_code": 0');
 
 	const jsonDownload = page.waitForEvent('download');
 	await tasksMore(page, 'export-run-json');

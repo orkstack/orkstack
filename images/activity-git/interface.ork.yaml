@@ -21,17 +21,17 @@ fields:
     description: >-
       A branch, a tag, a full ref name or a full commit id. Without it, the
       remote's `HEAD`.
-  tokenSecret:
+  token_secret:
     type: string
     description: >-
       The name of a `secrets:` entry whose file holds the access token.
-  tokenUser:
+  token_user:
     type: string
     default: "x-access-token"
     description: >-
       The user name sent with the token, such as `oauth2` for GitLab or
       `x-token-auth` for Bitbucket.
-  caFile:
+  ca_file:
     type: string
     description: >-
       A PEM bundle in the workspace that replaces git's trust store for this
@@ -73,7 +73,7 @@ values:
     type: string
     description: >-
       The tarball or the working tree the checkout wrote.
-  sizeBytes:
+  size_bytes:
     type: number
     description: >-
       When `as` is used, the tarball's size in bytes.

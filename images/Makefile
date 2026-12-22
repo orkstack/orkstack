@@ -165,18 +165,20 @@ $(addprefix oci-source-,$(SOURCES)): oci-source-%: ## Build one source image as 
 	  -f source-$*/Dockerfile sources
 
 # The activities the contract fixtures cover: shell is the bash fixture's
-# reference image; json, git and template have a first-party fixture each, and
-# file has one for its scratch. A local proof runs all five (`make test`); a CI
-# proof's activity-fixture parts run the first four (fixtureActivities in
-# test/tools/proofrun), and there file's scratch is proven by
-# TestIntegration_TransformImages_FileScratchIsRemoved.
-CONTRACT_ACTIVITIES := shell json git template file
+# reference image; json, git, template and http have a first-party fixture
+# each, and file has one for its scratch. A local proof runs all six
+# (`make test`); a CI proof's activity-fixture parts run shell, json, git,
+# template and http (fixtureActivities in test/tools/proofrun) for now, and
+# there file's scratch is proven by TestIntegration_TransformImages_FileScratchIsRemoved.
+# http's fixture builds a test-only strace/shim helper image FROM its image and
+# runs offline under the contract's §9.2 flags.
+CONTRACT_ACTIVITIES := shell json git template file http
 
-# Each activity's fixture is a target of its own, so `make -j` runs the five
+# Each activity's fixture is a target of its own, so `make -j` runs the six
 # beside each other (every fixture roots its workspaces in its own mktemp
 # directory and names no container, so they share nothing but the daemon).
 # CONTRACT_JOBS is how many run at once; `-O` keeps each one's output whole.
-CONTRACT_JOBS ?= 5
+CONTRACT_JOBS ?= 6
 
 .PHONY: contract
 contract: ## Run the contract fixtures on REGISTRY/NAMESPACE/activity-*:TAG with no build, CONTRACT_JOBS at a time; ACTIVITY= runs one
@@ -195,7 +197,7 @@ $(addprefix contract-,$(CONTRACT_ACTIVITIES)): contract-%: ## Run one activity's
 	fi
 
 .PHONY: test
-test: image-shell image-json image-git image-template image-file ## Build the fixtures' images, then run the contract fixtures on them
+test: image-shell image-json image-git image-template image-file image-http ## Build the fixtures' images, then run the contract fixtures on them
 	$(MAKE) contract
 
 .PHONY: clean

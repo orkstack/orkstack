@@ -177,9 +177,11 @@ own image — exactly as you would configure the same program on any machine.
 Every first-party image honours a task's `env:` like any Unix tool: nothing
 is cleared or silently overridden. The `json`, `git` and `template` READMEs'
 *Environment* sections list each of those images' defaults, and that a
-`with:` key beats the variable that configures the same thing; `shell`,
-`http` and `file` read no variable of their own and hand a task's `env:` to
-the program they run unchanged ([the activity images
+`with:` key beats the variable that configures the same thing; `shell` and
+`file` read no variable of their own and hand a task's `env:` to the program
+they run unchanged, and `http` passes it to curl, except that `ca_file` unsets
+the CA-bundle variables so the explicit bundle wins and the image refuses
+`SSLKEYLOGFILE` when the task writes headers of its own ([the activity images
 page](ACTIVITY_IMAGES.md#first-party-reference-images)).
 
 What `env:` is not:
@@ -214,6 +216,18 @@ name is its namespace's `allowed_secrets` within each Orker's
 `orker.secret_allow`, and a task that mounts a secret is never cached.
 [secret_on_memory](../examples/secret_on_memory.ork.yaml) reads one and shows
 where it lies ([DSL.md](DSL.md), "Tasks"; [DEPLOY.md](DEPLOY.md), §1).
+
+The `http` image sends a mounted secret without a shell: `bearer_token_secret`
+names a `secrets:` entry whose bytes go in `Authorization: Bearer`, and
+`secret_headers` maps header names to secret names. Neither value is on argv
+or in a log. `credential_origins` pins the origins a task that writes headers
+may target, and `follow_redirects` keeps those headers on one origin.
+[http_authenticated](../examples/http_authenticated.ork.yaml) sends a bearer
+token through a same-origin redirect. A credential a server mints is not a
+declared secret: without `capture_body_as` it lands in `values.json` and the
+archive; with `capture_body_as`, values keep only `status`, `duration_ms` and
+`size_bytes`, and the response body and final headers are artifacts
+([activity-http's README](../images/activity-http/README.md)).
 
 A secret or a credential from a provider is read as the task itself: the
 Orker logs in with the attempt's identity token through one of the
@@ -305,15 +319,21 @@ Examples: [order_saga](../examples/order_saga.ork.yaml),
 
 ## A non-2xx answer is data
 
-The `http` activity exits `0` for any response it received, and reports
-`status`. Branch on it with a condition, or fail explicitly with a `json`
-check (`if .status == 201 then … else error(…) end`, which exits non-zero).
-A request that could not be performed — DNS, refused, TLS, a timeout — is a
-failure, and `retry:` retries it.
+By default the `http` activity exits `0` for any response it received, and
+reports `status`. `fail_on_error: true` makes a final status outside 200–299
+exit `1` (an `ActivityFailed`, so `retry:` applies); `expect_status: [404, 410]`
+accepts only those codes and fails any other. The two keys cannot be
+combined, and a rejected status writes no values, so a failure handler cannot
+branch on it; use `capture_body_as` when you need the body of a non-2xx
+response. Otherwise branch on `status` with a condition, or fail explicitly
+with a `json` check (`if .status == 201 then … else error(…) end`, which exits
+non-zero). A request that could not be performed — DNS, refused, TLS, a
+timeout — is a failure, and `retry:` retries it.
 
 Examples: [order_saga](../examples/order_saga.ork.yaml),
 [notify_block](../examples/notify_block.ork.yaml),
-[http_post](../examples/http_post.ork.yaml).
+[http_post](../examples/http_post.ork.yaml),
+[http_authenticated](../examples/http_authenticated.ork.yaml).
 
 ## Undo what was done: failure handlers and sagas
 
@@ -357,7 +377,11 @@ There is no loop, back-edge or `while`: the graph stays a DAG, and
 
 - **Polling** is one check per attempt plus a retry policy — bounded, with
   backoff. Each attempt does work (a request and a test); between attempts
-  the retry policy's timer waits, and no container runs.
+  the retry policy's timer waits, and no container runs. An `http` task can
+  be the poll itself: `fail_on_error: true` fails the attempt on a status
+  outside 200–299, so the retry policy waits and tries again, and
+  `expect_status` lists the codes that end the wait. `Retry-After` is not
+  honoured; retry spacing is the policy's.
 - **A fixed wait** — let a canary soak, give a downstream system time to
   settle — is a sleeping task: `sleep: {seconds: N}`, up to 30 days. It starts
   no container and holds no Orker, and it succeeds when its time is up
@@ -372,6 +396,7 @@ There is no loop, back-edge or `while`: the graph stays a DAG, and
 
 Examples: [poll_until_ready](../examples/poll_until_ready.ork.yaml),
 [bake_then_verify](../examples/bake_then_verify.ork.yaml),
+[http_authenticated](../examples/http_authenticated.ork.yaml),
 [the automation document](../examples/automation/examples.ork.yaml),
 [each_fan_out](../examples/each_fan_out.ork.yaml).
 
@@ -604,6 +629,7 @@ Examples: [decide_and_route](../examples/decide_and_route.ork.yaml),
 | [`examples/each_fan_out.ork.yaml`](../examples/each_fan_out.ork.yaml) | a fan-out over a computed list | "Batch transforms into one prepare task" |
 | [`examples/each_lines.ork.yaml`](../examples/each_lines.ork.yaml) | a fan-out over an artifact's lines, one item per line and per batch | "Batch transforms into one prepare task" |
 | [`examples/hand_off_artifacts.ork.yaml`](../examples/hand_off_artifacts.ork.yaml) | a file handed to a composed Orkflow and one taken back | "Reuse a block with declared outputs" |
+| [`examples/http_authenticated.ork.yaml`](../examples/http_authenticated.ork.yaml) | an authenticated API call with a bearer secret, a same-origin redirect and an expected 404 | "Hand a task a secret", "A non-2xx answer is data", "Repeat without loops" |
 | [`examples/http_post.ork.yaml`](../examples/http_post.ork.yaml) | a POST whose JSON body is a YAML mapping, and its status | "Pass values as data, never as code", "A non-2xx answer is data" |
 | [`examples/idempotent_submit.ork.yaml`](../examples/idempotent_submit.ork.yaml) | submit the same idempotency key twice and start one run; abnormal or reset claims retire the key permanently | "Side effects are at-least-once" |
 | [`examples/inputs_and_escaping.ork.yaml`](../examples/inputs_and_escaping.ork.yaml) | typed inputs and escaping | "Pass values as data, never as code" |

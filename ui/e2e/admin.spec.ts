@@ -1027,7 +1027,7 @@ test("the Activities page shows each first-party image's declared interface, and
 
 	// The catalog's Interface column, in `orkctl activity list`'s words.
 	await expect(page.getByTestId('activity-interface-file')).toContainText('7 ops');
-	await expect(page.getByTestId('activity-interface-http')).toContainText('5 keys, 6 ops');
+	await expect(page.getByTestId('activity-interface-http')).toContainText('13 keys, 6 ops');
 	await expect(page.getByTestId('activity-interface-shell')).toContainText('3 ops');
 
 	// The disclosure opens the full table beneath the row.
@@ -1066,7 +1066,7 @@ test("the Activities page shows each first-party image's declared interface, and
 	await expect(page.getByTestId('activity-inspect-error')).toContainText('IMAGE_NOT_PINNED');
 	await expect(page.getByTestId('activity-inspect-result')).toHaveCount(0);
 	await shot(page, 'screenshot-admin-activities-inspect-refused.png');
-	note('activities page: file 7 ops, http 5 keys, 6 ops; inspect file pinned ' + catalogDigest + '; {{ .x }} refused IMAGE_NOT_PINNED');
+	note('activities page: file 7 ops, http 13 keys, 6 ops; inspect file pinned ' + catalogDigest + '; {{ .x }} refused IMAGE_NOT_PINNED');
 
 	// The transform images (docs/ACTIVITY_IMAGES.md): json, git and
 	// template reach the page with the interfaces their labels declare — the

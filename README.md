@@ -130,7 +130,7 @@ tasks:
     network: none
     with:
       op: query
-      nullInput: true
+      null_input: true
       vars:
         parts:
           - name: a

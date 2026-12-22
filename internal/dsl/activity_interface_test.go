@@ -101,33 +101,33 @@ func TestParseInterfaceLabel_AcceptsEveryFirstPartyLabel(t *testing.T) {
 			ops: map[string]map[string]*orkstackv1.FieldSchema{
 				"query": {
 					"filter": field(str, true), "src": field(str, false), "slurp": fieldDefault(boolean, false),
-					"srcs": field(arr, false), "gather": field(str, false), "nullInput": fieldDefault(boolean, false),
+					"srcs": field(arr, false), "gather": field(str, false), "null_input": fieldDefault(boolean, false),
 					"vars": field(obj, false), "as": field(str, false),
 				},
 				"merge": {"srcs": field(arr, true), "as": field(str, false)},
 			},
-			values: map[string]string{"path": str, "sizeBytes": num, "sha256": str},
+			values: map[string]string{"path": str, "size_bytes": num, "sha256": str},
 		},
 		"activity-git": {
 			fields: map[string]*orkstackv1.FieldSchema{
-				"url": field(str, true), "ref": field(str, false), "tokenSecret": field(str, false),
-				"tokenUser": fieldDefault(str, "x-access-token"), "caFile": field(str, false),
+				"url": field(str, true), "ref": field(str, false), "token_secret": field(str, false),
+				"token_user": fieldDefault(str, "x-access-token"), "ca_file": field(str, false),
 			},
 			ops: map[string]map[string]*orkstackv1.FieldSchema{
 				"clone":   {"depth": fieldDefault(num, 1.0), "as": fieldDefault(str, "src.tar.gz"), "dest": field(str, false)},
 				"resolve": {},
 			},
-			values: map[string]string{"commit": str, "ref": str, "path": str, "sizeBytes": num, "sha256": str},
+			values: map[string]string{"commit": str, "ref": str, "path": str, "size_bytes": num, "sha256": str},
 		},
 		"activity-template": {
 			ops: map[string]map[string]*orkstackv1.FieldSchema{
 				"render": {
 					"src": field(str, true), "data": field(str, false), "values": field(obj, false),
-					"datasources": field(obj, false), "leftDelim": field(str, false), "rightDelim": field(str, false),
+					"datasources": field(obj, false), "left_delim": field(str, false), "right_delim": field(str, false),
 					"as": field(str, false),
 				},
 			},
-			values: map[string]string{"path": str, "sizeBytes": num, "sha256": str},
+			values: map[string]string{"path": str, "size_bytes": num, "sha256": str},
 		},
 		"activity-file": {
 			ops: map[string]map[string]*orkstackv1.FieldSchema{
@@ -139,19 +139,23 @@ func TestParseInterfaceLabel_AcceptsEveryFirstPartyLabel(t *testing.T) {
 				"untar":    {"src": field(str, true), "member": field(str, true), "as": field(str, false)},
 				"concat":   {"srcs": field(arr, true), "as": field(str, true)},
 			},
-			values: map[string]string{"path": str, "sizeBytes": num, "sha256": str},
+			values: map[string]string{"path": str, "size_bytes": num, "sha256": str},
 		},
 		"activity-http": {
 			fields: map[string]*orkstackv1.FieldSchema{
 				"url": field(str, true), "headers": field(obj, false), "body": field("string|object|array", false),
-				"timeoutSeconds": field(num, false), "captureBodyAs": field(str, false),
+				"timeout_seconds": field(num, false), "capture_body_as": field(str, false),
+				"bearer_token_secret": field(str, false), "secret_headers": field(obj, false),
+				"fail_on_error": field(boolean, false), "expect_status": field(arr, false),
+				"query": field(obj, false), "follow_redirects": field(boolean, false),
+				"ca_file": field(str, false), "credential_origins": field(arr, false),
 			},
 			ops: map[string]map[string]*orkstackv1.FieldSchema{
 				"get": {}, "post": {}, "put": {}, "patch": {}, "delete": {}, "head": {},
 			},
 			defaultOp: "get",
-			values: map[string]string{"status": num, "headers": obj, "durationMs": num,
-				"sizeBytes": num, "json": obj},
+			values: map[string]string{"status": num, "headers": obj, "duration_ms": num,
+				"size_bytes": num, "json": obj},
 		},
 		"activity-shell": {
 			ops: map[string]map[string]*orkstackv1.FieldSchema{
@@ -160,7 +164,7 @@ func TestParseInterfaceLabel_AcceptsEveryFirstPartyLabel(t *testing.T) {
 				"eval":   {"command": field(arr, true)},
 			},
 			defaultOp: "exec",
-			values:    map[string]string{"exitCode": num, "scriptPath": str, "value": str},
+			values:    map[string]string{"exit_code": num, "script_path": str, "value": str},
 		},
 	}
 	for image, w := range cases {
@@ -373,9 +377,9 @@ func TestCheckWith_LiteralTypeMismatchIsAWarningAndTemplatesAreNotTyped(t *testi
 		with map[string]any
 		want []wantIssue
 	}{
-		{"a quoted number", map[string]any{"url": "u", "timeoutSeconds": "30"}, []wantIssue{{sevWarning, "tasks[0].with.timeoutSeconds",
-			`with.timeoutSeconds is declared number by the interface of ` + testPinned + `; this document supplies a string — the image may coerce it, or refuse it at run time`}}},
-		{"a templated number", map[string]any{"url": "u", "timeoutSeconds": "{{ .inputs.t }}"}, nil},
+		{"a quoted number", map[string]any{"url": "u", "timeout_seconds": "30"}, []wantIssue{{sevWarning, "tasks[0].with.timeout_seconds",
+			`with.timeout_seconds is declared number by the interface of ` + testPinned + `; this document supplies a string — the image may coerce it, or refuse it at run time`}}},
+		{"a templated number", map[string]any{"url": "u", "timeout_seconds": "{{ .inputs.t }}"}, nil},
 		{"a string for an object", map[string]any{"url": "u", "headers": "x"}, []wantIssue{{sevWarning, "tasks[0].with.headers",
 			`with.headers is declared object by the interface of ` + testPinned + `; this document supplies a string — the image may coerce it, or refuse it at run time`}}},
 		{"an object carrying a template", map[string]any{"url": "u", "headers": map[string]any{"a": "{{ .x }}"}}, nil},
@@ -394,21 +398,21 @@ func TestCheckWith_TransformImageDocuments(t *testing.T) {
 		return func(t *testing.T) *orkstackv1.ActivityInterface { return mustParse(t, firstPartyLabel(t, image)) }
 	}
 	jsonIface, gitIface, templateIface := label("activity-json"), label("activity-git"), label("activity-template")
-	const jsonQuery = `declared: as, filter, gather, nullInput, op, slurp, src, srcs, vars`
+	const jsonQuery = `declared: as, filter, gather, null_input, op, slurp, src, srcs, vars`
 	for _, tc := range []struct {
 		name  string
 		iface func(*testing.T) *orkstackv1.ActivityInterface
 		with  map[string]any
 		want  []wantIssue
 	}{
-		{"json without filter", jsonIface, map[string]any{"op": "query", "nullInput": true}, []wantIssue{{sevError, "tasks[0].with.filter",
+		{"json without filter", jsonIface, map[string]any{"op": "query", "null_input": true}, []wantIssue{{sevError, "tasks[0].with.filter",
 			`with.filter is required by the interface of ` + testPinned + ` for op "query" and is not supplied`}}},
 		{"json op transform", jsonIface, map[string]any{"op": "transform", "filter": "."}, []wantIssue{{sevError, "tasks[0].with.op",
 			`with.op "transform" is not an operation of ` + testPinned + ` (declared ops: merge, query)`}}},
-		{"json key filtre", jsonIface, map[string]any{"op": "query", "filter": ".", "nullInput": true, "filtre": "."}, []wantIssue{{sevWarning, "tasks[0].with.filtre",
+		{"json key filtre", jsonIface, map[string]any{"op": "query", "filter": ".", "null_input": true, "filtre": "."}, []wantIssue{{sevWarning, "tasks[0].with.filtre",
 			`with.filtre is not declared by the interface of ` + testPinned + ` for op "query" (` + jsonQuery + `); ` +
 				`the image may still accept it — check for a typo or a key renamed in a newer image`}}},
-		{"json vars templated as a string", jsonIface, map[string]any{"op": "query", "filter": ".", "nullInput": true, "vars": "{{ .inputs.v }}"}, nil},
+		{"json vars templated as a string", jsonIface, map[string]any{"op": "query", "filter": ".", "null_input": true, "vars": "{{ .inputs.v }}"}, nil},
 		{"git op push", gitIface, map[string]any{"op": "push", "url": "https://h/r.git"}, []wantIssue{{sevError, "tasks[0].with.op",
 			`with.op "push" is not an operation of ` + testPinned + ` (declared ops: clone, resolve)`}}},
 		{"git without url", gitIface, map[string]any{"op": "resolve", "ref": "main"}, []wantIssue{{sevError, "tasks[0].with.url",

@@ -5,9 +5,12 @@
 apiVersion: orkstack/v1
 kind: ActivityInterface
 description: >-
-  Performs one HTTP request and reports the response as data. Any response it
-  receives is a success, whatever its status; the task fails only when the
-  request could not be made at all.
+  Performs one HTTP request and reports the response as data. Its logs and
+  failure lines print only a request URL's origin (`scheme://host:port/…`),
+  never its path, query, fragment or userinfo. Any response it receives is a
+  success, whatever its status, unless `fail_on_error` or `expect_status` says
+  otherwise; the task fails when the request cannot be made, a `with:` rule is
+  broken, or a redirect rule refuses.
 icon: |-
   <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="1.4"/><ellipse cx="8" cy="8" rx="2.5" ry="6" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M2.2 8h11.6" stroke="currentColor" stroke-width="1.4"/></svg>
 fields:
@@ -15,26 +18,83 @@ fields:
     type: string
     required: true
     description: >-
-      The absolute URL to request.
+      The absolute `http://` or `https://` URL to request: at most 8192 bytes,
+      with no whitespace or control characters.
   headers:
     type: object
     description: >-
-      Request headers, one per key, such as `Accept: application/json`. Each
-      value reaches curl as data, never as an argument.
+      Request headers, one per key, such as `Accept: application/json`. Values
+      must be non-blank strings, header names must be HTTP tokens, and `Host`,
+      `Content-Length`, `Transfer-Encoding` and `Connection` are refused. Plain
+      values live in the definition; prefer `secret_headers` for credentials.
   body:
     type: string|object|array
     description: >-
       The request body. A string is sent as written; a mapping or a list is sent
-      as compact JSON, with a JSON content type unless `headers` sets one.
-  timeoutSeconds:
+      as compact JSON, with a `Content-Type: application/json` default unless
+      `headers` or `secret_headers` sets one.
+  timeout_seconds:
     type: number
     description: >-
-      How long the whole request may take, in seconds, before the task fails.
-  captureBodyAs:
+      How long the whole request, or a redirect chain, may take in seconds,
+      before the task fails. Must be a number greater than 0.
+  capture_body_as:
     type: string
     description: >-
-      Saves the response body as an output artifact of this name, a plain file
-      name.
+      Writes the response body as an output artifact of this name and the final
+      response headers as `<name>.headers`; `values.json` then keeps only
+      `status`, `duration_ms` and `size_bytes`. A plain file name whose
+      `<name>.headers` fits 128 bytes; refused with `op: head`.
+  bearer_token_secret:
+    type: string
+    description: >-
+      The name of a `secrets:` entry whose file holds a bearer token; sends
+      `Authorization: Bearer` with its bytes, without putting the token in an
+      argument or a shell variable.
+  secret_headers:
+    type: object
+    description: >-
+      An object mapping a header name to the name of a `secrets:` entry, sending
+      each header value from that secret's file.
+  fail_on_error:
+    type: boolean
+    description: >-
+      When true, a final status outside 200 to 299 fails the task with exit 1
+      and one fixed `status=… expected=2xx …` line, and no values are written.
+      Cannot be set together with `expect_status`.
+  expect_status:
+    type: array
+    description: >-
+      A list of distinct final HTTP status codes from 100 to 599 that count as
+      success; any other status fails with exit 1 and writes no values. Cannot
+      be set together with `fail_on_error`.
+  query:
+    type: object
+    description: >-
+      Query parameters appended to `url` and `@uri`-encoded in key order; a
+      list repeats the key. Values are a string, number, boolean, or non-empty
+      list of those, and numbers must spell a decimal integer. A `url` with a
+      fragment (`#`) is refused.
+  follow_redirects:
+    type: boolean
+    description: >-
+      When true, follows redirects up to 10 hops. A GET or HEAD with no body and
+      no header of its own uses curl's redirect handling; any other task uses a
+      same-origin hop loop that refuses a change of origin.
+  ca_file:
+    type: string
+    description: >-
+      A PEM bundle in the workspace that replaces the trust store for this task.
+      Relative paths resolve under `/orkstack/input`; a `..` component is
+      refused, as in the `git` image.
+  credential_origins:
+    type: array
+    description: >-
+      A list of origins pinning where a task that writes headers of its own may
+      send them: `url` must reduce by trurl to the same scheme, host, port and
+      zone id as one entry. Entries carry no path other than `/`, query,
+      fragment or userinfo; `url` carries no userinfo when this key or a secret
+      header key is set.
 ops:
   get:
     description: >-
@@ -59,21 +119,26 @@ values:
   status:
     type: number
     description: >-
-      The HTTP status code. A non-2xx status is reported here, not as a failure.
+      The final HTTP status code. A non-2xx status is reported here unless
+      `fail_on_error` or `expect_status` rejects it.
   headers:
     type: object
     description: >-
-      The response headers; a repeated header keeps its last value.
-  durationMs:
+      The final response headers, with a repeated header keeping its last value
+      and `Set-Cookie` and `Set-Cookie2` omitted. Present only without
+      `capture_body_as`.
+  duration_ms:
     type: number
     description: >-
-      Wall-clock time of the request, in milliseconds.
-  sizeBytes:
+      Wall-clock time of the request in milliseconds, summed across redirect
+      hops.
+  size_bytes:
     type: number
     description: >-
-      Size of the response body, in bytes.
+      Size of the final response body in bytes.
   json:
     type: object
     description: >-
-      The parsed response body, present only when it is valid JSON of at most 1
-      MiB.
+      The parsed response body, present only when it is one valid JSON value of
+      at most 1 MiB and `capture_body_as` is not set; the value may be any JSON
+      value, including `false`, `null` and `0`.

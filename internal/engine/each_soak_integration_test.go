@@ -191,7 +191,7 @@ tasks:
     uses: json
     pool: %s
     network: none
-    with: {op: query, nullInput: true, filter: "[range(0; %d)]"}
+    with: {op: query, null_input: true, filter: "[range(0; %d)]"}
   - id: spread
     uses: shell
     needs: [list]
@@ -222,7 +222,7 @@ func soakFastItem(ctx context.Context, _ *chaosStack, orker string, in *orkstack
 	}
 	digest := func(s string) string { sum := sha256.Sum256([]byte(s)); return hex.EncodeToString(sum[:]) }
 	dir := strings.TrimSuffix(in.GetCommitUri(), "commit.json")
-	values := []byte(`{"exitCode":0}`)
+	values := []byte(`{"exit_code":0}`)
 	stdout := fmt.Sprintf("%d\n", in.GetEach().GetIndex())
 	now := timestamppb.Now()
 	attempt := int32(1)

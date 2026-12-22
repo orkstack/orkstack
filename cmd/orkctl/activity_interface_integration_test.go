@@ -167,7 +167,7 @@ func TestInterfaceManifests_FirstPartyImagesDeclareTheirInterfaces(t *testing.T)
 	})
 
 	human := requireCLI(t, stack.cli, "list activities", "activity", "list")
-	for _, want := range []string{"INTERFACE", "7 ops", "5 keys, 6 ops", "3 ops", "2 ops", "5 keys, 2 ops", "1 op"} {
+	for _, want := range []string{"INTERFACE", "7 ops", "13 keys, 6 ops", "3 ops", "2 ops", "5 keys, 2 ops", "1 op"} {
 		if !strings.Contains(human, want) {
 			t.Fatalf("activity list lacks %q:\n%s", want, human)
 		}
@@ -181,8 +181,8 @@ func TestInterfaceManifests_FirstPartyImagesDeclareTheirInterfaces(t *testing.T)
 	if len(file.GetOps()) != 7 || file.GetDefaultOp() != "" {
 		t.Fatalf("file interface = %v, want 7 ops and no default", file)
 	}
-	if len(http.GetFields()) != 5 || len(http.GetOps()) != 6 || http.GetDefaultOp() != "get" {
-		t.Fatalf("http interface = %v, want 5 keys, 6 ops, defaultOp get", http)
+	if len(http.GetFields()) != 13 || len(http.GetOps()) != 6 || http.GetDefaultOp() != "get" {
+		t.Fatalf("http interface = %v, want 13 keys, 6 ops, defaultOp get", http)
 	}
 	if len(shell.GetOps()) != 3 || shell.GetDefaultOp() != "exec" {
 		t.Fatalf("shell interface = %v, want 3 ops, defaultOp exec", shell)
@@ -271,7 +271,7 @@ func TestInterfaceManifests_TransformImagesAreCheckedAtValidate(t *testing.T) {
 	for _, tc := range []struct {
 		what, doc, field, contains string
 	}{
-		{"json without filter", head("json") + "      op: query\n      nullInput: true\n", "tasks[0].with.filter", "with.filter is required by the interface of "},
+		{"json without filter", head("json") + "      op: query\n      null_input: true\n", "tasks[0].with.filter", "with.filter is required by the interface of "},
 		{"json op transform", head("json") + "      op: transform\n      filter: .\n", "tasks[0].with.op", `with.op "transform" is not an operation of `},
 		{"git without url", head("git") + "      op: resolve\n", "tasks[0].with.url", "with.url is required by the interface of "},
 		{"template without src", head("template") + "      op: render\n", "tasks[0].with.src", "with.src is required by the interface of "},
@@ -286,7 +286,7 @@ func TestInterfaceManifests_TransformImagesAreCheckedAtValidate(t *testing.T) {
 		}
 	}
 
-	path := writeInterfaceDocument(t, name+"-filtre", head("json")+"      op: query\n      nullInput: true\n      filter: .\n      filtre: .\n")
+	path := writeInterfaceDocument(t, name+"-filtre", head("json")+"      op: query\n      null_input: true\n      filter: .\n      filtre: .\n")
 	validated := requireCLI(t, stack.cli, "validate the json document with a misspelled key", "orkflow", "validate", path)
 	if !strings.Contains(validated, "warning  tasks[0].with.filtre: with.filtre is not declared by the interface of ") ||
 		!strings.Contains(validated, "Valid orkflow "+name+" (version 1.0.0), 1 warning") {

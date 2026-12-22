@@ -393,7 +393,7 @@ func TestIntegration_IdentitySubmit(t *testing.T) {
     network: none
     with:
       op: query
-      nullInput: true
+      null_input: true
       vars:
         parts:
           - a
@@ -517,7 +517,7 @@ func TestIntegration_IdentitySubmit(t *testing.T) {
 	t.Run("a composed task that passes a file, returns one and is used by a task", func(t *testing.T) {
 		s.t = t
 		s.create("default", "sign", orkflowHeader("sign", "inputs:\n  bundle:\n    type: artifact\n    required: true\n"+
-			"outputs:\n  who: '{{ .tasks.sign.output.exitCode }}'\n  signed:\n    artifact: sign/signed.txt\n")+
+			"outputs:\n  who: '{{ .tasks.sign.output.exit_code }}'\n  signed:\n    artifact: sign/signed.txt\n")+
 			holdsToken("sign", "", `sed 's/$/ signed/' {{ sh (artifact "_inputs/bundle") }} > /orkstack/output/artifacts/signed.txt`))
 		s.create("default", "pipeline", orkflowHeader("pipeline", "")+
 			"  - id: build\n    uses: shell\n    with:\n      op: script\n      interpreter: sh\n      script: printf bundle > /orkstack/output/artifacts/bundle.txt\n"+

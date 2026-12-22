@@ -18,7 +18,7 @@ inputs:
     default: "https://httpbin.org/json"
 
 tasks:
-  # 1. One HTTP request. `captureBodyAs` saves the exact response bytes as an
+  # 1. One HTTP request. `capture_body_as` saves the exact response bytes as an
   #    output artifact, so the next task receives bytes rather than a string
   #    that had to survive a JSON round trip.
   #
@@ -30,7 +30,7 @@ tasks:
     with:
       op: get
       url: "{{ .inputs.url }}"
-      captureBodyAs: body
+      capture_body_as: body
 
   # 2. `command` is a JSON ARRAY — argv, never a shell string. Each element is
   #    exactly one argument, so a rendered value cannot become code whatever it

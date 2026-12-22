@@ -99,7 +99,7 @@ tasks:
     network: none
     with:
       op: query
-      nullInput: true
+      null_input: true
       vars:
         note: '{{ .inputs.note }}'
         release: '{{ .inputs.release }}'

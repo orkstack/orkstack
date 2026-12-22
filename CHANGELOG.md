@@ -19,6 +19,7 @@ the version's own, and its text is the release's notes on GitHub, word for word.
 ### Added
 
 - A metric and a critical alert cover finished runs that cannot be archived because no engine holds their payload key; the archive alerts' runbooks say what to do.
+- The `http` activity gains `bearer_token_secret`, `secret_headers`, `fail_on_error`, `expect_status`, `query`, `follow_redirects`, `ca_file` and `credential_origins` ([activity-http README](https://github.com/orkstack/orkstack/blob/main/images/activity-http/README.md))
 
 ### Changed
 
@@ -30,6 +31,14 @@ the version's own, and its text is the release's notes on GitHub, word for word.
 - **BREAKING** Release routing/rollback reserve in activation record; builds without `idempotency-head-1` refused in `activating`/`active` or reserved `pre_protocol`; allowed unreserved `pre_protocol`. ([DEPLOY.md](https://github.com/orkstack/orkstack/blob/main/docs/DEPLOY.md#5-ops-notes))
 - **BREAKING** With task identity on, a dedicated keyed check requires every live Orker credential to pass the `metadata/idempotency/` sentinel/GetObject probe; keyed refusals stay until confirmed. ([DEPLOY.md](https://github.com/orkstack/orkstack/blob/main/docs/DEPLOY.md#an-orkers-own-storage-credential))
 - **BREAKING** Running again a run whose archive lost its input with an empty input object is refused, as with no input ([API.md](https://github.com/orkstack/orkstack/blob/main/docs/API.md#submitrunrequest)).
+- **BREAKING** `http` `values.json` `headers` omits `Set-Cookie` and `Set-Cookie2` in any case; read `<name>.headers` from `capture_body_as` when needed ([activity-http README](https://github.com/orkstack/orkstack/blob/main/images/activity-http/README.md))
+- **BREAKING** `http` `capture_body_as` now leaves only `status`, `duration_ms` and `size_bytes` in `values.json`; the body and final headers are artifacts ([activity-http README](https://github.com/orkstack/orkstack/blob/main/images/activity-http/README.md))
+- **BREAKING** `http` refuses non-http(s) URLs, whitespace or control bytes in a URL, reserved or invalid header names and blank header values ([activity-http README](https://github.com/orkstack/orkstack/blob/main/images/activity-http/README.md))
+- **BREAKING** `http` refuses `timeout_seconds` of 0 or less; remove it or set a positive limit ([activity-http README](https://github.com/orkstack/orkstack/blob/main/images/activity-http/README.md))
+- **BREAKING** `http` `headers` must be an object of non-blank strings; empty values no longer disappear silently ([activity-http README](https://github.com/orkstack/orkstack/blob/main/images/activity-http/README.md))
+- **BREAKING** `http` sends `[]` and `{}` in URLs literally (`--globoff`); encode a literal pattern or list the URLs yourself ([activity-http README](https://github.com/orkstack/orkstack/blob/main/images/activity-http/README.md))
+- **BREAKING** `http` fills `json` only for one valid JSON value; a multi-value (NDJSON) body no longer reports its first record ([activity-http README](https://github.com/orkstack/orkstack/blob/main/images/activity-http/README.md))
+- **BREAKING** First-party image `with:` and `values` keys are snake_case, with no aliases; update every Orkflow that names an old key ([UPGRADING.md](https://github.com/orkstack/orkstack/blob/main/docs/UPGRADING.md#upgrading-from-041-to-050))
 - A run whose saved state cannot be read answers degraded with `read_losses`; task doors answer `RUN_TASKS_UNREADABLE`, a store error fails the read, and await callbacks get Retry-After ([STORAGE.md](https://github.com/orkstack/orkstack/blob/main/docs/STORAGE.md#read-ceilings)).
 - Authentication mode changes serialize shared and caller-owned claims through the claim-head record; a verified caller first uses its own owner slot and other owners' active slots block shared claims. ([AUTHENTICATION.md](https://github.com/orkstack/orkstack/blob/main/docs/AUTHENTICATION.md#idempotency-keys))
 - An idempotency example submits the same key twice and starts one run, documenting claim-head retry behavior ([DEPLOY.md](https://github.com/orkstack/orkstack/blob/main/docs/DEPLOY.md#5-ops-notes)).
@@ -44,6 +53,14 @@ the version's own, and its text is the release's notes on GitHub, word for word.
 - `orkctl run again` with a key finds its run after the source was archived without its input or removed ([CLI.md](https://github.com/orkstack/orkstack/blob/main/docs/CLI.md#orkctl-run-again)).
 - The artifact GC reclaims a reduced run's objects from the run's own prefix when its object list is gone ([STORAGE.md](https://github.com/orkstack/orkstack/blob/main/docs/STORAGE.md#reclaiming-space)).
 - A failure breakdown narrowed by category counts only that category's reduced runs in `runs_reduced` ([API.md](https://github.com/orkstack/orkstack/blob/main/docs/API.md#getfailurebreakdownresponse)).
+
+### Security
+
+- **BREAKING** The `git` image's `ca_file` now replaces git's trust store (`GIT_SSL_CAPATH=/var/empty`); include public roots in the bundle if you need them ([activity-git README](https://github.com/orkstack/orkstack/blob/main/images/activity-git/README.md))
+- **BREAKING** `http` refuses a task that writes headers of its own and sets `SSLKEYLOGFILE`; remove it from `env:` or drop the header ([activity-http README](https://github.com/orkstack/orkstack/blob/main/images/activity-http/README.md))
+- A `url` starting with `-` can no longer become a curl option: `http` passes `--url`, `--disable` and `--proto =http,https` on every request ([activity-http README](https://github.com/orkstack/orkstack/blob/main/images/activity-http/README.md))
+- The `http` activity's logs and failure lines print only a request URL's origin (`scheme://host:port/…`), never its path, query, fragment or userinfo ([activity-http README](https://github.com/orkstack/orkstack/blob/main/images/activity-http/README.md))
+- `http` stops spooling a response body at `limits.artifactMaxBytes` during transfer and fails explicitly, so an oversized or endless chunked response cannot exhaust disk ([activity-http README](https://github.com/orkstack/orkstack/blob/main/images/activity-http/README.md))
 
 ## [0.4.1] - 2026-12-16
 

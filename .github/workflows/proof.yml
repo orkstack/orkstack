@@ -874,7 +874,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        activity: [shell, json, git, template]
+        activity: [shell, json, git, template, http]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         timeout-minutes: 3

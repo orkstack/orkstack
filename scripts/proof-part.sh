@@ -336,7 +336,7 @@ part_cleanup() {
 part_main() { # <part>
 	PART="$1"
 	case "$PART" in
-	plan | build | fast | race | race-repeat | fuzz | observability | integration:[0-9]* | ui-e2e:[0-9]* | activity-fixture:shell | activity-fixture:json | activity-fixture:git | activity-fixture:template) ;;
+	plan | build | fast | race | race-repeat | fuzz | observability | integration:[0-9]* | ui-e2e:[0-9]* | activity-fixture:shell | activity-fixture:json | activity-fixture:git | activity-fixture:template | activity-fixture:http) ;;
 	*) part_say "proof: unknown part '$PART'"; return 2 ;;
 	esac
 	PART_MISSING="$(mktemp)"

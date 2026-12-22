@@ -28,7 +28,7 @@ import (
 
 // planBranchesYAML is a three-branch conditional Orkflow on the shell fixture
 // image. One branch is chosen by input; smoke_eu also branches on build's
-// REAL values.json (the shell image writes exitCode), which the plan is told
+// REAL values.json (the shell image writes exit_code), which the plan is told
 // through an assumed output.
 func planBranchesYAML(name string) string {
 	return fmt.Sprintf(`apiVersion: orkstack/v1
@@ -74,7 +74,7 @@ tasks:
   - id: smoke_eu
     uses: shell
     needs: [deploy_eu]
-    condition: '{{ eq .tasks.build.output.exitCode 0.0 }}'
+    condition: '{{ eq .tasks.build.output.exit_code 0.0 }}'
     timeout_seconds: 60
     with:
       op: exec
@@ -174,10 +174,10 @@ func TestRunPlan_AgreesWithARealRun(t *testing.T) {
 	planCLI(t, server, "orkflow", "create", file).requireExit(t, exitOK)
 
 	human := planCLI(t, server, "run", "plan", name, "--input", "region=eu",
-		"--output", `build={"exitCode": 0}`).requireExit(t, exitOK)
+		"--output", `build={"exit_code": 0}`).requireExit(t, exitOK)
 	t.Logf("plan:\n%s", human.stdout)
 	planned := decodePlan(t, planCLI(t, server, "run", "plan", name, "--input", "region=eu",
-		"--output", `build={"exitCode": 0}`, "--json").requireExit(t, exitOK).stdout)
+		"--output", `build={"exit_code": 0}`, "--json").requireExit(t, exitOK).stdout)
 
 	submitted := &orkstackv1.SubmitRunResponse{}
 	raw := planCLI(t, server, "run", "submit", name, "--input", "region=eu", "--json").requireExit(t, exitOK).stdout
@@ -246,7 +246,7 @@ func TestRunPlan_SecondReplicaAnswersForAnOrkflowItNeverApplied(t *testing.T) {
 
 	input, err := buildInputPayload([]string{"region=eu"}, "")
 	must.OK(t, err)
-	assumed, err := buildAssumedOutputs([]string{`build={"exitCode": 0}`}, "")
+	assumed, err := buildAssumedOutputs([]string{`build={"exit_code": 0}`}, "")
 	must.OK(t, err)
 	req := &orkstackv1.PlanRunRequest{OrkflowName: name, Input: input, AssumedOutputs: assumed}
 	fromA, err := cluster.a.flows.PlanRun(ctx, connect.NewRequest(req))

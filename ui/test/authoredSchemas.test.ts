@@ -127,7 +127,7 @@ test('the schemas accept what the compiler accepts', () => {
 		['an http body mapping', ork('tasks:\n  - id: a\n    uses: http\n    with: {url: x, op: post, body: {m: 1}}\n'), 'orkflow.v1.json'],
 		['an http body list', ork('tasks:\n  - id: a\n    uses: http\n    with: {url: x, op: post, body: [1]}\n'), 'orkflow.v1.json'],
 		['an http body string', ork('tasks:\n  - id: a\n    uses: http\n    with: {url: x, op: post, body: hi}\n'), 'orkflow.v1.json'],
-		['a templated timeoutSeconds', ork("tasks:\n  - id: a\n    uses: http\n    with: {url: x, timeoutSeconds: '{{ .inputs.t }}'}\n"), 'orkflow.v1.json'],
+		['a templated timeout_seconds', ork("tasks:\n  - id: a\n    uses: http\n    with: {url: x, timeout_seconds: '{{ .inputs.t }}'}\n"), 'orkflow.v1.json'],
 		['a templated op', ork("tasks:\n  - id: a\n    uses: http\n    with: {url: x, op: '{{ .inputs.op }}'}\n"), 'orkflow.v1.json'],
 		['start_at an instant', automation('schedules:\n  s: {orkflow: x, cron: "@daily", start_at: "2026-01-02T03:04:05Z"}\n'), 'automation.v1.json'],
 		['env numbers and booleans', ork('tasks:\n  - id: a\n    uses: busybox:1\n    env: {PORT: 8080, DEBUG: true}\n'), 'orkflow.v1.json'],

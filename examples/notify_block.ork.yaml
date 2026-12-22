@@ -45,7 +45,7 @@ tasks:
     network: none
     with:
       op: query
-      nullInput: true
+      null_input: true
       vars:
         subject: '{{ .inputs.subject }}'
         text: '{{ .inputs.text }}'
@@ -66,4 +66,4 @@ tasks:
       headers:
         content-type: application/json
       body: '{{ .tasks.body.output.result }}'
-      timeoutSeconds: 20
+      timeout_seconds: 20

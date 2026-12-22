@@ -53,8 +53,8 @@ var interfaceTypes = func() map[string]struct{} {
 var typeWords = []string{"string", "number", "boolean", "object", "array"}
 
 // interfaceKeyPattern bounds a with: key. It is looser than a slug because
-// first-party images already read camelCase keys (timeoutSeconds,
-// captureBodyAs) and a third-party image may read dotted ones.
+// first-party images read snake_case keys and a third-party image may read
+// dotted or camelCase ones.
 var interfaceKeyPattern = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$`)
 
 // opNamePattern is docs/ACTIVITY_IMAGES.md rule 2: lowercase verbs.

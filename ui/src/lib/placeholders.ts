@@ -27,7 +27,7 @@ tasks:
     with:
       op: get
       url: "{{ .inputs.url }}"
-      captureBodyAs: response
+      capture_body_as: response
 `;
 
 // Admin → Automation's placeholder for one namespace's document. namespace is the

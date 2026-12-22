@@ -64,10 +64,11 @@ orkctl run submit decide_and_route -w       # run it: it needs no inputs
 Task containers reach the internet, not this stack, so an example that talks to
 a service talks to a public one. The HTTP examples default to `httpbin.org`, a
 public test service, and the git examples to `github.com/octocat/Hello-World`, a
-small public repository. Each is an input, so `--input` points it at your own. An
-answer of any status is data, so an outage of `httpbin.org` is not a platform
-failure: `order_saga` takes its failure path and compensates, and `poll_until_ready`
-keeps polling until its retries run out.
+small public repository. Each is an input, so `--input` points it at your own. By
+default an answer of any status is data, so an outage of `httpbin.org` is not a
+platform failure: `order_saga` takes its failure path and compensates, and
+`poll_until_ready` keeps polling until its retries run out; `http_authenticated`
+asks for status 2xx or 404 as its tasks say.
 
 ## The table
 
@@ -85,6 +86,7 @@ keeps polling until its retries run out.
 | [each_fan_out](each_fan_out.ork.yaml) | a fan-out over a list a json task computes | `json`, `shell` | nothing |
 | [each_lines](each_lines.ork.yaml) | a fan-out over the lines of an artifact, one item per line and one per batch of three; the run ends `SUCCEEDED` | `shell` | nothing |
 | [hand_off_artifacts](hand_off_artifacts.ork.yaml) | a file handed to a composed Orkflow by reference, and the file it returns read like any artifact | `shell`, `checksum_block` | `checksum_block` created first |
+| [http_authenticated](http_authenticated.ork.yaml) | a bearer token sent from a secret file across a same-origin redirect, then an expected 404 accepted as data | `http` | the local stack's `EXAMPLE_SECRET`; internet access to `httpbin.org` |
 | [http_post](http_post.ork.yaml) | a POST whose JSON body is a YAML mapping, and a condition on its status | `http`, `file`, `shell` | internet access to `httpbin.org` |
 | [idempotent_submit](idempotent_submit.ork.yaml) | submit the same idempotency key twice and start one run; abnormal or reset claims retire the key permanently | `shell` | nothing |
 | [inputs_and_escaping](inputs_and_escaping.ork.yaml) | typed inputs; argv, positional arguments, `sh` and jq `vars` against a hostile default | `shell`, `json`, `file` | nothing |
