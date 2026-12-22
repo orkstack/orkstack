@@ -258,6 +258,7 @@ func TestExecute_AContainersOwnEndingOutlivesAHeartbeatLostAfterIt(t *testing.T)
 		want    string
 	}{
 		"its own non-zero exit":         {runtime: &phaseCapturingRuntime{exitCode: 3}, cause: context.DeadlineExceeded, want: ReasonContainerExitNonzero},
+		"its own OOM kill":              {runtime: &statusRuntime{status: ExitStatus{Code: 137, OOMKilled: true}}, cause: context.DeadlineExceeded, want: ReasonContainerOOMKilled},
 		"a stop through its runtime":    {runtime: &stoppedRuntime{}, cause: context.DeadlineExceeded, want: ReasonContainerStoppedByRuntime},
 		"the loop's own stop":           {runtime: &phaseCapturingRuntime{exitCode: 3}, cause: &heartbeatUnanswered{}, want: ReasonContainerExitNonzero},
 		"the server's cancel, not lost": {runtime: &phaseCapturingRuntime{exitCode: 3}, cause: temporal.NewCanceledError()},

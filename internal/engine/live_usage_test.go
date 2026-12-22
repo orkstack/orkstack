@@ -74,6 +74,8 @@ func TestLiveUsage_FromTheBeat(t *testing.T) {
 			reason(orkstackv1.LiveUsageUnavailableReason_LIVE_USAGE_UNAVAILABLE_REASON_START_FAILED)},
 		{"unverified", task.HeartbeatProgress{Phase: "run", Started: true, Usage: []byte(`{"unavailable":"CGROUP_UNVERIFIED"}`)}, beat,
 			reason(orkstackv1.LiveUsageUnavailableReason_LIVE_USAGE_UNAVAILABLE_REASON_CGROUP_UNVERIFIED)},
+		{"engine stats unavailable", task.HeartbeatProgress{Phase: "run", Started: true, Usage: []byte(`{"unavailable":"ENGINE_STATS_UNAVAILABLE"}`)}, beat,
+			reason(orkstackv1.LiveUsageUnavailableReason_LIVE_USAGE_UNAVAILABLE_REASON_ENGINE_STATS_UNAVAILABLE)},
 		{"a reason this engine does not know", task.HeartbeatProgress{Phase: "run", Started: true, Usage: []byte(`{"unavailable":"SOMETHING_NEWER"}`)}, beat,
 			reason(orkstackv1.LiveUsageUnavailableReason_LIVE_USAGE_UNAVAILABLE_REASON_UNDECODABLE)},
 		{"unencodable at the Orker", task.HeartbeatProgress{Phase: "run", Started: true, Usage: []byte(`{"unavailable":"` + task.HeartbeatUsageUnencodable + `"}`)}, beat,
@@ -121,6 +123,77 @@ func TestLiveUsage_FromTheBeat(t *testing.T) {
 				t.Fatalf("liveUsage = %v, want %v", got, tc.want)
 			}
 		})
+	}
+}
+
+// TestUsageReasons_EveryEnumValueHasItsSlotMappingAndWords: every
+// UnmeasuredReason value has its own slot in the engine's fold (never folded
+// into the unknown-reason slot), and every reason an Orker can send has its
+// own live mapping. The CLI and UI words are guarded by their own loops over
+// the same enums (cmd/orkctl/usage_measured_test.go and
+// ui/test/usageLive.test.ts).
+func TestUsageReasons_EveryEnumValueHasItsSlotMappingAndWords(t *testing.T) {
+	maxReason := int32(-1)
+	for value, name := range orkstackv1.UnmeasuredReason_name {
+		if value > maxReason {
+			maxReason = value
+		}
+		var u UsageTask
+		u.addMeasured(&orkstackv1.TaskAttempt{Measured: &orkstackv1.MeasuredUsage{
+			Method:           orkstackv1.MeasurementMethod_MEASUREMENT_METHOD_UNMEASURED,
+			UnmeasuredReason: orkstackv1.UnmeasuredReason(value),
+		}})
+		if len(u.UnmeasuredBy) != unmeasuredReasons {
+			t.Fatalf("%s: slot count %d, want %d", name, len(u.UnmeasuredBy), unmeasuredReasons)
+		}
+		if int(value) >= unmeasuredOther {
+			t.Fatalf("%s (%d): a known reason has no own slot (other = %d)", name, value, unmeasuredOther)
+		}
+		if u.UnmeasuredBy[value] != 1 {
+			t.Fatalf("%s (%d): folded into slot %v, want its own slot", name, value, u.UnmeasuredBy)
+		}
+	}
+	if unmeasuredReasons != int(maxReason)+2 || unmeasuredOther != int(maxReason)+1 {
+		t.Fatalf("slots = %d (other %d); want the highest UnmeasuredReason %d plus one own slot and one other", unmeasuredReasons, unmeasuredOther, maxReason)
+	}
+	// One unknown reason still lands in the other slot and reads UNSPECIFIED.
+	var unknown UsageTask
+	unknown.addMeasured(&orkstackv1.TaskAttempt{Measured: &orkstackv1.MeasuredUsage{
+		Method: orkstackv1.MeasurementMethod_MEASUREMENT_METHOD_UNMEASURED, UnmeasuredReason: orkstackv1.UnmeasuredReason(maxReason + 1),
+	}})
+	if unknown.UnmeasuredBy[unmeasuredOther] != 1 {
+		t.Fatalf("an unknown reason folded into %v, want the other slot %d", unknown.UnmeasuredBy, unmeasuredOther)
+	}
+
+	// Every reason an Orker reports live maps to its live twin
+	// (ENDED_BEFORE_FIRST_SAMPLE is reported live as NO_SAMPLE_YET).
+	for _, tc := range []struct {
+		name string
+		want orkstackv1.LiveUsageUnavailableReason
+	}{
+		{"CGROUP_NOT_VISIBLE", orkstackv1.LiveUsageUnavailableReason_LIVE_USAGE_UNAVAILABLE_REASON_CGROUP_NOT_VISIBLE},
+		{"NO_CGROUP", orkstackv1.LiveUsageUnavailableReason_LIVE_USAGE_UNAVAILABLE_REASON_NO_CGROUP},
+		{"ENDED_BEFORE_FIRST_SAMPLE", orkstackv1.LiveUsageUnavailableReason_LIVE_USAGE_UNAVAILABLE_REASON_NO_SAMPLE_YET},
+		{"NO_SAMPLE_YET", orkstackv1.LiveUsageUnavailableReason_LIVE_USAGE_UNAVAILABLE_REASON_NO_SAMPLE_YET},
+		{"READ_FAILED", orkstackv1.LiveUsageUnavailableReason_LIVE_USAGE_UNAVAILABLE_REASON_READ_FAILED},
+		{"DISABLED", orkstackv1.LiveUsageUnavailableReason_LIVE_USAGE_UNAVAILABLE_REASON_DISABLED},
+		{"START_FAILED", orkstackv1.LiveUsageUnavailableReason_LIVE_USAGE_UNAVAILABLE_REASON_START_FAILED},
+		{"CGROUP_UNVERIFIED", orkstackv1.LiveUsageUnavailableReason_LIVE_USAGE_UNAVAILABLE_REASON_CGROUP_UNVERIFIED},
+		{"ENGINE_STATS_UNAVAILABLE", orkstackv1.LiveUsageUnavailableReason_LIVE_USAGE_UNAVAILABLE_REASON_ENGINE_STATS_UNAVAILABLE},
+	} {
+		if got := liveUnavailableReason(tc.name); got != tc.want {
+			t.Errorf("liveUnavailableReason(%q) = %v, want %v", tc.name, got, tc.want)
+		}
+	}
+	// Every LiveUsageUnavailableReason value names a defined enum number,
+	// and one this engine does not know is UNDECODABLE rather than a zero.
+	for value, name := range orkstackv1.LiveUsageUnavailableReason_name {
+		if orkstackv1.LiveUsageUnavailableReason(value).String() != name {
+			t.Errorf("live reason %d names %q inconsistently", value, name)
+		}
+	}
+	if got := liveUnavailableReason("SOMETHING_NEWER"); got != orkstackv1.LiveUsageUnavailableReason_LIVE_USAGE_UNAVAILABLE_REASON_UNDECODABLE {
+		t.Errorf("unknown live reason = %v, want UNDECODABLE", got)
 	}
 }
 

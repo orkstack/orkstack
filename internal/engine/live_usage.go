@@ -107,6 +107,8 @@ func liveUnavailableReason(name string) orkstackv1.LiveUsageUnavailableReason {
 		return orkstackv1.LiveUsageUnavailableReason_LIVE_USAGE_UNAVAILABLE_REASON_START_FAILED
 	case "CGROUP_UNVERIFIED":
 		return orkstackv1.LiveUsageUnavailableReason_LIVE_USAGE_UNAVAILABLE_REASON_CGROUP_UNVERIFIED
+	case "ENGINE_STATS_UNAVAILABLE":
+		return orkstackv1.LiveUsageUnavailableReason_LIVE_USAGE_UNAVAILABLE_REASON_ENGINE_STATS_UNAVAILABLE
 	}
 	return orkstackv1.LiveUsageUnavailableReason_LIVE_USAGE_UNAVAILABLE_REASON_UNDECODABLE
 }

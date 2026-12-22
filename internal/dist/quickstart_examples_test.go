@@ -12,7 +12,7 @@ import (
 
 var (
 	smokeExampleCase = regexp.MustCompile(`(?m)^\t\t([a-z][a-z0-9_]*)\)`)
-	smokeExampleTask = regexp.MustCompile(`([a-z][a-z0-9_]*)=(?:\$S|[A-Z]+)`)
+	smokeExampleTask = regexp.MustCompile(`([a-z][a-z0-9_]*)=(?:\$S|[A-Z]+(?:/[A-Z][A-Z0-9_]*)?)`)
 	exampleTaskID    = regexp.MustCompile(`(?m)^  - id: ([a-z][a-z0-9_]*)\s*$`)
 )
 
@@ -82,6 +82,30 @@ func TestQuickstartSmoke_StatesEveryExamplesResult(t *testing.T) {
 	for name := range stated {
 		if !slices.Contains(shipped, name) {
 			t.Errorf("scripts/quickstart-smoke.sh states a result for %q, which is no example", name)
+		}
+	}
+}
+
+// TestQuickstartSmoke_OomKilledAssertsItsReason: the OOM example's documented
+// result is CONTAINER_OOM_KILLED, not merely a failed task, so its smoke case
+// checks the error code too and check_example knows that syntax.
+func TestQuickstartSmoke_OomKilledAssertsItsReason(t *testing.T) {
+	smoke := string(readRepoFile(t, "scripts/quickstart-smoke.sh"))
+	if !strings.Contains(smoke, `oom_killed) check_example "$name" FAILED "allocate=FAILED/CONTAINER_OOM_KILLED" ;;`) {
+		t.Error("the oom_killed case does not require allocate's error code to be CONTAINER_OOM_KILLED")
+	}
+	_, check, found := strings.Cut(smoke, "\tcheck_example() {\n")
+	check, _, closed := strings.Cut(check, "\n\t}\n")
+	if !found || !closed {
+		t.Fatal("scripts/quickstart-smoke.sh: no check_example")
+	}
+	for _, want := range []string{
+		`want_status, _, want_code = expected.partition("/")`,
+		`got_code = (got.get("error") or {}).get("code", "")`,
+		`if got_code != want_code:`,
+	} {
+		if !strings.Contains(check, want) {
+			t.Errorf("check_example does not check a task's error code (%q missing):\n%s", want, check)
 		}
 	}
 }

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"unicode"
 )
@@ -310,16 +311,19 @@ func (x dialect) inspectGone(message string) bool {
 	return x.gone(message) || containsFold(message, inspectGoneSubstring)
 }
 
-// eventArgs is the command that follows one container's events, one a line: the
-// word, and the docker CLI's signal number after a kill. since is an instant on
-// the engine's own clock (createdAnchor), which covers a container that ran before
-// the stream connected and keeps the engine from scanning its whole event log. A
-// relative time would not do: each CLI works it out on the Orker's clock, and an
-// engine whose clock is behind by more answers a time in its future with nothing.
+// eventArgs is the command that follows one container's events, one a line:
+// delimited fields, because Docker copies a container's labels (the image's
+// included) over the event's own attributes. The Docker line has the action,
+// the kill's signal and the end's exit code; the Podman CLI has the status and
+// the exit code. since is an instant on the engine's own clock (createdAnchor),
+// which covers a container that ran before the stream connected and keeps the
+// engine from scanning its whole event log. A relative time would not do: each
+// CLI works it out on the Orker's clock, and an engine whose clock is behind by
+// more answers a time in its future with nothing.
 func (x dialect) eventArgs(id, since string) []string {
-	format := `{{.Action}} {{index .Actor.Attributes "signal"}}`
+	format := `{{.Action}}|{{index .Actor.Attributes "signal"}}|{{index .Actor.Attributes "exitCode"}}`
 	if x.cli == CLIPodman {
-		format = "{{.Status}}"
+		format = "{{.Status}}|{{.ContainerExitCode}}"
 	}
 	return []string{"events", "--since", since, "--filter", "container=" + id, "--format", format}
 }
@@ -353,13 +357,38 @@ func (x dialect) endTellsNothing() bool {
 	return x.cli == CLIDocker && x.engine == CLIPodman
 }
 
-// stopSeen is what one container's event stream has said (stopWatch).
+// stopSeen is what one container's event stream has said (stopWatch). The
+// watch's mutex guards every field: the stream keeps reading after it settled
+// on a stop, so the later end and its code are recorded too.
 type stopSeen struct {
-	// stopped: the engine was asked to stop it, or sent it a signal that ends a
-	// process, before it ended.
+	// stopped: the stream reported a stop action, or sent it a signal that ends
+	// a process, before it ended. stoppedOutside decides whether the evidence
+	// can be trusted for the container's labels.
 	stopped bool
+	// stoppedWithoutSignal: a top-level stop action, or a kill line whose CLI
+	// names no signal (Podman), which a label cannot forge.
+	stoppedWithoutSignal bool
+	// stoppedBySignal: a kill whose signal attribute named TERM or KILL (or
+	// was empty). Docker copies container labels over that attribute, so it
+	// counts only when the container carries no signal label (stoppedOutside).
+	stoppedBySignal bool
 	// ended: the engine said it ended.
 	ended bool
+	// code and codeKnown: the exit code the end event carried, and whether it
+	// was exactly one decimal integer. The owning watch treats it as unknown
+	// when the container's labels could have overridden the event attribute.
+	code      int32
+	codeKnown bool
+}
+
+// stoppedOutside reports whether the stream said the container was stopped
+// from outside under facts: a stop action or a signal-less kill always counts;
+// a kill's signal attribute counts only when no label can override it.
+func (s stopSeen) stoppedOutside(facts containerFacts) bool {
+	if s.stoppedWithoutSignal {
+		return true
+	}
+	return s.stoppedBySignal && !facts.signalOverridden
 }
 
 // see takes one line of the stream and reports whether the question is settled.
@@ -367,26 +396,69 @@ type stopSeen struct {
 // Docker-compatible socket alike; the podman CLI says kill, stop, died. A `stop`
 // is what a daemon's shutdown and an operator's stop say, whichever stop signal
 // the image chose. A `kill` that names a signal counts only for TERM and KILL,
-// because an operator's USR1 to a workload that handles it stops nothing. Podman
-// names none, so there every kill counts. Every other word is not about how it
-// ended (exec_die is an exec's), and nothing after the end is why it ended.
+// because an operator's USR1 to a workload that handles it stops nothing; the
+// signal is read only from Docker's middle field. Podman names none, so there
+// every kill counts. The exit code is read only from a die/died line, and must
+// be one decimal integer or it is unknown. Every other word is not about how it
+// ended (exec_die is an exec's), and nothing after the end is why it ended. A
+// die after a stop is still recorded, because a wait that failed needs both the
+// stop and the end.
 func (s *stopSeen) see(line string) (settled bool) {
-	if s.ended || s.stopped {
+	parts := strings.Split(line, "|")
+	action := strings.TrimSpace(parts[0])
+	if action == "" {
+		return s.ended || s.stopped
+	}
+	if s.ended {
 		return true
 	}
-	fields := strings.Fields(line)
-	if len(fields) == 0 {
-		return false
-	}
-	switch fields[0] {
+	switch action {
 	case "stop":
-		s.stopped = true
+		s.stopped, s.stoppedWithoutSignal = true, true
 	case "kill":
-		s.stopped = len(fields) == 1 || fields[1] == "15" || fields[1] == "9"
+		if s.stopped {
+			return true
+		}
+		// A Podman line holds only its status and exit code: it names no
+		// signal, so every kill counts there. Docker's middle field is the
+		// signal, which its labels can override (stoppedOutside).
+		if len(parts) < 3 {
+			s.stopped, s.stoppedWithoutSignal = true, true
+			break
+		}
+		signal := strings.TrimSpace(parts[1])
+		s.stopped = signal == "" || signal == "15" || signal == "9"
+		s.stoppedBySignal = s.stopped
 	case "die", "died":
 		s.ended = true
+		var raw string
+		switch {
+		case len(parts) >= 3:
+			raw = parts[2] // Docker
+		case len(parts) == 2:
+			raw = parts[1] // Podman
+		}
+		s.code, s.codeKnown = parseExitCode(raw)
 	}
 	return s.ended || s.stopped
+}
+
+// parseExitCode reads a die event's exit code: exactly one decimal integer,
+// nothing else.
+func parseExitCode(raw string) (int32, bool) {
+	if raw == "" {
+		return 0, false
+	}
+	for i := 0; i < len(raw); i++ {
+		if raw[i] < '0' || raw[i] > '9' {
+			return 0, false
+		}
+	}
+	code, err := strconv.ParseInt(raw, 10, 32)
+	if err != nil {
+		return 0, false
+	}
+	return int32(code), true
 }
 
 // Container states, named rather than inferred. `docker wait` and `podman
@@ -442,6 +514,14 @@ func (x dialect) cgroupLeafNames(id string) []string {
 		return []string{"libpod-" + id + ".scope/container", "libpod-" + id + "/container", "libpod-" + id + ".scope", "libpod-" + id}
 	}
 	return []string{id, "docker-" + id + ".scope"}
+}
+
+// engineStatsSupported reports whether the container engine's own stats API
+// may be read for this dialect: only the Docker CLI driving the Docker engine,
+// whose one-shot stats shape is proven. Podman's Docker-compatible socket has
+// its own, and the podman CLI does not carry dial-stdio.
+func (x dialect) engineStatsSupported() bool {
+	return x.cli == CLIDocker && x.engine == CLIDocker
 }
 
 // stateVolumeFlags spells a provider session's state volume for the

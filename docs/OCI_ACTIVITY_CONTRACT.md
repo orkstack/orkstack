@@ -1598,7 +1598,7 @@ so the Orker tells this apart by the context's cause and does not return
 `InfrastructureError`, and any failure collected during the teardown gives way to
 it. An attempt whose commit is already written reports its result instead, and
 one whose container had already ended by itself reports how it ended
-(`CONTAINER_EXIT_NONZERO`, `CONTAINER_STOPPED_BY_RUNTIME`), since the loss
+(`CONTAINER_EXIT_NONZERO`, `CONTAINER_OOM_KILLED`, `CONTAINER_STOPPED_BY_RUNTIME`), since the loss
 stopped nothing of it. The
 server's timer starts before the Orker's, from the last heartbeat it recorded, so
 a task usually ends `ORKER_HEARTBEAT_TIMEOUT`, with the attempt's record naming
@@ -1991,10 +1991,11 @@ Every reason the Orker reports for a task attempt (`internal/orker/failure.go`):
 
 | Reason code | Category | Retryable | Trigger |
 |---|---|---|---|
-| `CONTAINER_EXIT_NONZERO` | ActivityFailed | yes | **every** non-zero status returned by `Wait`, whatever the number; the message says when the kernel OOM-killed the container at its memory limit, and, when the runtime could not say, that this is unknown, with the runtime's words; it is never read as "not OOM-killed" |
+| `CONTAINER_EXIT_NONZERO` | ActivityFailed | yes | **every** non-zero status returned by `Wait`, whatever the number, except one its runtime reports as `OOMKilled` (`CONTAINER_OOM_KILLED`) or stopped from outside (`CONTAINER_STOPPED_BY_RUNTIME`); when the runtime could not say whether it was killed for memory, the message says so with the runtime's words, and when the runtime denied a kill its cgroup counted, the message says how many kills the cgroup counted and the Orker logs a warning; it is never read as "not OOM-killed" |
+| `CONTAINER_OOM_KILLED` | ActivityFailed | yes | `Wait` reported `OOMKilled`: the runtime says the kernel killed a process in the container for exceeding its memory limit (`State.OOMKilled`, which covers any process in it). The message names the exit code, the effective limit and the remedy, raising `resources.memory` |
 | `CONTAINER_TIMEOUT` | TimedOut | **no** (§8.1) | Orker killed the container at `timeout_seconds` |
-| `RUNTIME_REFUSED` | InfrastructureError | yes | `Create` or `Start` returned an error, so the container never ran; or `Wait` did, because the daemon went away under a running container |
-| `CONTAINER_STOPPED_BY_RUNTIME` | InfrastructureError | yes | the container ran, and before it ended its runtime reported it was being stopped from outside: its daemon shutting down, or someone stopping or killing it through the runtime. Its exit code, 0 included, says nothing about the workload, and its output is not committed. Told apart from what the runtime observed, never from the number (below) |
+| `RUNTIME_REFUSED` | InfrastructureError | yes | `Create` or `Start` returned an error, so the container never ran; or `Wait` did, because the daemon went away under a running container, unless the event stream heard the runtime stop the container and then its end with a known exit code (`CONTAINER_STOPPED_BY_RUNTIME`; in practice the Docker CLI's stream) |
+| `CONTAINER_STOPPED_BY_RUNTIME` | InfrastructureError | yes | the container ran, and before it ended its runtime reported it was being stopped from outside: its daemon shutting down, or someone stopping or killing it through the runtime. In practice with the Docker CLI, also when the Orker's wait could not reach the runtime and the runtime's events reported the container stopped and exited with a known code (the message then says its wait could not reach the runtime); `RuntimeWentAway` is attributed only on the Docker engine, never on Podman, whose API service going away stops no container. A kill's signal is trusted only when the container carries no `signal` label; a `stop` event still counts. Its exit code, 0 included, says nothing about the workload, and its output is not committed. Told apart from what the runtime observed, never from the number (below) |
 | `WORKSPACE_NOT_BINDABLE` | InfrastructureError | **no** | the daemon cannot bind the workspace path — a host misconfiguration retrying will not fix |
 | `WORKDIR_NOT_BINDABLE` | InfrastructureError | **no** | `ORK_ORKER_WORKDIR`'s path holds a comma or control character, or the daemon refused the boot probe's bind within its budget in its own words, or the probe's container and the Orker did not read back each other's nonce (the daemon bound a directory of its own), or no probe directory could be made: `ORK_ORKER_WORKDIR` is not bind-mountable; the Orker refuses to start |
 | `RUNTIME_POSTURE_REFUSED` | InfrastructureError | — | the boot probe's container, built as a task's is, was refused for a reason that is neither a bind nor a deadline, exited non-zero, or saw a weaker posture than §9.2 from inside (privileges it could gain, no seccomp filter, a capability, a writable root, `/run`, `/var/tmp` or input, a `/tmp` without `noexec`, a proxy variable it was never given, cgroup v2 limits other than it asked for), or its SIGTERM container's workload, cancelled as a task is, never heard SIGTERM (§3.1); the Orker refuses to start, naming each |
@@ -2156,8 +2157,19 @@ exits 143, or 137 past the grace, or whatever its handler chooses; a workload
 that runs `exit 143`, or signals itself, reports the same. So the Orker follows
 each container's event stream while it waits: the engine's `stop`, or a `kill`
 with SIGTERM or SIGKILL, before the container's end is `CONTAINER_STOPPED_BY_RUNTIME`,
-whatever the code, and an end with neither stays the workload's. A daemon that is
-gone before it can say so fails `Wait` itself (`RUNTIME_REFUSED`). The stream looks
+whatever the code, and an end with neither stays the workload's. A kill's signal
+is trusted only when the container carries no `signal` label, which Docker copies
+over the event's attribute; a `stop` event and Podman's signal-less kill still
+count. A daemon that is
+gone before it can say so fails `Wait` itself (`RUNTIME_REFUSED`); when the
+`docker wait` CLI fails but the event stream heard the runtime stop the
+container and then its `die` with a known exit code, the status is
+`CONTAINER_STOPPED_BY_RUNTIME` with that code (in practice the Docker CLI's
+stream, since Podman's rarely says `stop`). `RuntimeWentAway` is attributed only
+on the Docker engine, when the stream also showed it going away; Podman's API
+service going away stops no container. A stop without its end, a missing or
+unreadable code, or a container whose labels carry `exitCode` or `signal` stays
+`RUNTIME_REFUSED`. The stream looks
 back to the instant the engine says it created the container, read with one
 `inspect` per attempt, so a stream that connects late still hears what was said and
 a difference between the Orker's clock and a remote engine's changes nothing. Where
@@ -2220,7 +2232,8 @@ it stopped the container: the container's event stream, open when the stop was
 heard, ended by itself within 5 seconds, as a Docker daemon that shuts down
 ends it. An operator's stop through a daemon that stays up leaves the stream
 open, so it is not one, and that attempt reports 5 seconds later. Podman keeps
-no daemon whose going away stops a container, so there it never applies. Such an error is non-retryable, so it ends the
+no daemon whose going away stops a container, so there `RuntimeWentAway` is never
+attributed and it never applies. Such an error is non-retryable, so it ends the
 execution and the engine decides whether to run the task again; its detail
 still carries the reason. A listed type the Orker may not emit is declined:
 logged, and the failure stays category-typed. With `TemporalTimeout:Heartbeat`

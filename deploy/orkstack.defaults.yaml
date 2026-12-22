@@ -237,6 +237,7 @@ orker:
   registry_auth_file: ""  # orker
   task_log_export: false  # orker
   heartbeat_interval: 5s  # orker
+  usage_source: auto  # orker
   usage_sample_interval: 5s  # orker
   usage_engine_cgroup: ""  # orker
   usage_log_interval: 30s  # orker

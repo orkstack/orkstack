@@ -20,6 +20,11 @@ import (
 // notification arrives (14 §4.3): at most once in 50 ms.
 const lookEvery = 50 * time.Millisecond
 
+// secondAnswerEvery is how often a lane waiting on a held message or a
+// settlement reads the other answer file for a second answer: at most once a
+// second per lane.
+const secondAnswerEvery = time.Second
+
 // Steps reads the container's files: the answer mount's handle.
 type Steps interface {
 	ReadStep(name string, bound int64) ([]byte, error)
@@ -81,8 +86,9 @@ type LaneDriver struct {
 	polled time.Time
 	// answeredSeq is the last poll an answer closed, 0 before any;
 	// closedEmpty and closedMessage are the last seq each answer file itself
-	// closed. A file of a seq above its own and at or below answeredSeq answered
-	// a poll the other file already closed: a second answer (14 §4.4).
+	// closed, or was consumed as a second answer. A file of a seq above its
+	// own and at or below answeredSeq answered a poll the other file already
+	// closed: a second answer (14 §4.4).
 	answeredSeq   int64
 	closedEmpty   int64
 	closedMessage int64
@@ -92,6 +98,14 @@ type LaneDriver struct {
 	// moved is when this lane last made a step of its own, for the instance's
 	// watch over it.
 	moved atomic.Pointer[time.Time]
+	// secondLooked is when secondAnswerHeld last read empty.json (one lane
+	// goroutine owns it), and stopping reports whether the instance is
+	// winding down: the held check applies only while the attempt runs.
+	secondLooked time.Time
+	stopping     func() bool
+	// done is set by the lane's goroutine when it has ended, so the stop's
+	// sweep never reads a live driver.
+	done atomic.Bool
 
 	// phase is where the message the lane holds is counted in flight, "" for
 	// none, and heldSince when it was handed over (metrics.go).
@@ -260,16 +274,51 @@ func (d *LaneDriver) arrived(step string, seq int64) (bool, error) {
 // or below the last poll closed. A file of an older seq in the file that closed
 // it, and a repeat of the file already taken, are leftovers and are ignored.
 // Only what the Orker reads can be seen: a second answer the next legitimate
-// answer overwrote before the Orker looked is not.
+// answer overwrote before the Orker looked is not. The offending file's seq is
+// marked consumed so the stop sweep does not report the same finding again
+// after this one has ended the attempt.
 func (d *LaneDriver) secondAnswerIn(step string, seq int64) error {
 	closed := d.closedEmpty
 	if step == StepMessage {
 		closed = d.closedMessage
 	}
 	if seq > closed && seq <= d.answeredSeq {
+		if step == StepMessage {
+			d.closedMessage = seq
+		} else {
+			d.closedEmpty = seq
+		}
 		return &servicehost.ViolationError{Name: LanePath(d.Index, step), Reason: "a second answer to one poll"}
 	}
 	return nil
+}
+
+// secondAnswerHeld looks for a second answer while a message is held or its
+// verdict is settling: only empty.json can carry one then, since message.json
+// closed the poll. It reads at most once a second per lane.
+func (d *LaneDriver) secondAnswerHeld() error {
+	if d.answeredSeq == 0 {
+		return nil
+	}
+	now := d.Now()
+	if !d.secondLooked.IsZero() {
+		if elapsed := now.Sub(d.secondLooked); elapsed >= 0 && elapsed < secondAnswerEvery {
+			return nil
+		}
+	}
+	d.secondLooked = now
+	raw, err := d.read(StepEmpty, MaxSmallStepBytes)
+	if err != nil {
+		return err
+	}
+	if raw == nil {
+		return nil
+	}
+	e, err := ReadEmpty(raw)
+	if err != nil {
+		return err
+	}
+	return d.secondAnswerIn(StepEmpty, e.Seq)
 }
 
 // secondAnswer looks at both answer files for a second answer (14 §4.4): the
@@ -443,6 +492,11 @@ func (d *LaneDriver) Verdict(ctx context.Context, msg HandedMessage, decision De
 	}
 	d.Lane.Await(d.Now(), d.Limits.Settle)
 	for {
+		if ctx.Err() == nil && (d.stopping == nil || !d.stopping()) {
+			if err := d.secondAnswerHeld(); err != nil {
+				return Exchange{}, err
+			}
+		}
 		s, err := d.readSettled()
 		if err != nil {
 			return Exchange{}, err

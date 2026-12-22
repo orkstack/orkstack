@@ -20,6 +20,7 @@ the version's own, and its text is the release's notes on GitHub, word for word.
 
 - A metric and a critical alert cover finished runs that cannot be archived because no engine holds their payload key; the archive alerts' runbooks say what to do.
 - The `http` activity gains `bearer_token_secret`, `secret_headers`, `fail_on_error`, `expect_status`, `query`, `follow_redirects`, `ca_file` and `credential_origins` ([activity-http README](https://github.com/orkstack/orkstack/blob/main/images/activity-http/README.md))
+- Orkers can measure CPU and memory from the Docker engine's stats API when cgroups are hidden (`orker.usage_source`: auto, cgroup or engine); the user-namespaced Kubernetes base now measures usage. ([DEPLOY.md](https://github.com/orkstack/orkstack/blob/main/docs/DEPLOY.md#orkers-on-kubernetes))
 
 ### Changed
 
@@ -39,6 +40,8 @@ the version's own, and its text is the release's notes on GitHub, word for word.
 - **BREAKING** `http` sends `[]` and `{}` in URLs literally (`--globoff`); encode a literal pattern or list the URLs yourself ([activity-http README](https://github.com/orkstack/orkstack/blob/main/images/activity-http/README.md))
 - **BREAKING** `http` fills `json` only for one valid JSON value; a multi-value (NDJSON) body no longer reports its first record ([activity-http README](https://github.com/orkstack/orkstack/blob/main/images/activity-http/README.md))
 - **BREAKING** First-party image `with:` and `values` keys are snake_case, with no aliases; update every Orkflow that names an old key ([UPGRADING.md](https://github.com/orkstack/orkstack/blob/main/docs/UPGRADING.md#upgrading-from-041-to-050))
+- **BREAKING** A task killed for exceeding its memory limit now fails `CONTAINER_OOM_KILLED` instead of `CONTAINER_EXIT_NONZERO`; update scripts and webhook consumers that match the old code. ([REASONS.md](https://github.com/orkstack/orkstack/blob/main/docs/REASONS.md))
+- **BREAKING** An event source image that answers a poll twice while a message is held now ends its instance `SERVICE_CONTRACT_VIOLATION`, pausing the source; check it with `orkctl service test` before upgrading. ([ORKER_SERVICE_CONTRACT.md](https://github.com/orkstack/orkstack/blob/main/docs/ORKER_SERVICE_CONTRACT.md))
 - A run whose saved state cannot be read answers degraded with `read_losses`; task doors answer `RUN_TASKS_UNREADABLE`, a store error fails the read, and await callbacks get Retry-After ([STORAGE.md](https://github.com/orkstack/orkstack/blob/main/docs/STORAGE.md#read-ceilings)).
 - Authentication mode changes serialize shared and caller-owned claims through the claim-head record; a verified caller first uses its own owner slot and other owners' active slots block shared claims. ([AUTHENTICATION.md](https://github.com/orkstack/orkstack/blob/main/docs/AUTHENTICATION.md#idempotency-keys))
 - An idempotency example submits the same key twice and starts one run, documenting claim-head retry behavior ([DEPLOY.md](https://github.com/orkstack/orkstack/blob/main/docs/DEPLOY.md#5-ops-notes)).
@@ -53,6 +56,8 @@ the version's own, and its text is the release's notes on GitHub, word for word.
 - `orkctl run again` with a key finds its run after the source was archived without its input or removed ([CLI.md](https://github.com/orkstack/orkstack/blob/main/docs/CLI.md#orkctl-run-again)).
 - The artifact GC reclaims a reduced run's objects from the run's own prefix when its object list is gone ([STORAGE.md](https://github.com/orkstack/orkstack/blob/main/docs/STORAGE.md#reclaiming-space)).
 - A failure breakdown narrowed by category counts only that category's reduced runs in `runs_reduced` ([API.md](https://github.com/orkstack/orkstack/blob/main/docs/API.md#getfailurebreakdownresponse)).
+- With the Docker engine, a container runtime that goes away while stopping a just-started task's container no longer spends an attempt, once it reported the container's end; never on Podman. ([OCI_ACTIVITY_CONTRACT.md](https://github.com/orkstack/orkstack/blob/main/docs/OCI_ACTIVITY_CONTRACT.md))
+- A container image's `signal` label can no longer make an ordinary exit read as a runtime stop and fail a task that succeeded; a `stop` event still counts. ([OCI_ACTIVITY_CONTRACT.md](https://github.com/orkstack/orkstack/blob/main/docs/OCI_ACTIVITY_CONTRACT.md))
 
 ### Security
 

@@ -1885,6 +1885,9 @@ enum LiveUsageUnavailableReason {
   LIVE_USAGE_UNAVAILABLE_REASON_START_FAILED = 10;
   // CGROUP_UNVERIFIED is UnmeasuredReason's.
   LIVE_USAGE_UNAVAILABLE_REASON_CGROUP_UNVERIFIED = 11;
+  // ENGINE_STATS_UNAVAILABLE is UnmeasuredReason's: the Orker tried the
+  // container engine's stats API and got no reading.
+  LIVE_USAGE_UNAVAILABLE_REASON_ENGINE_STATS_UNAVAILABLE = 12;
 }
 
 // LiveUsage is a running attempt's latest CPU and memory, from the Orker's

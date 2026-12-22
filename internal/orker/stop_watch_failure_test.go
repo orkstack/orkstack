@@ -20,7 +20,7 @@ import (
 func TestDockerRuntime_Wait_AWatcherThatCannotStartSaysWhy(t *testing.T) {
 	fake := newCountingDocker(t)
 	fake.set("createdfail", "")
-	fake.set("events", "start \ndie \n")
+	fake.set("events", "start||\ndie||0\n")
 	status, err := startAndWait(t, fake, CLIDocker, 200*time.Millisecond)
 	must.OKf(t, err, "Wait")
 	if !status.StopCauseUnknown {
@@ -34,7 +34,7 @@ func TestDockerRuntime_Wait_AWatcherThatCannotStartSaysWhy(t *testing.T) {
 	}
 
 	opened := newCountingDocker(t)
-	opened.set("events", "start \ndie \n")
+	opened.set("events", "start||\ndie||0\n")
 	status, err = startAndWait(t, opened, CLIDocker, 200*time.Millisecond)
 	must.OKf(t, err, "Wait")
 	if status.StopWatchFailure != nil {
@@ -87,7 +87,7 @@ func TestDispatcher_AWatcherThatCannotStartIsWarnedAndCounted(t *testing.T) {
 func TestDockerRuntime_Wait_OnPodmanAFailedStreamStillSaysSoWhenTheEngineAnswers(t *testing.T) {
 	fake := newCountingDocker(t)
 	fake.set("createdfail", "")
-	fake.set("events", "start \ndie \n")
+	fake.set("events", "start||\ndie||0\n")
 	status, err := startAndWait(t, fake, CLIPodman, 200*time.Millisecond)
 	must.OKf(t, err, "Wait")
 	if status.StopCauseUnknown {

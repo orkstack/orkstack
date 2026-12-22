@@ -209,14 +209,12 @@ spec:
               value: 8Gi
             - name: ORK_ADMIN_ADDR
               value: 127.0.0.1:9464
-            # Measures nothing, and every attempt says DISABLED. Only a
-            # privileged container may propagate its cgroups to the Orker,
-            # and the other way, a PID namespace shared with the engine,
-            # would let the engine, and anything that escapes a task to it,
-            # read the Orker's credentials from /proc (docs/DEPLOY.md,
+            # Measures from the engine's own stats API, through the Docker
+            # socket the Orker already drives: no cgroup mount to propagate
+            # and no PID namespace shared with the engine (docs/DEPLOY.md,
             # "Orkers on Kubernetes").
-            - name: ORK_ORKER_USAGE_SAMPLE_INTERVAL
-              value: 0s
+            - name: ORK_ORKER_USAGE_SOURCE
+              value: engine
             # The secret floor: a task's secrets may name only a file of the
             # task-secrets volume below, and never this Orker's own
             # environment or files (its settings, the orkstack-s3 keys). A

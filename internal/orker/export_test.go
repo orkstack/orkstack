@@ -129,15 +129,54 @@ var ErrNoCgroup = errNoCgroup
 // sampler does (usageLocator over hostCgroups) and returns its reader and the
 // method's name ("cgroup-v2" or "cgroup-v1").
 func LocateUsage(ctx context.Context, d *DockerRuntime, id ContainerID) (func() (UsageReading, error), string, error) {
-	read, method, err := d.usageLocator(id, hostCgroups(""))(ctx)
+	return LocateUsageWithSource(ctx, d, id, UsageSourceCgroup)
+}
+
+// LocateUsageWithSource finds container id's usage reader exactly as the usage
+// sampler does, for source, and returns its reader and the method's name
+// ("cgroup-v2", "cgroup-v1" or "engine-stats"). It is exported for the
+// integration tests in package orker_test.
+func LocateUsageWithSource(ctx context.Context, d *DockerRuntime, id ContainerID, source UsageSource) (func() (UsageReading, error), string, error) {
+	read, method, err := d.usageLocator(id, hostCgroups(""), source)(ctx)
 	if err != nil {
 		return nil, "", err
 	}
-	name := map[usageMethod]string{usageCgroupV2: "cgroup-v2", usageCgroupV1: "cgroup-v1"}[method]
+	name := map[usageMethod]string{
+		usageCgroupV2:    "cgroup-v2",
+		usageCgroupV1:    "cgroup-v1",
+		usageEngineStats: "engine-stats",
+	}[method]
 	return func() (UsageReading, error) {
 		r, err := read(false)
 		return UsageReading{CPUSeconds: r.cpuSeconds, Memory: r.memory, MemoryPeak: r.memoryPeak, PeakRead: r.peakRead, Limit: r.limit}, err
 	}, name, nil
+}
+
+// ProveUsageEngine runs the engine stats boot proof against d, returning
+// whether the dialect can never serve engine stats and the error when the
+// route is unavailable. It is exported for the integration tests in package
+// orker_test.
+func ProveUsageEngine(ctx context.Context, d *DockerRuntime) (permanent bool, err error) {
+	return d.proveUsageEngine(ctx)
+}
+
+// EngineStatsRawForTest reads container id's one-shot engine stats answer over
+// dial-stdio, exactly as engineStats asks it, for the integration test that
+// pins the fields Docker 29.9.3 returns. It checks id's shape as the reader
+// does before joining it into the path.
+func EngineStatsRawForTest(ctx context.Context, d *DockerRuntime, id ContainerID) (body []byte, status int, err error) {
+	if !engineStatsIDPattern.MatchString(string(id)) {
+		return nil, 0, fmt.Errorf("container id %q is not one full id", id)
+	}
+	return d.engineStatsRequest(ctx, "/containers/"+string(id)+"/stats?stream=false&one-shot=true", engineStatsMaxBody)
+}
+
+// DecodeEngineStatsForTest decodes one engine stats answer exactly as the
+// reader does, so the spike can pin decoding against the same bytes Docker
+// returned. It is exported for the integration tests in package orker_test.
+func DecodeEngineStatsForTest(body []byte, id string, memTotal int64) (UsageReading, error) {
+	r, err := decodeEngineStats(body, id, memTotal)
+	return UsageReading{CPUSeconds: r.cpuSeconds, Memory: r.memory, MemoryPeak: r.memoryPeak, PeakRead: r.peakRead, Limit: r.limit}, err
 }
 
 // CheckReleaseProbeImage is the profile probes' image check on the release

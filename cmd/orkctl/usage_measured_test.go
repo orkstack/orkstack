@@ -1,12 +1,15 @@
 package main
 
 import (
+	"os"
 	"strings"
 	"testing"
+	"time"
 
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	orkstackv1 "github.com/orkstack/orkstack/gen/go/orkstack/v1"
+	"github.com/orkstack/orkstack/internal/engine"
 )
 
 // TestLiveUsageCells: a live reading prints cores and memory against its
@@ -26,6 +29,7 @@ func TestLiveUsageCells(t *testing.T) {
 		{"no rate yet, no limit", reading(&orkstackv1.LiveUsage{Available: true, MemoryBytes: 512}), dash, "512 B"},
 		{"stale", reading(&orkstackv1.LiveUsage{Available: true, CpuCores: &cores, MemoryBytes: 1024, Stale: true}), "1.50 cores (stale)", "1.0 KiB (stale)"},
 		{"not visible", reading(&orkstackv1.LiveUsage{UnavailableReason: orkstackv1.LiveUsageUnavailableReason_LIVE_USAGE_UNAVAILABLE_REASON_CGROUP_NOT_VISIBLE}), "not visible", dash},
+		{"no engine stats", reading(&orkstackv1.LiveUsage{UnavailableReason: orkstackv1.LiveUsageUnavailableReason_LIVE_USAGE_UNAVAILABLE_REASON_ENGINE_STATS_UNAVAILABLE}), "no engine stats", dash},
 		{"a reason this build does not know", reading(&orkstackv1.LiveUsage{UnavailableReason: 42}), "unknown (42)", dash},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -36,13 +40,67 @@ func TestLiveUsageCells(t *testing.T) {
 		})
 	}
 	for reason := range orkstackv1.LiveUsageUnavailableReason_name {
-		if label := liveUsageReasonLabel(orkstackv1.LiveUsageUnavailableReason(reason)); reason != 0 && strings.HasPrefix(label, "unknown") {
+		if label := liveUsageReasonLabel(orkstackv1.LiveUsageUnavailableReason(reason)); strings.HasPrefix(label, "unknown") {
 			t.Errorf("reason %d has no label", reason)
 		}
 	}
 	for reason := range orkstackv1.UnmeasuredReason_name {
 		if label := unmeasuredReasonLabel(orkstackv1.UnmeasuredReason(reason)); strings.HasPrefix(label, "for reason") {
 			t.Errorf("unmeasured reason %d has no label", reason)
+		}
+	}
+}
+
+// TestUsageReasons_EveryEnumValueHasItsSlotMappingAndWords: each
+// UnmeasuredReason has its own engine fold slot, each reason has orkctl's
+// words, and every LiveUsageUnavailableReason and UnmeasuredReason has words
+// in ui/src/lib/usageLive.ts too.
+func TestUsageReasons_EveryEnumValueHasItsSlotMappingAndWords(t *testing.T) {
+	ui, err := os.ReadFile("../../ui/src/lib/usageLive.ts")
+	if err != nil {
+		t.Fatalf("read ui/src/lib/usageLive.ts: %v", err)
+	}
+	uiText := string(ui)
+	at := time.Date(2026, 12, 20, 10, 0, 0, 0, time.UTC)
+	for value, name := range orkstackv1.UnmeasuredReason_name {
+		r := orkstackv1.UnmeasuredReason(value)
+		if label := unmeasuredReasonLabel(r); strings.HasPrefix(label, "for reason") {
+			t.Errorf("%s has no orkctl words: %q", name, label)
+		}
+		record := &orkstackv1.TaskAttempt{
+			Attempt: 1, StartedAt: timestamppb.New(at), FinishedAt: timestamppb.New(at.Add(time.Second)),
+			Measured: &orkstackv1.MeasuredUsage{
+				Method: orkstackv1.MeasurementMethod_MEASUREMENT_METHOD_UNMEASURED, UnmeasuredReason: r,
+			},
+		}
+		task := engine.UsageOfTask(engine.TaskSample{
+			RunID: "r", Orkflow: "o", TaskID: "t", Pool: "main", Observed: true, Attempts: 1,
+			Records: []*orkstackv1.TaskAttempt{record},
+		})
+		if int(value) >= len(task.UnmeasuredBy) || task.UnmeasuredBy[value] != 1 {
+			t.Errorf("%s (%d): engine slot = %v, want its own slot", name, value, task.UnmeasuredBy)
+		}
+		total, _, _ := engine.FoldUsage([]engine.UsageRun{{RunID: "r", CreatedAt: at, Orkflow: "o",
+			Tasks: []engine.UsageTask{task}}}, nil)
+		var count int64
+		for _, got := range total.GetAttemptsUnmeasuredByReason() {
+			if got.GetReason() == r {
+				count += got.GetAttempts()
+			}
+		}
+		if count != 1 {
+			t.Errorf("%s (%d): folded into %v, want reason %d counted once", name, value, total.GetAttemptsUnmeasuredByReason(), value)
+		}
+		if want := "UnmeasuredReason." + strings.TrimPrefix(name, "UNMEASURED_REASON_"); !strings.Contains(uiText, want) {
+			t.Errorf("ui/src/lib/usageLive.ts has no words for %s", name)
+		}
+	}
+	for value, name := range orkstackv1.LiveUsageUnavailableReason_name {
+		if label := liveUsageReasonLabel(orkstackv1.LiveUsageUnavailableReason(value)); strings.HasPrefix(label, "unknown") {
+			t.Errorf("%s has no orkctl words: %q", name, label)
+		}
+		if want := "LiveUsageUnavailableReason." + strings.TrimPrefix(name, "LIVE_USAGE_UNAVAILABLE_REASON_"); !strings.Contains(uiText, want) {
+			t.Errorf("ui/src/lib/usageLive.ts has no words for %s", name)
 		}
 	}
 }

@@ -25,6 +25,7 @@ const (
 	usageUnmeasured usageMethod = iota
 	usageCgroupV2
 	usageCgroupV1
+	usageEngineStats
 )
 
 // usageReason is why an attempt's usage was not measured (UnmeasuredReason).
@@ -40,11 +41,20 @@ const (
 	reasonDisabled
 	reasonStartFailed
 	reasonCgroupUnverified
+	reasonEngineStatsUnavailable
 )
 
 // errNoCgroup: this setup gives the container no cgroup the Orker can read
 // (rootless on cgroup v1).
 var errNoCgroup = errors.New("the container has no readable cgroup")
+
+// errEngineStatsUnavailable: the attempt tried the container engine's stats
+// API and got no reading at all.
+var errEngineStatsUnavailable = errors.New("the container engine's stats are unavailable")
+
+// errEngineStatsSkipped: the previous engine stats read for the container is
+// still running; this sample is skipped and counted.
+var errEngineStatsSkipped = errors.New("the previous engine stats read is still running")
 
 // usageFinalJoin bounds the wait for the final read after the container
 // exits: past it the attempt goes on with the last sample, peak not exact.
@@ -66,6 +76,11 @@ type measuredUsage struct {
 	firstSample time.Time
 	lastSample  time.Time
 	oomKilled   bool
+	// cgroupOOMKills is the number of processes the container's cgroup
+	// counted the OOM killer ending; zero when unmeasured. It is kept apart
+	// from oomKilled so a failure can say the runtime did not report a kill
+	// its cgroup counted.
+	cgroupOOMKills int64
 	// oomUnknown is the runtime's words when it could not say whether the
 	// container was stopped at its memory limit: oomKilled false says nothing.
 	oomUnknown string
@@ -73,6 +88,11 @@ type measuredUsage struct {
 	// sampler was asked for its final read, on the sampler's clock.
 	started time.Time
 	exited  time.Time
+	// engineFallback: under auto, the cgroup was not visible and this attempt
+	// moved to engine stats. engineReadsSkipped counts samples skipped while
+	// a previous engine stats read was still running.
+	engineFallback     bool
+	engineReadsSkipped int32
 }
 
 // usageState is what the sampler has seen so far; a snapshot is immutable.
@@ -91,6 +111,11 @@ type usageState struct {
 	// hasRate: there were two, and the counter did not go back between them.
 	cores   float64
 	hasRate bool
+	// engineFallback and engineSkipped are carried to the attempt's record
+	// and telemetry: auto moved this attempt to engine stats, and engine reads
+	// skipped because a previous one was still running.
+	engineFallback bool
+	engineSkipped  int32
 }
 
 // samplerDeps is what a sampler reads through: locate finds the container's
@@ -99,6 +124,7 @@ type usageState struct {
 type samplerDeps struct {
 	locate   func(ctx context.Context) (read cgroupReader, method usageMethod, err error)
 	interval time.Duration // 0 disables sampling
+	source   UsageSource   // orker.usage_source; auto counts a fallback
 	after    func(time.Duration) <-chan time.Time
 	now      func() time.Time
 	failed   func() // a recovered panic (ork.orker.usage.sampler_failures)
@@ -188,7 +214,12 @@ func (s *usageSampler) run(ctx context.Context) {
 	if !ok {
 		return
 	}
-	s.update(func(st *usageState) { st.method = method })
+	s.update(func(st *usageState) {
+		st.method = method
+		if method == usageEngineStats && s.deps.source.auto() {
+			st.engineFallback = true
+		}
+	})
 	// ended: a read found the cgroup empty or gone, so the container's
 	// processes have ended. No periodic read follows, but the final read
 	// still comes: an empty cgroup keeps the container's totals until it is
@@ -227,9 +258,11 @@ func (s *usageSampler) run(ctx context.Context) {
 type sampleOutcome int
 
 const (
-	sampleRead  sampleOutcome = iota // a reading; sampling goes on
-	sampleEnded                      // the cgroup is empty or gone: only the final read is left
-	sampleStop                       // nothing can be measured: READ_FAILED before any reading
+	sampleRead    sampleOutcome = iota // a reading; sampling goes on
+	sampleEnded                        // the cgroup is empty or gone: only the final read is left
+	sampleRetry                        // an engine stats read failed before any reading; ask again on the next tick
+	sampleSkipped                      // the previous engine stats read is still running; nothing was read
+	sampleStop                         // nothing can be measured: READ_FAILED before any reading
 )
 
 // locate finds the container's cgroup. A failure the engine may get past (a
@@ -280,6 +313,9 @@ func (s *usageSampler) sample(read cgroupReader, final bool) sampleOutcome {
 	case err == nil:
 		at := s.deps.now()
 		s.update(func(st *usageState) {
+			// A reading after failed engine stats attempts clears why there
+			// was none; the engine's method is still the one located.
+			st.reason = reasonNone
 			// Without the kernel's own peak, the peak is the most this
 			// sampler saw, not the latest reading.
 			if !r.peakRead && st.samples > 0 && st.reading.memoryPeak > r.memoryPeak {
@@ -316,6 +352,9 @@ func (s *usageSampler) sample(read cgroupReader, final bool) sampleOutcome {
 		})
 		s.say("this attempt's usage stops: its cgroup's identity could not be verified", err)
 		return sampleStop
+	case errors.Is(err, errEngineStatsSkipped):
+		s.update(func(st *usageState) { st.engineSkipped++ })
+		return sampleSkipped
 	case errors.Is(err, errCgroupGone), errors.Is(err, errCgroupEmpty):
 		// With no reading at all, usageOf says ENDED_BEFORE_FIRST_SAMPLE
 		// unless the final read still finds the container's totals.
@@ -323,18 +362,28 @@ func (s *usageSampler) sample(read cgroupReader, final bool) sampleOutcome {
 	default:
 		// A read that fails after good ones leaves the last standing, not
 		// exact, and sampling goes on: the next read may succeed. One that
-		// fails before any is READ_FAILED, never a zero.
-		failedBefore := false
+		// fails before any is READ_FAILED, never a zero; for engine stats it
+		// is ENGINE_STATS_UNAVAILABLE and is asked again on the next tick, so
+		// one 2 s blip loses nothing.
+		failedBefore, engineRetry := false, false
 		s.update(func(st *usageState) {
 			if st.samples > 0 {
 				st.failed = true
 				return
 			}
 			failedBefore = true
+			if st.method == usageEngineStats {
+				st.reason = reasonEngineStatsUnavailable
+				engineRetry = true
+				return
+			}
 			st.method, st.reason = usageUnmeasured, reasonReadFailed
 		})
 		if !failedBefore {
 			return sampleRead
+		}
+		if engineRetry {
+			return sampleRetry
 		}
 	}
 	return sampleStop
@@ -385,6 +434,8 @@ func locateReason(err error) usageReason {
 		return reasonNoCgroup
 	case errors.Is(err, errCgroupUnverified):
 		return reasonCgroupUnverified
+	case errors.Is(err, errEngineStatsUnavailable):
+		return reasonEngineStatsUnavailable
 	case errors.Is(err, errCgroupGone), errors.Is(err, errCgroupEmpty):
 		return reasonEndedBeforeFirstSample
 	case errors.Is(err, errCgroupNotFound), errors.Is(err, errCgroupRefused):
@@ -439,7 +490,8 @@ func usageOf(st usageState, oomByRuntime bool, oomUnknown string) measuredUsage 
 		st.reason = reasonEndedBeforeFirstSample
 	}
 	if st.reason != reasonNone {
-		u := measuredUsage{method: usageUnmeasured, reason: st.reason, oomKilled: oomByRuntime}
+		u := measuredUsage{method: usageUnmeasured, reason: st.reason, oomKilled: oomByRuntime,
+			engineFallback: st.engineFallback, engineReadsSkipped: st.engineSkipped}
 		if !u.oomKilled {
 			u.oomUnknown = oomUnknown
 		}
@@ -453,12 +505,14 @@ func usageOf(st usageState, oomByRuntime bool, oomUnknown string) measuredUsage 
 		// The final read's own peak is the kernel's high-water mark for the whole
 		// container, whatever an earlier read did: it read the cgroup after its
 		// processes ended, before its removal.
-		peakExact:   r.peakRead && st.finalRead,
-		limit:       r.limit,
-		samples:     st.samples,
-		firstSample: st.first,
-		lastSample:  st.last,
-		oomKilled:   r.oomKills > 0 || oomByRuntime,
+		peakExact:      r.peakRead && st.finalRead,
+		limit:          r.limit,
+		samples:        st.samples,
+		firstSample:    st.first,
+		lastSample:     st.last,
+		oomKilled:      r.oomKills > 0 || oomByRuntime,
+		cgroupOOMKills: r.oomKills,
+		engineFallback: st.engineFallback, engineReadsSkipped: st.engineSkipped,
 	}
 	if !u.oomKilled {
 		// A kill the cgroup counted is known; otherwise what the runtime
@@ -493,6 +547,8 @@ func (r usageReason) name() string {
 		return "START_FAILED"
 	case reasonCgroupUnverified:
 		return "CGROUP_UNVERIFIED"
+	case reasonEngineStatsUnavailable:
+		return "ENGINE_STATS_UNAVAILABLE"
 	}
 	return ""
 }

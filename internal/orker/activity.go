@@ -180,6 +180,9 @@ type Options struct {
 	// UsageEngineCgroup is orker.usage_engine_cgroup
 	// (OCIDispatcher.UsageEngineCgroup).
 	UsageEngineCgroup string
+	// UsageSource is orker.usage_source: which route measures each attempt
+	// (OCIDispatcher.UsageSource).
+	UsageSource UsageSource
 	// UsageSamplerFailed hears every usage sampler panic recovered.
 	UsageSamplerFailed func()
 	// TaskLogs exports every framed log line of every attempt, beside the
@@ -408,6 +411,7 @@ func NewActivitiesWithOptions(store artifacts.Store, opts Options) *Activities {
 			HeartbeatInterval:   opts.HeartbeatInterval,
 			UsageSampleInterval: opts.UsageSampleInterval,
 			UsageEngineCgroup:   opts.UsageEngineCgroup,
+			UsageSource:         opts.UsageSource,
 			UsageSamplerFailed:  opts.UsageSamplerFailed,
 			TaskLogs:            opts.TaskLogs,
 			Phases:              opts.Phases,
@@ -1308,6 +1312,9 @@ func (a *Activities) Boot(ctx context.Context) error {
 	// Said once here, so an operator learns it from the boot and not from
 	// each attempt. It refuses nothing: usage never decides an attempt.
 	sayUsageAtBoot(a.dispatcher.logger(), a.dispatcher.UsageSampleInterval, a.dispatcher.UsageEngineCgroup, probeCgroupIdentity)
+	if err := bootUsageEngine(ctx, a.dispatcher.logger(), a.dispatcher.UsageSampleInterval, a.dispatcher.UsageSource, a.dispatcher.Runtime); err != nil {
+		return err
+	}
 	// A capacity that cannot be read, or that the per-task cap does not fit
 	// in, would be an Orker that admits nothing or admits blindly; either
 	// refuses here, naming the setting.

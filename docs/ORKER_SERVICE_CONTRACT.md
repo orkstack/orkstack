@@ -152,13 +152,15 @@ Every step obeys these rules:
    other answer file carrying the `seq` of a poll that one closed
    (`message.json` beside `empty.json`) is a contract violation. The Orker
    reads both files when a poll closes, at the start of the next one and
-   while a poll is open, and a file whose `seq` is above the last one that
-   file closed and at or below the last poll closed is that second answer,
-   however late it lands. This is best effort: a second answer that the next
-   answer in the same file overwrites before the Orker looks cannot be seen,
-   and so cannot one that lands after the lane's last poll, when the container
-   is stopped. The files are not read while a message waits for its verdict
-   and settlement.
+   while a poll is open, and it reads the other answer file while a message
+   waits for its verdict or its settlement, at most once a second per lane; a
+   file whose `seq` is above the last one that file closed and at or below the
+   last poll closed is that second answer, however late it lands. At a stop
+   the Orker still looks for one once the lanes end: it is logged and counted
+   but does not end the instance. This is best effort: a second answer that
+   the next answer in the same file overwrites before the Orker reads it
+   cannot be seen, and neither can one written after that last look when the
+   lanes end.
 
 **How the Orker reads.** It holds one handle on the `answer` mount, opened
 once from the verified container process, and opens every file relative to

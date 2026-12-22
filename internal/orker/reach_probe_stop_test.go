@@ -122,6 +122,24 @@ func (r *reachRuntime) left() (networks, containers int) {
 	return len(r.networks), len(r.containers)
 }
 
+// stoppedReachRuntime is a probe runtime whose wait reports the container was
+// stopped from outside, with exit 0: its output must not be read as an answer.
+type stoppedReachRuntime struct{ *reachRuntime }
+
+func (stoppedReachRuntime) Wait(context.Context, ContainerID) (ExitStatus, error) {
+	return ExitStatus{Code: 0, StoppedFromOutside: true}, nil
+}
+
+func TestReachProbe_StoppedFromOutsideIsNotAnAnswer(t *testing.T) {
+	base := newReachRuntime()
+	rt := stoppedReachRuntime{base}
+	r := &reachRun{d: &OCIDispatcher{Runtime: rt}, sn: rt, token: "t", dialSlack: time.Second}
+	_, err := r.dial(context.Background(), "dial", NetworkDefault, "", []string{"4,address,tcp,127.0.0.1:1"})
+	if err == nil || !strings.Contains(err.Error(), "stopped from outside") {
+		t.Fatalf("dial = %v; want a probe stopped from outside not to be an answer", err)
+	}
+}
+
 // TestReachProbe_StoppedMidRunRemovesWhatItMade: an Orker stopped while its
 // probe is running leaves no listener, canary, dial container or network
 // behind, however far the probe had got; the canaries listen forever, so each

@@ -463,6 +463,26 @@ func TestServiceContainer_ACreateThatFails(t *testing.T) {
 	leftNothing(t, rt, own)
 }
 
+// TestServiceContainer_ItsSettleWaitHonoursTheCallerContext: when the first
+// wait failed, the re-ask keeps the caller's context as its bound (a service's
+// stop grace and stuck bound travel through it).
+func TestServiceContainer_ItsSettleWaitHonoursTheCallerContext(t *testing.T) {
+	rt := newFaultServiceRuntime()
+	rt.exit = make(chan ExitStatus, 1)
+	c := &serviceContainer{rt: rt, id: "c1", exited: make(chan struct{}), waitErr: errors.New("wait failed")}
+	close(c.exited)
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Millisecond)
+	defer cancel()
+	began := time.Now()
+	err := c.Wait(ctx)
+	if !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("Wait = %v, want the caller's deadline", err)
+	}
+	if took := time.Since(began); took > time.Second {
+		t.Fatalf("Wait took %s; the caller's 30ms bound was not kept", took)
+	}
+}
+
 // TestServiceContainer_WaitsForItself: a wait answers only of a container known to
 // have ended, and asks again where the first answer was lost.
 func TestServiceContainer_WaitsForItself(t *testing.T) {

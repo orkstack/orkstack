@@ -47,10 +47,11 @@
 # container as SIGTERM, then SIGKILL after that task's own grace; that the
 # Orker declares the capacity its pod gives it; that a task may ask for up to
 # ORK_ORKER_MAX_MEMORY, one that asks for more is refused at submit, and one
-# that uses more than it asked for is killed in its own cgroup; that the
-# privileged base measures a task's CPU and memory from its cgroup, again
-# after its engine's daemon is killed and restarted, and the user-namespaced
-# one records that it measures nothing; and that
+# that uses more than it asked for is killed in its own cgroup and fails
+# CONTAINER_OOM_KILLED; that the privileged base measures a task's CPU and
+# memory from its cgroup, again after its engine's daemon is killed and
+# restarted, and the user-namespaced one reads it through the engine
+# (`ENGINE_STATS`); and that
 # deleting the pod stops the Orker first while the engine delivers the
 # signals; and that with a stop grace a pod deleted mid-task lets the task
 # finish on its one attempt, while one deleted at once loses it explicitly.
@@ -447,8 +448,8 @@ remove_orkers() {
 	k -n "$ns" wait --for=delete pod -l app.kubernetes.io/name=orker --timeout=300s >/dev/null 2>&1 || :
 }
 
-check_usage() { # check_usage SHAPE DIR NAME: one busy task's attempt, measured (privileged) or DISABLED (userns)
-	local shape=$1 dir=$2 name=$3 run
+check_usage() { # check_usage SHAPE DIR NAME: one busy task's attempt, measured (privileged CGROUP_V2, userns ENGINE_STATS)
+	local shape=$1 dir=$2 name=$3 run expect_method
 	run=$(orkctl run submit k8s_orker_usage -j | jq -r .run.id)
 	wait_terminal "$run"
 	[ "$(run_status "$run")" = SUCCEEDED ] || fail "$shape: k8s_orker_usage $run ended $(run_status "$run")"
@@ -461,13 +462,15 @@ check_usage() { # check_usage SHAPE DIR NAME: one busy task's attempt, measured 
 	if [ "$shape" = privileged ]; then
 		# The Orker reads each task's cgroup where the engine binds its docker/
 		# parent (ORK_ORKER_USAGE_ENGINE_CGROUP): CPU and memory above zero.
-		awk '{ split($3, c, "="); split($4, m, "="); exit !($1 == "method=CGROUP_V2" && $2 == "reason=-" && c[2] > 0 && m[2] + 0 > 0) }' "$dir/$name.txt" ||
-			fail "$shape: the task's usage was not read from its cgroup with CPU and memory above zero: $(cat "$dir/$name.txt")"
-		log "ok: $shape: the task's usage was read from its cgroup, CPU seconds and memory peak above zero"
+		expect_method=CGROUP_V2
 	else
-		# The user-namespaced base measures nothing (orker.usage_sample_interval 0s).
-		expect "$dir/$name.txt" '^method=UNMEASURED reason=DISABLED ' "$shape: the task's usage says DISABLED"
+		# The user-namespaced base reads the engine's stats over dial-stdio:
+		# CPU and memory above zero, with no mount propagation.
+		expect_method=ENGINE_STATS
 	fi
+	awk -v method="method=$expect_method" '{ split($3, c, "="); split($4, m, "="); exit !($1 == method && $2 == "reason=-" && c[2] > 0 && m[2] + 0 > 0) }' "$dir/$name.txt" ||
+		fail "$shape: the task's usage was not read with method=$expect_method, CPU and memory above zero: $(cat "$dir/$name.txt")"
+	log "ok: $shape: the task's usage was read with method=$expect_method, CPU seconds and memory peak above zero"
 }
 
 check_shape() { # check_shape SHAPE
@@ -600,7 +603,7 @@ check_shape() { # check_shape SHAPE
 	jq -r '.run.taskRuns[] | "\(.taskId) \(.status) \(.error.code // "-") \(.error.message // "-")"' "$dir/limits-run.json" | tee "$dir/limits-tasks.txt"
 	expect "$dir/limits-tasks.txt" '^within SUCCEEDED ' "$shape: a task at the 384Mi cap runs"
 	expect "$dir/limits-logs.txt" '^\[within\] memory.max: 402653184$' "$shape: with the cap as its limit"
-	expect "$dir/limits-tasks.txt" '^hog FAILED CONTAINER_EXIT_NONZERO .*exceeding its memory limit of 64Mi' "$shape: a task over its own 64Mi is killed by the kernel"
+	expect "$dir/limits-tasks.txt" '^hog FAILED CONTAINER_OOM_KILLED task "hog": the container exited 137 after the kernel killed a process in it for exceeding its memory limit of 64Mi; raise `resources.memory` to give it more memory$' "$shape: a task over its own 64Mi is killed by the kernel and fails CONTAINER_OOM_KILLED"
 
 	log "$shape: what a task used, as its Orker measured it"
 	check_usage "$shape" "$dir" usage

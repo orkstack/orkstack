@@ -95,7 +95,7 @@ type UsageTask struct {
 // unmeasuredReasons is the UnmeasuredReason values this engine knows, and
 // one more slot for any it does not.
 const (
-	unmeasuredReasons = int(orkstackv1.UnmeasuredReason_UNMEASURED_REASON_CGROUP_UNVERIFIED) + 2
+	unmeasuredReasons = int(orkstackv1.UnmeasuredReason_UNMEASURED_REASON_ENGINE_STATS_UNAVAILABLE) + 2
 	unmeasuredOther   = unmeasuredReasons - 1
 )
 
@@ -134,8 +134,11 @@ func UsageOfTask(s TaskSample) UsageTask {
 // addMeasured folds one record's measured usage.
 func (u *UsageTask) addMeasured(r *orkstackv1.TaskAttempt) {
 	m := r.GetMeasured()
+	engineStats := false
 	switch m.GetMethod() {
 	case orkstackv1.MeasurementMethod_MEASUREMENT_METHOD_CGROUP_V2, orkstackv1.MeasurementMethod_MEASUREMENT_METHOD_CGROUP_V1:
+	case orkstackv1.MeasurementMethod_MEASUREMENT_METHOD_ENGINE_STATS:
+		engineStats = true
 	default:
 		reason := int(m.GetUnmeasuredReason())
 		if reason < 0 || reason >= unmeasuredOther {
@@ -161,6 +164,9 @@ func (u *UsageTask) addMeasured(r *orkstackv1.TaskAttempt) {
 	}
 	switch {
 	case limit <= 0 || peak < 0:
+	case engineStats && !m.GetMemoryPeakExact():
+		// Engine readings have no final kernel peak; they never enter the
+		// memory-utilisation buckets, which stay gated on memory_peak_exact.
 	case m.GetOomKilled():
 		// Stopped at its limit: at it, whether or not its peak was read.
 		u.MemoryBuckets = append(u.MemoryBuckets, utilizationBuckets-1)

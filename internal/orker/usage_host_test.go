@@ -146,7 +146,7 @@ func TestDockerRuntime_UsageLocatorReadsThePidFromTheEngine(t *testing.T) {
 			}
 			spoken := dockerDialect
 			runtime := &DockerRuntime{Bin: bin, spoken: &spoken}
-			read, method, err := runtime.usageLocator(ContainerID(usageID), host)(t.Context())
+			read, method, err := runtime.usageLocator(ContainerID(usageID), host, UsageSourceAuto)(t.Context())
 			if !errors.Is(err, tc.want) {
 				t.Fatalf("locate = %v, want %v", err, tc.want)
 			}
@@ -395,7 +395,7 @@ esac
 		t.Fatal(err)
 	}
 	runtime := &DockerRuntime{Bin: bin, CLI: CLIDocker}
-	_, _, err := runtime.usageLocator(ContainerID(usageID), host)(t.Context())
+	_, _, err := runtime.usageLocator(ContainerID(usageID), host, UsageSourceAuto)(t.Context())
 	// The dialect is what is judged: the locate's own bound then holds the
 	// inspect, which a slow host may overrun.
 	if runtime.spoken == nil {
@@ -464,7 +464,7 @@ func TestDockerRuntime_UsageLocatorTellsAnEndedContainerFromAnUnseenOne(t *testi
 			}
 			spoken := dockerDialect
 			runtime := &DockerRuntime{Bin: bin, spoken: &spoken}
-			_, _, err := runtime.usageLocator(ContainerID(usageID), host)(t.Context())
+			_, _, err := runtime.usageLocator(ContainerID(usageID), host, UsageSourceAuto)(t.Context())
 			if !errors.Is(err, tc.want) {
 				t.Fatalf("locate = %v, want %v", err, tc.want)
 			}

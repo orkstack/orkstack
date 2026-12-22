@@ -387,9 +387,10 @@ say "  merge logged a b c d"
 if [ -n "$EXAMPLES" ]; then
 	say "== every shipped example, with no inputs"
 	# check_example NAME STATUS 'TASK=WANT ...' [submit flags ...]: a run of NAME
-	# ends STATUS and each TASK ends WANT, where HIT means it succeeded from a memo.
-	# With ns set, the run is submitted and read in that namespace: only a
-	# call's own ns= sets it, never the caller's environment.
+	# ends STATUS and each TASK ends WANT, where HIT means it succeeded from a memo
+	# and STATUS/CODE also requires its error.code to be CODE. With ns set, the
+	# run is submitted and read in that namespace: only a call's own ns= sets
+	# it, never the caller's environment.
 	unset ns
 	check_example() {
 		local name="$1" want="$2" tasks="$3" log run
@@ -420,13 +421,19 @@ if status(run.get("status", "")) != want:
     problems.append(f"the run ended {run.get('status')}, want {want}")
 by_id = {t["taskId"]: t for t in run.get("taskRuns", [])}
 for pair in tasks.split():
-    task, expected = pair.split("=")
+    task, expected = pair.split("=", 1)
     got = by_id.get(task, {})
     if expected == "HIT":
         if "HIT" not in got.get("cache", {}).get("outcome", ""):
             problems.append(f"{task} did not hit its memo: {got.get('cache')}")
-    elif status(got.get("status", "")) != expected:
-        problems.append(f"{task} ended {got.get('status')}, want {expected}")
+        continue
+    want_status, _, want_code = expected.partition("/")
+    if status(got.get("status", "")) != want_status:
+        problems.append(f"{task} ended {got.get('status')}, want {want_status}")
+    if want_code:
+        got_code = (got.get("error") or {}).get("code", "")
+        if got_code != want_code:
+            problems.append(f"{task} failed with {got_code}, want {want_code}")
 if problems:
     print("\n".join(problems), file=sys.stderr)
     sys.exit(1)
@@ -527,6 +534,7 @@ PY
 		idempotent_submit) check_example "$name" "$S" "mark=$S" ;;
 		inputs_and_escaping) check_example "$name" "$S" "regional=$S publish=SKIPPED archive=$S" ;;
 		notify_block) check_example "$name" "$S" "body=$S post=$S" ;;
+		oom_killed) check_example "$name" FAILED "allocate=FAILED/CONTAINER_OOM_KILLED" ;;
 		order_saga)
 			check_example "$name" "$S" "shipped=$S release=SKIPPED refund=SKIPPED report=$S notify=$S"
 			check_example "$name" FAILED "shipped=FAILED release=$S refund=$S report=$S notify=$S" -i shipping_api=https://httpbin.org/absent

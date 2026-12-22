@@ -14,6 +14,42 @@ import (
 // UsageSampleIntervalVar is orker.usage_sample_interval's variable.
 const UsageSampleIntervalVar = "ORK_ORKER_USAGE_SAMPLE_INTERVAL"
 
+// UsageSource is where an Orker reads its tasks' CPU and memory from:
+// orker.usage_source, one of auto, cgroup or engine.
+type UsageSource string
+
+const (
+	// UsageSourceAuto reads the container's cgroup and, where this Orker
+	// cannot see it and the container is still running, the engine's stats.
+	UsageSourceAuto UsageSource = "auto"
+	// UsageSourceCgroup reads only the container's cgroup.
+	UsageSourceCgroup UsageSource = "cgroup"
+	// UsageSourceEngine reads only the Docker engine's own stats API, over
+	// the CLI's dial-stdio.
+	UsageSourceEngine UsageSource = "engine"
+	// DefaultUsageSource is auto: features are on by default, and the record's
+	// method says which route measured each attempt.
+	DefaultUsageSource = UsageSourceAuto
+)
+
+// UsageSourceVar is orker.usage_source's variable.
+const UsageSourceVar = "ORK_ORKER_USAGE_SOURCE"
+
+// ParseUsageSource reads orker.usage_source: unset is auto, and anything but
+// auto, cgroup or engine is refused at boot naming the setting.
+func ParseUsageSource(raw string) (UsageSource, error) {
+	switch v := UsageSource(strings.ToLower(strings.TrimSpace(raw))); v {
+	case "":
+		return DefaultUsageSource, nil
+	case UsageSourceAuto, UsageSourceCgroup, UsageSourceEngine:
+		return v, nil
+	}
+	return "", fmt.Errorf("orker.usage_source (%s): %q is not auto, cgroup or engine", UsageSourceVar, raw)
+}
+
+// auto reports whether s is the default (including an unset zero value).
+func (s UsageSource) auto() bool { return s == "" || s == UsageSourceAuto }
+
 // DefaultUsageSampleInterval is how often an attempt's usage sampler reads
 // its container's cgroup after the ramp (orker.usage_sample_interval).
 const DefaultUsageSampleInterval = 5 * time.Second
@@ -76,10 +112,11 @@ func ParseUsageSampleInterval(raw string) (time.Duration, error) {
 }
 
 // usageLocating is a runtime that can find a container's cgroup on this host
-// (DockerRuntime). A runtime that cannot, a test's stand-in included, leaves
-// every attempt's usage CGROUP_NOT_VISIBLE.
+// (DockerRuntime) and, when source selects it, read the engine's own stats. A
+// runtime that cannot, a test's stand-in included, leaves every attempt's
+// usage CGROUP_NOT_VISIBLE.
 type usageLocating interface {
-	usageLocator(id ContainerID, host cgroupHost) func(context.Context) (cgroupReader, usageMethod, error)
+	usageLocator(id ContainerID, host cgroupHost, source UsageSource) func(context.Context) (cgroupReader, usageMethod, error)
 }
 
 // The production runtime measures; a change that loses that fails to build.
@@ -93,11 +130,12 @@ func (d *OCIDispatcher) startUsage(ctx context.Context, in *orkstackv1.ExecuteTa
 		return nil, usageUnmeasured, fmt.Errorf("%w: the runtime %T cannot locate a container's cgroup", errCgroupNotFound, d.Runtime)
 	}
 	if runtime, ok := d.Runtime.(usageLocating); ok {
-		locate = runtime.usageLocator(id, hostCgroups(d.UsageEngineCgroup))
+		locate = runtime.usageLocator(id, hostCgroups(d.UsageEngineCgroup), d.UsageSource)
 	}
 	deps := samplerDeps{
 		locate:   locate,
 		interval: d.UsageSampleInterval,
+		source:   d.UsageSource,
 		failed:   d.UsageSamplerFailed,
 		warn: func(msg string, cause any) {
 			d.logger().Warn(msg, "run_id", in.GetRunId(), "task_id", in.GetTaskId(),

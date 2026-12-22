@@ -206,6 +206,8 @@ type OCIDispatcher struct {
 	// cgroup parent is mounted for an engine in other PID and cgroup
 	// namespaces. Empty reads this host's own /proc and /sys/fs/cgroup.
 	UsageEngineCgroup string
+	// UsageSource is orker.usage_source: auto (default), cgroup or engine.
+	UsageSource UsageSource
 	// UsageSamplerFailed hears every usage sampler panic recovered
 	// (ork.orker.usage.sampler_failures). Nil counts nothing.
 	UsageSamplerFailed func()
@@ -351,6 +353,11 @@ type AttemptOutcome struct {
 	// (E94), and Reserved what this Orker reserved for the attempt.
 	Usage    *orkstackv1.MeasuredUsage
 	Reserved *orkstackv1.ReservedResources
+	// UsageEngineFallback is whether orker.usage_source auto moved this
+	// attempt from cgroup to engine stats; UsageEngineReadsSkipped counts
+	// engine stats samples skipped while a previous read was still running.
+	UsageEngineFallback     bool
+	UsageEngineReadsSkipped int64
 }
 
 // attemptCleanup collects what removing one attempt's own directories left
@@ -617,7 +624,10 @@ func (d *OCIDispatcher) executeAttempt(
 		outcome.Cache = trace.result
 		outcome.CleanupErr = cleanup.err
 		outcome.Mask = mask.stats()
-		outcome.Usage = measuredProto(beat)
+		measured := measuredOf(beat)
+		outcome.Usage = measuredProtoOf(measured)
+		outcome.UsageEngineFallback = measured.engineFallback
+		outcome.UsageEngineReadsSkipped = int64(measured.engineReadsSkipped)
 		outcome.Reserved = d.Policy.ReservedResources(in.GetResources())
 		if attemptObs != nil {
 			attemptObs.End(outcome)
@@ -1722,16 +1732,23 @@ func (d *OCIDispatcher) execute(
 	// exits 0 must not have what it left committed as this task's result.
 	// runContainer reaches here only for a container this Orker did not signal.
 	if capture.status.StoppedFromOutside {
-		failure := Fail(ReasonContainerStoppedByRuntime,
-			"task %q: the container exited %d after its runtime was stopping it: its daemon shut down or "+
-				"restarted, or someone stopped or signalled the container through it. So the exit says "+
-				"nothing about the workload", in.GetTaskId(), capture.status.Code)
+		format := "task %q: the container exited %d after its runtime was stopping it: its daemon shut down or " +
+			"restarted, or someone stopped or signalled the container through it. So the exit says " +
+			"nothing about the workload"
+		if capture.status.WaitFailed {
+			format = "task %q: the Orker's wait for the container could not reach its runtime; " +
+				"the runtime's events said it stopped the container, which then exited %d"
+		}
+		failure := Fail(ReasonContainerStoppedByRuntime, format, in.GetTaskId(), capture.status.Code)
 		// Whether this Orker was stopping when the exit was observed: only
 		// then may the runtime's stop be typed as the stop's (emission.go).
 		failure.DuringStop = d.Stopping != nil && d.Stopping()
 		if capture.status.RuntimeWentAway {
 			failure.RuntimeWentAway = true
 			failure.Message += "; its connection to the runtime then ended, so the runtime itself went away as it stopped the container"
+		}
+		if capture.status.LogsIncomplete != "" {
+			failure.Message += ". The attempt's logs may be incomplete: " + capture.status.LogsIncomplete
 		}
 		return nil, d.attachFailureDetail(ctx, in, ws, capture, image, sink.Ordinal(), failure)
 	}
@@ -1740,15 +1757,26 @@ func (d *OCIDispatcher) execute(
 			"task %q: the container exited %d", in.GetTaskId(), capture.status.Code)
 		switch {
 		case capture.status.OOMKilled:
-			failure = Fail(ReasonContainerExitNonzero,
-				"task %q: the container exited %d after the kernel killed it for exceeding its "+
-					"memory limit of %s", in.GetTaskId(), capture.status.Code, effectiveMem)
+			failure = Fail(ReasonContainerOOMKilled,
+				"task %q: the container exited %d after the kernel killed a process in it for exceeding its "+
+					"memory limit of %s; raise `resources.memory` to give it more memory",
+				in.GetTaskId(), capture.status.Code, effectiveMem)
 		case capture.status.OOMUnknown != "":
 			// Said, never read as "not killed for memory"; the category is the
 			// exit's, as ever. It says what the runtime could not tell, which
 			// the attempt's usage may yet know from the container's cgroup.
 			failure.Message += fmt.Sprintf("; the runtime could not say whether the kernel killed it for exceeding its memory limit (it answered: %s)",
 				capture.status.OOMUnknown)
+		default:
+			// The reason rests on the runtime's word only (E170-D4). When it
+			// answered false but the cgroup counted kills, the exit keeps
+			// CONTAINER_EXIT_NONZERO and says what the cgroup saw, so a host
+			// that measures usage does not change the reason.
+			if kills := measuredOf(beat).cgroupOOMKills; kills > 0 {
+				failure.Message += fmt.Sprintf("; the container's cgroup counted %d kills for memory, which the runtime did not report", kills)
+				d.logger().Warn("the container runtime did not report the container as OOM-killed, but its cgroup counted kills for memory",
+					"run_id", in.GetRunId(), "task_id", in.GetTaskId(), "oom_kills", kills)
+			}
 		}
 		// Not guessed at: the status stands as the workload's, and says what it
 		// rests on.
@@ -1762,6 +1790,9 @@ func (d *OCIDispatcher) execute(
 		case capture.status.StopCauseUnknown:
 			failure.Message += ". The container runtime's events ended before they said how the container ended, so " +
 				stopCauseUnknownWords
+		}
+		if capture.status.LogsIncomplete != "" {
+			failure.Message += ". The attempt's logs may be incomplete: " + capture.status.LogsIncomplete
 		}
 		return nil, d.attachFailureDetail(ctx, in, ws, capture, image, sink.Ordinal(), failure)
 	}
@@ -2879,6 +2910,9 @@ func (d *OCIDispatcher) runContainer(
 				"wait for the container: %v", waitErr)
 		}
 		capture.status = status
+		if status.LogsIncomplete != "" {
+			mask.note(mask.text(fmt.Sprintf("[ork] this attempt's logs may be incomplete: %s", status.LogsIncomplete)))
+		}
 		if failure := status.StopWatchFailure; failure != nil {
 			d.logger().Warn("the container runtime's events for this attempt's container could not be followed",
 				"run_id", in.GetRunId(), "task_id", in.GetTaskId(),
@@ -3743,7 +3777,7 @@ func orkerStopping(ctx context.Context) bool {
 // containersOwnEnding reports whether reason is how a container ended by
 // itself, which runContainer reports only for one this Orker did not signal.
 func containersOwnEnding(reason string) bool {
-	return reason == ReasonContainerExitNonzero || reason == ReasonContainerStoppedByRuntime
+	return reason == ReasonContainerExitNonzero || reason == ReasonContainerOOMKilled || reason == ReasonContainerStoppedByRuntime
 }
 
 // heartbeatLost reports whether ctx ended because a heartbeat went unanswered,

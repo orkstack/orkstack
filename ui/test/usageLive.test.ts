@@ -45,6 +45,23 @@ test('every live reason and unmeasured reason has words', () => {
 	expect(liveUsageFacts(create(LiveUsageSchema, {})).note).toBe('no reading yet');
 });
 
+test('engine stats readings say where they came from', () => {
+	const engine = create(MeasuredUsageSchema, {
+		method: MeasurementMethod.ENGINE_STATS,
+		cpuSeconds: 2,
+		memoryPeakBytes: 32n << 20n,
+		memoryPeakExact: false,
+		memoryLimitBytes: 64n << 20n
+	});
+	const facts = measuredFacts(engine);
+	expect(facts.used).toBe('2.0 cpu-s · 32.0 MiB peak');
+	expect(facts.tip).toContain('the most a reading saw');
+	expect(facts.tip).toContain('as its container engine reported it');
+	expect(facts.oom).toBe(false);
+	expect(liveUnavailableWords(LiveUsageUnavailableReason.ENGINE_STATS_UNAVAILABLE)).toContain('engine');
+	expect(unmeasuredWords(UnmeasuredReason.ENGINE_STATS_UNAVAILABLE)).toContain('engine');
+});
+
 test('an ended attempt shows what its container used', () => {
 	const facts = measuredFacts(
 		create(MeasuredUsageSchema, { method: MeasurementMethod.CGROUP_V2, cpuSeconds: 12.34, memoryPeakBytes: 64n << 20n, memoryPeakExact: true, memoryLimitBytes: 1n << 30n })

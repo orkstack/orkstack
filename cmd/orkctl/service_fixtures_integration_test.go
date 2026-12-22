@@ -103,6 +103,9 @@ func TestIntegration_ServiceTest_Fixtures(t *testing.T) {
 		// the hold bound, before that bound.
 		{name: "hostile-early-close", dir: "source-hostile", mode: "early-close",
 			fails: []string{checkAccepted, checkReleased}, details: "before its hold bound"},
+		// A poll answered twice while its message is held.
+		{name: "hostile-second-answer", dir: "source-hostile", mode: "second-answer",
+			fails: []string{checkAccepted, checkReleased}, details: "a second answer to one poll"},
 	}
 	for _, f := range fixtures {
 		t.Run(f.name, func(t *testing.T) {

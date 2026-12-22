@@ -7,10 +7,10 @@ import (
 	orkstackv1 "github.com/orkstack/orkstack/gen/go/orkstack/v1"
 )
 
-// Measured usage (E94): what a container's cgroup reported, live on `run
-// inspect` and folded on `stats usage`. A figure that is unset or was not
-// measured prints the dash, never 0, and an unavailable live reading names
-// why.
+// Measured usage (E94): what a container's cgroup, or its engine, reported,
+// live on `run inspect` and folded on `stats usage`. A figure that is unset or
+// was not measured prints the dash, never 0, and an unavailable live reading
+// names why.
 
 // liveUsageCells are the CPU and MEMORY cells of one live attempt.
 func liveUsageCells(live *orkstackv1.LiveAttempt) (cpu, memory string) {
@@ -38,6 +38,8 @@ func liveUsageCells(live *orkstackv1.LiveAttempt) (cpu, memory string) {
 // liveUsageReasonLabel is a few words for why there is no live reading.
 func liveUsageReasonLabel(reason orkstackv1.LiveUsageUnavailableReason) string {
 	switch reason {
+	case orkstackv1.LiveUsageUnavailableReason_LIVE_USAGE_UNAVAILABLE_REASON_UNSPECIFIED:
+		return "no reading yet"
 	case orkstackv1.LiveUsageUnavailableReason_LIVE_USAGE_UNAVAILABLE_REASON_NOT_STARTED:
 		return "not started"
 	case orkstackv1.LiveUsageUnavailableReason_LIVE_USAGE_UNAVAILABLE_REASON_PREPARING:
@@ -60,6 +62,8 @@ func liveUsageReasonLabel(reason orkstackv1.LiveUsageUnavailableReason) string {
 		return "start failed"
 	case orkstackv1.LiveUsageUnavailableReason_LIVE_USAGE_UNAVAILABLE_REASON_CGROUP_UNVERIFIED:
 		return "unverified"
+	case orkstackv1.LiveUsageUnavailableReason_LIVE_USAGE_UNAVAILABLE_REASON_ENGINE_STATS_UNAVAILABLE:
+		return "no engine stats"
 	}
 	return fmt.Sprintf("unknown (%d)", int32(reason))
 }
@@ -94,7 +98,7 @@ func usageMeasuredFooter(total *orkstackv1.UsageRow) []string {
 	var lines []string
 	if total.GetAttemptsMeasured() > 0 {
 		lines = append(lines, fmt.Sprintf(
-			"MEASURED columns are what %d attempts' containers used, as their cgroups reported it; "+
+			"MEASURED columns are what %d attempts' containers used, as their cgroups or the engine reported it; "+
 				"CPU-EFFICIENCY compares the measured attempts that carry a reservation; MEM-P95 covers %d attempts",
 			total.GetAttemptsMeasured(), total.GetMemoryUtilizationAttempts()))
 	}
@@ -129,6 +133,8 @@ func unmeasuredReasonLabel(reason orkstackv1.UnmeasuredReason) string {
 		return "whose start failed"
 	case orkstackv1.UnmeasuredReason_UNMEASURED_REASON_CGROUP_UNVERIFIED:
 		return "whose cgroup could not be verified (not on a cgroup filesystem)"
+	case orkstackv1.UnmeasuredReason_UNMEASURED_REASON_ENGINE_STATS_UNAVAILABLE:
+		return "whose engine's stats could not be read"
 	}
 	return fmt.Sprintf("for reason %d", int32(reason))
 }

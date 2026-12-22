@@ -1,0 +1,46 @@
+# OrkStack orkflow DSL
+#
+# A task whose container exceeds its memory limit is killed by the kernel and
+# fails CONTAINER_OOM_KILLED; the message names the exit code, the effective
+# limit and the remedy.
+#
+# Pattern: docs/ORKFLOW_PATTERNS.md, "The rule: the platform moves data, tasks compute"
+#
+#   allocate   reserves 32Mi of memory and holds four times that in its shell,
+#              so swap cannot absorb it; the kernel kills a process in the
+#              container. The run FAILS and allocate's error code is
+#              CONTAINER_OOM_KILLED.
+#
+# This example needs an engine that enforces memory limits (the local stack's
+# Docker does). The task declares no retry:, so the run fails after one
+# attempt; give it a retry: if you want it tried again under your policy.
+#
+# See it before it runs. The line is a CI check, and the test suite runs it:
+#   orkctl run plan -f examples/oom_killed.ork.yaml --assert-runs allocate
+apiVersion: orkstack/v1
+kind: Orkflow
+name: oom_killed
+version: "0.1.0"
+description: "A task that exceeds its memory limit is killed by the kernel and fails CONTAINER_OOM_KILLED."
+
+tasks:
+  # The allocation grows a shell string by doubling until it exceeds four times
+  # this task's memory limit (32Mi), in the task's own process, so the kernel
+  # kills it for memory and the runtime reports it.
+  - id: allocate
+    uses: shell
+    network: none
+    resources:
+      cpu: "0.25"
+      memory: 32Mi
+    with:
+      op: script
+      interpreter: sh
+      script: |
+        set -eu
+        x=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+        while [ ${#x} -lt 134217728 ]; do
+          x="$x$x"
+        done
+        echo "allocated ${#x} bytes without being killed" >&2
+        exit 1

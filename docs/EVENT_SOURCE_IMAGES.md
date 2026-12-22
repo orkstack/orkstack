@@ -448,7 +448,8 @@ and passes the same checks. Beside them,
 is the Bash source with one thing a contract-keeping image never does,
 chosen by `--build-arg MODE=`: it hands over a symbolic link, never answers
 a poll, ignores SIGTERM or the beat, reports a delivery limit of a billion,
-or settles before a verdict or without naming one, and fails the check about it; or it fills its
+settles before a verdict or without naming one, answers a poll twice while its
+message is held, and fails the check about it; or it fills its
 answer filesystem, or nests directories in it, until "no space", and then
 passes every check, which shows the filesystem's bound held.
 

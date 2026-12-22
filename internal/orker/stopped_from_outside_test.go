@@ -105,10 +105,11 @@ func TestDispatcher_TellsAContainerStoppedFromOutsideFromOneThatExited(t *testin
 		{
 			name:       "killed by the kernel",
 			status:     ExitStatus{Code: 137, OOMKilled: true},
-			wantReason: ReasonContainerExitNonzero,
-			wantInMsg:  "memory limit",
+			wantReason: ReasonContainerOOMKilled,
+			wantInMsg:  "the kernel killed a process in it",
 		},
 		{name: "exits 0", status: ExitStatus{Code: 0}},
+		{name: "exits 0 even when the runtime reports OOMKilled", status: ExitStatus{Code: 0, OOMKilled: true}},
 		{name: "exits 0 and the runtime's events said nothing", status: ExitStatus{Code: 0, StopCauseUnknown: true}},
 		{name: "exits 0 on a runtime that keeps no record of a stop", status: ExitStatus{Code: 0, StopCauseUnknown: true, StopCauseUnrecorded: true}},
 	} {
@@ -197,22 +198,22 @@ func TestDockerRuntime_Wait_ReadsWhatTheEngineSaidHappened(t *testing.T) {
 		wantStopped      bool
 		wantCauseUnknown bool
 	}{
-		{name: "Docker: a daemon's clean shutdown", events: "create \nstart \nkill 15\nstop \ndie \n", wantStopped: true},
-		{name: "Docker: past the stop's grace", events: "start \nkill 15\nkill 9\nstop \ndie \n", wantStopped: true},
-		{name: "Docker: an image's own stop signal", events: "start \nkill 3\nstop \ndie \n", wantStopped: true},
-		{name: "Docker: an operator's stop", events: "start \nkill 15\nstop \ndie \ndestroy \n", wantStopped: true},
-		{name: "Docker: an operator's kill", events: "start \nkill 9\ndie \n", wantStopped: true},
-		{name: "Docker: the daemon goes as soon as it said so", events: "start \nkill 15\n", ends: true, wantStopped: true},
-		{name: "Docker: exits by itself", events: "create \nattach \nstart \ndie \n"},
-		{name: "Docker: an exec's end is not the container's", events: "start \nexec_die \nexec_die \ndie \n"},
-		{name: "Docker: a signal that stops nothing", events: "start \nkill 10\nkill 1\ndie \n"},
+		{name: "Docker: a daemon's clean shutdown", events: "create||\nstart||\nkill|15|\nstop||\ndie||137\n", wantStopped: true},
+		{name: "Docker: past the stop's grace", events: "start||\nkill|15|\nkill|9|\nstop||\ndie||137\n", wantStopped: true},
+		{name: "Docker: an image's own stop signal", events: "start||\nkill|3|\nstop||\ndie||137\n", wantStopped: true},
+		{name: "Docker: an operator's stop", events: "start||\nkill|15|\nstop||\ndie||137\ndestroy||\n", wantStopped: true},
+		{name: "Docker: an operator's kill", events: "start||\nkill|9|\ndie||137\n", wantStopped: true},
+		{name: "Docker: the daemon goes as soon as it said so", events: "start||\nkill|15|\n", ends: true, wantStopped: true},
+		{name: "Docker: exits by itself", events: "create||\nattach||\nstart||\ndie||0\n"},
+		{name: "Docker: an exec's end is not the container's", events: "start||\nexec_die||\nexec_die||\ndie||0\n"},
+		{name: "Docker: a signal that stops nothing", events: "start||\nkill|10|\nkill|1|\ndie||0\n"},
 		{name: "Podman: an operator's stop", events: "create\ninit\nstart\nstop\ndied\ncleanup\n", wantStopped: true},
-		{name: "Podman: an operator's kill, whichever signal", events: "create\ninit\nstart\nkill\ndied\n", wantStopped: true},
+		{name: "Podman: an operator's kill, whichever signal", events: "create|\ninit|\nstart|\nkill|\ndied|0\n", wantStopped: true},
 		{name: "Podman: exits by itself", events: "create\ninit\nstart\ndied\ncleanup\n"},
-		{name: "a stop that came after it ended is not why it ended", events: "start \ndie \nkill 9\nstop \n"},
+		{name: "a stop that came after it ended is not why it ended", events: "start||\ndie||0\nkill|9|\nstop||\n"},
 		{name: "a stream that connects after the container ended still hears why", events: "start \nkill 15\nstop \ndie \n", late: true, wantStopped: true},
-		{name: "the stream ends before it says", events: "start \n", ends: true, wantCauseUnknown: true},
-		{name: "the stream never says", events: "start \n", hangs: true, wantCauseUnknown: true},
+		{name: "the stream ends before it says", events: "start||\n", ends: true, wantCauseUnknown: true},
+		{name: "the stream never says", events: "start||\n", hangs: true, wantCauseUnknown: true},
 		{name: "the stream says nothing at all", events: "", hangs: true, wantCauseUnknown: true},
 		{name: "the CLI refuses to stream", fails: true, wantCauseUnknown: true},
 	} {
@@ -256,7 +257,7 @@ func TestDockerRuntime_Wait_ReadsWhatTheEngineSaidHappened(t *testing.T) {
 // inspect, against Docker or Podman's socket, has no such field and is never
 // asked it.
 func TestDockerRuntime_Wait_OnThePodmanCLIAsksTheEngineWhetherItWasStopped(t *testing.T) {
-	const podmanStop = "create\ninit\nstart\ndied\ncleanup\n"
+	const podmanStop = "create|\ninit|\nstart|\ndied|0\ncleanup|\n"
 	for _, tt := range []struct {
 		name             string
 		cli              string
@@ -270,8 +271,8 @@ func TestDockerRuntime_Wait_OnThePodmanCLIAsksTheEngineWhetherItWasStopped(t *te
 		{name: "podman: exits by itself", cli: CLIPodman, events: podmanStop, wantAsked: 1},
 		// The record is the engine's to give, and it gave none.
 		{name: "podman: the engine will not say", cli: CLIPodman, events: podmanStop, flag: "stoppedbyuserfail", wantCauseUnknown: true, wantAsked: 1},
-		{name: "podman: a kill the stream heard needs no asking", cli: CLIPodman, events: "create\ninit\nstart\nkill\ndied\n", wantStopped: true},
-		{name: "docker: never asked", cli: CLIDocker, events: "create \nstart \ndie \n", flag: "stoppedbyuser"},
+		{name: "podman: a kill the stream heard needs no asking", cli: CLIPodman, events: "create|\ninit|\nstart|\nkill|\ndied|0\n", wantStopped: true},
+		{name: "docker: never asked", cli: CLIDocker, events: "create||\nstart||\ndie||0\n", flag: "stoppedbyuser"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			fake := newCountingDocker(t)
@@ -304,7 +305,7 @@ func TestDockerRuntime_Wait_OnThePodmanCLIAsksTheEngineWhetherItWasStopped(t *te
 // kill comes before the end and is heard. Against Docker an end with no stop heard stays the workload's, and
 // an engine that cannot be identified leaves it untold.
 func TestDockerRuntime_Wait_TheDockerCLIOnPodmanKeepsNoRecordOfAStop(t *testing.T) {
-	const podmanEnd = "create \ninit \nstart \ndie \ncleanup \n"
+	const podmanEnd = "create||\ninit||\nstart||\ndie||0\ncleanup||\n"
 	for _, tt := range []struct {
 		name             string
 		events           string
@@ -313,10 +314,10 @@ func TestDockerRuntime_Wait_TheDockerCLIOnPodmanKeepsNoRecordOfAStop(t *testing.
 		wantCauseUnknown bool
 	}{
 		{name: "Podman's socket: an end with no kill heard", events: podmanEnd, flags: []string{"podmanengine"}, wantCauseUnknown: true},
-		{name: "Podman's socket: a stop it did say", events: "start \nstop \ndie \n", flags: []string{"podmanengine"}, wantStopped: true},
-		{name: "Podman's socket: a kill, whichever signal", events: "start \nkill \ndie \n", flags: []string{"podmanengine"}, wantStopped: true},
-		{name: "Docker: an end with no stop heard", events: "create \nstart \ndie \n"},
-		{name: "an engine that cannot be identified", events: "create \nstart \ndie \n", flags: []string{"versionfail"}, wantCauseUnknown: true},
+		{name: "Podman's socket: a stop it did say", events: "start||\nstop||\ndie||0\n", flags: []string{"podmanengine"}, wantStopped: true},
+		{name: "Podman's socket: a kill, whichever signal", events: "start||\nkill||\ndie||0\n", flags: []string{"podmanengine"}, wantStopped: true},
+		{name: "Docker: an end with no stop heard", events: "create||\nstart||\ndie||0\n"},
+		{name: "an engine that cannot be identified", events: "create||\nstart||\ndie||0\n", flags: []string{"versionfail"}, wantCauseUnknown: true},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			fake := newCountingDocker(t)
@@ -395,8 +396,8 @@ func TestDockerRuntime_Wait_AStreamWithNoAnchorObservesNothing(t *testing.T) {
 // forked first.
 func TestDockerRuntime_Wait_AsksEachCLIInItsOwnWords(t *testing.T) {
 	for _, tt := range []struct{ cli, want string }{
-		{CLIDocker, `events --since 2026-11-07T06:11:16.727408016Z --filter container=cid-0123 --format {{.Action}} {{index .Actor.Attributes "signal"}}`},
-		{CLIPodman, "events --since 2026-11-07T06:11:16.727408016Z --filter container=cid-0123 --format {{.Status}}"},
+		{CLIDocker, `events --since 2026-11-07T06:11:16.727408016Z --filter container=cid-0123 --format {{.Action}}|{{index .Actor.Attributes "signal"}}|{{index .Actor.Attributes "exitCode"}}`},
+		{CLIPodman, "events --since 2026-11-07T06:11:16.727408016Z --filter container=cid-0123 --format {{.Status}}|{{.ContainerExitCode}}"},
 	} {
 		t.Run(tt.cli, func(t *testing.T) {
 			fake := newCountingDocker(t)

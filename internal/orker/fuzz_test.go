@@ -797,34 +797,64 @@ func FuzzParseOwnContainers(f *testing.F) {
 
 // FuzzStopSeen reads a container's event stream, which the engine decides. The
 // claims: the stream says the container was stopped only if, before any line
-// whose first word is its end's, a line's first word was stop, or kill with no
-// signal or one that ends a process; that it ended only if the end's word came
-// first; a word that merely holds one (exec_die, killed) says nothing; and the
-// answer does not change once settled.
+// whose first field is its end's, a line's action was stop, or kill with an
+// empty signal, none (Podman's two-field line) or one that ends a process; that
+// it ended only if the end's word came first; that a die's code is recorded
+// only when its field is exactly one decimal integer; a word that merely holds
+// one (exec_die, killed) says nothing; and the answer does not change once
+// ended.
 func FuzzStopSeen(f *testing.F) {
-	f.Add("create \nstart \nkill 15\nstop \ndie \n")
-	f.Add("create\ninit\nstart\nstop\ndied\ncleanup\n")
-	f.Add("start \nexec_die \ndie \nkill 9\n")
-	f.Add("start \nkill 10\nkill\n")
-	f.Add("start\n")
+	f.Add("create||\nstart||\nkill|15|\nstop||\ndie||137\n")
+	f.Add("create|\ninit|\nstart|\nstop|\ndied|7\ncleanup|\n")
+	f.Add("start||\nexec_die||\ndie||3\nkill|9|\n")
+	f.Add("start||\nkill|10|\nkill||\n")
+	f.Add("start||\n")
 	f.Add("")
-	f.Add("  kill  \n")
-	f.Add("killed\ndying\n\x00")
+	f.Add("  |  \n")
+	f.Add("killed||\ndying||\n\x00")
+	f.Add("kill|15|0\ndie||137x\n")
 	f.Fuzz(func(t *testing.T, stream string) {
 		var seen stopSeen
-		var wantStopped, wantEnded bool
+		var wantStopped, wantEnded, wantKnown bool
+		var wantCode int32
 		for _, line := range strings.Split(stream, "\n") {
-			if fields := strings.Fields(line); len(fields) > 0 && !wantStopped && !wantEnded {
-				wantStopped = fields[0] == "stop" ||
-					fields[0] == "kill" && (len(fields) == 1 || fields[1] == "15" || fields[1] == "9")
-				wantEnded = fields[0] == "die" || fields[0] == "died"
+			parts := strings.Split(line, "|")
+			action := strings.TrimSpace(parts[0])
+			if action != "" && !wantEnded {
+				if !wantStopped {
+					switch action {
+					case "stop":
+						wantStopped = true
+					case "kill":
+						if len(parts) < 3 {
+							wantStopped = true
+						} else if signal := strings.TrimSpace(parts[1]); signal == "" || signal == "15" || signal == "9" {
+							wantStopped = true
+						}
+					}
+				}
+				if action == "die" || action == "died" {
+					wantEnded = true
+					raw := ""
+					switch {
+					case len(parts) >= 3:
+						raw = parts[2]
+					case len(parts) == 2:
+						raw = parts[1]
+					}
+					if code, ok := parseExitCode(raw); ok {
+						wantCode, wantKnown = code, true
+					} else {
+						wantCode, wantKnown = 0, false
+					}
+				}
 			}
 			if settled := seen.see(line); settled != (wantStopped || wantEnded) {
 				t.Fatalf("settled = %t after %q in %q", settled, line, stream)
 			}
 		}
-		if seen.stopped != wantStopped || seen.ended != wantEnded {
-			t.Fatalf("%q reads as %+v; want stopped %t, ended %t", stream, seen, wantStopped, wantEnded)
+		if seen.stopped != wantStopped || seen.ended != wantEnded || seen.code != wantCode || seen.codeKnown != wantKnown {
+			t.Fatalf("%q reads as %+v; want stopped %t, ended %t, code %d known %t", stream, seen, wantStopped, wantEnded, wantCode, wantKnown)
 		}
 	})
 }

@@ -53,8 +53,10 @@ type ExitStatus struct {
 	// went away as it stopped the container: the container's event stream,
 	// still open when the stop was heard, then ended by itself within
 	// runtimeGoneWindow. A daemon shutting down does that; an operator's stop
-	// through a daemon that stays up does not. With it, the stop is an
-	// interruption the engine re-dispatches (AGENTS.md §3.2, §4).
+	// through a daemon that stays up does not. Only the Docker engine stops
+	// containers when it goes away; Podman's API service does not, so it is
+	// never set on Podman. With it, the stop is an interruption the engine
+	// re-dispatches (AGENTS.md §3.2, §4).
 	RuntimeWentAway bool
 	// StopCauseUnknown reports that whether the runtime stopped the container is
 	// unknown: its events ended before they said how it ended, or
@@ -69,6 +71,16 @@ type ExitStatus struct {
 	// be opened is not one that heard nothing, and the Orker warns and counts
 	// it.
 	StopWatchFailure *StopWatchFailure
+	// WaitFailed reports that the runtime's wait call failed and the status
+	// rests on the event stream's evidence instead (E145): the stream heard
+	// the runtime stop the container and then heard its end with a known exit
+	// code. With it StoppedFromOutside is set. In practice the Docker CLI's
+	// event stream reports it; Podman's rarely says `stop`.
+	WaitFailed bool
+	// LogsIncomplete, when set, says why the attempt's captured logs may be
+	// incomplete: the attached output stream did not drain within the settle
+	// bound, or ended with an error other than the workload's own exit.
+	LogsIncomplete string
 }
 
 // StopWatchFailure is why a container's event stream was never opened.
