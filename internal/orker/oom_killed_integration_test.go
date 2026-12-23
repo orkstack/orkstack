@@ -32,9 +32,18 @@ func TestIntegration_ContainerExit_OOMKilledFailsContainerOOMKilled(t *testing.T
 			want:   "exited 137",
 		},
 		{
-			name:   "child-killed-init-exits-nonzero",
-			script: `sh -c '` + allocate + `' & wait $!; exit 7`,
-			want:   "exited 7",
+			name: "child-killed-init-exits-nonzero",
+			// containerd reports a child's OOM through the shim's TaskOOM event;
+			// when PID1 exits immediately after the child, the notification can
+			// be lost before Docker records its OOM event or state. Keeping PID1
+			// alive for a brief observation window lets the runtime publish it;
+			// this is not a synchronization sleep for the assertion, and the
+			// allocator child must really have died with SIGKILL first.
+			script: `sh -c '` + allocate + `' & child=$!; ` +
+				`status=0; wait "$child" || status=$?; ` +
+				`if [ "$status" -ne 137 ]; then echo "allocator child exited $status, want 137" >&2; exit 70; fi; ` +
+				`sleep 1; exit 7`,
+			want: "exited 7",
 		},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
