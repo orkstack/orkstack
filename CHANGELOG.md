@@ -58,11 +58,13 @@ the version's own, and its text is the release's notes on GitHub, word for word.
 - A failure breakdown narrowed by category counts only that category's reduced runs in `runs_reduced` ([API.md](https://github.com/orkstack/orkstack/blob/main/docs/API.md#getfailurebreakdownresponse)).
 - With the Docker engine, a container runtime that goes away while stopping a just-started task's container no longer spends an attempt, once it reported the container's end; never on Podman. ([OCI_ACTIVITY_CONTRACT.md](https://github.com/orkstack/orkstack/blob/main/docs/OCI_ACTIVITY_CONTRACT.md))
 - A container image's `signal` label can no longer make an ordinary exit read as a runtime stop and fail a task that succeeded; a `stop` event still counts. ([OCI_ACTIVITY_CONTRACT.md](https://github.com/orkstack/orkstack/blob/main/docs/OCI_ACTIVITY_CONTRACT.md))
+- A memory-killed task now fails `CONTAINER_OOM_KILLED` when the runtime reports the kill only in its event stream, not its state ([OCI_ACTIVITY_CONTRACT.md](https://github.com/orkstack/orkstack/blob/main/docs/OCI_ACTIVITY_CONTRACT.md))
 
 ### Security
 
 - **BREAKING** The `git` image's `ca_file` now replaces git's trust store (`GIT_SSL_CAPATH=/var/empty`); include public roots in the bundle if you need them ([activity-git README](https://github.com/orkstack/orkstack/blob/main/images/activity-git/README.md))
 - **BREAKING** `http` refuses a task that writes headers of its own and sets `SSLKEYLOGFILE`; remove it from `env:` or drop the header ([activity-http README](https://github.com/orkstack/orkstack/blob/main/images/activity-http/README.md))
+- A container label can no longer forge a runtime event line or field, so it cannot fake an action, signal, exit code or OOM event ([OCI_ACTIVITY_CONTRACT.md](https://github.com/orkstack/orkstack/blob/main/docs/OCI_ACTIVITY_CONTRACT.md))
 - A `url` starting with `-` can no longer become a curl option: `http` passes `--url`, `--disable` and `--proto =http,https` on every request ([activity-http README](https://github.com/orkstack/orkstack/blob/main/images/activity-http/README.md))
 - The `http` activity's logs and failure lines print only a request URL's origin (`scheme://host:port/…`), never its path, query, fragment or userinfo ([activity-http README](https://github.com/orkstack/orkstack/blob/main/images/activity-http/README.md))
 - `http` stops spooling a response body at `limits.artifactMaxBytes` during transfer and fails explicitly, so an oversized or endless chunked response cannot exhaust disk ([activity-http README](https://github.com/orkstack/orkstack/blob/main/images/activity-http/README.md))

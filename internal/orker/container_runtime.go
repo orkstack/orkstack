@@ -5,7 +5,24 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"time"
 )
+
+// taskDeadlineKey carries a task's timeout_seconds deadline from the dispatcher
+// to a runtime's Wait. It is a value, never a cancellation: Wait runs on a
+// context detached from the activity, so the dispatcher still owns the timer
+// and cancellation sequence, while a runtime's optional diagnostic grace can
+// stop before the same instant instead of pushing an observed exit past it.
+type taskDeadlineKey struct{}
+
+func withTaskDeadline(ctx context.Context, deadline time.Time) context.Context {
+	return context.WithValue(ctx, taskDeadlineKey{}, deadline)
+}
+
+func taskDeadlineFrom(ctx context.Context) (time.Time, bool) {
+	deadline, ok := ctx.Value(taskDeadlineKey{}).(time.Time)
+	return deadline, ok && !deadline.IsZero()
+}
 
 // ContainerID is a runtime-assigned container handle. It is opaque: nothing
 // outside the runtime implementation may parse it.
@@ -35,8 +52,9 @@ type ExitStatus struct {
 	// Code is the process exit status.
 	Code int32
 	// OOMKilled reports that the kernel killed the container for exceeding its
-	// memory limit. It is reported so an operator can see it; it does not
-	// change the category, because the workload still failed.
+	// memory limit, as the runtime's OOMKilled state or oom event reported it.
+	// It is reported so an operator can see it; it does not change the
+	// category, because the workload still failed.
 	OOMKilled bool
 	// OOMUnknown is the runtime's words when it could not say whether the
 	// kernel killed the container for memory (its inspect refused or not

@@ -46,9 +46,10 @@ const (
 const (
 	ReasonContainerExitNonzero = "CONTAINER_EXIT_NONZERO"
 	// ReasonContainerOOMKilled is a container the runtime reports was killed
-	// by the kernel for exceeding its memory limit (State.OOMKilled, which
-	// covers any process in the container). It is ActivityFailed and retried
-	// under the task's policy, as an OOM-killed exit was today.
+	// by the kernel for exceeding its memory limit (its OOMKilled state or
+	// oom event, which covers any process in the container). It is
+	// ActivityFailed and retried under the task's policy, as an OOM-killed
+	// exit was today.
 	ReasonContainerOOMKilled = "CONTAINER_OOM_KILLED"
 	ReasonContainerTimeout   = "CONTAINER_TIMEOUT"
 	ReasonRuntimeRefused     = "RUNTIME_REFUSED"

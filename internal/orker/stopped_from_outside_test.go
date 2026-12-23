@@ -396,7 +396,7 @@ func TestDockerRuntime_Wait_AStreamWithNoAnchorObservesNothing(t *testing.T) {
 // forked first.
 func TestDockerRuntime_Wait_AsksEachCLIInItsOwnWords(t *testing.T) {
 	for _, tt := range []struct{ cli, want string }{
-		{CLIDocker, `events --since 2026-11-07T06:11:16.727408016Z --filter container=cid-0123 --format {{.Action}}|{{index .Actor.Attributes "signal"}}|{{index .Actor.Attributes "exitCode"}}`},
+		{CLIDocker, `events --since 2026-11-07T06:11:16.727408016Z --filter container=cid-0123 --format {{json .Action}}|{{json (index .Actor.Attributes "signal")}}|{{json (index .Actor.Attributes "exitCode")}}`},
 		{CLIPodman, "events --since 2026-11-07T06:11:16.727408016Z --filter container=cid-0123 --format {{.Status}}|{{.ContainerExitCode}}"},
 	} {
 		t.Run(tt.cli, func(t *testing.T) {
