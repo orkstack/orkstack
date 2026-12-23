@@ -1991,8 +1991,8 @@ Every reason the Orker reports for a task attempt (`internal/orker/failure.go`):
 
 | Reason code | Category | Retryable | Trigger |
 |---|---|---|---|
-| `CONTAINER_EXIT_NONZERO` | ActivityFailed | yes | **every** non-zero status returned by `Wait`, whatever the number, except one its runtime reports as `OOMKilled` (`CONTAINER_OOM_KILLED`) or stopped from outside (`CONTAINER_STOPPED_BY_RUNTIME`); when the runtime could not say whether it was killed for memory, the message says so with the runtime's words, and when the runtime denied a kill its cgroup counted, the message says how many kills the cgroup counted and the Orker logs a warning; it is never read as "not OOM-killed" |
-| `CONTAINER_OOM_KILLED` | ActivityFailed | yes | `Wait` reported `OOMKilled`: the runtime says the kernel killed a process in the container for exceeding its memory limit (`State.OOMKilled`, which covers any process in it). The message names the exit code, the effective limit and the remedy, raising `resources.memory` |
+| `CONTAINER_EXIT_NONZERO` | ActivityFailed | yes | **every** non-zero status returned by `Wait`, whatever the number, except one its runtime reports as an OOM kill (`CONTAINER_OOM_KILLED`) or stopped from outside (`CONTAINER_STOPPED_BY_RUNTIME`); when the runtime could not say whether it was killed for memory, the message says so with the runtime's words, and when the runtime denied a kill its cgroup counted, the message says how many kills the cgroup counted and the Orker logs a warning; it is never read as "not OOM-killed" |
+| `CONTAINER_OOM_KILLED` | ActivityFailed | yes | `Wait` reported `OOMKilled` (from the runtime's `OOMKilled` state or its `oom` event): the runtime says the kernel killed a process in the container for exceeding its memory limit (either signal covers any process in it). The message names the exit code, the effective limit and the remedy, raising `resources.memory` |
 | `CONTAINER_TIMEOUT` | TimedOut | **no** (§8.1) | Orker killed the container at `timeout_seconds` |
 | `RUNTIME_REFUSED` | InfrastructureError | yes | `Create` or `Start` returned an error, so the container never ran; or `Wait` did, because the daemon went away under a running container, unless the event stream heard the runtime stop the container and then its end with a known exit code (`CONTAINER_STOPPED_BY_RUNTIME`; in practice the Docker CLI's stream) |
 | `CONTAINER_STOPPED_BY_RUNTIME` | InfrastructureError | yes | the container ran, and before it ended its runtime reported it was being stopped from outside: its daemon shutting down, or someone stopping or killing it through the runtime. In practice with the Docker CLI, also when the Orker's wait could not reach the runtime and the runtime's events reported the container stopped and exited with a known code (the message then says its wait could not reach the runtime); `RuntimeWentAway` is attributed only on the Docker engine, never on Podman, whose API service going away stops no container. A kill's signal is trusted only when the container carries no `signal` label; a `stop` event still counts. Its exit code, 0 included, says nothing about the workload, and its output is not committed. Told apart from what the runtime observed, never from the number (below) |
@@ -2160,7 +2160,10 @@ with SIGTERM or SIGKILL, before the container's end is `CONTAINER_STOPPED_BY_RUN
 whatever the code, and an end with neither stays the workload's. A kill's signal
 is trusted only when the container carries no `signal` label, which Docker copies
 over the event's attribute; a `stop` event and Podman's signal-less kill still
-count. A daemon that is
+count. Docker's event fields are encoded so a label cannot add a line or field,
+and an engine's own `oom` event counts before or shortly after `die` as an OOM
+kill without pushing the task past its timeout; a stop heard before the end
+still wins. A daemon that is
 gone before it can say so fails `Wait` itself (`RUNTIME_REFUSED`); when the
 `docker wait` CLI fails but the event stream heard the runtime stop the
 container and then its `die` with a known exit code, the status is

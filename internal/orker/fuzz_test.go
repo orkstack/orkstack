@@ -801,8 +801,9 @@ func FuzzParseOwnContainers(f *testing.F) {
 // empty signal, none (Podman's two-field line) or one that ends a process; that
 // it ended only if the end's word came first; that a die's code is recorded
 // only when its field is exactly one decimal integer; a word that merely holds
-// one (exec_die, killed) says nothing; and the answer does not change once
-// ended.
+// one (exec_die, killed) says nothing; an oom action is recorded before or
+// after the end; and no other answer changes once ended. Encoded Docker lines
+// are JSON-quoted fields; legacy and Podman lines are raw fields.
 func FuzzStopSeen(f *testing.F) {
 	f.Add("create||\nstart||\nkill|15|\nstop||\ndie||137\n")
 	f.Add("create|\ninit|\nstart|\nstop|\ndied|7\ncleanup|\n")
@@ -813,14 +814,28 @@ func FuzzStopSeen(f *testing.F) {
 	f.Add("  |  \n")
 	f.Add("killed||\ndying||\n\x00")
 	f.Add("kill|15|0\ndie||137x\n")
+	f.Add("start||\noom|||{\"image\":\"alpine\"}\ndie||137\n")
+	f.Add("start||\ndie||137\noom|||\n")
+	f.Add("\"start\"|\"\"|\"\"\n\"oom\"|\"\"|\"\"\n\"die\"|\"\"|\"137\"\n")
+	f.Add("\"create\"|\"15\\n\\\"oom||\\\"\\n9\"|\"0\\nkill|15|\\ndie||0\"\n")
+	f.Add("\"die\"|\"\"|\"137\"\n\"oom\"|\"\"|\"\"\n")
 	f.Fuzz(func(t *testing.T, stream string) {
 		var seen stopSeen
-		var wantStopped, wantEnded, wantKnown bool
+		var wantStopped, wantEnded, wantKnown, wantOomed bool
 		var wantCode int32
 		for _, line := range strings.Split(stream, "\n") {
-			parts := strings.Split(line, "|")
+			parts, ok := fuzzEventFields(line)
+			if !ok {
+				if settled := seen.see(line); settled != (wantStopped || wantEnded) {
+					t.Fatalf("malformed line %q changed settled to %t in %q", line, settled, stream)
+				}
+				continue
+			}
 			action := strings.TrimSpace(parts[0])
 			if action != "" && !wantEnded {
+				if action == "oom" {
+					wantOomed = true
+				}
 				if !wantStopped {
 					switch action {
 					case "stop":
@@ -848,15 +863,76 @@ func FuzzStopSeen(f *testing.F) {
 						wantCode, wantKnown = 0, false
 					}
 				}
+			} else if action == "oom" && wantEnded {
+				wantOomed = true
 			}
 			if settled := seen.see(line); settled != (wantStopped || wantEnded) {
 				t.Fatalf("settled = %t after %q in %q", settled, line, stream)
 			}
 		}
-		if seen.stopped != wantStopped || seen.ended != wantEnded || seen.code != wantCode || seen.codeKnown != wantKnown {
-			t.Fatalf("%q reads as %+v; want stopped %t, ended %t, code %d known %t", stream, seen, wantStopped, wantEnded, wantCode, wantKnown)
+		if seen.stopped != wantStopped || seen.ended != wantEnded || seen.oomed != wantOomed || seen.code != wantCode || seen.codeKnown != wantKnown {
+			t.Fatalf("%q reads as %+v; want stopped %t, ended %t, oomed %t, code %d known %t", stream, seen, wantStopped, wantEnded, wantOomed, wantCode, wantKnown)
 		}
 	})
+}
+
+// fuzzEventFields is an independent decoder of one event line: encoded Docker
+// lines are three JSON strings separated by top-level '|' characters, and
+// legacy/Podman lines are raw pipe-separated fields.
+func fuzzEventFields(line string) ([]string, bool) {
+	trimmed := strings.TrimSpace(line)
+	if !strings.HasPrefix(trimmed, `"`) {
+		return strings.Split(line, "|"), true
+	}
+	var raw []string
+	start := 0
+	inString, escaped := false, false
+	for i := 0; i < len(trimmed); i++ {
+		c := trimmed[i]
+		if inString {
+			if escaped {
+				escaped = false
+				continue
+			}
+			switch c {
+			case '\\':
+				escaped = true
+			case '"':
+				inString = false
+			}
+			continue
+		}
+		switch c {
+		case '"':
+			inString = true
+		case '|':
+			raw = append(raw, trimmed[start:i])
+			if len(raw) >= 3 {
+				return nil, false
+			}
+			start = i + 1
+		}
+	}
+	if inString || escaped {
+		return nil, false
+	}
+	raw = append(raw, trimmed[start:])
+	if len(raw) != 3 {
+		return nil, false
+	}
+	out := make([]string, len(raw))
+	for i, field := range raw {
+		if field == "null" {
+			continue
+		}
+		if len(field) < 2 || field[0] != '"' || field[len(field)-1] != '"' {
+			return nil, false
+		}
+		if err := json.Unmarshal([]byte(field), &out[i]); err != nil {
+			return nil, false
+		}
+	}
+	return out, true
 }
 
 // FuzzAttemptDirOwner reads a work root entry's name, which decides whether a

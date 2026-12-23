@@ -603,7 +603,7 @@ check_shape() { # check_shape SHAPE
 	jq -r '.run.taskRuns[] | "\(.taskId) \(.status) \(.error.code // "-") \(.error.message // "-")"' "$dir/limits-run.json" | tee "$dir/limits-tasks.txt"
 	expect "$dir/limits-tasks.txt" '^within SUCCEEDED ' "$shape: a task at the 384Mi cap runs"
 	expect "$dir/limits-logs.txt" '^\[within\] memory.max: 402653184$' "$shape: with the cap as its limit"
-	expect "$dir/limits-tasks.txt" '^hog FAILED CONTAINER_OOM_KILLED task "hog": the container exited 137 after the kernel killed a process in it for exceeding its memory limit of 64Mi; raise `resources.memory` to give it more memory$' "$shape: a task over its own 64Mi is killed by the kernel and fails CONTAINER_OOM_KILLED"
+	expect "$dir/limits-tasks.txt" '^hog FAILED CONTAINER_OOM_KILLED CONTAINER_OOM_KILLED: task "hog": the container exited 137 after the kernel killed a process in it for exceeding its memory limit of 64Mi; raise `resources.memory` to give it more memory$' "$shape: a task over its own 64Mi is killed by the kernel and fails CONTAINER_OOM_KILLED"
 
 	log "$shape: what a task used, as its Orker measured it"
 	check_usage "$shape" "$dir" usage

@@ -243,6 +243,10 @@ type OCIDispatcher struct {
 	// now is the memo step's clock (a memo's age, a hit's finished_at). Nil
 	// means time.Now; tests inject one.
 	now func() time.Time
+	// taskTimer, when set, replaces the task's timeout_seconds deadline and
+	// timer, for a test. It returns the deadline Wait receives, the timeout
+	// channel and a stop function. Nil uses time.Now and time.NewTimer.
+	taskTimer func(time.Duration) (deadline time.Time, timeout <-chan time.Time, stop func())
 	// transfers bounds how many object-store requests one phase of one
 	// attempt has in flight; zero means transferParallelism. A test sets 1 for
 	// the serial baseline.
@@ -2879,9 +2883,34 @@ func (d *OCIDispatcher) runContainer(
 
 	// Wait runs on a context of its OWN, not the activity's, so cancellation
 	// does not abort the wait before the kill sequence has finished. The
-	// select below is what observes cancellation.
+	// select below is what observes cancellation. timeout_seconds is the TASK's
+	// own wall clock and fires first. It is not StartToCloseTimeout and not
+	// HeartbeatTimeout; confusing the three is how a system ends up with a
+	// container nobody kills. Its deadline travels as a context value so a
+	// runtime's diagnostic wait (the late-OOM grace) can stop before it, never
+	// as a cancellation of Wait itself.
 	waitCtx, cancelWait := context.WithCancel(context.WithoutCancel(ctx))
 	defer cancelWait()
+
+	var timeout <-chan time.Time
+	if seconds := in.GetTimeoutSeconds(); seconds > 0 {
+		span := time.Duration(seconds) * time.Second
+		var deadline time.Time
+		var stop func()
+		if d.taskTimer != nil {
+			deadline, timeout, stop = d.taskTimer(span)
+		} else {
+			now := time.Now()
+			deadline = now.Add(span)
+			timer := time.NewTimer(time.Until(deadline))
+			timeout = timer.C
+			stop = func() { timer.Stop() }
+		}
+		if stop != nil {
+			defer stop()
+		}
+		waitCtx = withTaskDeadline(waitCtx, deadline)
+	}
 
 	exited := make(chan struct{})
 	var status ExitStatus
@@ -2891,15 +2920,6 @@ func (d *OCIDispatcher) runContainer(
 		status, waitErr = d.Runtime.Wait(waitCtx, id)
 	}()
 
-	// timeout_seconds is the TASK's own wall clock and fires first. It is not
-	// StartToCloseTimeout and not HeartbeatTimeout; confusing the three is how
-	// a system ends up with a container nobody kills.
-	var timeout <-chan time.Time
-	if seconds := in.GetTimeoutSeconds(); seconds > 0 {
-		timer := time.NewTimer(time.Duration(seconds) * time.Second)
-		defer timer.Stop()
-		timeout = timer.C
-	}
 	grace := time.Duration(graceSecondsOf(in)) * time.Second
 
 	select {

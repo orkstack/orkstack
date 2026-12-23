@@ -377,7 +377,7 @@ orkctl run artifacts <run-id> -t <task>                # the recorded stdout and
 
 ### A task failed with `CONTAINER_OOM_KILLED` ("the kernel killed a process in it...")
 
-**Cause.** The container runtime reported that the kernel killed a process in the container for exceeding its memory limit. The message names the exit code, the effective limit and the remedy, raising `resources.memory`. Category `ActivityFailed`, retried per the task's `retry:`; a task without one fails on the first attempt. Failure breakdowns and flakes split this cause across `CONTAINER_EXIT_NONZERO` and `CONTAINER_OOM_KILLED` for runs on either side of the upgrade ([REASONS.md](./REASONS.md), "CONTAINER_OOM_KILLED"; [OCI_ACTIVITY_CONTRACT.md](./OCI_ACTIVITY_CONTRACT.md), "8.2 Reason codes").
+**Cause.** The container runtime reported through its OOM state or OOM event that the kernel killed a process in the container for exceeding its memory limit. The message names the exit code, the effective limit and the remedy, raising `resources.memory`. Category `ActivityFailed`, retried per the task's `retry:`; a task without one fails on the first attempt. Failure breakdowns and flakes split this cause across `CONTAINER_EXIT_NONZERO` and `CONTAINER_OOM_KILLED` for runs on either side of the upgrade ([REASONS.md](./REASONS.md), "CONTAINER_OOM_KILLED"; [OCI_ACTIVITY_CONTRACT.md](./OCI_ACTIVITY_CONTRACT.md), "8.2 Reason codes").
 
 **Confirm.** The same commands show the exit code and message, the task's logs, and its recorded streams:
 

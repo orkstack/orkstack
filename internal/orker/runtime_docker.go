@@ -127,6 +127,12 @@ type DockerRuntime struct {
 	stopSettle time.Duration
 	// goneWindow overrides runtimeGoneWindow, for a test.
 	goneWindow time.Duration
+	// oomGrace overrides oomEventGrace, for a test.
+	oomGrace time.Duration
+	// oomWaitEntered, when set, is called as Wait starts the bounded late-OOM
+	// wait, so a test can deliver the late event after the wait began rather
+	// than sleeping. Nil in production.
+	oomWaitEntered func()
 	// callBound, when set, bounds a CLI call in place of a timer of its
 	// duration: a test ends a call the stand-in holds at the moment it is
 	// held, so no call it answers has a budget to beat.
@@ -1020,8 +1026,13 @@ type stopWatch struct {
 	// path waits on this, never on answered.
 	endedCh   chan struct{}
 	endedOnce sync.Once
-	done      sync.Once
-	stopOnce  sync.Once
+	// oomCh closes the first time the stream records a real oom action. Wait
+	// may wait a bounded grace on it after the end, when the engine's inspect
+	// said false or could not answer; a late oom can race the die.
+	oomCh    chan struct{}
+	oomOnce  sync.Once
+	done     sync.Once
+	stopOnce sync.Once
 
 	mu   sync.Mutex
 	seen stopSeen
@@ -1057,6 +1068,37 @@ const runtimeGoneWindow = 5 * time.Second
 // Docker the `die` follows `wait`'s answer within tens of milliseconds, and it
 // closes at once when the daemon goes away.
 const stopWatchSettle = 5 * time.Second
+
+// oomEventGrace bounds how long Wait waits after the container-ended event for
+// a late oom event from the runtime, when inspect said false or could not
+// answer. Docker can log OOM after the exit event, so a short grace covers the
+// race without guessing from the exit code.
+var oomEventGrace = 150 * time.Millisecond
+
+// oomEventGraceMargin is the room left before a task's timeout_seconds
+// deadline when Wait caps the late-OOM grace: the dispatcher's timer and the
+// goroutine handoff need time to take the observed exit, not the timeout.
+const oomEventGraceMargin = 50 * time.Millisecond
+
+// boundedOOMGrace caps grace so the diagnostic wait leaves the task's deadline
+// and a small safety margin clear. A missing deadline leaves grace as it is;
+// too little remaining time skips the wait entirely.
+func boundedOOMGrace(grace time.Duration, deadline time.Time, hasDeadline bool, now time.Time) time.Duration {
+	if grace <= 0 {
+		return 0
+	}
+	if !hasDeadline {
+		return grace
+	}
+	remaining := deadline.Sub(now) - oomEventGraceMargin
+	if remaining <= 0 {
+		return 0
+	}
+	if remaining < grace {
+		return remaining
+	}
+	return grace
+}
 
 // runtimeGone reports whether the runtime no longer answers a control call:
 // the evidence, beside its stream ending by itself, that it went away. A
@@ -1101,10 +1143,22 @@ func (d *DockerRuntime) stopWatchSettle() time.Duration {
 	return stopWatchSettle
 }
 
+func (d *DockerRuntime) oomEventGrace() time.Duration {
+	if d.oomGrace > 0 {
+		return d.oomGrace
+	}
+	return oomEventGrace
+}
+
+func (d *DockerRuntime) boundedOOMGrace(ctx context.Context) time.Duration {
+	deadline, hasDeadline := taskDeadlineFrom(ctx)
+	return boundedOOMGrace(d.oomEventGrace(), deadline, hasDeadline, time.Now())
+}
+
 // watchStops opens the container's event stream. A stream that cannot be opened,
 // or anchored, is an answer of its own: nothing observed.
 func (d *DockerRuntime) watchStops(ctx context.Context, bin string, id ContainerID, facts containerFacts) *stopWatch {
-	watch := &stopWatch{answered: make(chan struct{}), endedCh: make(chan struct{}), facts: facts}
+	watch := &stopWatch{answered: make(chan struct{}), endedCh: make(chan struct{}), oomCh: make(chan struct{}), facts: facts}
 	since, err := d.createdAnchor(ctx, id)
 	if err != nil {
 		return watch.failed(StopWatchAnchor, err)
@@ -1184,12 +1238,17 @@ func (w *stopWatch) read(from io.Reader) (closed bool) {
 	for lines.Scan() {
 		w.mu.Lock()
 		wasEnded := w.seen.ended
+		wasOOM := w.seen.oomed
 		w.seen.see(lines.Text())
 		ended := w.seen.ended && !wasEnded
+		oom := w.seen.oomed && !wasOOM
 		settled := w.seen.ended || w.seen.stoppedOutside(w.facts)
 		w.mu.Unlock()
 		if ended {
 			w.markEnded()
+		}
+		if oom {
+			w.markOOM()
 		}
 		if settled {
 			w.finish()
@@ -1200,12 +1259,26 @@ func (w *stopWatch) read(from io.Reader) (closed bool) {
 
 func (w *stopWatch) finish() { w.done.Do(func() { close(w.answered) }) }
 
+func (w *stopWatch) snapshot() stopSeen {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.seen
+}
+
 // markEnded closes endedCh the first time the stream says the container ended.
 func (w *stopWatch) markEnded() {
 	if w.endedCh == nil {
 		return
 	}
 	w.endedOnce.Do(func() { close(w.endedCh) })
+}
+
+// markOOM closes oomCh the first time the stream records an oom action.
+func (w *stopWatch) markOOM() {
+	if w.oomCh == nil {
+		return
+	}
+	w.oomOnce.Do(func() { close(w.oomCh) })
 }
 
 // exited records how the stream's CLI ended, then ends the stream. A CLI
@@ -1271,12 +1344,11 @@ func (w *stopWatch) failed(stage string, err error) *stopWatch {
 	return w
 }
 
-// settleWatching waits for the stream's answer, up to within or ctx. Once it
-// says the container was stopped from outside, it waits up to gone more for
-// the stream to end by itself and asks probe whether the runtime still
-// answers (wentAway). It then ends the stream, and returns what it said and
-// whether the runtime went away.
-func (w *stopWatch) settleWatching(ctx context.Context, within, gone time.Duration, probe func(context.Context) bool) (stopSeen, bool) {
+// settleWatching waits for the stream's answer, up to within or ctx, and returns
+// its snapshot. It leaves the stream open: Wait may need a bounded grace for a
+// late oom or stop and then reconciles its final snapshot; the caller stops the
+// watch when done.
+func (w *stopWatch) settleWatching(ctx context.Context, within time.Duration) stopSeen {
 	timer := time.NewTimer(within)
 	defer timer.Stop()
 	select {
@@ -1284,14 +1356,65 @@ func (w *stopWatch) settleWatching(ctx context.Context, within, gone time.Durati
 	case <-timer.C:
 	case <-ctx.Done():
 	}
+	return w.snapshot()
+}
+
+// waitForOOM waits up to grace for late oom or stop news and returns the final
+// stop-watch snapshot. A trusted stop from outside returns as soon as it is
+// seen because it wins over OOM; an oom is done once the end has also been
+// heard, but a die alone is not enough because a late oom can follow it. A
+// failed watch never invents one; a closed stream, expired grace or the
+// caller's context returns the current snapshot.
+func (w *stopWatch) waitForOOM(ctx context.Context, grace time.Duration, facts containerFacts, entered func()) stopSeen {
+	if w == nil {
+		return stopSeen{}
+	}
 	w.mu.Lock()
 	seen := w.seen
+	healthy := w.failure == nil
 	w.mu.Unlock()
-	went := gone > 0 && probe != nil && w.wentAway(ctx, seen, gone, probe)
-	w.stop()
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	return w.seen, went
+	if seen.stoppedOutside(facts) {
+		return seen
+	}
+	if seen.oomed && seen.ended {
+		return seen
+	}
+	if !healthy || w.oomCh == nil || grace <= 0 {
+		return seen
+	}
+	timer := time.NewTimer(grace)
+	defer timer.Stop()
+	oomCh, endedCh := w.oomCh, w.endedCh
+	var cliDone <-chan struct{}
+	if w.cliDone != nil {
+		cliDone = w.cliDone
+	}
+	if entered != nil {
+		entered()
+	}
+	for {
+		select {
+		case <-oomCh:
+			oomCh = nil
+		case <-endedCh:
+			endedCh = nil
+		case <-timer.C:
+			return w.snapshot()
+		case <-cliDone:
+			return w.snapshot()
+		case <-ctx.Done():
+			return w.snapshot()
+		}
+		w.mu.Lock()
+		seen = w.seen
+		w.mu.Unlock()
+		if seen.stoppedOutside(facts) {
+			return seen
+		}
+		if seen.oomed && seen.ended {
+			return seen
+		}
+	}
 }
 
 // stop ends the stream. Closing the pipe is what ends it where the kill cannot
@@ -1511,6 +1634,95 @@ func (d *DockerRuntime) Signal(ctx context.Context, id ContainerID, sig Signal) 
 	return nil
 }
 
+// stopResolutionCache keeps the runtime's own answers (StoppedByUser and the
+// dialect) across Wait's final stop reconciliation, so reconciling after the
+// late-OOM grace does not ask the runtime twice.
+type stopResolutionCache struct {
+	stoppedByUserAsked   bool
+	stoppedByUserStopped bool
+	stoppedByUserKnown   bool
+	dialectAsked         bool
+	endUnrecorded        bool
+}
+
+// resolvedStopState is what Wait puts in ExitStatus's stop fields.
+type resolvedStopState struct {
+	stopped         bool
+	runtimeWentAway bool
+	causeUnknown    bool
+	causeUnrecorded bool
+	watchFailure    *StopWatchFailure
+}
+
+func applyStopState(status *ExitStatus, state resolvedStopState) {
+	status.StoppedFromOutside = state.stopped
+	status.RuntimeWentAway = state.runtimeWentAway
+	status.StopCauseUnknown = state.causeUnknown
+	status.StopCauseUnrecorded = state.causeUnrecorded
+	status.StopWatchFailure = state.watchFailure
+}
+
+// resolveStopState turns one stop-watch snapshot into ExitStatus's stop fields.
+// It may ask the engine whether it recorded a stop and which dialect it speaks,
+// caching both answers. A stream stop that the container's labels cannot
+// override is the runtime's own word and wins over an OOM event.
+func (d *DockerRuntime) resolveStopState(
+	ctx context.Context,
+	id ContainerID,
+	watch *stopWatch,
+	facts containerFacts,
+	seen stopSeen,
+	cache *stopResolutionCache,
+) resolvedStopState {
+	streamStopped := watch != nil && seen.stoppedOutside(facts)
+	went := false
+	if streamStopped && d.runtimeGoneStopsContainers() {
+		went = watch.wentAway(ctx, seen, d.runtimeGoneWindow(), d.runtimeGone)
+	}
+	stopped := streamStopped
+	causeUnknown := false
+	causeUnrecorded := false
+	var watchFailure *StopWatchFailure
+	if watch != nil {
+		causeUnknown = !stopped && !seen.ended
+		watchFailure = watch.failure
+		if watchFailure == nil && causeUnknown {
+			watchFailure = watch.exitFailure()
+		}
+	}
+	// Where the engine keeps a record of having been asked (stoppedByUserQuery),
+	// it answers what the stream did not hear, and an engine that will not
+	// answer gives no record.
+	if query := d.grammar().stoppedByUserQuery(); query != "" && !stopped {
+		if !cache.stoppedByUserAsked {
+			cache.stoppedByUserStopped, cache.stoppedByUserKnown = d.stoppedByUser(ctx, id, query)
+			cache.stoppedByUserAsked = true
+		}
+		stopped = cache.stoppedByUserStopped
+		causeUnknown = !cache.stoppedByUserKnown
+		causeUnrecorded = !cache.stoppedByUserKnown
+	}
+	// Where nothing records a stop that the stream did not say (endTellsNothing),
+	// an end with none heard has no record, and so has one on an engine that
+	// cannot be identified, whose words could be either's.
+	if d.grammar().stoppedByUserQuery() == "" && !stopped && !causeUnknown {
+		if !cache.dialectAsked {
+			spoken, err := d.dialect(ctx)
+			cache.endUnrecorded = err != nil || spoken.endTellsNothing()
+			cache.dialectAsked = true
+		}
+		causeUnknown = cache.endUnrecorded
+		causeUnrecorded = cache.endUnrecorded
+	}
+	return resolvedStopState{
+		stopped:         stopped,
+		runtimeWentAway: streamStopped && went,
+		causeUnknown:    causeUnknown,
+		causeUnrecorded: causeUnrecorded,
+		watchFailure:    watchFailure,
+	}
+}
+
 // Wait blocks until the container exits.
 //
 // `docker wait` (below) reports PID 1's exit the instant it happens. That is
@@ -1544,7 +1756,9 @@ func (d *DockerRuntime) Wait(ctx context.Context, id ContainerID) (ExitStatus, e
 	// Only a non-zero status reads OOMKilled: an exit 0 is the workload's
 	// success under the contract even if the runtime's state would say
 	// OOMKilled, and the dispatcher names an OOM kill only for a failed exit.
-	// A successful container therefore costs no extra inspect.
+	// A successful container therefore costs no extra inspect. The event
+	// stream's oom action is the fallback when this inspect says false or
+	// cannot answer; it is applied after the stop watch settles below.
 	if status.Code != 0 {
 		status.OOMKilled, status.OOMUnknown = d.oomKilled(ctx, id)
 	}
@@ -1556,40 +1770,32 @@ func (d *DockerRuntime) Wait(ctx context.Context, id ContainerID) (ExitStatus, e
 	// Once the container is known to have ended, what was said about why. An
 	// attempt that took any other way out of this function ends the stream in
 	// Remove.
-	if watch := d.takeWatch(id); watch != nil {
-		// A runtime that goes away while stopping a container is evidence of a
-		// stop only on the Docker engine; Podman's API service stopping stops
-		// no container, so it never attributes RuntimeWentAway.
-		var gone func(context.Context) bool
-		if d.runtimeGoneStopsContainers() {
-			gone = d.runtimeGone
-		}
-		seen, went := watch.settleWatching(ctx, d.stopWatchSettle(), d.runtimeGoneWindow(), gone)
-		status.StoppedFromOutside = seen.stoppedOutside(facts)
-		status.RuntimeWentAway = status.StoppedFromOutside && went
-		status.StopCauseUnknown = !status.StoppedFromOutside && !seen.ended
-		status.StopWatchFailure = watch.failure
-		if status.StopWatchFailure == nil && status.StopCauseUnknown {
-			status.StopWatchFailure = watch.exitFailure()
-		}
+	watch := d.takeWatch(id)
+	if watch != nil {
+		defer watch.stop()
 	}
-	// Where the engine keeps a record of having been asked (stoppedByUserQuery),
-	// it answers what the stream did not hear, and an engine that will not
-	// answer gives no record.
-	if query := d.grammar().stoppedByUserQuery(); query != "" && !status.StoppedFromOutside {
-		stopped, known := d.stoppedByUser(ctx, id, query)
-		status.StoppedFromOutside = stopped
-		status.StopCauseUnknown = !known
-		status.StopCauseUnrecorded = !known
+	var seen stopSeen
+	if watch != nil {
+		seen = watch.settleWatching(ctx, d.stopWatchSettle())
 	}
-	// Where nothing records a stop that the stream did not say (endTellsNothing),
-	// an end with none heard has no record, and so has one on an engine that
-	// cannot be identified, whose words could be either's.
-	if d.grammar().stoppedByUserQuery() == "" && !status.StoppedFromOutside && !status.StopCauseUnknown {
-		spoken, err := d.dialect(ctx)
-		unrecorded := err != nil || spoken.endTellsNothing()
-		status.StopCauseUnknown = unrecorded
-		status.StopCauseUnrecorded = unrecorded
+	var cache stopResolutionCache
+	cause := d.resolveStopState(ctx, id, watch, facts, seen, &cache)
+	applyStopState(&status, cause)
+
+	// The engine's own oom event is its word when the OOM inspect said false
+	// or could not answer. It never overrides a stop from outside or a
+	// successful exit, and a missing or failed watch saw nothing. A late oom
+	// can race the die event, so wait a bounded grace for it; that grace stops
+	// before the task's own deadline. The final snapshot is reconciled after
+	// the wait, because a stop or the end can arrive during the same grace.
+	if status.Code != 0 && !status.OOMKilled && watch != nil && !cause.stopped {
+		seen = watch.waitForOOM(ctx, d.boundedOOMGrace(ctx), facts, d.oomWaitEntered)
+		cause = d.resolveStopState(ctx, id, watch, facts, seen, &cache)
+		applyStopState(&status, cause)
+		if !cause.stopped && seen.oomed {
+			status.OOMKilled = true
+			status.OOMUnknown = ""
+		}
 	}
 
 	return status, nil

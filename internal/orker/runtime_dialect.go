@@ -312,7 +312,7 @@ func (x dialect) inspectGone(message string) bool {
 }
 
 // eventArgs is the command that follows one container's events, one a line:
-// delimited fields, because Docker copies a container's labels (the image's
+// JSON-quoted fields, because Docker copies a container's labels (the image's
 // included) over the event's own attributes. The Docker line has the action,
 // the kill's signal and the end's exit code; the Podman CLI has the status and
 // the exit code. since is an instant on the engine's own clock (createdAnchor),
@@ -321,7 +321,7 @@ func (x dialect) inspectGone(message string) bool {
 // CLI works it out on the Orker's clock, and an engine whose clock is behind by
 // more answers a time in its future with nothing.
 func (x dialect) eventArgs(id, since string) []string {
-	format := `{{.Action}}|{{index .Actor.Attributes "signal"}}|{{index .Actor.Attributes "exitCode"}}`
+	format := `{{json .Action}}|{{json (index .Actor.Attributes "signal")}}|{{json (index .Actor.Attributes "exitCode")}}`
 	if x.cli == CLIPodman {
 		format = "{{.Status}}|{{.ContainerExitCode}}"
 	}
@@ -374,6 +374,13 @@ type stopSeen struct {
 	stoppedBySignal bool
 	// ended: the engine said it ended.
 	ended bool
+	// oomed: the engine's own event said it killed a process in the container
+	// for memory. The oom action is top-level and cannot be set by a container
+	// label (labels are copied into Actor.Attributes only), so it is the
+	// runtime's word as much as State.OOMKilled is. A late oom after the end is
+	// recorded too; Wait gives it a bounded grace before the task's deadline,
+	// then reconciles its final stop snapshot, where a stop wins over the oom.
+	oomed bool
 	// code and codeKnown: the exit code the end event carried, and whether it
 	// was exactly one decimal integer. The owning watch treats it as unknown
 	// when the container's labels could have overridden the event attribute.
@@ -391,6 +398,79 @@ func (s stopSeen) stoppedOutside(facts containerFacts) bool {
 	return s.stoppedBySignal && !facts.signalOverridden
 }
 
+// eventLineFields reads one line of the event stream. Docker's encoded line
+// holds three JSON strings separated by '|'; a JSON string may itself hold an
+// unescaped '|', a label's quote, backslash or escaped newline, so a splitter
+// must scan strings and escapes rather than split blindly. Legacy and Podman
+// raw lines keep the old pipe-separated fields; an encoded line that does not
+// decode to exactly three JSON strings is rejected without guessing.
+func eventLineFields(line string) ([]string, bool) {
+	trimmed := strings.TrimSpace(line)
+	if !strings.HasPrefix(trimmed, `"`) {
+		return strings.Split(line, "|"), true
+	}
+	raw, ok := splitEncodedEventLine(trimmed)
+	if !ok {
+		return nil, false
+	}
+	fields := make([]string, len(raw))
+	for i, field := range raw {
+		if field == "null" {
+			continue
+		}
+		if len(field) < 2 || field[0] != '"' || field[len(field)-1] != '"' {
+			return nil, false
+		}
+		if err := json.Unmarshal([]byte(field), &fields[i]); err != nil {
+			return nil, false
+		}
+	}
+	return fields, true
+}
+
+// splitEncodedEventLine splits three JSON-string fields on the top-level '|'
+// separators, respecting quoted strings and backslash escapes. Anything but
+// exactly three complete fields is malformed.
+func splitEncodedEventLine(line string) ([]string, bool) {
+	var fields []string
+	start := 0
+	inString, escaped := false, false
+	for i := 0; i < len(line); i++ {
+		c := line[i]
+		if inString {
+			if escaped {
+				escaped = false
+				continue
+			}
+			switch c {
+			case '\\':
+				escaped = true
+			case '"':
+				inString = false
+			}
+			continue
+		}
+		switch c {
+		case '"':
+			inString = true
+		case '|':
+			fields = append(fields, line[start:i])
+			if len(fields) >= 3 {
+				return nil, false
+			}
+			start = i + 1
+		}
+	}
+	if inString || escaped {
+		return nil, false
+	}
+	fields = append(fields, line[start:])
+	if len(fields) != 3 {
+		return nil, false
+	}
+	return fields, true
+}
+
 // see takes one line of the stream and reports whether the question is settled.
 // The docker CLI says kill, stop, die, against Docker and against Podman's
 // Docker-compatible socket alike; the podman CLI says kill, stop, died. A `stop`
@@ -400,19 +480,28 @@ func (s stopSeen) stoppedOutside(facts containerFacts) bool {
 // signal is read only from Docker's middle field. Podman names none, so there
 // every kill counts. The exit code is read only from a die/died line, and must
 // be one decimal integer or it is unknown. Every other word is not about how it
-// ended (exec_die is an exec's), and nothing after the end is why it ended. A
-// die after a stop is still recorded, because a wait that failed needs both the
-// stop and the end.
+// ended (exec_die is an exec's); an oom action is recorded before or after the
+// end, because a late oom can race the die, and nothing else after the end is
+// why it ended. A die after a stop is still recorded, because a wait that
+// failed needs both the stop and the end.
 func (s *stopSeen) see(line string) (settled bool) {
-	parts := strings.Split(line, "|")
+	parts, ok := eventLineFields(line)
+	if !ok {
+		return s.ended || s.stopped
+	}
 	action := strings.TrimSpace(parts[0])
 	if action == "" {
 		return s.ended || s.stopped
 	}
 	if s.ended {
+		if action == "oom" {
+			s.oomed = true
+		}
 		return true
 	}
 	switch action {
+	case "oom":
+		s.oomed = true
 	case "stop":
 		s.stopped, s.stoppedWithoutSignal = true, true
 	case "kill":

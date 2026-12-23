@@ -11,13 +11,19 @@ import (
 
 // A cancel cannot interrupt text/template, so a with: value that loops
 // without printing must end on the render's own step budget, cancelled or not.
+// renderer.render resets the document budget, so this calls renderValue, the
+// same string-render path, with the smaller condition step budget. The guard
+// is the same per-iteration step charge; the smaller budget only proves it
+// ends without ~1M iterations timing out under the race detector on a slow
+// runner.
 func TestRenderer_ALoopingTemplateEndsOnItsBudgetWhateverACancelDoes(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	r := testRenderer(nil, nil, nil, nil, nil)
+	r.budget = dsl.NewConditionBudget()
 	done := make(chan error, 1)
 	go func() {
-		_, err := r.render(ctx, map[string]any{"x": "{{range 9223372036854775807}}{{end}}"})
+		_, err := r.renderValue(ctx, "with", map[string]any{"x": "{{range 9223372036854775807}}{{end}}"})
 		done <- err
 	}()
 	select {

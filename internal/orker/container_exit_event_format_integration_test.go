@@ -117,7 +117,7 @@ func TestIntegration_ContainerExit_EventFormatCarriesDieCode(t *testing.T) {
 	dockerCLI := info.CLI == orker.CLIDocker
 	format := "{{.Status}}|{{.ContainerExitCode}}"
 	if dockerCLI {
-		format = `{{.Action}}|{{index .Actor.Attributes "signal"}}|{{index .Actor.Attributes "exitCode"}}`
+		format = `{{json .Action}}|{{json (index .Actor.Attributes "signal")}}|{{json (index .Actor.Attributes "exitCode")}}`
 	}
 
 	create := func(t *testing.T, label, command string, extra ...string) (id, since string) {
@@ -148,6 +148,9 @@ func TestIntegration_ContainerExit_EventFormatCarriesDieCode(t *testing.T) {
 		return strings.TrimSpace(string(out))
 	}
 	fieldsOf := func(line string) []string {
+		if dockerCLI {
+			return splitEncodedEventFields(line)
+		}
 		parts := strings.Split(line, "|")
 		for i := range parts {
 			parts[i] = strings.TrimSpace(parts[i])
@@ -170,6 +173,12 @@ func TestIntegration_ContainerExit_EventFormatCarriesDieCode(t *testing.T) {
 	}
 	actionOf := func(line string) string {
 		action, _, _ := strings.Cut(line, "|")
+		if dockerCLI {
+			var decoded string
+			if err := json.Unmarshal([]byte(strings.TrimSpace(action)), &decoded); err == nil {
+				return decoded
+			}
+		}
 		return strings.TrimSpace(action)
 	}
 	isEnd := func(line string) bool {
@@ -270,8 +279,8 @@ func TestIntegration_ContainerExit_EventFormatCarriesDieCode(t *testing.T) {
 				t.Errorf("the kill line %q carried signal %q, want 15 where the engine names it", line, signal)
 			}
 		}
-		if dockerCLI && len(strings.Split(line, "|")) != 3 {
-			t.Errorf("the docker CLI's kill line %q has %d fields, want 3", line, len(strings.Split(line, "|")))
+		if dockerCLI && len(fieldsOf(line)) != 3 {
+			t.Errorf("the docker CLI's kill line %q has %d fields, want 3", line, len(fieldsOf(line)))
 		}
 		if !dockerCLI {
 			t.Log("observed: the podman CLI names no signal on a kill, so the runtime counts every kill")
@@ -301,4 +310,44 @@ func TestIntegration_ContainerExit_EventFormatCarriesDieCode(t *testing.T) {
 		}
 		t.Logf("observed: %s -> %s", format, line)
 	})
+}
+
+// splitEncodedEventFields decodes Docker's three JSON-quoted event fields.
+// Strings are scanned so a quoted field may hold a pipe, quote or backslash.
+func splitEncodedEventFields(line string) []string {
+	trimmed := strings.TrimSpace(line)
+	var raw []string
+	start := 0
+	inString, escaped := false, false
+	for i := 0; i < len(trimmed); i++ {
+		c := trimmed[i]
+		if inString {
+			if escaped {
+				escaped = false
+				continue
+			}
+			switch c {
+			case '\\':
+				escaped = true
+			case '"':
+				inString = false
+			}
+			continue
+		}
+		switch c {
+		case '"':
+			inString = true
+		case '|':
+			raw = append(raw, trimmed[start:i])
+			start = i + 1
+		}
+	}
+	raw = append(raw, trimmed[start:])
+	out := make([]string, len(raw))
+	for i, field := range raw {
+		if err := json.Unmarshal([]byte(strings.TrimSpace(field)), &out[i]); err != nil {
+			out[i] = strings.TrimSpace(field)
+		}
+	}
+	return out
 }
