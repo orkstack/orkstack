@@ -15,7 +15,7 @@
 # reads at build time. Its version is the commit's time when
 # SOURCE_DATE_EPOCH is passed, as `make ui` passes it, so one commit builds
 # the same bytes.
-FROM --platform=$BUILDPLATFORM oven/bun:1.4.4@sha256:1d22548f177f4ff38e0c15baa3c2c46c6c2060ba2d1bc573bb4720b407548f1d AS ui-build
+FROM --platform=$BUILDPLATFORM oven/bun:1.5.0@sha256:01967713f1169462f5d7a800801b3371a1061262bb44b9425a9049cee5d8eed8 AS ui-build
 WORKDIR /src/ui
 COPY ui/package.json ui/bun.lock ui/bunfig.toml ./
 RUN bun install --frozen-lockfile
@@ -36,7 +36,7 @@ COPY --from=ui-build /src/ui/build/ /
 # database linked in). The context never carries internal/webui/dist, so the
 # UI ork embeds (internal/webui) is always the ui stage's, never a build left
 # in the checkout.
-FROM --platform=$BUILDPLATFORM golang:1.27.5-alpine@sha256:373193bcdbf03ded14f4fce730caddd5fd877bebf719d7829c50a75589e45c8d AS binaries
+FROM --platform=$BUILDPLATFORM golang:1.27.5-alpine@sha256:8a75a689dd0c842764e6df05ff6d8a06fd2c2824f3668352f747bef28e6b39fa AS binaries
 ARG TARGETARCH
 ARG VERSION=dev
 # The context holds no .git, so a build reports a commit only when told one:
@@ -57,13 +57,13 @@ RUN --mount=type=cache,target=/go/pkg/mod \
 	CGO_ENABLED=0 GOOS=linux GOARCH=$TARGETARCH GOTOOLCHAIN=local \
 	go build -trimpath -buildvcs=false -tags timetzdata -ldflags "-X main.version=${VERSION} -X main.commit=${COMMIT}" -o /out/ ./cmd/ork ./cmd/orker ./cmd/orkctl
 
-FROM gcr.io/distroless/static-debian13:nonroot@sha256:aafe993665bf6200db38a02c11a9351e782a84b6a45e7f33b6695638c88e3931 AS ork
+FROM gcr.io/distroless/static-debian13:nonroot@sha256:8ce6dd87e9823c5b48dcfb2c8604714ccb351ce59607327bcc4957448da279b5 AS ork
 COPY LICENSE /usr/share/doc/orkstack/LICENSE
 COPY --from=binaries /out/ork /usr/local/bin/ork
 EXPOSE 8080
 ENTRYPOINT ["/usr/local/bin/ork"]
 
-FROM gcr.io/distroless/static-debian13:nonroot@sha256:aafe993665bf6200db38a02c11a9351e782a84b6a45e7f33b6695638c88e3931 AS orkctl
+FROM gcr.io/distroless/static-debian13:nonroot@sha256:8ce6dd87e9823c5b48dcfb2c8604714ccb351ce59607327bcc4957448da279b5 AS orkctl
 COPY LICENSE /usr/share/doc/orkstack/LICENSE
 COPY --from=binaries /out/orkctl /usr/local/bin/orkctl
 WORKDIR /work
@@ -74,7 +74,7 @@ ENTRYPOINT ["/usr/local/bin/orkctl"]
 # runs as, so it runs as root and says so.
 FROM docker:29.10.2-cli@sha256:cc8dfc3346c62e18fef4a763004e6a4a09edbe23c2796b5a531bc416fea27439 AS docker-cli
 
-FROM gcr.io/distroless/static-debian13:latest@sha256:1a64f46364620465ef9e9a8f5413757dfdf22695e050bbfd7303eeaf17a59383 AS orker
+FROM gcr.io/distroless/static-debian13:latest@sha256:4c2cd1dee442c9a99924a378c7c126fac8fef14771579ef567c3f2bdd7a5122a AS orker
 ARG COMMIT=
 # The commit its binary reports, which a reach probe image must carry to be
 # this Orker's own (deploy/Dockerfile labels a release's the same way).
@@ -90,7 +90,7 @@ ENTRYPOINT ["/usr/local/bin/orker"]
 # (compose.yaml's identity service), and orkctl, which makes the release
 # current (its release service), on the docker CLI's Alpine base above, for
 # the shell their compose services run them from.
-FROM --platform=$BUILDPLATFORM golang:1.27.5-alpine@sha256:373193bcdbf03ded14f4fce730caddd5fd877bebf719d7829c50a75589e45c8d AS tools
+FROM --platform=$BUILDPLATFORM golang:1.27.5-alpine@sha256:8a75a689dd0c842764e6df05ff6d8a06fd2c2824f3668352f747bef28e6b39fa AS tools
 ARG TARGETARCH
 WORKDIR /src
 COPY --from=binaries /src/ ./
